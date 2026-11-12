@@ -60,7 +60,7 @@ def build(output: Path, *, bridge_path: str = REMOTE_BRIDGE,
         _link_node_modules(Path(temporary) / "node_modules")
         (Path(temporary) / "package.json").write_text('{"type":"module"}\n')
         entry_path = Path(temporary) / "agent.js"
-        entry_path.write_text(entry, encoding="utf-8")
+        entry_path.write_text(entry, encoding="utf-8", newline="\n")
         subprocess.run([*compiler, str(entry_path), "-S", "-o", str(output)], check=True, cwd=temporary)
     payload = output.read_bytes()
     validate_endpoint_module(payload)
@@ -78,7 +78,7 @@ def build(output: Path, *, bridge_path: str = REMOTE_BRIDGE,
         "statusMode": status_mode,
         "androidRuntimeValidated": False,
     }
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     read_endpoint_bundle(output, bridge_path=bridge_path, status_mode=status_mode)
     return manifest
 

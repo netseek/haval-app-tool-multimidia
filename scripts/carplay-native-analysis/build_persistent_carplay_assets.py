@@ -108,7 +108,7 @@ def build(native_lib: Path, output: Path, version_code: int = 74136) -> dict:
     with tempfile.TemporaryDirectory(prefix=".carplay-assets-", dir=output) as temporary:
         stage = Path(temporary)
         (stage / ASSET_FILES[0]).write_bytes(native)
-        (stage / ASSET_FILES[1]).write_text(launcher, encoding="utf-8")
+        (stage / ASSET_FILES[1]).write_text(launcher, encoding="utf-8", newline="\n")
         injector_metadata = build_bootstrap_injector(INJECTOR, stage / "cpbridge-inject")
         build_endpoint(stage / "endpoint.js", bridge_path=bridge_path, status_mode=ENDPOINT_STATUS_PROCESS)
         read_endpoint_bundle(stage / "endpoint.js", bridge_path=bridge_path, status_mode=ENDPOINT_STATUS_PROCESS)
@@ -128,7 +128,7 @@ def build(native_lib: Path, output: Path, version_code: int = 74136) -> dict:
                 for name in ASSET_FILES
             ],
         }
-        (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        (stage / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         for file in stage.iterdir():
             file.chmod(0o644)
         # Only a complete, verified bundle becomes the Gradle asset directory.
