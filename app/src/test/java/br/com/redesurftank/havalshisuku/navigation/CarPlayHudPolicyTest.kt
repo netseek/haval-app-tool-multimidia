@@ -35,9 +35,7 @@ class CarPlayHudPolicyTest {
         assertTrue(policy.enabled)
         policy.connect("capture", 1)
         policy.onCarPlay("capture", 1, raw(), 100)
-        assertFalse(policy.snapshot(100).active)
-        policy.onAndroidAutoAvailability(false, 100)
-        policy.onPassiveAndroidAutoAvailability(false, 100)
+        // No Android Auto evidence needed: the HUD referee decides between sources.
         assertTrue(policy.snapshot(100).active)
         policy.end("capture")
         assertFalse(policy.enabled)
@@ -96,54 +94,42 @@ class CarPlayHudPolicyTest {
         assertNull(directions.distanceM)
     }
 
-    @Test fun AAAlwaysWinsAndKeepsAllItsFields() {
-        val policy = enabledPolicy()
-        val aa = AndroidAutoNavigationTelemetry.Directions(true, street = "AA", distance = "20 m", distanceM = 20,
-            turn = "ROUNDABOUT", turnId = 42, nextStreet = "Próxima", nextDistanceM = 100, nextTurn = "TURN_LEFT",
-            remainingM = 2000, remainingS = 300, eta = "20:30",
-            lanes = listOf(listOf(AndroidAutoNavigationTelemetry.LaneDirection(4, true))),
-            exitNumber = 3, turnAngle = 180, roundaboutClockwise = false)
-        policy.onAndroidAuto(aa)
-        policy.onCarPlay("capture", 1, raw(), 100)
-        assertEquals(aa, policy.snapshot(100))
-        assertEquals(aa.toJson(), policy.snapshot(100).toJson())
-        policy.end("capture")
-        assertEquals(aa, policy.snapshot(200))
-    }
-
-    @Test fun AAInactiveFallsBackOnlyToFreshCarPlay() {
+    @Test fun androidAutoStateNeverChangesCarPlaysOwnOffer() {
         val policy = enabledPolicy()
         policy.onCarPlay("capture", 1, raw(), 100)
-        policy.onAndroidAuto(AndroidAutoNavigationTelemetry.Directions(true, street = "AA"))
-        policy.onAndroidAuto(AndroidAutoNavigationTelemetry.inactive())
-        assertEquals("Via de teste", policy.snapshot(200).street)
-        assertFalse(policy.snapshot(5_100).active)
+        policy.onAndroidAutoAvailability(true, 101)
+        policy.onPassiveAndroidAutoAvailability(true, 101)
+        // AA is linked, yet CarPlay still offers its guidance: who shows on the HUD is
+        // HudGuidanceArbiter's call (first source to share wins). Only the map gate closes.
+        assertEquals("Via de teste", policy.snapshot(101).street)
+        assertFalse(policy.isAndroidAutoKnownInactive(101))
     }
 
-    @Test fun unknownActiveStaleAndFutureAndroidAutoAvailabilityFailClosed() {
+    @Test fun mapGateFailsClosedOnUnknownActiveStaleAndFutureAndroidAutoEvidence() {
         val policy = CarPlayHudPolicy().apply {
             begin("capture")
             connect("capture", 1)
             setEnabled(true)
             onCarPlay("capture", 1, raw(), 100)
         }
-        assertFalse(policy.snapshot(100).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(100))
         policy.onAndroidAutoAvailability(true, 100)
-        assertFalse(policy.snapshot(100).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(100))
         policy.onAndroidAutoAvailability(false, 101)
         policy.onPassiveAndroidAutoAvailability(false, 101)
-        assertTrue(policy.snapshot(101).active)
-        assertFalse(policy.snapshot(5_101).active)
+        assertTrue(policy.isAndroidAutoKnownInactive(101))
+        assertFalse(policy.isAndroidAutoKnownInactive(5_101))
         policy.onAndroidAutoAvailability(false, 6_000)
-        assertFalse(policy.snapshot(5_999).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(5_999))
     }
 
-    @Test fun androidAutoObservationExpiryCanClearBeforeCarPlayDataExpiry() {
+    @Test fun carPlayGuidanceExpiresOnItsOwnFreshnessNotOnAndroidAutoObservation() {
         val policy = enabledPolicy()
         policy.onCarPlay("capture", 1, raw(), 1_000)
-        assertTrue(policy.snapshot(5_099).active)
-        assertFalse(policy.snapshot(5_100).active)
-        assertEquals(5_100L, policy.nextExpiryMs())
+        assertTrue(policy.snapshot(5_100).active)
+        assertTrue(policy.snapshot(5_999).active)
+        assertFalse(policy.snapshot(6_000).active)
+        assertEquals(6_000L, policy.nextExpiryMs())
     }
 
     @Test fun recomputingAfterLongSleepClearsExpiredGuidanceImmediately() {
@@ -208,66 +194,55 @@ class CarPlayHudPolicyTest {
         assertFalse(policy.snapshot(101).active)
     }
 
-    @Test fun storedAALanesCannotBeMutatedByTheCaller() {
-        val lane = mutableListOf(AndroidAutoNavigationTelemetry.LaneDirection(4, true))
-        val lanes = mutableListOf<List<AndroidAutoNavigationTelemetry.LaneDirection>>(lane)
-        val policy = CarPlayHudPolicy()
-        policy.onAndroidAuto(AndroidAutoNavigationTelemetry.Directions(true, lanes = lanes))
-        lane.clear()
-        lanes.clear()
-        assertEquals(listOf(listOf(AndroidAutoNavigationTelemetry.LaneDirection(4, true))), policy.snapshot(100).lanes)
-    }
+    // Lane freezing for stored Android Auto guidance now lives in HudGuidanceArbiterTest.
 
-    @Test fun legacyNegativeAloneAndPassiveUnknownNeverAuthorizeCarPlay() {
+    @Test fun legacyNegativeAloneAndPassiveUnknownNeverOpenTheMapGate() {
         val policy = CarPlayHudPolicy().apply {
             begin("capture", true); connect("capture", 1); onCarPlay("capture", 1, raw(), 100)
             onAndroidAutoAvailability(false, 100)
         }
-        assertFalse(policy.snapshot(100).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(100))
         policy.onPassiveAndroidAutoAvailability(false, 100)
-        assertTrue(policy.snapshot(100).active)
+        assertTrue(policy.isAndroidAutoKnownInactive(100))
         policy.onPassiveAndroidAutoAvailability(null, 101)
-        assertFalse(policy.snapshot(101).active)
         assertFalse(policy.isAndroidAutoKnownInactive(101))
+        // CarPlay's own HUD offer does not wait on any of this.
+        assertTrue(policy.snapshot(101).active)
     }
 
     @Test fun positiveFromEitherSourceAndRealHostAlwaysWinOverPassiveNegative() {
         val policy = enabledPolicy()
-        policy.onCarPlay("capture", 1, raw(), 100)
         policy.onAndroidAutoAvailability(true, 101)
         policy.onPassiveAndroidAutoAvailability(false, 102)
-        assertFalse(policy.snapshot(102).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(102))
         policy.onAndroidAutoAvailability(false, 103)
-        assertTrue(policy.snapshot(103).active)
-        assertFalse(policy.snapshot(103, hostAndroidAutoActive = true).active)
+        assertTrue(policy.isAndroidAutoKnownInactive(103))
         assertFalse(policy.isAndroidAutoKnownInactive(103, hostAndroidAutoActive = true))
         policy.onPassiveAndroidAutoAvailability(true, 104)
         policy.onAndroidAutoAvailability(false, 105)
-        assertFalse(policy.snapshot(105).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(105))
     }
 
     @Test fun outOfOrderNegativesCannotReplaceMoreRecentPositiveOrUnknownEvidence() {
         val policy = enabledPolicy()
-        policy.onCarPlay("capture", 1, raw(), 100)
         policy.onPassiveAndroidAutoAvailability(true, 200)
         policy.onPassiveAndroidAutoAvailability(false, 199)
-        assertFalse(policy.snapshot(200).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(200))
         policy.onPassiveAndroidAutoAvailability(null, 201)
         policy.onPassiveAndroidAutoAvailability(false, 200)
-        assertFalse(policy.snapshot(201).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(201))
         policy.onPassiveAndroidAutoAvailability(false, 202)
-        assertTrue(policy.snapshot(202).active)
+        assertTrue(policy.isAndroidAutoKnownInactive(202))
     }
 
     @Test fun passiveObservationExpiryAndClearingNeverBorrowTheLegacyNegative() {
         val policy = enabledPolicy()
-        policy.onCarPlay("capture", 1, raw(), 1000)
         policy.onAndroidAutoAvailability(false, 5000)
-        assertFalse(policy.snapshot(5100).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(5100))
         policy.onPassiveAndroidAutoAvailability(false, 5100)
-        assertTrue(policy.snapshot(5100).active)
+        assertTrue(policy.isAndroidAutoKnownInactive(5100))
         policy.clearPassiveObservation()
-        assertFalse(policy.snapshot(5101).active)
+        assertFalse(policy.isAndroidAutoKnownInactive(5101))
     }
 
     @Test fun privateDiagnosticsContainOnlyReasonsAgeBucketsAndBooleans() {

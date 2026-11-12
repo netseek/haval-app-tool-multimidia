@@ -83,3 +83,12 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Autorizada execução da CI do PR168 sobre a árvore pública da preview.
 - Novo commit documental sem [skip ci]; implementação e regressões mantidas.
 - Resultados pendentes, sem assinatura, release, integração ou acesso ao veículo.
+
+## 2026-11-12 — HUD guidance: first source to share navigation wins (local integration/carplay-v10)
+
+- Branch = v10 c93373e9 + rafaelcs28 `port/carplay-onto-v9` (netseek PR #16) + Rafael's fixes e93ce5b5 (loader preflight recovery) and fa3df9f3 (TF_ACCEPT_FDS surface grant guard, hand-ported).
+- PR #16 routed Android Auto's HUD updates through `CarPlayExperimentalHud.onAndroidAuto`, with AA always winning. Replaced by the neutral `hud/HudGuidanceArbiter`: the first source to share guidance owns the HUD until it stops, then hands over to a source still guiding.
+- `AndroidAutoClusterController` is back to its v10 content, plus a read-only `isNavigationActive()` (the CarPlay map gate keeps its old inputs). `CarPlayHudPolicy` no longer rules on AA for the HUD. The map gate (`isAndroidAutoKnownInactive`) is unchanged.
+- Tests: new `HudGuidanceArbiterTest` (9). `CarPlayHudPolicyTest`: AA-priority cases moved to the arbiter, and map-gate cases now assert the gate. `AndroidAutoCarPlayRegressionTest` section 2 pins direct AA→HUD (source contract + arbiter).
+- Validation (Windows, JBR 21): `:app:testDebugUnitTest` 999 tests, 988 passed, 1 skipped, 11 failed. All 11 also fail on the pre-change baseline and are Windows-only: 10 CarPlay tests need `/bin/sh`, and 1 steering source-hash test is hit by the CRLF checkout (the LF blob matches the pin). Python guards `test_carplay_aa_observer_guards` 3/3 and the new preflight-recovery guard pass (with an `os.geteuid` stub and PYTHONUTF8=1).
+- Not done: APK build (NDK auto-installed; CMake/npm/Frida asset generation not run yet), and no on-car test.

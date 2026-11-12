@@ -6,8 +6,6 @@ import br.com.redesurftank.havalshisuku.hud.HudOverlayModel.TbtStyle
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry.Directions
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry.LaneDirection
-import br.com.redesurftank.havalshisuku.navigation.CarPlayHudPolicy
-import br.com.redesurftank.havalshisuku.navigation.RawCarPlayGuidance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -22,13 +20,12 @@ import org.junit.Test
  *      TEXT is reachable ONLY for the CarPlay text-only shape (no maneuver + no numeric distance),
  *      so no normal or partial Android Auto guidance is ever diverted off its original HERO/
  *      COMPACT/FAR/AR path.
- *   2. AndroidAutoClusterController now routes AA directions through
- *      CarPlayExperimentalHud.onAndroidAuto(...) instead of calling HudOverlayController directly.
- *      CarPlayExperimentalHud.onAndroidAuto delegates to CarPlayHudPolicy.onAndroidAuto and then
- *      forwards CarPlayHudPolicy.snapshot(...) to HudOverlayController.onDirections. These tests pin
- *      that policy contract: an active AA frame is forwarded UNCHANGED and CarPlay never overrides a
- *      live AA session; a stop forwards the inactive frame; and the conservative known-inactive
- *      signal never surfaces CarPlay while AA might still be active.
+ *   2. Android Auto reaches the HUD directly: AndroidAutoClusterController calls
+ *      HudOverlayController.onDirections exactly as before the port and never references CarPlay
+ *      code. CarPlay is a second, tagged source; HudGuidanceArbiter keeps the HUD with whichever
+ *      source shared guidance first (owner, 2026-11-12). These tests pin that an AA frame reaches
+ *      the HUD unchanged, a live AA route is not taken over by CarPlay, and an AA stop still
+ *      reaches the HUD's hide path.
  */
 class AndroidAutoCarPlayRegressionTest {
 
@@ -100,63 +97,45 @@ class AndroidAutoCarPlayRegressionTest {
         assertNotEquals(TbtStyle.TEXT, HudOverlayModel.tbtFor(textOnly.copy(distanceM = 300), nav)!!.style)
     }
 
-    // ---- 2. Forwarding contract CarPlayExperimentalHud relies on (CarPlayHudPolicy) ----
+    // ---- 2. Android Auto reaches the HUD without CarPlay code in between ----
 
-    private fun enabledPolicy() = CarPlayHudPolicy().apply {
-        begin("capture"); connect("capture", 1); setEnabled(true)
-        onAndroidAutoAvailability(false, 100); onPassiveAndroidAutoAvailability(false, 100)
+    private fun source(relative: String): String {
+        for (prefix in listOf("src/main/java/", "app/src/main/java/")) {
+            val file = java.io.File(prefix + relative)
+            if (file.isFile) return file.readText(Charsets.UTF_8)
+        }
+        throw AssertionError("Missing checkout source: $relative")
     }
 
-    private fun carPlayRaw(state: Int = 1) =
-        RawCarPlayGuidance(32, "150", 2, "Via de teste", "2,2", 0, 480, state, 0, 0, -96)
-
-    @Test fun `active AA is forwarded to the HUD unchanged`() {
-        val policy = CarPlayHudPolicy()
-        val aa = Directions(active = true, street = "Av. Brasil", distance = "250 m", distanceM = 250,
-            turn = "TURN_RIGHT", turnId = 5)
-        policy.onAndroidAuto(aa)
-        // This is exactly what CarPlayExperimentalHud publishes to HudOverlayController.onDirections:
-        // the live AA frame, value-identical (all fields preserved), never replaced by CarPlay text.
-        assertEquals(aa, policy.snapshot(100))
-        assertEquals(aa.toJson(), policy.snapshot(100).toJson())
+    @Test fun `AndroidAutoClusterController calls the HUD directly and never CarPlay code`() {
+        val controller = source("br/com/redesurftank/havalshisuku/managers/AndroidAutoClusterController.kt")
+        assertFalse("AA must not depend on CarPlay code", controller.contains("CarPlay"))
+        assertTrue(controller.contains("HudOverlayController.onDirections(update)"))
+        assertTrue(controller.contains("HudOverlayController.onDirections(AndroidAutoNavigationTelemetry.inactive())"))
     }
 
-    @Test fun `CarPlay text never overrides a live AA session`() {
-        val policy = enabledPolicy()
-        val aa = Directions(active = true, street = "AA", distance = "20 m", distanceM = 20,
-            turn = "ROUNDABOUT", turnId = 42)
-        policy.onAndroidAuto(aa)
-        policy.onCarPlay("capture", 1, carPlayRaw(), 100)
-        assertEquals(aa, policy.snapshot(100))
+    private val aa = Directions(active = true, street = "Av. Brasil", distance = "250 m", distanceM = 250,
+        turn = "TURN_RIGHT", turnId = 5)
+    private val carPlayText = Directions(active = true, street = "Rua das Flores", distance = "300 m")
+
+    @Test fun `an AA frame reaches the HUD unchanged`() {
+        val arbiter = HudGuidanceArbiter()
+        val shown = arbiter.offer(HudGuidanceArbiter.Source.ANDROID_AUTO, aa)
+        assertTrue(shown === aa)
+        assertEquals(aa.toJson(), shown!!.toJson())
     }
 
-    @Test fun `AA stop clears the HUD and never leaves stale AA directions`() {
-        // No CarPlay eligibility here (policy never enabled/captured), so this isolates the AA
-        // stop contract the port's reset hook relies on: onAndroidAuto(inactive()) replaces the
-        // previously-forwarded active AA frame with the inactive frame, rather than leaving the
-        // HUD on the old directions.
-        val policy = CarPlayHudPolicy()
-        val aa = Directions(active = true, street = "Av. Brasil", distance = "80 m", distanceM = 80,
-            turn = "TURN_RIGHT", turnId = 7)
-        policy.onAndroidAuto(aa)
-        assertTrue(policy.snapshot(100).active)
-        policy.onAndroidAuto(AndroidAutoNavigationTelemetry.inactive())
-        assertFalse(policy.snapshot(101).active)
+    @Test fun `a live AA route is not taken over by CarPlay starting later`() {
+        val arbiter = HudGuidanceArbiter()
+        arbiter.offer(HudGuidanceArbiter.Source.ANDROID_AUTO, aa)
+        assertNull(arbiter.offer(HudGuidanceArbiter.Source.CARPLAY, carPlayText))
+        assertNull(arbiter.offer(HudGuidanceArbiter.Source.CARPLAY, AndroidAutoNavigationTelemetry.inactive()))
+        assertEquals(HudGuidanceArbiter.Source.ANDROID_AUTO, arbiter.owner)
     }
 
-    @Test fun `conservative known-inactive signal keeps AA priority until AA is confirmed off`() {
-        // A fresh session has no confirmed AA-inactive evidence: CarPlay stays suppressed, so the
-        // HUD keeps receiving the (inactive) AA frame rather than CarPlay text. This matches the
-        // port omitting the AA-availability push hook: the signal degrades conservatively.
-        val policy = CarPlayHudPolicy().apply { begin("capture"); connect("capture", 1); setEnabled(true) }
-        policy.onCarPlay("capture", 1, carPlayRaw(), 100)
-        assertFalse(policy.isAndroidAutoKnownInactive(100))
-        assertFalse(policy.snapshot(100).active)
-
-        // Positive control: once AA is explicitly confirmed inactive, CarPlay text is allowed.
-        policy.onAndroidAutoAvailability(false, 100)
-        policy.onPassiveAndroidAutoAvailability(false, 100)
-        assertTrue(policy.isAndroidAutoKnownInactive(100))
-        assertTrue(policy.snapshot(100).active)
+    @Test fun `an AA stop still reaches the HUD hide path`() {
+        val arbiter = HudGuidanceArbiter()
+        arbiter.offer(HudGuidanceArbiter.Source.ANDROID_AUTO, aa)
+        assertFalse(arbiter.offer(HudGuidanceArbiter.Source.ANDROID_AUTO, AndroidAutoNavigationTelemetry.inactive())!!.active)
     }
 }

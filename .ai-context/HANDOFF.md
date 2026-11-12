@@ -154,3 +154,32 @@ regressões do PR168. O código e os testes do HUD permanecem idênticos ao comm
 Resultados desta execução ainda pendentes. Usar somente o SHA e os relatórios da
 CI desta árvore ao atualizar a validação pública. PR continua como rascunho.
 Comandos: git diff/check/commit/push; consulta de runs/jobs da CI pelo GitHub.
+
+## CarPlay test integration — 2026-11-12 (local branch `integration/carplay-v10`, not pushed)
+
+Worktree `C:\Users\vanes\StudioProjects\haval-carplay-test`. Contents:
+
+1. v10 `c93373e9` merged with rafaelcs28 `port/carplay-onto-v9` (netseek PR #16).
+2. Rafael's two fixes from the `.149` diag line.
+3. HUD referee change: the first source to share navigation wins (`docs/architecture/hud-guidance-arbitration.md`).
+
+Files touched by the referee change:
+- `hud/HudGuidanceArbiter.kt` (new)
+- `hud/HudOverlayController.kt`
+- `managers/AndroidAutoClusterController.kt` (v10 content plus `isNavigationActive()`)
+- `navigation/CarPlayExperimentalHud.kt`
+- `navigation/CarPlayHudPolicy.kt`
+- tests: `HudGuidanceArbiterTest`, `CarPlayHudPolicyTest`, `AndroidAutoCarPlayRegressionTest`
+
+Risks:
+- PR #16 says the CarPlay preflight fails at boot on `.149`. The cause is still open (rafaelcs28 PR #5).
+- CarPlay HUD text skips its earlier wait for confirmed-inactive AA. It is now shown whenever CarPlay is the first source guiding.
+- The HUD owner switch was not exercised on the car. A trace is logged as `hud_guidance_owner` in cluster-diagnostics.
+
+Next:
+1. Build the debug APK (CMake, npm and python3 asset generation).
+2. Install it on the car.
+3. Test AA-only, CarPlay-only and the handover.
+4. Propose the referee to Rafael on PR #16.
+
+Commands run: `:app:testDebugUnitTest` (see CHANGELOG-AI), Python guard tests.

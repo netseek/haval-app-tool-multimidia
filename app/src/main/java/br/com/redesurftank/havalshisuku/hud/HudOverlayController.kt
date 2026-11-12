@@ -69,6 +69,10 @@ object HudOverlayController {
     // Main thread.
     /** Latest active guidance, kept [TBT_HIDE_DEBOUNCE_MS] past its end; null = no route. */
     private var navDirections: AndroidAutoNavigationTelemetry.Directions? = null
+    /** The source [navDirections] came from. */
+    private var navSource: HudGuidanceArbiter.Source? = null
+    /** Which navigation source the HUD shows: the first to share guidance keeps it. */
+    private val guidance = HudGuidanceArbiter()
     private var demoDirections: AndroidAutoNavigationTelemetry.Directions? = null
     /** Normal host: a window-manager overlay on the HUD display, no activity behind it. */
     private var overlay: HudOverlayView? = null
@@ -139,9 +143,22 @@ object HudOverlayController {
         }
     }
 
-    /** Android Auto guidance, from AndroidAutoClusterController. Any thread. */
-    fun onDirections(update: AndroidAutoNavigationTelemetry.Directions) {
+    /**
+     * Turn-by-turn guidance. Android Auto (AndroidAutoClusterController) uses the default
+     * [source]; CarPlay passes [HudGuidanceArbiter.Source.CARPLAY]. The first source to share
+     * guidance keeps the HUD until it stops ([HudGuidanceArbiter]). Any thread.
+     */
+    fun onDirections(
+        incoming: AndroidAutoNavigationTelemetry.Directions,
+        source: HudGuidanceArbiter.Source = HudGuidanceArbiter.Source.ANDROID_AUTO
+    ) {
         main.post {
+            val ownerBefore = guidance.owner
+            val update = guidance.offer(source, incoming) ?: return@post
+            if (guidance.owner != ownerBefore) {
+                ClusterPersistentEventLogger.log("hud_guidance_owner",
+                    mapOf("from" to (ownerBefore?.name ?: "NONE"), "to" to (guidance.owner?.name ?: "NONE")))
+            }
             if (!update.active) {
                 // Arm once; repeated inactive updates must not keep pushing the hide out.
                 if (navDirections != null && !tbtHidePending) {
@@ -152,9 +169,11 @@ object HudOverlayController {
             }
             tbtHidePending = false
             main.removeCallbacks(hideTbtRunnable)
-            val previous = navDirections
+            // Another source's last cue says nothing about this one's distance or step.
+            val previous = navDirections.takeIf { navSource == guidance.owner }
             navDistanceStale = HudOverlayModel.distanceStale(previous, update, navDistanceStale)
             navDirections = update
+            navSource = guidance.owner
             roundaboutStep(update)?.let { step ->
                 if (update.distanceM != previous?.distanceM || step != roundaboutStep(previous)) {
                     ClusterPersistentEventLogger.log("aa_nav_rb_distance", mapOf("m" to update.distanceM, "text" to update.distance, "step" to step))

@@ -2,6 +2,12 @@ package br.com.redesurftank.havalshisuku.navigation
 
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
 
+/**
+ * CarPlay's side of the HUD: which CarPlay guidance is fresh and from the live capture. It does
+ * not decide between CarPlay and Android Auto; the HUD does (HudGuidanceArbiter, first to share
+ * guidance wins). The Android Auto observation kept here only feeds [isAndroidAutoKnownInactive],
+ * the gate for the CarPlay map on the cluster.
+ */
 class CarPlayHudPolicy {
     var enabled = false
         private set
@@ -9,7 +15,6 @@ class CarPlayHudPolicy {
     private var generation: Long? = null
     private var receivedAtMs: Long? = null
     private var carPlay = AndroidAutoNavigationTelemetry.inactive()
-    private var androidAuto = AndroidAutoNavigationTelemetry.inactive()
     private var androidAutoAvailable: Boolean? = null
     private var androidAutoObservedAtMs: Long? = null
     private var passiveAndroidAuto: Boolean? = null
@@ -48,10 +53,6 @@ class CarPlayHudPolicy {
         clearCarPlay()
     }
 
-    fun onAndroidAuto(directions: AndroidAutoNavigationTelemetry.Directions) {
-        androidAuto = directions.copy(lanes = directions.lanes.map { it.toList() })
-    }
-
     fun onAndroidAutoAvailability(active: Boolean, observedAtMs: Long) {
         if (observedAtMs < (androidAutoObservedAtMs ?: Long.MIN_VALUE)) return
         androidAutoAvailable = active
@@ -72,20 +73,17 @@ class CarPlayHudPolicy {
         carPlay = textDirections(raw)
     }
 
-    fun snapshot(nowMs: Long, hostAndroidAutoActive: Boolean = false): AndroidAutoNavigationTelemetry.Directions {
-        if (androidAuto.active) return androidAuto
-        if (!isAndroidAutoKnownInactive(nowMs, hostAndroidAutoActive)) {
-            return AndroidAutoNavigationTelemetry.inactive()
-        }
+    /** CarPlay guidance to offer the HUD: fresh data from the live capture, else inactive. */
+    fun snapshot(nowMs: Long): AndroidAutoNavigationTelemetry.Directions {
         val received = receivedAtMs ?: return AndroidAutoNavigationTelemetry.inactive()
         return if (enabled && generation != null && nowMs >= received && nowMs - received < FRESHNESS_MS) carPlay
         else AndroidAutoNavigationTelemetry.inactive()
     }
 
+    /** When the offered guidance goes stale, so the host re-publishes it as inactive. */
     fun nextExpiryMs(): Long? {
         val received = receivedAtMs?.takeIf { enabled && generation != null && carPlay.active } ?: return null
-        val observed = passiveObservedAtMs?.takeIf { passiveAndroidAuto == false } ?: return null
-        return minOf(received + FRESHNESS_MS, observed + ANDROID_AUTO_OBSERVATION_FRESHNESS_MS)
+        return received + FRESHNESS_MS
     }
 
     /** An already-expired data lease must not erase the capture's independent hard stop. */
@@ -95,8 +93,12 @@ class CarPlayHudPolicy {
     private fun fresh(observed: Long?, nowMs: Long): Boolean = observed != null &&
         nowMs - observed in 0L until ANDROID_AUTO_OBSERVATION_FRESHNESS_MS
 
+    /**
+     * Cluster map gate only (InstrumentProjector2): Android Auto is confirmed off. The host passes
+     * Android Auto's live session/surface/navigation state as [hostAndroidAutoActive].
+     */
     fun isAndroidAutoKnownInactive(nowMs: Long, hostAndroidAutoActive: Boolean = false): Boolean {
-        if (androidAuto.active || hostAndroidAutoActive) return false
+        if (hostAndroidAutoActive) return false
         if (androidAutoAvailable == true && fresh(androidAutoObservedAtMs, nowMs) ||
             passiveAndroidAuto == true && fresh(passiveObservedAtMs, nowMs)) return false
         // Legacy non-linked values include INIT/ACTIVATING/DEACTIVATING. They never authorize CP.
@@ -104,24 +106,20 @@ class CarPlayHudPolicy {
     }
 
     fun diagnostic(nowMs: Long, hostAndroidAutoActive: Boolean = false): Map<String, Any> {
-        val next = snapshot(nowMs, hostAndroidAutoActive)
+        val next = snapshot(nowMs)
         val inactive = isAndroidAutoKnownInactive(nowMs, hostAndroidAutoActive)
+        // Reason for CarPlay's own offer; whether the HUD shows it is HudGuidanceArbiter's call.
         val reason = when {
-            androidAuto.active -> "AA_DIRECTIONS"
-            hostAndroidAutoActive -> "AA_HOST_ACTIVE"
-            androidAutoAvailable == true && fresh(androidAutoObservedAtMs, nowMs) ||
-                passiveAndroidAuto == true && fresh(passiveObservedAtMs, nowMs) -> "AA_LINK_ACTIVE"
             !enabled -> "EXPERIMENT_DISABLED"
             capture == null -> "CAPTURE_MISSING"
             generation == null -> "BINDING_MISSING"
-            !inactive -> "AA_INACTIVE_NOT_CONFIRMED"
             receivedAtMs == null -> "CP_DATA_MISSING"
             !fresh(receivedAtMs, nowMs) -> "CP_DATA_NOT_FRESH"
             !carPlay.active -> "CP_GUIDANCE_INELIGIBLE"
             else -> "CARPLAY_TEXT"
         }
         return mapOf("reason" to reason, "aa_known_inactive" to inactive,
-            "aa_directions_active" to androidAuto.active, "aa_host_active" to hostAndroidAutoActive,
+            "aa_host_active" to hostAndroidAutoActive,
             "aa_controller_age" to ageBucket(androidAutoObservedAtMs, nowMs),
             "aa_passive_age" to ageBucket(passiveObservedAtMs, nowMs),
             "cp_data_present" to (receivedAtMs != null), "cp_data_eligible" to carPlay.active,

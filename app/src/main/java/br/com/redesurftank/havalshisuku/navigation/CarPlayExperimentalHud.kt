@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
+import br.com.redesurftank.havalshisuku.hud.HudGuidanceArbiter
 import br.com.redesurftank.havalshisuku.hud.HudOverlayController
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
@@ -79,11 +80,6 @@ object CarPlayExperimentalHud {
         policy.end(id)
     }
 
-    fun onAndroidAuto(directions: AndroidAutoNavigationTelemetry.Directions) {
-        val frozen = directions.copy(lanes = directions.lanes.map { it.toList() })
-        change(forwardUnchanged = true) { policy.onAndroidAuto(frozen) }
-    }
-
     fun onAndroidAutoAvailability(active: Boolean, observedAtMs: Long) {
         change { policy.onAndroidAutoAvailability(active, observedAtMs) }
     }
@@ -94,26 +90,30 @@ object CarPlayExperimentalHud {
         }
     }
 
-    private fun change(forwardUnchanged: Boolean = false, action: () -> Unit) {
+    private fun change(action: () -> Unit) {
         main.post {
             action()
-            refresh(forwardUnchanged)
+            refresh()
         }
     }
 
-    /** Main-thread-only gate shared with the independent map controller. */
+    /**
+     * Main-thread-only gate for the independent cluster map controller (InstrumentProjector2).
+     * The HUD no longer uses it: who shows on the HUD is HudGuidanceArbiter's call.
+     */
     fun isAndroidAutoKnownInactive(nowMs: Long): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper())
         return policy.isAndroidAutoKnownInactive(nowMs, hostAndroidAutoActive())
     }
 
+    /** Read-only view of Android Auto; Android Auto itself never calls into CarPlay code. */
     private fun hostAndroidAutoActive(): Boolean = AndroidAutoClusterController.isSessionActive() ||
-        AndroidAutoClusterController.isSurfaceAttached()
+        AndroidAutoClusterController.isSurfaceAttached() || AndroidAutoClusterController.isNavigationActive()
 
-    private fun refresh(forwardUnchanged: Boolean = false) {
+    private fun refresh() {
         updateObserver()
         enabled = policy.enabled
-        publish(forwardUnchanged)
+        publish()
         main.removeCallbacks(expire)
         val now = SystemClock.elapsedRealtime()
         policy.nextRevalidationMs(now, captureDeadlineMs.takeIf { policy.enabled && captureId != null })?.let { deadline ->
@@ -142,23 +142,22 @@ object CarPlayExperimentalHud {
         }
     }
 
-    private fun publish(forwardUnchanged: Boolean = false) {
+    private fun publish() {
         val now = SystemClock.elapsedRealtime()
         val hostActive = hostAndroidAutoActive()
-        val next = policy.snapshot(now, hostActive)
+        val next = policy.snapshot(now)
         val diagnostics = policy.diagnostic(now, hostActive) + ("aa_reader_reason" to passiveReason)
         decisionMessage = when (diagnostics["reason"]) {
-            "AA_DIRECTIONS", "AA_HOST_ACTIVE", "AA_LINK_ACTIVE" -> "Android Auto com prioridade no HUD"
             "EXPERIMENT_DISABLED", "CAPTURE_MISSING" -> "HUD experimental desativado"
             "BINDING_MISSING" -> "Aguardando conexão do serviço CarPlay"
-            "AA_INACTIVE_NOT_CONFIRMED" -> "Aguardando confirmação de Android Auto inativo"
             "CP_DATA_MISSING", "CP_GUIDANCE_INELIGIBLE" -> "Aguardando orientação ativa do CarPlay"
             "CP_DATA_NOT_FRESH" -> "Aguardando dados recentes do CarPlay"
-            else -> "Texto do CarPlay enviado ao HUD"
+            // The HUD keeps whichever source started guiding first (HudGuidanceArbiter).
+            else -> "Texto do CarPlay oferecido ao HUD (a primeira navegação fica)"
         }
-        if (forwardUnchanged || next != published) {
+        if (next != published) {
             published = next
-            HudOverlayController.onDirections(next)
+            HudOverlayController.onDirections(next, HudGuidanceArbiter.Source.CARPLAY)
         }
         if (captureId != null) {
             val signature = diagnostics.filterKeys { !it.endsWith("_age") }.toSortedMap().entries

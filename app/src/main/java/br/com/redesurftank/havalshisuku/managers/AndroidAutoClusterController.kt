@@ -128,6 +128,9 @@ object AndroidAutoClusterController {
 
     fun isClusterRequested(): Boolean = clusterRequested.get()
 
+    /** Read-only: Maps on Android Auto is guiding. Other features may read it; AA never calls out. */
+    fun isNavigationActive(): Boolean = navigationActive.get()
+
     /**
      * The map shows only while the theme asked for it, AA is linked, Maps is guiding and no app
      * is on D1/D3. The map is drawn inside D3's Presentation, above anything on D1/D3, so it
@@ -166,7 +169,7 @@ object AndroidAutoClusterController {
 
     fun onNavigationUpdate(update: AndroidAutoNavigationTelemetry.Directions, nowMs: Long = SystemClock.elapsedRealtime()) {
         onNavigationActive(update.active, nowMs)
-        br.com.redesurftank.havalshisuku.navigation.CarPlayExperimentalHud.onAndroidAuto(update)
+        br.com.redesurftank.havalshisuku.hud.HudOverlayController.onDirections(update)
         publishDirections(update, nowMs, force = false)
         mainHandler.removeCallbacks(flushDirectionsRunnable)
         mainHandler.postDelayed(flushDirectionsRunnable, AndroidAutoNavigationTelemetry.THROTTLE_MS)
@@ -248,7 +251,7 @@ object AndroidAutoClusterController {
         lastNavigationActiveAtMs.set(0L)
         sessionStopSuppressed.set(false)
         detachSurface("session_stopped")
-        br.com.redesurftank.havalshisuku.navigation.CarPlayExperimentalHud.onAndroidAuto(AndroidAutoNavigationTelemetry.inactive())
+        br.com.redesurftank.havalshisuku.hud.HudOverlayController.onDirections(AndroidAutoNavigationTelemetry.inactive())
         directionsPublisher.reset()
         ServiceManager.getInstance().dispatchTelemetryOnly(
             AndroidAutoTelemetryKeys.DIRECTIONS,
