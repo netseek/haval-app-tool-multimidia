@@ -2,7 +2,9 @@
 """Bundle the complete Frida Java endpoint offline; never contact the head unit."""
 import argparse
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -13,6 +15,26 @@ from cold_passthrough_controller import (
 
 ROOT = Path(__file__).resolve().parent
 AGENT = ROOT / "agent"
+
+
+def _compiler_command() -> list:
+    """The pinned frida-compile. Windows can't exec npm's .bin shim, so run its CLI with node."""
+    if os.name != "nt":
+        return [str(AGENT / "node_modules/.bin/frida-compile")]
+    package = json.loads((AGENT / "node_modules/frida-compile/package.json").read_text(encoding="utf-8"))
+    cli = package["bin"] if isinstance(package["bin"], str) else package["bin"]["frida-compile"]
+    return [shutil.which("node") or "node", str(AGENT / "node_modules/frida-compile" / cli)]
+
+
+def _link_node_modules(link: Path) -> None:
+    """Symlink, or on Windows without the symlink privilege, a junction (needs none)."""
+    try:
+        link.symlink_to(AGENT / "node_modules", target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            raise
+        import _winapi
+        _winapi.CreateJunction(str(AGENT / "node_modules"), str(link))
 
 
 def build(output: Path, *, bridge_path: str = REMOTE_BRIDGE,
@@ -30,16 +52,16 @@ def build(output: Path, *, bridge_path: str = REMOTE_BRIDGE,
         if actual != expected:
             raise ValueError("Installed dependency differs from pinned version: " + name)
         versions[name] = actual
-    compiler = AGENT / "node_modules/.bin/frida-compile"
+    compiler = _compiler_command()
     source = (ROOT / "carplay_clean_map_endpoint.js").read_text(encoding="utf-8")
     entry = endpoint_agent_entry(source, bridge_path=bridge_path, status_mode=status_mode)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".bundle-", dir=AGENT) as temporary:
-        (Path(temporary) / "node_modules").symlink_to(AGENT / "node_modules", target_is_directory=True)
+        _link_node_modules(Path(temporary) / "node_modules")
         (Path(temporary) / "package.json").write_text('{"type":"module"}\n')
         entry_path = Path(temporary) / "agent.js"
         entry_path.write_text(entry, encoding="utf-8")
-        subprocess.run([str(compiler), str(entry_path), "-S", "-o", str(output)], check=True, cwd=temporary)
+        subprocess.run([*compiler, str(entry_path), "-S", "-o", str(output)], check=True, cwd=temporary)
     payload = output.read_bytes()
     validate_endpoint_module(payload)
     manifest = {
