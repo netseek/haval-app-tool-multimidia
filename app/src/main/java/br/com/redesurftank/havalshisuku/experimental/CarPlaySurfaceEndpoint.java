@@ -32,12 +32,22 @@ public final class CarPlaySurfaceEndpoint extends Binder implements AutoCloseabl
         this.token = sessionToken.clone();
     }
 
+    // The Binder driver sets TF_ACCEPT_FDS (0x10) unconditionally on the transaction so the reply
+    // may carry FDs (confirmed in field: flags=16 on the car). It is benign and must be accepted;
+    // the guard still rejects FLAG_ONEWAY (0x1) and every other/unknown flag bit.
+    static final int TF_ACCEPT_FDS = 0x10;
+
+    /** Whether the transaction flags are disallowed: any bit OTHER than TF_ACCEPT_FDS rejects. Pure/testable. */
+    static boolean transactionFlagsRejected(int flags) {
+        return (flags & ~TF_ACCEPT_FDS) != 0;
+    }
+
     @Override
     protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
         if (code != GRANT && code != REVOKE) {
             return super.onTransact(code, data, reply, flags);
         }
-        if (Binder.getCallingUid() != authorizedUid || reply == null || flags != 0 ||
+        if (Binder.getCallingUid() != authorizedUid || reply == null || transactionFlagsRejected(flags) ||
                 data.dataSize() > 16384) {
             throw new SecurityException("Unauthorized Surface transport");
         }
