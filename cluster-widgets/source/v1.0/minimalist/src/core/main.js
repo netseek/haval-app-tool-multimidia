@@ -102,6 +102,7 @@ function isProjectionMapDisplayActive() {
     return get('projectionMirrorInDash') === true ||
         get('carPlayInDash') === true ||
         get('aaClusterInDash') === true ||
+        get('carPlayClusterInDash') === true ||
         get('projectionPreparingD3') === true;
 }
 
@@ -1208,6 +1209,7 @@ async function initMinimalistBridge() {
     subscribe('carPlayInDash', render);
     subscribe('projectionMirrorInDash', render);
     subscribe('aaClusterInDash', render);
+    subscribe('carPlayClusterInDash', render);
     subscribe('projectionPreparingD3', render);
     subscribe('appInDash', render);
     subscribe('clusterBackground', render);
@@ -1235,6 +1237,17 @@ async function initMinimalistBridge() {
         setAaClusterMapEnabled(normalized === 'active');
     }
 
+    // Same request for CarPlay: the host answers with control('carPlayClusterInDash', ...).
+    let lastCarPlaySession = null;
+    function handleCarPlaySession(value) {
+        const normalized = String(value || '').trim().toLowerCase();
+        if (normalized === lastCarPlaySession) return;
+        lastCarPlaySession = normalized;
+        if (window.Android && typeof window.Android.setCarPlayClusterMapEnabled === 'function') {
+            window.Android.setCarPlayClusterMapEnabled(normalized === 'active');
+        }
+    }
+
     function parseNavigationDirections(raw) {
         if (raw == null || raw === '') return { active: false };
         if (typeof raw === 'object') return raw;
@@ -1246,10 +1259,12 @@ async function initMinimalistBridge() {
     }
 
     bridge.subscribe(
-        [KEYS.APP_ANDROID_AUTO_SESSION, KEYS.APP_NAVIGATION_DIRECTIONS, KEYS.APP_NAVIGATION_RADAR],
+        [KEYS.APP_ANDROID_AUTO_SESSION, KEYS.APP_CARPLAY_SESSION, KEYS.APP_NAVIGATION_DIRECTIONS, KEYS.APP_NAVIGATION_RADAR],
         (key, value) => {
             if (key === KEYS.APP_ANDROID_AUTO_SESSION) {
                 handleAndroidAutoSession(value);
+            } else if (key === KEYS.APP_CARPLAY_SESSION) {
+                handleCarPlaySession(value);
             } else if (key === KEYS.APP_NAVIGATION_DIRECTIONS) {
                 setState('navigationDirections', parseNavigationDirections(value));
             } else if (key === KEYS.APP_NAVIGATION_RADAR) {
@@ -1259,6 +1274,7 @@ async function initMinimalistBridge() {
         }
     );
     handleAndroidAutoSession(bridge.getCarData(KEYS.APP_ANDROID_AUTO_SESSION));
+    handleCarPlaySession(bridge.getCarData(KEYS.APP_CARPLAY_SESSION));
     setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
     setState('radarAlert', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
 

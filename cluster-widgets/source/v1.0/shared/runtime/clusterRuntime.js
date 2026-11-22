@@ -59,6 +59,7 @@ class MockCarState {
         this.cache.set('app.launcher.apps', '[]');
         this.cache.set('app.navigation.directions', '{"active":true,"street":"Av. Paulista","distance":"200 m","distance_m":200,"turn":"TURN_RIGHT","turn_id":103,"next_street":"","next_distance_m":null,"next_turn":null,"remaining_m":12300,"remaining_s":840}');
         this.cache.set('app.androidauto.session', 'stopped');
+        this.cache.set('app.carplay.session', 'stopped');
         
         // Media Mocks
         this.cache.set('app.media.state', 'playing');
@@ -237,6 +238,7 @@ if (isBrowser) {
                 "app.navigation.directions",
                 "app.navigation.radar",
                 "app.androidauto.session",
+                "app.carplay.session",
                 "app.media.state",
                 "app.media.title",
                 "app.media.artist",
@@ -253,6 +255,7 @@ if (isBrowser) {
                 "carPlayInDash",
                 "projectionMirrorInDash",
                 "aaClusterInDash",
+                "carPlayClusterInDash",
                 "projectionPreparingD3",
                 "projectionCardOverlayAllowed",
                 "warningActive",
@@ -340,6 +343,14 @@ if (isBrowser) {
             localStorage.setItem('pref_customBackgroundTypeD1', String(type || 'THEME'));
             localStorage.setItem('pref_customBackgroundValueD1', String(value || ''));
             localStorage.setItem('pref_enableCustomBackgroundD1', 'true');
+        },
+
+        setCarPlayClusterMapEnabled: (enabled) => {
+            const on = enabled === true || enabled === 'true';
+            console.log(`[Mock Bridge] setCarPlayClusterMapEnabled ${on}`);
+            if (typeof window.control === 'function') {
+                window.control('carPlayClusterInDash', on);
+            }
         },
 
         setAaClusterMapEnabled: (enabled) => {

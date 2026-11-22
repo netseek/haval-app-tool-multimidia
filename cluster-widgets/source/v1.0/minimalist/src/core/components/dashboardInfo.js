@@ -505,6 +505,7 @@ export function createDashboardInfo() {
         subscribe('projectionMirrorInDash', updateTbtStrip),
         subscribe('carPlayInDash', updateTbtStrip),
         subscribe('aaClusterInDash', updateTbtStrip),
+        subscribe('carPlayClusterInDash', updateTbtStrip),
         subscribe('projectionPreparingD3', updateTbtStrip),
         subscribe('clockTime', val => {
             clock.textContent = val;

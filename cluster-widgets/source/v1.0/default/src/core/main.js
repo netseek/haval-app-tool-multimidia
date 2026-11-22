@@ -43,6 +43,7 @@ function isProjectionMapDisplayActive() {
     return get('projectionMirrorInDash') === true ||
         get('carPlayInDash') === true ||
         get('aaClusterInDash') === true ||
+        get('carPlayClusterInDash') === true ||
         get('projectionPreparingD3') === true;
 }
 
@@ -473,6 +474,7 @@ subscribe('appInDash', render);
 subscribe('carPlayInDash', render);
 subscribe('projectionMirrorInDash', render);
 subscribe('aaClusterInDash', render);
+subscribe('carPlayClusterInDash', render);
 subscribe('projectionPreparingD3', render);
 subscribe('projectionCardOverlayAllowed', render);
 render();
@@ -803,6 +805,7 @@ async function initDecentralizedBridge() {
         "app.navigation.directions",
         "app.navigation.radar",
         "app.androidauto.session",
+        "app.carplay.session",
 
         "app.media.state",
         "app.media.title",
@@ -848,6 +851,18 @@ async function initDecentralizedBridge() {
     }
     handleAndroidAutoSession(bridge.getCarData(KEYS.APP_ANDROID_AUTO_SESSION));
 
+    // Same request for CarPlay: the host answers with control('carPlayClusterInDash', ...).
+    let lastCarPlaySession = null;
+    function handleCarPlaySession(value) {
+        const normalized = String(value || '').trim().toLowerCase();
+        if (normalized === lastCarPlaySession) return;
+        lastCarPlaySession = normalized;
+        if (window.Android && typeof window.Android.setCarPlayClusterMapEnabled === 'function') {
+            window.Android.setCarPlayClusterMapEnabled(normalized === 'active');
+        }
+    }
+    handleCarPlaySession(bridge.getCarData(KEYS.APP_CARPLAY_SESSION));
+
     bridge.subscribe(keysToSubscribe, (key, value) => {
         if (handleGraphTelemetry(key, value)) return;
 
@@ -865,6 +880,9 @@ async function initDecentralizedBridge() {
                 break;
             case "app.androidauto.session":
                 handleAndroidAutoSession(value);
+                break;
+            case "app.carplay.session":
+                handleCarPlaySession(value);
                 break;
             case "car.basic.total_odometer":
                 setState('odometer', val);
@@ -1094,6 +1112,7 @@ window.__havalProjectionDebug = function () {
         carPlayInDash: get('carPlayInDash'),
         projectionMirrorInDash: get('projectionMirrorInDash'),
         aaClusterInDash: get('aaClusterInDash'),
+        carPlayClusterInDash: get('carPlayClusterInDash'),
         projectionPreparingD3: get('projectionPreparingD3'),
         cardId: get('cardId'),
         screen: get('screen'),

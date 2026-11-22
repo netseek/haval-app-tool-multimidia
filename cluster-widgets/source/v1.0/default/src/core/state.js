@@ -54,6 +54,7 @@ var stateManager = new StateManager({
     carPlayInDash: false,
     projectionMirrorInDash: false,
     aaClusterInDash: false,
+    carPlayClusterInDash: false,
     projectionPreparingD3: false,
     projectionCardOverlayAllowed: false,
     clusterEnabled: true,

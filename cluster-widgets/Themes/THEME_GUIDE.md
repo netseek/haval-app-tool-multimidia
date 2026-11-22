@@ -284,6 +284,7 @@ Theme interactions occur via the global `window.Android` namespace and standard 
 | **Native masks** | `setNativeMasksConfig(jsonConfig)` | JS → Host | Advanced JSON override for native mask geometry/state. |
 | **Wallpaper** | `setClusterBackground(type, val)` | JS → Host | Sets Display-1 cluster background (`THEME`, `PRESET`, `IMAGE_URL`, `FILE`, `COLOR`). |
 | **Android Auto CLUSTER** | `setAaClusterMapEnabled(enabled)` | JS → Host | Additive. Shows/hides the phone CLUSTER map Surface on D3. MAIN AA stays on D0. Missing on older hosts — call only if `typeof window.Android.setAaClusterMapEnabled === 'function'`. |
+| **CarPlay CLUSTER** | `setCarPlayClusterMapEnabled(enabled)` | JS → Host | Additive, the CarPlay twin of the row above. Shows/hides the CarPlay map on D3; CarPlay's main screen stays on D0. Missing on older hosts — call only if `typeof window.Android.setCarPlayClusterMapEnabled === 'function'`. |
 | **Wallpaper** | `setThemeBackground(relativePath)` | JS → Host | Registers theme package wallpaper asset (e.g. `car-bg.png`). |
 | **Preferences** | `savePreference(key, val)` | JS → Host | Persists theme-scoped user configuration. |
 | **Preferences** | `getPreference(key, defaultVal): String` | JS → Host | Reads theme-scoped user configuration. |
@@ -301,6 +302,13 @@ Additive Android Auto CLUSTER telemetry (v1.0, no contract bump):
 - `app.navigation.directions` — JSON; keep `street` / `distance` / `turn`. Additive `remaining_s` (seconds) and `remaining_m` (metres). Additive `lanes`: one array per lane, left to right, of `{"s":shape,"h":bool}` arrows (`s` = Google `LaneDirection.Shape` 0–9, `h` = arrow the route uses); `[]` or missing means no lane guidance. The shared card renders it with `shared/tbt/tbtLanes.js`. Additive `exit_number` (roundabout exit to take, 1–20), `turn_angle` (degrees travelled around the ring from the entry, 1–360, 180 = straight across) and `roundabout_cw` (`true` clockwise / left-hand traffic, `false` counter-clockwise): `null` or missing unless `turn` is a `ROUNDABOUT*` token. The shared card draws the roundabout with its real exit via `roundaboutSvg` (`shared/tbt/tbtTurnIcons.js`), dim stubs for the exits passed first (count from `exit_number`, positions spread evenly) and the number in the ring; without `turn_angle` it keeps the static icon. Meaning per Google's AA protocol, a confirmar on the car. Inactive = `{"active":false}`.
 - `aaClusterInDash` — `control()` flag for the D3 CLUSTER Surface. Treat like `projectionMirrorInDash` for masks. Do not rewrite persisted `display`.
 - On disconnect (`session=stopped`) the host tears the Surface down. Call `setAaClusterMapEnabled(true)` again when the next session is `active`. Check the method exists before calling.
+
+Additive CarPlay CLUSTER telemetry (v1.0, no contract bump), the same flow as Android Auto:
+
+- `app.carplay.session` — `stopped` \| `active` from the OEM CarPlay link status. Call `setCarPlayClusterMapEnabled(session === 'active')`, deduplicated like the AA request.
+- `carPlayClusterInDash` — `control()` flag while the CarPlay map draws on D3. Treat exactly like `aaClusterInDash` (masks, layout, projection-active styling). Not the same as `carPlayInDash` (the whole CarPlay activity on D3).
+- CarPlay guidance arrives in the same `app.navigation.directions` key, text-only for now: `street` + `distance`, `turn` = `""`, no `turn_id` / `distance_m` / `lanes`. Do not draw an arrow for that shape; the shared `tbtCard` hides its maneuver glyph.
+- Only one projection guides at a time: the first to share navigation owns the HUD, the directions key and the D3 map until it stops.
 
 ### Trip A and Trip B telemetry
 

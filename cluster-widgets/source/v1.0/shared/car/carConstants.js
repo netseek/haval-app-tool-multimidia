@@ -56,6 +56,8 @@ export const KEYS = {
     APP_NAVIGATION_DIRECTIONS: "app.navigation.directions",
     APP_NAVIGATION_RADAR: "app.navigation.radar",
     APP_ANDROID_AUTO_SESSION: "app.androidauto.session",
+    // CarPlay's link, same active/stopped values (additive, v1).
+    APP_CARPLAY_SESSION: "app.carplay.session",
     
     // Media & Telephony
     APP_MEDIA_STATE: "app.media.state",

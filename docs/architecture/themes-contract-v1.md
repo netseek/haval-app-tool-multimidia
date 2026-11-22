@@ -199,6 +199,22 @@ These are additive. Existing themes that never subscribe or call the new method 
 | `aaClusterInDash` | boolean via `control()` | CLUSTER Surface under the theme WebView. Treat like `projectionMirrorInDash` for masks. Do **not** rewrite persisted `display`. |
 | `setAaClusterMapEnabled(boolean)` | — | Theme request to attach/tear down D3 CLUSTER Surface. MAIN stays on D0. |
 
+## Additive CarPlay CLUSTER keys (v1.0)
+
+The CarPlay twins of the Android Auto keys above (added 2026-11-22). They are additive: themes that never subscribe or call the method keep working, so no contract `v2.0`. Same request flow as Android Auto: ask on `session=active`, the host answers with the `InDash` flag once the map draws.
+
+| Key / method | Values | Notes |
+|---|---|---|
+| `app.carplay.session` | `stopped` \| `active` | CarPlay link, from the OEM CarPlay service's GET_LINK_STATUS (the read the dock uses). Debounced 5 s on drops. Also on `EVENT_CHANGED` / snapshot. |
+| `carPlayClusterInDash` | boolean via `control()` | The CarPlay map draws on D3 under the theme WebView. Treat exactly like `aaClusterInDash`. Do **not** rewrite persisted `display`. Different from `carPlayInDash`, which means the whole CarPlay activity moved to D3. |
+| `setCarPlayClusterMapEnabled(boolean)` | — | Theme request for the CarPlay map on D3. CarPlay's main screen stays on D0. Check `typeof window.Android.setCarPlayClusterMapEnabled === 'function'`: older hosts lack it. |
+
+Shared rules for both projections:
+
+- **One owner.** The first source to share navigation owns every navigation output: the HUD, `app.navigation.directions` and the D3 map (`NavigationOwnership`, see `docs/architecture/hud-guidance-arbitration.md`). While Android Auto guides, CarPlay's map and guidance wait, and vice versa.
+- **CarPlay guidance in `app.navigation.directions`.** CarPlay publishes the same v1 payload with `street` and `distance` only. `turn` is `""`, `turn_id`, `distance_m`, `remaining_*`, `eta` and `lanes` are absent or empty, because the maneuver codes are not confirmed yet. A theme must not draw an arrow for that text-only shape (no `turn`, no `turn_id`, no numeric `distance_m`). The shared `tbtCard` hides its maneuver glyph for it, like the HUD's text style.
+- **Map conditions on the host.** The map shows only while "Mapa no cluster" is on in the CarPlay card (default on; it also arms the CarPlay bridge at boot), the theme asked, CarPlay is linked and guiding, it owns navigation, CarPlay's main screen is on D0, and no app or safety UI holds D3.
+
 ### Versioning the external API
 
 Applies to what other apps consume: `EVENT_CHANGED` keys, the `ACTION_*` command broadcasts and their extras, and structured values (`haval.power.flow` is `v1|…`, `app.navigation.directions` carries `v`).
