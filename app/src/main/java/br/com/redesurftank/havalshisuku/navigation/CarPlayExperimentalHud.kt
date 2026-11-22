@@ -9,10 +9,10 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
-import br.com.redesurftank.havalshisuku.hud.HudGuidanceArbiter
-import br.com.redesurftank.havalshisuku.hud.HudOverlayController
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
+import br.com.redesurftank.havalshisuku.managers.NavigationOwnership
+import br.com.redesurftank.havalshisuku.managers.NavigationSource
 import java.util.concurrent.atomic.AtomicBoolean
 
 object CarPlayExperimentalHud {
@@ -99,7 +99,7 @@ object CarPlayExperimentalHud {
 
     /**
      * Main-thread-only gate for the independent cluster map controller (InstrumentProjector2).
-     * The HUD no longer uses it: who shows on the HUD is HudGuidanceArbiter's call.
+     * The HUD no longer uses it: who shows on the HUD is NavigationOwnership's call.
      */
     fun isAndroidAutoKnownInactive(nowMs: Long): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper())
@@ -152,12 +152,12 @@ object CarPlayExperimentalHud {
             "BINDING_MISSING" -> "Aguardando conexão do serviço CarPlay"
             "CP_DATA_MISSING", "CP_GUIDANCE_INELIGIBLE" -> "Aguardando orientação ativa do CarPlay"
             "CP_DATA_NOT_FRESH" -> "Aguardando dados recentes do CarPlay"
-            // The HUD keeps whichever source started guiding first (HudGuidanceArbiter).
+            // Navigation outputs keep whichever source started guiding first (NavigationOwnership).
             else -> "Texto do CarPlay oferecido ao HUD (a primeira navegação fica)"
         }
         if (next != published) {
             published = next
-            HudOverlayController.onDirections(next, HudGuidanceArbiter.Source.CARPLAY)
+            NavigationOwnership.offer(NavigationSource.CARPLAY, next)
         }
         if (captureId != null) {
             val signature = diagnostics.filterKeys { !it.endsWith("_age") }.toSortedMap().entries

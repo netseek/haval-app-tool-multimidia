@@ -28,7 +28,6 @@ object AndroidAutoClusterController {
     private const val STALL_RESTART_GAP_MS = 1_500L
 
     private val sessionDebouncer = AndroidAutoSessionTelemetry.Debouncer()
-    private val directionsPublisher = AndroidAutoNavigationTelemetry.Publisher()
     private val started = AtomicBoolean(false)
     private val clusterRequested = AtomicBoolean(false)
     private val navigationActive = AtomicBoolean(false)
@@ -87,7 +86,9 @@ object AndroidAutoClusterController {
         if (!started.compareAndSet(false, true)) return
         Log.i(TAG, "Starting Android Auto cluster session monitor")
         publishSession(AndroidAutoTelemetryKeys.SESSION_STOPPED, force = true)
-        publishDirections(AndroidAutoNavigationTelemetry.inactive(), SystemClock.elapsedRealtime(), force = true)
+        NavigationOwnership.publishInactiveAtStart()
+        // The map follows whoever shares navigation first; re-check when that changes.
+        NavigationOwnership.addOwnerListener { attachIfSessionAllows("navigation_owner") }
         mainHandler.removeCallbacks(sessionPollRunnable)
         mainHandler.post(sessionPollRunnable)
     }
@@ -134,11 +135,12 @@ object AndroidAutoClusterController {
     /**
      * The map shows only while the theme asked for it, AA is linked, Maps is guiding and no app
      * is on D1/D3. The map is drawn inside D3's Presentation, above anything on D1/D3, so it
-     * would otherwise cover the app.
+     * would otherwise cover the app. It also yields while another source owns navigation
+     * ([NavigationOwnership]: the first to share guidance wins).
      */
     private fun wantsOutput(): Boolean =
         clusterRequested.get() && isSessionActive() && navigationActive.get() &&
-            !secondaryAppActive.get()
+            !secondaryAppActive.get() && NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
 
     fun isSurfaceAttached(): Boolean = surfaceAttached.get()
 
@@ -169,13 +171,11 @@ object AndroidAutoClusterController {
 
     fun onNavigationUpdate(update: AndroidAutoNavigationTelemetry.Directions, nowMs: Long = SystemClock.elapsedRealtime()) {
         onNavigationActive(update.active, nowMs)
-        br.com.redesurftank.havalshisuku.hud.HudOverlayController.onDirections(update)
-        publishDirections(update, nowMs, force = false)
-        mainHandler.removeCallbacks(flushDirectionsRunnable)
-        mainHandler.postDelayed(flushDirectionsRunnable, AndroidAutoNavigationTelemetry.THROTTLE_MS)
+        // HUD and theme key, throttled as before; ignored while another source owns navigation.
+        NavigationOwnership.offer(NavigationSource.ANDROID_AUTO, update, nowMs)
     }
 
-    fun snapshotDirectionsJson(): String = directionsPublisher.lastJson()
+    fun snapshotDirectionsJson(): String = NavigationOwnership.lastDirectionsJson()
 
     /** Whether the cluster theme gets the turn-by-turn ([SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION]). */
     fun navigationShownOnTheme(): Boolean =
@@ -225,11 +225,6 @@ object AndroidAutoClusterController {
         }
     }
 
-    private val flushDirectionsRunnable = Runnable {
-        val json = directionsPublisher.flushPending(SystemClock.elapsedRealtime()) ?: return@Runnable
-        ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.DIRECTIONS, json)
-    }
-
     private fun publishSession(value: String, force: Boolean) {
         if (!force && value == lastSessionValue) return
         lastSessionValue = value
@@ -251,29 +246,10 @@ object AndroidAutoClusterController {
         lastNavigationActiveAtMs.set(0L)
         sessionStopSuppressed.set(false)
         detachSurface("session_stopped")
-        br.com.redesurftank.havalshisuku.hud.HudOverlayController.onDirections(AndroidAutoNavigationTelemetry.inactive())
-        directionsPublisher.reset()
-        ServiceManager.getInstance().dispatchTelemetryOnly(
-            AndroidAutoTelemetryKeys.DIRECTIONS,
-            AndroidAutoNavigationTelemetry.inactive().toJson()
-        )
+        // Clears the HUD and sends "no navigation" to themes at once, when AA owned navigation.
+        NavigationOwnership.offer(NavigationSource.ANDROID_AUTO, AndroidAutoNavigationTelemetry.inactive(), force = true)
         sessionDebouncer.reset()
         lastSessionValue = AndroidAutoTelemetryKeys.SESSION_STOPPED
-    }
-
-    private fun publishDirections(
-        update: AndroidAutoNavigationTelemetry.Directions,
-        nowMs: Long,
-        force: Boolean
-    ) {
-        val json = if (force) {
-            directionsPublisher.reset()
-            directionsPublisher.onUpdate(update, nowMs)
-                ?: update.toJson()
-        } else {
-            directionsPublisher.onUpdate(update, nowMs)
-        } ?: return
-        ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.DIRECTIONS, json)
     }
 
     private fun attachIfSessionAllows(source: String) {

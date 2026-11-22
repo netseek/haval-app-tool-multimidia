@@ -4,6 +4,8 @@ import br.com.redesurftank.havalshisuku.hud.HudOverlayModel.Config
 import br.com.redesurftank.havalshisuku.hud.HudOverlayModel.Layout
 import br.com.redesurftank.havalshisuku.hud.HudOverlayModel.TbtStyle
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
+import br.com.redesurftank.havalshisuku.managers.NavigationSource
+import br.com.redesurftank.havalshisuku.managers.NavigationSourceArbiter
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry.Directions
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry.LaneDirection
 import org.junit.Assert.assertEquals
@@ -20,12 +22,12 @@ import org.junit.Test
  *      TEXT is reachable ONLY for the CarPlay text-only shape (no maneuver + no numeric distance),
  *      so no normal or partial Android Auto guidance is ever diverted off its original HERO/
  *      COMPACT/FAR/AR path.
- *   2. Android Auto reaches the HUD directly: AndroidAutoClusterController calls
- *      HudOverlayController.onDirections exactly as before the port and never references CarPlay
- *      code. CarPlay is a second, tagged source; HudGuidanceArbiter keeps the HUD with whichever
- *      source shared guidance first (owner, 2026-11-12). These tests pin that an AA frame reaches
- *      the HUD unchanged, a live AA route is not taken over by CarPlay, and an AA stop still
- *      reaches the HUD's hide path.
+ *   2. Android Auto never goes through CarPlay code: AndroidAutoClusterController offers its
+ *      guidance to the neutral NavigationOwnership and never names CarPlay. CarPlay is a second,
+ *      tagged source; NavigationSourceArbiter gives every navigation output to whichever source
+ *      shared guidance first (owner, 2026-11-12). These tests pin that an AA frame comes out
+ *      unchanged, a live AA route is not taken over by CarPlay, and an AA stop still reaches the
+ *      HUD's hide path.
  */
 class AndroidAutoCarPlayRegressionTest {
 
@@ -97,7 +99,7 @@ class AndroidAutoCarPlayRegressionTest {
         assertNotEquals(TbtStyle.TEXT, HudOverlayModel.tbtFor(textOnly.copy(distanceM = 300), nav)!!.style)
     }
 
-    // ---- 2. Android Auto reaches the HUD without CarPlay code in between ----
+    // ---- 2. Android Auto reaches its outputs without CarPlay code in between ----
 
     private fun source(relative: String): String {
         for (prefix in listOf("src/main/java/", "app/src/main/java/")) {
@@ -107,11 +109,14 @@ class AndroidAutoCarPlayRegressionTest {
         throw AssertionError("Missing checkout source: $relative")
     }
 
-    @Test fun `AndroidAutoClusterController calls the HUD directly and never CarPlay code`() {
+    @Test fun `AndroidAutoClusterController offers to the neutral owner and never names CarPlay`() {
         val controller = source("br/com/redesurftank/havalshisuku/managers/AndroidAutoClusterController.kt")
         assertFalse("AA must not depend on CarPlay code", controller.contains("CarPlay"))
-        assertTrue(controller.contains("HudOverlayController.onDirections(update)"))
-        assertTrue(controller.contains("HudOverlayController.onDirections(AndroidAutoNavigationTelemetry.inactive())"))
+        assertFalse("AA must not depend on CarPlay code", controller.contains("CARPLAY"))
+        assertTrue(controller.contains("NavigationOwnership.offer(NavigationSource.ANDROID_AUTO, update, nowMs)"))
+        assertTrue(controller.contains(
+            "NavigationOwnership.offer(NavigationSource.ANDROID_AUTO, AndroidAutoNavigationTelemetry.inactive(), force = true)"))
+        assertTrue(controller.contains("NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)"))
     }
 
     private val aa = Directions(active = true, street = "Av. Brasil", distance = "250 m", distanceM = 250,
@@ -119,23 +124,23 @@ class AndroidAutoCarPlayRegressionTest {
     private val carPlayText = Directions(active = true, street = "Rua das Flores", distance = "300 m")
 
     @Test fun `an AA frame reaches the HUD unchanged`() {
-        val arbiter = HudGuidanceArbiter()
-        val shown = arbiter.offer(HudGuidanceArbiter.Source.ANDROID_AUTO, aa)
+        val arbiter = NavigationSourceArbiter()
+        val shown = arbiter.offer(NavigationSource.ANDROID_AUTO, aa)
         assertTrue(shown === aa)
         assertEquals(aa.toJson(), shown!!.toJson())
     }
 
     @Test fun `a live AA route is not taken over by CarPlay starting later`() {
-        val arbiter = HudGuidanceArbiter()
-        arbiter.offer(HudGuidanceArbiter.Source.ANDROID_AUTO, aa)
-        assertNull(arbiter.offer(HudGuidanceArbiter.Source.CARPLAY, carPlayText))
-        assertNull(arbiter.offer(HudGuidanceArbiter.Source.CARPLAY, AndroidAutoNavigationTelemetry.inactive()))
-        assertEquals(HudGuidanceArbiter.Source.ANDROID_AUTO, arbiter.owner)
+        val arbiter = NavigationSourceArbiter()
+        arbiter.offer(NavigationSource.ANDROID_AUTO, aa)
+        assertNull(arbiter.offer(NavigationSource.CARPLAY, carPlayText))
+        assertNull(arbiter.offer(NavigationSource.CARPLAY, AndroidAutoNavigationTelemetry.inactive()))
+        assertEquals(NavigationSource.ANDROID_AUTO, arbiter.owner)
     }
 
     @Test fun `an AA stop still reaches the HUD hide path`() {
-        val arbiter = HudGuidanceArbiter()
-        arbiter.offer(HudGuidanceArbiter.Source.ANDROID_AUTO, aa)
-        assertFalse(arbiter.offer(HudGuidanceArbiter.Source.ANDROID_AUTO, AndroidAutoNavigationTelemetry.inactive())!!.active)
+        val arbiter = NavigationSourceArbiter()
+        arbiter.offer(NavigationSource.ANDROID_AUTO, aa)
+        assertFalse(arbiter.offer(NavigationSource.ANDROID_AUTO, AndroidAutoNavigationTelemetry.inactive())!!.active)
     }
 }

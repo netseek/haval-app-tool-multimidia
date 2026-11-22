@@ -11,6 +11,8 @@ import android.view.WindowManager
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.listeners.IDataChanged
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
+import br.com.redesurftank.havalshisuku.managers.NavigationOwnership
+import br.com.redesurftank.havalshisuku.managers.NavigationSource
 import br.com.redesurftank.havalshisuku.managers.PowerFlowMapper
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.models.CarConstants
@@ -70,9 +72,7 @@ object HudOverlayController {
     /** Latest active guidance, kept [TBT_HIDE_DEBOUNCE_MS] past its end; null = no route. */
     private var navDirections: AndroidAutoNavigationTelemetry.Directions? = null
     /** The source [navDirections] came from. */
-    private var navSource: HudGuidanceArbiter.Source? = null
-    /** Which navigation source the HUD shows: the first to share guidance keeps it. */
-    private val guidance = HudGuidanceArbiter()
+    private var navSource: NavigationSource? = null
     private var demoDirections: AndroidAutoNavigationTelemetry.Directions? = null
     /** Normal host: a window-manager overlay on the HUD display, no activity behind it. */
     private var overlay: HudOverlayView? = null
@@ -144,21 +144,11 @@ object HudOverlayController {
     }
 
     /**
-     * Turn-by-turn guidance. Android Auto (AndroidAutoClusterController) uses the default
-     * [source]; CarPlay passes [HudGuidanceArbiter.Source.CARPLAY]. The first source to share
-     * guidance keeps the HUD until it stops ([HudGuidanceArbiter]). Any thread.
+     * Turn-by-turn guidance, already decided by [NavigationOwnership] (the first source to share
+     * guidance owns the HUD). [source] is where [update] came from. Any thread.
      */
-    fun onDirections(
-        incoming: AndroidAutoNavigationTelemetry.Directions,
-        source: HudGuidanceArbiter.Source = HudGuidanceArbiter.Source.ANDROID_AUTO
-    ) {
+    fun onDirections(update: AndroidAutoNavigationTelemetry.Directions, source: NavigationSource) {
         main.post {
-            val ownerBefore = guidance.owner
-            val update = guidance.offer(source, incoming) ?: return@post
-            if (guidance.owner != ownerBefore) {
-                ClusterPersistentEventLogger.log("hud_guidance_owner",
-                    mapOf("from" to (ownerBefore?.name ?: "NONE"), "to" to (guidance.owner?.name ?: "NONE")))
-            }
             if (!update.active) {
                 // Arm once; repeated inactive updates must not keep pushing the hide out.
                 if (navDirections != null && !tbtHidePending) {
@@ -170,10 +160,10 @@ object HudOverlayController {
             tbtHidePending = false
             main.removeCallbacks(hideTbtRunnable)
             // Another source's last cue says nothing about this one's distance or step.
-            val previous = navDirections.takeIf { navSource == guidance.owner }
+            val previous = navDirections.takeIf { navSource == source }
             navDistanceStale = HudOverlayModel.distanceStale(previous, update, navDistanceStale)
             navDirections = update
-            navSource = guidance.owner
+            navSource = source
             roundaboutStep(update)?.let { step ->
                 if (update.distanceM != previous?.distanceM || step != roundaboutStep(previous)) {
                     ClusterPersistentEventLogger.log("aa_nav_rb_distance", mapOf("m" to update.distanceM, "text" to update.distance, "step" to step))

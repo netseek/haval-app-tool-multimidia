@@ -4,7 +4,7 @@ import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
 
 /**
  * CarPlay's side of the HUD: which CarPlay guidance is fresh and from the live capture. It does
- * not decide between CarPlay and Android Auto; the HUD does (HudGuidanceArbiter, first to share
+ * not decide between CarPlay and Android Auto; NavigationOwnership does (first to share
  * guidance wins). The Android Auto observation kept here only feeds [isAndroidAutoKnownInactive],
  * the gate for the CarPlay map on the cluster.
  */
@@ -108,7 +108,7 @@ class CarPlayHudPolicy {
     fun diagnostic(nowMs: Long, hostAndroidAutoActive: Boolean = false): Map<String, Any> {
         val next = snapshot(nowMs)
         val inactive = isAndroidAutoKnownInactive(nowMs, hostAndroidAutoActive)
-        // Reason for CarPlay's own offer; whether the HUD shows it is HudGuidanceArbiter's call.
+        // Reason for CarPlay's own offer; whether it is shown is NavigationOwnership's call.
         val reason = when {
             !enabled -> "EXPERIMENT_DISABLED"
             capture == null -> "CAPTURE_MISSING"
