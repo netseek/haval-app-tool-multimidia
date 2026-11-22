@@ -296,6 +296,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private var lastAppInDashJsKey: String? = null
     private var lastProjectionPreparingD3: Boolean? = null
     private var lastAaClusterInDash: Boolean? = null
+    private var lastCarPlayClusterInDash: Boolean? = null
     private var lastProjectionCardOverlayAllowed: Boolean? = null
     private var lastHealthyCarPlayD3AtMs = 0L
     private var lastCarPlayD3HoldLogAtMs = 0L
@@ -799,11 +800,18 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         return AndroidAutoClusterController.isSurfaceAttached()
     }
 
+    /** The CarPlay map is drawing on D3 (CarPlayClusterController / CarPlayCleanMapCoordinator). */
+    private fun isCarPlayClusterInDash(): Boolean = CarPlayCleanMapCoordinator.mapLive
+
+    /** A projection map (Android Auto or CarPlay) covers D3: same layout rules for both. */
+    private fun isClusterMapInDash(): Boolean = isAaClusterInDash() || isCarPlayClusterInDash()
+
     private fun isCachedProjectionActive(): Boolean {
         return lastCarPlayInDash == true ||
                 lastProjectionMirrorInDash == true ||
                 lastProjectionPreparingD3 == true ||
                 lastAaClusterInDash == true ||
+                lastCarPlayClusterInDash == true ||
                 isProjectionPreparingD3()
     }
 
@@ -812,6 +820,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         lastProjectionMirrorInDash = null
         lastProjectionPreparingD3 = null
         lastAaClusterInDash = null
+        lastCarPlayClusterInDash = null
         lastProjectionCardOverlayAllowed = null
     }
 
@@ -819,7 +828,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             carPlayInDash: Boolean = isCarPlayInDash(),
             projectionMirrorInDash: Boolean = isProjectionMirrorInDash(),
             projectionPreparingD3: Boolean = isProjectionPreparingD3(),
-            aaClusterInDash: Boolean = isAaClusterInDash()
+            aaClusterInDash: Boolean = isClusterMapInDash()
     ): Boolean {
         return carPlayInDash || projectionMirrorInDash || projectionPreparingD3 || aaClusterInDash
     }
@@ -912,7 +921,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     projectionMirrorInDash = false,
                     projectionPreparingD3 = false,
                     usedFastPath = true,
-                    aaClusterInDash = isAaClusterInDash()
+                    aaClusterInDash = isClusterMapInDash()
             )
         }
 
@@ -923,7 +932,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 projectionMirrorInDash = projectionMirrorInDash,
                 projectionPreparingD3 = projectionPreparingD3,
                 usedFastPath = false,
-                aaClusterInDash = isAaClusterInDash()
+                aaClusterInDash = isClusterMapInDash()
         )
     }
 
@@ -1064,6 +1073,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             force: Boolean = false
     ) {
         val aaClusterInDash = isAaClusterInDash()
+        val carPlayClusterInDash = isCarPlayClusterInDash()
+        val sendCarPlayCluster = force || lastCarPlayClusterInDash != carPlayClusterInDash
         val sendCarPlay = force || lastCarPlayInDash != carPlayInDash
         val sendProjectionMirror = force || lastProjectionMirrorInDash != projectionMirrorInDash
         val sendProjectionPreparing = force || lastProjectionPreparingD3 != projectionPreparingD3
@@ -1110,6 +1121,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         if (sendAaCluster) {
             evaluateJsIfReady(webView, "control('aaClusterInDash', $aaClusterInDash)")
             lastAaClusterInDash = aaClusterInDash
+        }
+        if (sendCarPlayCluster) {
+            evaluateJsIfReady(webView, "control('carPlayClusterInDash', $carPlayClusterInDash)")
+            lastCarPlayClusterInDash = carPlayClusterInDash
         }
 
         // May the card menu be drawn over the projection? Only a card-backed menu has
@@ -1462,12 +1477,12 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                                 prepareDisplay3AppHole(bounds, reason = "PREPARE_DISPLAY3_APP_HOLE")
                             }
                         }
-                        ServiceManagerEventType.AA_CLUSTER_SURFACE -> {
-                            val enabled = args.getOrNull(0) as? Boolean ?: false
-                            // The map draws above the native masks, so it needs no mask hole;
+                        ServiceManagerEventType.AA_CLUSTER_SURFACE,
+                        ServiceManagerEventType.CARPLAY_CLUSTER_SURFACE -> {
+                            // Either map draws above the native masks, so it needs no mask hole;
                             // this only tells the theme the map covers both sides.
                             updateVirtualClusterVisibility(
-                                    reason = "AA_CLUSTER_SURFACE",
+                                    reason = event.name,
                                     forceNativeMaskRefresh = true
                             )
                         }
@@ -1608,15 +1623,16 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         carPlayCleanMapSlotLease = CarPlayCleanMapCoordinator.attachSlot(
             slot,
             CarPlaySecondaryClusterHost.SnapshotProvider {
-                val now = SystemClock.elapsedRealtime()
                 val tasks = CarPlayCleanMapCoordinator.currentTaskObservation()
                 CarPlayClusterHostPolicy.Snapshot(
                     tasks.observedAtElapsedMs,
                     slot.display?.displayId ?: -1,
                     CarPlayCleanMapCoordinator.isExperimentEnabled(),
                     carPlayCleanMapSlot === slot && slot.parent === root,
-                    br.com.redesurftank.havalshisuku.navigation.CarPlayExperimentalHud.isAndroidAutoKnownInactive(now) &&
-                        !AndroidAutoClusterController.isSessionActive() &&
+                    // First source to share navigation wins (NavigationOwnership); wait for
+                    // Android Auto's map to leave D3 before drawing over it.
+                    br.com.redesurftank.havalshisuku.managers.NavigationOwnership.mayShowMap(
+                        br.com.redesurftank.havalshisuku.managers.NavigationSource.CARPLAY) &&
                         !AndroidAutoClusterController.isSurfaceAttached(),
                     tasks.carPlayOnMain,
                     !isWarningActive && !hvacNativePanelActive && !avmNativePreviewActive,
@@ -2217,6 +2233,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         updates["projectionMirrorInDash"] = projectionMirrorInDash.toString()
         updates["projectionPreparingD3"] = projectionPreparingD3.toString()
         updates["aaClusterInDash"] = isAaClusterInDash().toString()
+        updates["carPlayClusterInDash"] = isCarPlayClusterInDash().toString()
         updates["warningActive"] = isWarningActive.toString()
         updates["warningDismissed"] = isWarningDismissed.toString()
         // cardId is deliberately NOT in this map: batchEvaluateJs would emit it as
@@ -3237,7 +3254,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         // WebView, so doing the expensive probe first made the theme wait seconds
         // to learn that an app had left the cluster. Compute coverage and tell the
         // theme first; do the projection/overlay bookkeeping afterwards.
-        if (projectionMirrorInDash || projectionPreparingD3 || isAaClusterInDash()) {
+        if (projectionMirrorInDash || projectionPreparingD3 || isClusterMapInDash()) {
             isLeftCovered = true
             isRightCovered = true
         }
@@ -3398,7 +3415,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         applyProjectorViewVisibility(
                 projectorVisible,
                 overlayBypassActive,
-                carPlayInDash || projectionMirrorInDash || projectionPreparingD3 || isAaClusterInDash()
+                carPlayInDash || projectionMirrorInDash || projectionPreparingD3 || isClusterMapInDash()
         )
 
         pushProjectionStateToWebView(carPlayInDash, projectionMirrorInDash, projectionPreparingD3)

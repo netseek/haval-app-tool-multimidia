@@ -533,6 +533,18 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
     }
 
     /**
+     * Theme → native: show or hide the CarPlay map on display 3 (additive, v1). Same contract as
+     * [setAaClusterMapEnabled]: ask on `app.carplay.session` = active; it does not persist across
+     * disconnects. The map shows only while CarPlay is guiding and owns navigation.
+     */
+    @JavascriptInterface
+    fun setCarPlayClusterMapEnabled(enabled: Boolean) {
+        Log.w(TAG, "setCarPlayClusterMapEnabled enabled=$enabled")
+        br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController
+            .setClusterMapEnabled(enabled, "theme")
+    }
+
+    /**
      * Theme → native: show or hide the Android Auto CLUSTER map on display 3.
      * MAIN Android Auto stays on display 0. Does not persist across disconnects.
      */
@@ -660,6 +672,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "carPlayInDash",
             "projectionMirrorInDash",
             "aaClusterInDash",
+            "carPlayClusterInDash",
             "projectionPreparingD3",
             "projectionCardOverlayAllowed",
             "warningActive",

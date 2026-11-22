@@ -16,6 +16,8 @@ public enum ServiceManagerEventType {
     PREPARE_DISPLAY3_APP_HOLE,
     /** Boolean — CLUSTER Surface under the theme WebView is shown or torn down. */
     AA_CLUSTER_SURFACE,
+    /** Boolean — CarPlay map on D3 started or stopped drawing (same handling as AA_CLUSTER_SURFACE). */
+    CARPLAY_CLUSTER_SURFACE,
     DISMISS_WARNING,
     RAW_KEY_EVENT
 }

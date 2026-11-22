@@ -31,6 +31,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 object CarPlayBridgeBootstrapManager {
     private const val TAG = "CarPlayBridgeBoot"
     private const val ENABLED = "carplayBridgeAutomaticEnabled"
+    /** "Mapa do CarPlay no cluster": on by default, like Android Auto's "Mapa no cluster" (owner, 2026-11-22). */
+    const val AUTOMATIC_DEFAULT = true
     private const val INPUT = "/data/local/tmp/impulse-carplay-input"
     private const val GATE = "persist.haval.carplay.experimental_cold_hook"
     private const val SERVICE_MD5 = "b61f0e4d63535a2ef447be559211697b"
@@ -86,7 +88,7 @@ object CarPlayBridgeBootstrapManager {
     private fun prefs() = requireNotNull(context).getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
     @JvmStatic fun isAutomaticEnabled(): Boolean = runCatching {
         (context ?: App.getDeviceProtectedContext()).getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
-            .getBoolean(ENABLED, false)
+            .getBoolean(ENABLED, AUTOMATIC_DEFAULT)
     }.getOrDefault(false)
 
     @JvmStatic fun start(base: Context) {
@@ -105,6 +107,7 @@ object CarPlayBridgeBootstrapManager {
     @JvmStatic fun setAutomaticEnabled(base: Context, enabled: Boolean) {
         context = base.createDeviceProtectedStorageContext()
         prefs().edit().putBoolean(ENABLED, enabled).commit()
+        br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController.settingChanged()
         start(base)
         if (enabled && !inFlight.get()) {
             safety = Safety()

@@ -1,0 +1,37 @@
+package br.com.redesurftank.havalshisuku.navigation
+
+/**
+ * When the CarPlay map on display 3 is wanted: the same rules as Android Auto's map
+ * (AndroidAutoClusterController.wantsOutput), with CarPlay's inputs. Pure.
+ */
+object CarPlayMapDemandPolicy {
+    data class Inputs(
+        /** "Mapa no cluster" in the CarPlay card (it also arms the bridge at boot). */
+        val settingOn: Boolean,
+        /** The theme asked (`setCarPlayClusterMapEnabled(true)`). */
+        val requested: Boolean,
+        /** `app.carplay.session` = active. */
+        val sessionActive: Boolean,
+        /** CarPlay is guiding. */
+        val navigating: Boolean,
+        /** No other source owns navigation (first to share wins). */
+        val mayShowMap: Boolean
+    )
+
+    enum class Action { SHOW, KEEP, HIDE_AFTER_DEBOUNCE, HIDE_NOW }
+
+    fun wanted(inputs: Inputs): Boolean = with(inputs) {
+        settingOn && requested && sessionActive && navigating && mayShowMap
+    }
+
+    /**
+     * [shown]: the map is currently wanted. A navigation gap alone (re-routing) hides only after
+     * the debounce, like Android Auto; any other reason hides at once.
+     */
+    fun decide(inputs: Inputs, shown: Boolean): Action = when {
+        wanted(inputs) -> if (shown) Action.KEEP else Action.SHOW
+        !shown -> Action.KEEP
+        inputs.copy(navigating = true).let(::wanted) -> Action.HIDE_AFTER_DEBOUNCE
+        else -> Action.HIDE_NOW
+    }
+}
