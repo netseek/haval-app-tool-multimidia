@@ -2,6 +2,8 @@ import { div, span } from '../utils/createElement.js';
 import {
     TBT_TURN_GLYPHS,
     TBT_TURN_SVGS,
+    TBT_TURN_ANGLES,
+    angledTurnSvg,
     formatArrivalClock,
     formatRemainingDistance,
     formatTripEta,
@@ -76,7 +78,8 @@ export function createTbtCard() {
         const dynamic = turn === 'ROUNDABOUT'
             ? roundaboutSvg(exitAngle, clockwise === true, readExitNumber(exitNumber))
             : '';
-        const svg = dynamic || TBT_TURN_SVGS[turn];
+        const svg = dynamic || TBT_TURN_SVGS[turn] ||
+            (TBT_TURN_ANGLES[turn] != null ? angledTurnSvg(TBT_TURN_ANGLES[turn]) : '');
         if (svg) {
             glyph.classList.add('is-svg');
             glyph.innerHTML = svg;
