@@ -641,6 +641,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "app.display.3.active_app_icon",
             "app.launcher.apps",
             "app.androidauto.session",
+            "app.carplay.session",
             "app.navigation.directions",
             "app.navigation.radar",
             "app.media.state",

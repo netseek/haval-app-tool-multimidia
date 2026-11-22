@@ -11,8 +11,6 @@ import android.util.Log
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
-import br.com.redesurftank.havalshisuku.managers.NavigationOwnership
-import br.com.redesurftank.havalshisuku.managers.NavigationSource
 import java.util.concurrent.atomic.AtomicBoolean
 
 object CarPlayExperimentalHud {
@@ -153,12 +151,11 @@ object CarPlayExperimentalHud {
             "CP_DATA_MISSING", "CP_GUIDANCE_INELIGIBLE" -> "Aguardando orientação ativa do CarPlay"
             "CP_DATA_NOT_FRESH" -> "Aguardando dados recentes do CarPlay"
             // Navigation outputs keep whichever source started guiding first (NavigationOwnership).
-            else -> "Texto do CarPlay oferecido ao HUD (a primeira navegação fica)"
+            else -> "Orientação do CarPlay recebida (o HUD segue o monitor contínuo)"
         }
-        if (next != published) {
-            published = next
-            NavigationOwnership.offer(NavigationSource.CARPLAY, next)
-        }
+        // Diagnostic only now: CarPlayNavigationMonitor is the single CarPlay source for the HUD
+        // and themes. Offering here too would add a second, 5 s-expiring CarPlay feed.
+        if (next != published) published = next
         if (captureId != null) {
             val signature = diagnostics.filterKeys { !it.endsWith("_age") }.toSortedMap().entries
                 .joinToString("|") { "${it.key}=${it.value}" }

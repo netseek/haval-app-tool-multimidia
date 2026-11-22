@@ -666,6 +666,7 @@ public class ServiceManager {
         timeInitialized = SystemClock.uptimeMillis();
         AndroidAutoClusterController.INSTANCE.start();
         br.com.redesurftank.havalshisuku.services.AndroidAutoNavigationMonitor.INSTANCE.start(context);
+        br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.INSTANCE.start(context);
 
         Log.w(TAG, "Starting SimulatorGateway");
         try {
@@ -1274,6 +1275,7 @@ public class ServiceManager {
         servicesInitialized = true;
         AndroidAutoClusterController.INSTANCE.start();
         br.com.redesurftank.havalshisuku.services.AndroidAutoNavigationMonitor.INSTANCE.start(context);
+        br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.INSTANCE.start(context);
         br.com.redesurftank.havalshisuku.hud.HudOverlayController.INSTANCE.start();
         br.com.redesurftank.havalshisuku.radar.RadarManager.INSTANCE.start();
         synchronized (pendingTasks) {

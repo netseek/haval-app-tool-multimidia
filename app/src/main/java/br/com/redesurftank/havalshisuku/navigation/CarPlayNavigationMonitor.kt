@@ -1,0 +1,286 @@
+package br.com.redesurftank.havalshisuku.navigation
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Binder
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.IInterface
+import android.os.Parcel
+import android.os.SystemClock
+import android.util.Log
+import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
+import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
+import br.com.redesurftank.havalshisuku.managers.AndroidAutoTelemetryKeys
+import br.com.redesurftank.havalshisuku.managers.NavigationOwnership
+import br.com.redesurftank.havalshisuku.managers.NavigationSource
+import br.com.redesurftank.havalshisuku.managers.ServiceManager
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * The CarPlay counterpart of AndroidAutoNavigationMonitor, always on: binds the OEM CarPlay
+ * service, subscribes to route guidance and offers it to [NavigationOwnership] exactly like
+ * Android Auto does, so the HUD and the theme key follow the first source to share navigation.
+ * Also publishes `app.carplay.session` from the service's link status.
+ *
+ * CarPlay reports street + distance only (no confirmed maneuver yet, see CarPlayHudPolicy):
+ * the HUD draws its text style and themes get a v1 payload with an empty `turn`.
+ * Read-only towards the OEM: subscribe/unsubscribe and a link-status read, nothing else.
+ */
+object CarPlayNavigationMonitor {
+    private const val TAG = "CarPlayNavMonitor"
+    private const val SERVICE_PACKAGE = "com.ts.carplay"
+    private const val SERVICE_CLASS = "com.ts.carplay.CarPlayService"
+    private const val SERVICE_DESCRIPTOR = "com.ts.carplay.common.aidl.ICarPlayService"
+    private const val CALLBACK_DESCRIPTOR = "com.ts.carplay.common.aidl.IRouteGuidanceUpdateCallback"
+    private const val TRANSACTION_SUBSCRIBE = 7
+    private const val TRANSACTION_UNSUBSCRIBE = 8
+    private const val CALLBACK_GUIDANCE_UPDATE = 1
+    private const val TRANSACTION_GET_LINK_STATUS = 29
+    private const val LINK_STATUS_ACTIVATED = 2
+    /** Same silence limit as Android Auto (AndroidAutoNavigationMonitor.STALE_GUIDANCE_MS). */
+    private const val STALE_GUIDANCE_MS = 60_000L
+    /** Same cadence as Android Auto's session poll. */
+    private const val LINK_POLL_MS = 1_500L
+    /** The 5-minute capture test unsubscribes its own callback; re-assert ours now and then. */
+    private const val RESUBSCRIBE_MS = 30_000L
+
+    private val thread = HandlerThread("CarPlayNavMonitor").apply { start() }
+    private val worker = Handler(thread.looper)
+    private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val session = CarPlaySessionTracker()
+
+    // Worker thread only.
+    private var context: Context? = null
+    private var started = false
+    private var binding: Binding? = null
+    private var generation = 0L
+    private var failures = 0
+    private var lastOffered: AndroidAutoNavigationTelemetry.Directions = AndroidAutoNavigationTelemetry.inactive()
+
+    @Volatile var navigationActive: Boolean = false
+        private set
+    @Volatile private var sessionValue: String = AndroidAutoTelemetryKeys.SESSION_STOPPED
+
+    fun currentSessionValue(): String = sessionValue
+    fun isSessionActive(): Boolean = sessionValue == AndroidAutoTelemetryKeys.SESSION_ACTIVE
+
+    /** Session or navigation changed. Called on the monitor thread. */
+    fun addStateListener(listener: () -> Unit) {
+        stateListeners += listener
+    }
+
+    fun start(context: Context) {
+        val app = context.applicationContext
+        worker.post {
+            if (started) return@post
+            started = true
+            this.context = app
+            publishSession(force = true)
+            bind()
+            worker.post(linkPoll)
+        }
+    }
+
+    private val linkPoll = object : Runnable {
+        override fun run() {
+            val linked = binding?.takeIf { it.subscribed }?.let { readLinkStatus(it) }
+            if (session.onLinkStatus(linked, SystemClock.elapsedRealtime())) publishSession(force = false)
+            worker.postDelayed(this, LINK_POLL_MS)
+        }
+    }
+
+    private val staleGuidance = Runnable {
+        Log.w(TAG, "No CarPlay guidance for $STALE_GUIDANCE_MS ms; clearing")
+        offer(AndroidAutoNavigationTelemetry.inactive(), force = false)
+    }
+
+    private val resubscribe = object : Runnable {
+        override fun run() {
+            binding?.takeIf { it.subscribed }?.let { transactCallback(it, TRANSACTION_SUBSCRIBE) }
+            worker.postDelayed(this, RESUBSCRIBE_MS)
+        }
+    }
+
+    private class Binding(val number: Long, val uid: Int) {
+        var requested = false
+        var binder: IBinder? = null
+        var subscribed = false
+        val callback = GuidanceCallback(this)
+        val death = IBinder.DeathRecipient { worker.post { lost(this, "binder_died") } }
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                worker.post { connected(this@Binding, service) }
+            }
+            override fun onServiceDisconnected(name: ComponentName?) {
+                worker.post { lost(this@Binding, "service_disconnected") }
+            }
+            override fun onBindingDied(name: ComponentName?) {
+                worker.post { lost(this@Binding, "binding_died") }
+            }
+            override fun onNullBinding(name: ComponentName?) {
+                worker.post { lost(this@Binding, "null_binding") }
+            }
+        }
+    }
+
+    private fun bind() {
+        val ctx = context ?: return
+        try {
+            val uid = ctx.packageManager.getApplicationInfo(SERVICE_PACKAGE, 0).uid
+            val active = Binding(++generation, uid)
+            binding = active
+            active.requested = ctx.bindService(
+                Intent().setComponent(ComponentName(SERVICE_PACKAGE, SERVICE_CLASS)), active.connection, 0)
+            if (!active.requested) lost(active, "bind_refused")
+        } catch (error: Exception) {
+            binding?.let { release(it) }
+            retry("bind_error_${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun connected(active: Binding, remote: IBinder?) {
+        if (binding !== active) return
+        if (remote == null) { lost(active, "missing_binder"); return }
+        try {
+            require(remote.interfaceDescriptor == SERVICE_DESCRIPTOR) { "unexpected service descriptor" }
+            active.binder = remote
+            remote.linkToDeath(active.death, 0)
+            active.subscribed = transactCallback(active, TRANSACTION_SUBSCRIBE)
+            require(active.subscribed) { "subscription refused" }
+            failures = 0
+            worker.removeCallbacks(resubscribe)
+            worker.postDelayed(resubscribe, RESUBSCRIBE_MS)
+            ClusterPersistentEventLogger.log("carplay_nav_monitor", mapOf("state" to "subscribed", "generation" to active.number))
+        } catch (error: Exception) {
+            Log.w(TAG, "CarPlay guidance subscription failed", error)
+            lost(active, "subscribe_${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun transactCallback(active: Binding, transaction: Int): Boolean {
+        val data = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(SERVICE_DESCRIPTOR)
+            data.writeStrongBinder(active.callback)
+            active.binder?.transact(transaction, data, null, IBinder.FLAG_ONEWAY) == true
+        } catch (error: Exception) {
+            false
+        } finally {
+            data.recycle()
+        }
+    }
+
+    private fun readLinkStatus(active: Binding): Boolean? {
+        val binder = active.binder ?: return null
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(SERVICE_DESCRIPTOR)
+            if (!binder.transact(TRANSACTION_GET_LINK_STATUS, data, reply, 0)) return null
+            reply.readException()
+            reply.readInt() == LINK_STATUS_ACTIVATED
+        } catch (error: Exception) {
+            null
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    private fun release(active: Binding) {
+        if (binding === active) binding = null
+        if (active.subscribed) {
+            transactCallback(active, TRANSACTION_UNSUBSCRIBE)
+            active.subscribed = false
+        }
+        runCatching { active.binder?.unlinkToDeath(active.death, 0) }
+        if (active.requested) {
+            runCatching { context?.unbindService(active.connection) }
+            active.requested = false
+        }
+        active.binder = null
+        worker.removeCallbacks(resubscribe)
+    }
+
+    private fun lost(active: Binding, reason: String) {
+        if (binding !== active) return
+        release(active)
+        offer(AndroidAutoNavigationTelemetry.inactive(), force = true)
+        retry(reason)
+    }
+
+    private fun retry(reason: String) {
+        failures = minOf(failures + 1, 4)
+        val delay = minOf(15_000L * failures, 60_000L)
+        Log.w(TAG, "CarPlay service unavailable ($reason); retry in ${delay}ms")
+        ClusterPersistentEventLogger.log("carplay_nav_monitor", mapOf("state" to "retry", "reason" to reason, "retryMs" to delay))
+        worker.postDelayed({ if (binding == null) bind() }, delay)
+    }
+
+    private fun onGuidance(owner: Binding, raw: RawCarPlayGuidance?) {
+        if (binding !== owner) return
+        val directions = CarPlayHudPolicy.textDirections(raw)
+        worker.removeCallbacks(staleGuidance)
+        if (directions.active) worker.postDelayed(staleGuidance, STALE_GUIDANCE_MS)
+        offer(directions, force = false)
+    }
+
+    private fun offer(directions: AndroidAutoNavigationTelemetry.Directions, force: Boolean) {
+        val wasActive = navigationActive
+        if (!force && directions == lastOffered) return
+        lastOffered = directions
+        navigationActive = directions.active
+        NavigationOwnership.offer(NavigationSource.CARPLAY, directions, force = force)
+        if (wasActive != directions.active) {
+            if (!directions.active) worker.removeCallbacks(staleGuidance)
+            ClusterPersistentEventLogger.log("carplay_navigation", mapOf("active" to directions.active))
+            notifyState()
+        }
+    }
+
+    private fun publishSession(force: Boolean) {
+        val value = if (session.active) AndroidAutoTelemetryKeys.SESSION_ACTIVE else AndroidAutoTelemetryKeys.SESSION_STOPPED
+        if (!force && value == sessionValue) return
+        sessionValue = value
+        ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.CARPLAY_SESSION, value)
+        ClusterPersistentEventLogger.log("carplay_session", mapOf("value" to value))
+        if (!session.active) offer(AndroidAutoNavigationTelemetry.inactive(), force = true)
+        notifyState()
+    }
+
+    private fun notifyState() {
+        for (listener in stateListeners) runCatching { listener() }.onFailure { Log.e(TAG, "State listener failed", it) }
+    }
+
+    private class GuidanceCallback(private val owner: Binding) : Binder() {
+        init {
+            attachInterface(object : IInterface {
+                override fun asBinder(): IBinder = this@GuidanceCallback
+            }, CALLBACK_DESCRIPTOR)
+        }
+
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            if (code == INTERFACE_TRANSACTION) {
+                reply?.writeString(CALLBACK_DESCRIPTOR)
+                return true
+            }
+            if (code != CALLBACK_GUIDANCE_UPDATE) return super.onTransact(code, data, reply, flags)
+            if (Binder.getCallingUid() != owner.uid) return true
+            val parsed = runCatching {
+                require(data.dataAvail() <= CarPlayGuidanceParcel.MAX_BYTES + 512) { "oversized transaction" }
+                data.enforceInterface(CALLBACK_DESCRIPTOR)
+                CarPlayGuidanceReader.read(CarPlayGuidanceParcel(data))
+            }
+            if (parsed.isFailure) {
+                Log.w(TAG, "Unreadable CarPlay guidance callback", parsed.exceptionOrNull())
+                return true
+            }
+            worker.post { onGuidance(owner, parsed.getOrNull()) }
+            return true
+        }
+    }
+}
