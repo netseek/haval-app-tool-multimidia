@@ -114,8 +114,16 @@ class LegacyBootstrapLifecycleGuardTest(unittest.TestCase):
         body = function_source(self.manager, "deferPatchProcessReload")
         self.assertLess(body.index("CarPlayBridgeBootstrapManager.isAutomaticEnabled()"),
                         body.index("sh(bridgeMappingProbe)"))
-        self.assertIn('"automatic_bootstrap_owner"', body)
+        # A mapped bridge always keeps its host; an unknown state preserves processes.
+        self.assertIn('"bridge-map-present" -> "bridge_mapped"', body)
         self.assertIn('else -> "bridge_state_unknown"', body)
+        # An idle automatic bridge no longer defers the boot patch reload (that left CarPlay
+        # unpatched): it arms the cold gate first, and only an in-flight attempt still defers.
+        idle = body.split('"bridge-map-clear" -> {', 1)[1].split('else -> "bridge_state_unknown"', 1)[0]
+        self.assertIn('if (!automaticEnabled) return false', idle)
+        self.assertIn('CarPlayBridgeBootstrapManager.prepareForPatchReload(appContext, reason)) return false', idle)
+        self.assertIn('"automatic_bootstrap_in_flight"', idle)
+        self.assertNotIn('"automatic_bootstrap_owner"', body)
 
     def parent_dac_commands(self, parents):
         install = function_source(self.bootstrap, "installPayload")

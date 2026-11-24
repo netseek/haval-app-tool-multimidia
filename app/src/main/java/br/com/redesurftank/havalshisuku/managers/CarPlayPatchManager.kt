@@ -377,17 +377,21 @@ object CarPlayPatchManager {
             Log.w(TAG, "[$reason] Bridge bootstrap state unavailable; preserving CarPlay processes", e)
             return true
         }
-        val cause = if (automaticEnabled) {
-            "automatic_bootstrap_owner"
-        } else {
-            // A manual bridge can remain pinned even while automatic preparation
-            // is disabled. Never drop its OEM process or injector ownership here.
-            val mappingState = sh(bridgeMappingProbe).trim()
-            when (mappingState) {
-                "bridge-map-clear" -> return false
-                "bridge-map-present" -> "bridge_mapped"
-                else -> "bridge_state_unknown"
+        // A bridge mapped into the current host (manual or automatic) owns it: never drop it.
+        val mappingState = sh(bridgeMappingProbe).trim()
+        val cause = when (mappingState) {
+            "bridge-map-present" -> "bridge_mapped"
+            "bridge-map-clear" -> {
+                if (!automaticEnabled) return false
+                // The automatic bridge is idle on this host. Keep the normal patch reload, so
+                // the HVAC/camera patches always load, and arm the cold gate first: the restarted
+                // host then waits cold for the bridge. Deferring here instead left CarPlay
+                // unpatched for the whole boot on a unit whose first host is never cold.
+                val appContext = br.com.redesurftank.App.getDeviceProtectedContext()
+                if (CarPlayBridgeBootstrapManager.prepareForPatchReload(appContext, reason)) return false
+                "automatic_bootstrap_in_flight"
             }
+            else -> "bridge_state_unknown"
         }
         Log.w(TAG, "[$reason] Deferring CarPlay patch process reload: $cause")
         ClusterPersistentEventLogger.log(

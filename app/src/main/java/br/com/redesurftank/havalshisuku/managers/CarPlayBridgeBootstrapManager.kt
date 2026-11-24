@@ -124,6 +124,38 @@ object CarPlayBridgeBootstrapManager {
         }
     }
 
+    /**
+     * CarPlayPatchManager is about to do its existing boot patch reload (restart the OEM CarPlay
+     * host so the mounted, patched service loads). Arm the cold gate first: the restarted host then
+     * waits in CarPlayService.onCreate(), before its CarPlay libraries load, for up to 10 s, and the
+     * bridge can cold-attach to it (the .149 cold path, no phone-idle requirement). This is how the
+     * bridge gets a cold host on this unit, whose first host starts from the stock APK before
+     * Impulse mounts the patch.
+     *
+     * Returns false when the reload must wait: an attempt owns the current host. Runs the root
+     * commands on the bridge worker so they never race its own shell; bounded so a busy worker
+     * cannot stall the patch reload (then the reload proceeds without the gate).
+     */
+    @JvmStatic fun prepareForPatchReload(base: Context, reason: String): Boolean {
+        context = context ?: base.createDeviceProtectedStorageContext()
+        if (!isAutomaticEnabled()) return true
+        if (inFlight.get()) return false
+        val circuitOpen = payload?.revision?.let { prefs().getString("cpBridgeCircuitRevision", "") == it } == true
+        val armed = if (circuitOpen) false else runCatching {
+            worker.submit(java.util.concurrent.Callable {
+                val existing = root.run("getprop $GATE").trim()
+                if (!existing.matches(Regex("[a-f0-9]{32}"))) {
+                    root.run("setprop $GATE ${UUID.randomUUID().toString().replace("-", "")}")
+                }
+                nextReadyCheckAt = 0
+                true
+            }).get(8, TimeUnit.SECONDS)
+        }.getOrDefault(false)
+        ClusterPersistentEventLogger.log("carplay_cold_gate_for_reload", mapOf(
+            "reason" to reason, "armed" to armed, "circuit_open" to circuitOpen))
+        return !inFlight.get()
+    }
+
     @JvmStatic fun resetFailureCircuit(base: Context) {
         context = base.createDeviceProtectedStorageContext()
         start(base) // published/unknown mappings still cannot be replaced by a reset
@@ -153,6 +185,11 @@ object CarPlayBridgeBootstrapManager {
             }
         }
     }
+
+    /** Diagnostics only: how long after the OEM host started (kernel starttime, boot clock). */
+    private fun processAgeMs(identity: Identity): Long = runCatching {
+        SystemClock.elapsedRealtime() - identity.start * 1000L / Os.sysconf(OsConstants._SC_CLK_TCK)
+    }.getOrDefault(-1L)
 
     private fun report(state: String, message: String) {
         mutableStatus.value = Status(isAutomaticEnabled(), state, message)
@@ -297,6 +334,10 @@ object CarPlayBridgeBootstrapManager {
                     .putString("cpBridgeReadyRevision", bundle.revision)
                     .putString("cpBridgeAttemptPhase", "ready").commit()
                 report("ready", "Bridge preparada para esta sessão")
+                if (prefs().getString("cpBridgeReadyLogged", "") != id.key) {
+                    prefs().edit().putString("cpBridgeReadyLogged", id.key).apply()
+                    ClusterPersistentEventLogger.log("carplay_bridge_ready", mapOf("pid" to id.pid))
+                }
                 nextReadyCheckAt = SystemClock.elapsedRealtime() + 30_000
                 refreshClientsOnce(bundle, id)
             }
@@ -676,6 +717,9 @@ object CarPlayBridgeBootstrapManager {
 
     private fun attempt(bundle: Payload, before: Observation, action: Policy.Action) {
         val original = before.id ?: return
+        ClusterPersistentEventLogger.log("carplay_bridge_attempt", mapOf(
+            "action" to action.name, "pid" to original.pid, "cold" to before.cold,
+            "elapsed_since_start_ms" to processAgeMs(original)))
         val attemptTicket = UUID.randomUUID().toString()
         val initialColdProof = if (action == Policy.Action.COLD_ATTACH && before.cold == true &&
             before.visualEvidenceKnown && !before.cpVisual && !before.aaVisual) {
@@ -785,6 +829,8 @@ object CarPlayBridgeBootstrapManager {
                 UUID.randomUUID().toString().replace("-", ""),
                 CarPlayResidentProof.rootTimeout(coldBudget.releaseDeadlineMs, SystemClock.elapsedRealtime()))
             check(SystemClock.elapsedRealtime() < coldBudget.releaseDeadlineMs) { "Cold gate release completed after its deadline" }
+            ClusterPersistentEventLogger.log("carplay_bridge_gate_released", mapOf(
+                "pid" to identity.pid, "elapsed_since_start_ms" to processAgeMs(identity)))
             recoverAttempt(bundle, observe(bundle, minimal = true))
             return
         } catch (error: Exception) {
@@ -860,6 +906,8 @@ object CarPlayBridgeBootstrapManager {
 
     private fun failAttempt(bundle: Payload, error: Exception) {
         Log.e(TAG, "Automatic preparation stopped; published owners are preserved", error)
+        ClusterPersistentEventLogger.log("carplay_bridge_attempt_failed", mapOf(
+            "error" to error.javaClass.simpleName, "message" to error.message.orEmpty().take(160)))
         CarPlayBootstrapRoot.rawFailure(error)?.let { raw -> runCatching {
             // Private, bounded evidence only. Raw console output never enters the
             // shared safety packet, preferences, public events or user-facing text.
