@@ -183,3 +183,20 @@ Next:
 4. Propose the referee to Rafael on PR #16.
 
 Commands run: `:app:testDebugUnitTest` (see CHANGELOG-AI), Python guard tests.
+
+## CarPlay via the Android Auto approach — 2026-11-24 (local `integration/carplay-v10`, not pushed)
+
+State on the car (192.168.33.x via HAVAL_SEEK):
+- Debug build of 1f0c9930+ installed 11-22 18:36. Themes Minimalist 1.0.11 and ApexGT 1.0.20 were pushed into files/themes. Default 1.4.51 is only in the next APK.
+- **The CarPlay bridge pref is OFF on the car** (carplayBridgeAutomaticEnabled=false), set by hand. See the blocker below.
+
+Blocker found on the car (cold boot 11-22 18:38):
+- com.ts.carplay maps its AirPlay libs at process start (pid start ~11.8 s; libs loaded by the bridge's first decision at 22 s), so it is never "cold" for the bridge.
+- The paired iPhone keeps a DCM record, so quiescence is false (DCM_RECORD_NOT_RETAINED) and the bridge waits forever (CARPLAY_NOT_KNOWN_INACTIVE).
+- Meanwhile CarPlayPatchManager defers its boot reload to the bridge (automatic_bootstrap_owner), so CarPlay runs that boot without the v14 HVAC/camera patches. With the code default true, this would happen every boot.
+- Fix direction (not implemented): let the bridge piggyback the patch manager's existing boot restart. Arm the cold gate (opt-in nonce), then restart under the patch manager's current conditions, so the new CarPlay process waits at the gate and the bridge attaches cold. Or fall back to the normal reload when the bridge has not started an attempt within N s. Until then, the code default should be false.
+
+Next:
+1. Decide the default and the boot fix (above).
+2. Test with a SIM iPhone: carplay_session, carplay_navigation, navigation_owner CARPLAY, HUD TEXT, theme TBT text, carplay_cluster_map_wanted.
+3. Proposed follow-up: theme-agnostic TBT, so Telas can enable it and set size, position and style.

@@ -92,3 +92,13 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Tests: new `HudGuidanceArbiterTest` (9). `CarPlayHudPolicyTest`: AA-priority cases moved to the arbiter, and map-gate cases now assert the gate. `AndroidAutoCarPlayRegressionTest` section 2 pins direct AA→HUD (source contract + arbiter).
 - Validation (Windows, JBR 21): `:app:testDebugUnitTest` 999 tests, 988 passed, 1 skipped, 11 failed. All 11 also fail on the pre-change baseline and are Windows-only: 10 CarPlay tests need `/bin/sh`, and 1 steering source-hash test is hit by the CRLF checkout (the LF blob matches the pin). Python guards `test_carplay_aa_observer_guards` 3/3 and the new preflight-recovery guard pass (with an `os.geteuid` stub and PYTHONUTF8=1).
 - Not done: APK build (NDK auto-installed; CMake/npm/Frida asset generation not run yet), and no on-car test.
+
+## 2026-11-22..24 — CarPlay the Android Auto way (local integration/carplay-v10)
+
+- d279a95e: embedded the cold-gate TsCarPlayService (md5 b61f0e4d…) that PR #16 had omitted. The bridge's service check now passes on the car.
+- da34a720: managers/NavigationOwnership. The first source to share navigation owns the HUD, app.navigation.directions and the D3 map. With AA alone the theme sequence is unchanged (NavigationOwnershipCoreTest replays old vs new).
+- 4ee7924f: CarPlayNavigationMonitor, always on, mirrors AndroidAutoNavigationMonitor. It sends guidance to the owner and publishes app.carplay.session from the OEM GET_LINK_STATUS.
+- 1f0c9930: CarPlayClusterController + CarPlayMapDemandPolicy (AA rules: setting, theme request, session, navigation, owner, 5 s debounce). Persistent demand in CarPlayCleanMapCoordinator; carPlayClusterInDash in the projector; "Mapa no cluster" in the CarPlay card (code default true).
+- cbc416d8 / fc7fe0bd: themes Default 1.4.51, Minimalist 1.0.11 and ApexGT 1.0.20. They request the CarPlay map and treat carPlayClusterInDash like aaClusterInDash. The shared tbtCard hides the glyph for text-only guidance and draws slight/sharp/keep/off-ramp turns at the HUD angles.
+- Validation: :app:testDebugUnitTest 1014 tests, all pass except the same 11 Windows-only failures. ApexGT npm run check passes. On the car: install + AOT, cold boot healthy, MOUNT_EARLY all 11/12. AA navigation on 11-24 06:35–06:48 went through NavigationOwnership (navigation_owner AA→NONE). Minimalist 1.0.11 had no console errors and no watchdog reloads.
+- Not verified: the CarPlay map and HUD text with a real iPhone route (the test iPhone has no SIM, so it can't navigate over wireless CarPlay), and whether the AA map was on D3 on 11-24 (no durable trace).
