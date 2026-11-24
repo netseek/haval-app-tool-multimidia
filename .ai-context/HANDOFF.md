@@ -200,3 +200,10 @@ Next:
 1. Decide the default and the boot fix (above).
 2. Test with a SIM iPhone: carplay_session, carplay_navigation, navigation_owner CARPLAY, HUD TEXT, theme TBT text, carplay_cluster_map_wanted.
 3. Proposed follow-up: theme-agnostic TBT, so Telas can enable it and set size, position and style.
+
+### Update 2026-11-24 18:30 — bridge boot handoff
+
+- 4b48ceaa (installed 07:40): an idle automatic bridge no longer defers the boot patch reload. It arms `persist.haval.carplay.experimental_cold_hook` first (`prepareForPatchReload`).
+- Car start at 18:11 proved it: the gate was armed, the patch reload ran (patches loaded; host 3902→7259), and the restarted host was **cold**. The bridge chose COLD_ATTACH, but it saw the host only at +5.5 s, and the attempt failed with "Conservative cold startup window expired" (proof deadline = start + 9 s). That failure opened the circuit for this revision.
+- 71eafe40 (built, NOT installed; it includes the HUD session's 60d8dd6f): a 200 ms boost tick after arming, the md5 re-check skipped when already verified this boot, and durable `carplay_bridge_step` timings.
+- To test: when parked, install + AOT + `pm grant ... ACCESS_FINE_LOCATION`. Then reset the circuit with `am broadcast -a br.com.redesurftank.havalshisuku.CONFIGURE_CARPLAY_BRIDGE -n br.com.redesurftank.havalshisuku/.broadcastReceivers.CarPlayBridgeBootstrapReceiver --ez extra_enabled true --ez extra_retry true`. The next car start is the test; read `carplay_bridge_*` events. The HUD session holds the car until "car released".
