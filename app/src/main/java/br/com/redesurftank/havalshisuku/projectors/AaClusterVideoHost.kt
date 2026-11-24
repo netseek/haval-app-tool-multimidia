@@ -24,6 +24,7 @@ import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.api.AaClusterProtocol
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
 import br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
+import br.com.redesurftank.havalshisuku.streams.ImpulseStreams
 import br.com.redesurftank.havalshisuku.managers.ClusterSurfaceOutput
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import java.lang.ref.WeakReference
@@ -71,6 +72,31 @@ object AaClusterVideoHost {
     private var lastFrameAtMs = 0L
 
     fun lastFrameAtMs(): Long = lastFrameAtMs
+
+    /** GPU tee (ImpulseStreams): a decoded frame reached the tee. Called on its GL thread. */
+    internal fun markFrame() {
+        lastFrameAtMs = SystemClock.elapsedRealtime()
+    }
+
+    /**
+     * Tee mode: AA's decoder writes into ImpulseStreams' GL texture, and this view is one of the
+     * tee's outputs (the hub's map widgets are the others). Decided once per process.
+     */
+    fun isTeeMode(): Boolean = ImpulseStreams.teeEnabled()
+
+    /**
+     * Tee mode: make sure the decoder's output (the tee input) exists and the controller has it.
+     * It does not depend on the D3 view, so a hub widget can have the map while D3 hides it.
+     * Main thread.
+     */
+    fun ensureTeeOutput() {
+        if (!isTeeMode()) return
+        val tee = ImpulseStreams.mapInput() ?: return
+        if (output === tee) return
+        output = tee
+        generation++
+        AndroidAutoClusterController.onSurfaceAvailable(tee, generation)
+    }
 
     /** Re-reads [mapBounds] (theme bounds changed). Any thread. */
     fun refreshWindow() {
@@ -228,6 +254,10 @@ object AaClusterVideoHost {
 
     /** Capacity can return after an old terminal ACK; no polling or forced release. */
     private fun adoptPendingConsumer() {
+        if (isTeeMode()) {
+            ensureTeeOutput()
+            return
+        }
         val view = textureView ?: return
         val owner = view.surfaceTextureListener as? TextureOwner ?: return
         if (owner.adoptIfPossible()) {
@@ -243,6 +273,8 @@ object AaClusterVideoHost {
         var owned: ClusterSurfaceOutput? = null
             private set
         private var currentTexture: SurfaceTexture? = null
+        /** This view's texture is a tee output (drawn by ImpulseStreams), never the decoder's. */
+        private var teeLocal = false
 
         fun adoptIfPossible(): Boolean {
             if (view !== textureView || owned != null) return false
@@ -258,11 +290,20 @@ object AaClusterVideoHost {
             currentTexture = texture
             applyStreamTransform(view)
             if (view !== textureView) return
+            if (isTeeMode()) {
+                // The tee draws into us; the decoder's output is the tee input.
+                teeLocal = true
+                ImpulseStreams.fanout.addLocalMapOutput(texture)
+                ensureTeeOutput()
+                return
+            }
             adoptPendingConsumer()
         }
         override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, newWidth: Int, newHeight: Int) {
             if (texture !== currentTexture || view !== textureView) return
             applyStreamTransform(view)
+            // Tee: we set the buffer size ourselves and the decoder never sees this surface.
+            if (teeLocal) return
             if (width != newWidth || height != newHeight) {
                 width = newWidth
                 height = newHeight
@@ -271,6 +312,16 @@ object AaClusterVideoHost {
             }
         }
         override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+            if (teeLocal && texture === currentTexture) {
+                // Only a tee output went away: the stream (and any hub widget) carries on. Release
+                // the texture once the GL thread has stopped drawing into it, not before.
+                teeLocal = false
+                currentTexture = null
+                ImpulseStreams.fanout.removeLocalMapOutput(texture) {
+                    mainHandler.post { runCatching { texture.release() } }
+                }
+                return false
+            }
             val matchesCurrent = texture === currentTexture
             val retiring = owned?.takeIf { it.texture === texture }
                 ?: ClusterSurfaceOutput.retained(texture)

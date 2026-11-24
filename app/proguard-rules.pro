@@ -24,3 +24,7 @@
     public static *** isLoggable(...);
     public static *** getStackTraceString(...);
 }
+
+# Shizuku loads the camera feed user service by class name (streams/CameraSource.args).
+-keep class br.com.redesurftank.havalshisuku.streams.CameraFeedService { public <init>(); public *; }
+-keep class br.com.redesurftank.havalshisuku.streams.ICameraFeedService** { *; }
