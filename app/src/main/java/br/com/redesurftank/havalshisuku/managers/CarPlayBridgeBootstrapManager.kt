@@ -61,6 +61,25 @@ object CarPlayBridgeBootstrapManager {
     private var preflightEnvironment: CarPlayResidentProof.Environment? = null
     private var preflightRevision: String? = null
     private var verifiedServiceBoot: String? = null
+    // Worker thread. After the gate is armed for a patch reload, tick fast until the restarted
+    // host is seen and an attempt starts: the cold window is only 10 s from its start.
+    private var boostUntilElapsed = 0L
+    private var attemptsStarted = 0L
+    private val boost = object : Runnable {
+        override fun run() {
+            if (SystemClock.elapsedRealtime() >= boostUntilElapsed || inFlight.get()) return
+            val startedBefore = attemptsStarted
+            try {
+                nextReadyCheckAt = 0
+                tick()
+            } catch (error: Exception) {
+                Log.w(TAG, "Boosted preparation check deferred", error)
+            }
+            if (attemptsStarted == startedBefore && SystemClock.elapsedRealtime() < boostUntilElapsed && !inFlight.get()) {
+                worker.schedule(this, 200, TimeUnit.MILLISECONDS)
+            }
+        }
+    }
     private var nextReadyCheckAt = 0L
     private var lastWaitSignature: String? = null // worker-only; log evidence changes, not every poll
     // Worker-confined. Keep a pending nonce until its lease expires, allowing the peer to finish.
@@ -148,6 +167,10 @@ object CarPlayBridgeBootstrapManager {
                     root.run("setprop $GATE ${UUID.randomUUID().toString().replace("-", "")}")
                 }
                 nextReadyCheckAt = 0
+                // One boost chain per reload: the patch manager asks several times per reload.
+                val boostIdle = SystemClock.elapsedRealtime() >= boostUntilElapsed
+                boostUntilElapsed = SystemClock.elapsedRealtime() + 12_000
+                if (boostIdle) worker.schedule(boost, 200, TimeUnit.MILLISECONDS)
                 true
             }).get(8, TimeUnit.SECONDS)
         }.getOrDefault(false)
@@ -717,9 +740,12 @@ object CarPlayBridgeBootstrapManager {
 
     private fun attempt(bundle: Payload, before: Observation, action: Policy.Action) {
         val original = before.id ?: return
+        attemptsStarted++
         ClusterPersistentEventLogger.log("carplay_bridge_attempt", mapOf(
             "action" to action.name, "pid" to original.pid, "cold" to before.cold,
             "elapsed_since_start_ms" to processAgeMs(original)))
+        fun step(name: String, identity: Identity) = ClusterPersistentEventLogger.log("carplay_bridge_step",
+            mapOf("step" to name, "pid" to identity.pid, "elapsed_since_start_ms" to processAgeMs(identity)))
         val attemptTicket = UUID.randomUUID().toString()
         val initialColdProof = if (action == Policy.Action.COLD_ATTACH && before.cold == true &&
             before.visualEvidenceKnown && !before.cpVisual && !before.aaVisual) {
@@ -740,7 +766,10 @@ object CarPlayBridgeBootstrapManager {
             report("preparing", "Preparando a conexão com o cluster")
             // Mount-only work belongs to the existing patch manager. Never start a
             // cold attempt against a different/unmounted service APK.
-            check(root.run("md5sum /vendor/app/TsCarPlayService/TsCarPlayService.apk").trim().startsWith(SERVICE_MD5))
+            // Same boot already verified by tick(); a reinstall restarts this process and clears it.
+            if (verifiedServiceBoot != original.boot) {
+                check(root.run("md5sum /vendor/app/TsCarPlayService/TsCarPlayService.apk").trim().startsWith(SERVICE_MD5))
+            }
             // A root-owned atomic marker also survives app death and transport timeouts.
             root.run("mkdir -p ${q("$ROOT/attempts")}; chmod 700 ${q("$ROOT/attempts")}; " +
                 "mkdir ${q(attemptMarker(bundle, original.key))} || exit 1; " +
@@ -749,6 +778,7 @@ object CarPlayBridgeBootstrapManager {
             val nonce = existing.takeIf { it.matches(Regex("[a-f0-9]{32}")) } ?: UUID.randomUUID().toString().replace("-", "")
             root.run("setprop $GATE $nonce")
             repeat(8) { if (File(INPUT, "safety.json").isFile) return@repeat; Thread.sleep(100) }
+            step("gate_and_safety", original)
             if (action == Policy.Action.COLD_RESTART) {
                 requireFreshSafety(original)
                 val checked = observe(bundle)
@@ -777,7 +807,9 @@ object CarPlayBridgeBootstrapManager {
             }
             val identity = requireNotNull(current.id)
             check(current.cold == true && (action == Policy.Action.COLD_ATTACH || identity != original))
+            step("host_found", identity)
             val coldProof = refreshColdAttachProof(bundle, identity, action)
+            step("cold_proof", identity)
             synchronized(safetyWriteLock) {
                 activeAttempt = ActiveAttempt(identity, attemptTicket, action, coldProof)
             }
@@ -804,8 +836,10 @@ object CarPlayBridgeBootstrapManager {
                 chown 1000:1000 ${q("$run/cold-launcher.js")}; chmod 400 ${q("$run/cold-launcher.js")}
                 test "§(sha256sum ${q("$run/cold-launcher.js")} | cut -d' ' -f1)" = ${q(sha(launcher))}
             """))
+            step("launcher_staged", identity)
             requireFreshSafety(identity)
             launch(bundle, identity, "$run/cold-launcher.js", "$run/native-injector.log", coldBudget.proofDeadlineMs)
+            step("launched", identity)
             val proof = awaitResident(bundle, identity, "native", coldBudget.proofDeadlineMs, starting = true)
             check(CarPlayResidentProof.nativeArmed(proof) || CarPlayResidentProof.nativeInstalled(proof)) {
                 "Native resident peer not prepared before gate release"
