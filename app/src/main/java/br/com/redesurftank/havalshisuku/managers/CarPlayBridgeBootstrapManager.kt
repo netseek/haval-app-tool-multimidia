@@ -63,7 +63,9 @@ object CarPlayBridgeBootstrapManager {
     private var verifiedServiceBoot: String? = null
     // Worker thread. After the gate is armed for a patch reload, tick fast until the restarted
     // host is seen and an attempt starts: the cold window is only 10 s from its start.
-    private var boostUntilElapsed = 0L
+    @Volatile private var boostUntilElapsed = 0L
+    /** Boot the gate is known armed in (set here, or by a successful release). Cleared with the gate. */
+    @Volatile private var gateArmedBoot: String? = null
     private var attemptsStarted = 0L
     private val boost = object : Runnable {
         override fun run() {
@@ -137,7 +139,7 @@ object CarPlayBridgeBootstrapManager {
             // Revoke the file consumed by native code immediately, even if the worker is busy.
             runCatching { writeSafetyPacket(JSONObject().put("eligible", false)) }
             worker.execute {
-            runCatching { root.run("setprop $GATE ''") }
+            runCatching { root.run("setprop $GATE ''") }.also { gateArmedBoot = null }
             report("disabled", "Preparo automático desativado; a sessão atual é preservada")
             }
         }
@@ -160,23 +162,35 @@ object CarPlayBridgeBootstrapManager {
         if (!isAutomaticEnabled()) return true
         if (inFlight.get()) return false
         val circuitOpen = payload?.revision?.let { prefs().getString("cpBridgeCircuitRevision", "") == it } == true
+        val boot = runCatching { File("/proc/sys/kernel/random/boot_id").readText().trim() }.getOrDefault("")
+        // The patch manager asks several times per reload. Arm through the worker once per boot and
+        // answer the rest from this cache, so the worker stays free for the fast host checks.
+        if (!circuitOpen && boot.isNotEmpty() && gateArmedBoot == boot) {
+            startBoost()
+            return !inFlight.get()
+        }
         val armed = if (circuitOpen) false else runCatching {
             worker.submit(java.util.concurrent.Callable {
                 val existing = root.run("getprop $GATE").trim()
                 if (!existing.matches(Regex("[a-f0-9]{32}"))) {
                     root.run("setprop $GATE ${UUID.randomUUID().toString().replace("-", "")}")
                 }
-                nextReadyCheckAt = 0
-                // One boost chain per reload: the patch manager asks several times per reload.
-                val boostIdle = SystemClock.elapsedRealtime() >= boostUntilElapsed
-                boostUntilElapsed = SystemClock.elapsedRealtime() + 12_000
-                if (boostIdle) worker.schedule(boost, 200, TimeUnit.MILLISECONDS)
+                gateArmedBoot = boot.ifEmpty { null }
                 true
             }).get(8, TimeUnit.SECONDS)
         }.getOrDefault(false)
+        if (armed) startBoost()
         ClusterPersistentEventLogger.log("carplay_cold_gate_for_reload", mapOf(
             "reason" to reason, "armed" to armed, "circuit_open" to circuitOpen))
         return !inFlight.get()
+    }
+
+    /** One boost chain at a time; any thread. */
+    private fun startBoost() {
+        val now = SystemClock.elapsedRealtime()
+        val idle = now >= boostUntilElapsed
+        boostUntilElapsed = now + 12_000
+        if (idle) worker.schedule(boost, 100, TimeUnit.MILLISECONDS)
     }
 
     @JvmStatic fun resetFailureCircuit(base: Context) {
@@ -371,13 +385,13 @@ object CarPlayBridgeBootstrapManager {
             Policy.Action.COLD_ATTACH, Policy.Action.COLD_RESTART -> attempt(bundle, observed, decision.action)
             Policy.Action.BLOCKED -> {
                 if (observed.mappedPath == null && decision.reason == Policy.Reason.ATTEMPT_BUDGET_EXHAUSTED) {
-                    runCatching { root.run("setprop $GATE ''") }
+                    runCatching { root.run("setprop $GATE ''") }.also { gateArmedBoot = null }
                 }
                 if (sameImage && decision.reason in listOf(Policy.Reason.PINNED_FAILURE, Policy.Reason.PRIOR_FAILURE,
                         Policy.Reason.OWNERS_NOT_ALIVE, Policy.Reason.ATTEMPT_NOT_IN_PROGRESS)) {
                     prefs().edit().putString("cpBridgeCircuitRevision", bundle.revision)
                         .putString("cpBridgeCircuitIdentity", id?.key.orEmpty()).commit()
-                    runCatching { root.run("setprop $GATE ''") }
+                    runCatching { root.run("setprop $GATE ''") }.also { gateArmedBoot = null }
                 }
                 report("blocked", when {
                     observed.mappedPath != null && !sameImage -> "Sessão anterior preservada; aguardando próximo início"
@@ -800,7 +814,10 @@ object CarPlayBridgeBootstrapManager {
             }
             val waitUntil = SystemClock.elapsedRealtime() + 5_000
             var current = before
-            while (SystemClock.elapsedRealtime() < waitUntil) {
+            // A cold attach keeps the host it decided on; refreshColdAttachProof below re-checks it
+            // fresh (same identity, still cold, no bridge, visuals clear). Re-reading it here cost
+            // ~1.6 s of the 10 s cold window on this unit. A restart still waits for the new host.
+            while (action != Policy.Action.COLD_ATTACH && SystemClock.elapsedRealtime() < waitUntil) {
                 current = observe(bundle, minimal = true)
                 if (current.id != null && (action == Policy.Action.COLD_ATTACH || current.id != original)) break
                 Thread.sleep(80)
@@ -988,7 +1005,7 @@ object CarPlayBridgeBootstrapManager {
                 .putString("cpBridgeLastFailure", failure.toString()).commit()
             runCatching { writeSafetyPacketLocked(failure) }
         }
-        runCatching { root.run("setprop $GATE ''") }
+        runCatching { root.run("setprop $GATE ''") }.also { gateArmedBoot = null }
         report("failed", "O preparo foi interrompido; sessão atual preservada")
     }
 
