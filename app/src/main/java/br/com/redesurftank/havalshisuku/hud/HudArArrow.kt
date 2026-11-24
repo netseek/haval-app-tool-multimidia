@@ -423,13 +423,15 @@ object HudArArrow {
     data class Flag(val x: Float, val y: Float, val height: Float, val pennant: Int = 1)
 
     /**
-     * Side of the destination for a maneuver token: -1 left, +1 right, null not one. AA's plain
-     * DESTINATION (drive log: maneuver 39, no side) goes on the right curb, where a car stops
-     * in right-hand traffic, instead of in the middle of the road (owner).
+     * Side of the destination for a maneuver token: -1 left, +1 right, 0 unknown, null not one.
+     * AA's plain DESTINATION (drive log: maneuver 39, no side; every arrival on this car) went on
+     * the right curb, but half the time that was the wrong side (owner, 2026-11-24: "do lado
+     * oposto da rua"), so with no side it stands on the road at the route's end.
      */
     fun destinationSide(turn: String?): Int? = when (turn.orEmpty().uppercase()) {
         "DESTINATION_LEFT" -> -1
-        "DESTINATION_RIGHT", "DESTINATION" -> 1
+        "DESTINATION_RIGHT" -> 1
+        "DESTINATION" -> 0
         else -> null
     }
 

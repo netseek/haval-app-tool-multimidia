@@ -1,9 +1,7 @@
 package br.com.redesurftank.havalshisuku.radar
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -12,7 +10,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.content.ContextCompat
 import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.hud.HudOverlayController
@@ -106,14 +103,24 @@ object RadarManager {
         publish(if (newConfig.enabled) lastAlert else null)
     }
 
+    /** No location permission yet: [startTracking] again (it was given up on, owner 2026-11-24). */
+    private val retryTracking = Runnable { if (config.enabled) startTracking() }
+    private const val TRACKING_RETRY_MS = 15_000L
+    private var trackingRetries = 0
+
     @SuppressLint("MissingPermission")
     private fun startTracking() {
         if (tracking) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        handler.removeCallbacks(retryTracking)
+        // Granted through Shizuku when it is missing (a fresh install leaves it off).
+        if (!br.com.redesurftank.havalshisuku.utils.LocationPermission.ensure(context, "radar")) {
             Log.w(TAG, "no location permission; radar alert idle")
-            ClusterPersistentEventLogger.log("radar_no_location_permission")
+            if (trackingRetries == 0) ClusterPersistentEventLogger.log("radar_no_location_permission")
+            trackingRetries++
+            handler.postDelayed(retryTracking, TRACKING_RETRY_MS)
             return
         }
+        trackingRetries = 0
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_INTERVAL_MS, 0f, locationListener, thread.looper)
@@ -130,6 +137,7 @@ object RadarManager {
     }
 
     private fun stopTracking() {
+        handler.removeCallbacks(retryTracking)
         if (!tracking) return
         (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(locationListener)
         ServiceManager.getInstance().removeDataChangedListener(speedListener)

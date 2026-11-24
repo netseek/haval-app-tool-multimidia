@@ -35,6 +35,8 @@ import kotlin.math.sin
 object HudMapFeed {
     private const val TAG = "HudMapFeed"
     private const val GPS_INTERVAL_MS = 1_000L
+    /** Without the location permission: try again this often (see [startGps]). */
+    private const val GPS_RETRY_MS = 15_000L
     /** Tiles loaded round the car (and so required before drawing). */
     private const val LOAD_RADIUS_M = 900.0
     /** What is kept for drawing: ahead (the HUD's far end at the far map scale) and to the sides. */
@@ -237,6 +239,34 @@ object HudMapFeed {
         override fun onProviderDisabled(provider: String) {}
     }
 
+    /**
+     * GPS on, retried every [GPS_RETRY_MS] while the permission is missing (granted through
+     * Shizuku once it is up): it was tried once, so after a fresh install the map never came
+     * (owner, 2026-11-24). Feed thread.
+     */
+    private val startGps = object : Runnable {
+        @SuppressLint("MissingPermission")
+        override fun run() {
+            val t = thread ?: return
+            val lm = App.getDeviceProtectedContext().getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+            try {
+                if (!br.com.redesurftank.havalshisuku.utils.LocationPermission.ensure(App.getContext(), "hud_map")) {
+                    throw SecurityException("not granted yet")
+                }
+                lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { onLocation(it) }
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_INTERVAL_MS, 0f, listener, t.looper)
+                if (gpsRetries > 0) ClusterPersistentEventLogger.log("hud_map_gps", mapOf("state" to "on", "retries" to gpsRetries))
+                Log.w(TAG, "map on")
+            } catch (e: SecurityException) {
+                if (gpsRetries == 0) ClusterPersistentEventLogger.log("hud_map_gps", mapOf("state" to "no_permission"))
+                gpsRetries++
+                Log.w(TAG, "no location permission: ${e.message}")
+                handler?.postDelayed(this, GPS_RETRY_MS)
+            }
+        }
+    }
+    private var gpsRetries = 0
+
     /** Main thread. [changed] runs (any thread) when the lines change. */
     @SuppressLint("MissingPermission")
     fun setEnabled(enabled: Boolean, changed: () -> Unit) {
@@ -249,18 +279,13 @@ object HudMapFeed {
             val h = android.os.Handler(t.looper)
             handler = h
             h.post {
-                try {
-                    lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { onLocation(it) }
-                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_INTERVAL_MS, 0f, listener, t.looper)
-                    Log.w(TAG, "map on")
-                } catch (e: SecurityException) {
-                    Log.w(TAG, "no location permission: ${e.message}")
-                }
+                startGps.run()
                 h.postDelayed(frame, FRAME_MS)
             }
         } else {
             runCatching { lm.removeUpdates(listener) }
             handler?.removeCallbacksAndMessages(null)
+            gpsRetries = 0
             handler = null
             thread?.quitSafely()
             thread = null

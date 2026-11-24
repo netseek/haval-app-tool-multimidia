@@ -249,7 +249,7 @@ object HudOverlayController {
                 val wasMoving = speedKmh > 0.0
                 speedKmh = PowerFlowMapper.parseNumber(value).takeIf { it.isFinite() && it in 0.0..300.0 } ?: 0.0
                 HudMapFeed.setCarSpeed(speedKmh)
-                val wide = HudOverlayModel.wideArcs(speedKmh, wideArcs)
+                val wide = HudOverlayModel.wideArcs(HudOverlayModel.shownSpeedKmh(speedKmh), wideArcs)
                 val moving = speedKmh > 0.0
                 val stopDemo = !wasMoving && moving && demoDriveStartMs != 0L
                 if (wide != wideArcs || wasMoving != moving || stopDemo) {
