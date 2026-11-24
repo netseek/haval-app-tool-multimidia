@@ -152,8 +152,15 @@ object AndroidAutoClusterController {
     /** GPU tee on: the stream can feed Impulse hub subscribers, not only D3. */
     private fun teeActive(): Boolean = AaClusterVideoHost.isTeeMode()
 
-    /** AA could send the map right now: linked and guiding, and the tee can hand it out. */
-    private fun mapAvailable(): Boolean = teeActive() && isSessionActive() && navigationActive.get()
+    /**
+     * AA could send the map right now: linked and guiding, and the tee can hand it out - and AA owns
+     * navigation. The first source to share navigation owns every navigation output, so while
+     * CarPlay guides, no AA map shows anywhere, hub widgets included. (mayShowMap is true when
+     * nobody is guiding.) Owner changes re-run reconcileOutput via the listener in start(), which
+     * republishes this.
+     */
+    private fun mapAvailable(): Boolean = teeActive() && isSessionActive() && navigationActive.get() &&
+        NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
 
     /**
      * The CLUSTER stream is wanted: D3 shows it ([wantsOutput]), or a hub widget does. A widget
