@@ -467,11 +467,20 @@ object HudOverlayModel {
     const val ARC_WIDE_CY = 121f
     const val ARC_WIDE_R_OUT = 81f
     const val ARC_WIDE_ON_KMH = 100.0
-    const val ARC_WIDE_OFF_KMH = 95.0
+    // 2026-11-24 (owner: at 101 on the HUD the arcs were still the two-digit ones): the speed the
+    // HUD shows, not the car's, so off just under 100 too; 95 kept them wide on a "97".
+    const val ARC_WIDE_OFF_KMH = 99.5
 
-    /** Wide arcs for [speedKmh], given whether they were wide ([wasWide]): with hysteresis. */
-    fun wideArcs(speedKmh: Double, wasWide: Boolean): Boolean =
-        if (wasWide) speedKmh >= ARC_WIDE_OFF_KMH else speedKmh >= ARC_WIDE_ON_KMH
+    /** Wide arcs for [shownKmh] (the HUD's number, see [shownSpeedKmh]), given whether they were wide ([wasWide]): with hysteresis. */
+    fun wideArcs(shownKmh: Double, wasWide: Boolean): Boolean =
+        if (wasWide) shownKmh >= ARC_WIDE_OFF_KMH else shownKmh >= ARC_WIDE_ON_KMH
+
+    /**
+     * The speed the car's own HUD and cluster show for [vehicleKmh] (car.basic.vehicle_speed):
+     * about 7 % more, the original cluster's formula (InstrumentProjector2.getAdjustedSpeed).
+     * At a real 94 km/h the HUD already shows 100.
+     */
+    fun shownSpeedKmh(vehicleKmh: Double): Double = vehicleKmh * 1.07 - vehicleKmh / 180 * 0.02
 
     /**
      * Both arcs a little wider than tall (owner on the car, 2026-10-26: "um pouquinho mais largo,
@@ -621,6 +630,34 @@ object HudOverlayModel {
         val start = routeHeading(route, 0f, 15f) ?: return null
         val ahead = routeHeading(route, CHEVRON_ROAD_AHEAD_M - 15f, CHEVRON_ROAD_AHEAD_M + 15f) ?: return null
         return (angleDiff(ahead, start) * CHEVRON_ROAD_GAIN).coerceIn(-CHEVRON_ROAD_MAX_DEG, CHEVRON_ROAD_MAX_DEG)
+    }
+
+    /** A bend at least this much the other way before the turn is shown first (see [counterBendBefore]). */
+    const val CHEVRON_COUNTER_MIN_DEG = 25f
+    /**
+     * ...not counting the last metres before the turn (the junction's own shape). Small: at
+     * Fernando Couto the left bend is the ~17 m right before the turn.
+     */
+    const val CHEVRON_COUNTER_END_M = 4f
+
+    /**
+     * Before a turn to [side] [toM] metres along the matched [route]: the most the route bends
+     * the other way on the way there (degrees, + right), when at least [CHEVRON_COUNTER_MIN_DEG];
+     * else null. Owner, 2026-11-24, R. Fernando Couto to Av. Rui Barbosa: AA only said "right",
+     * but the road first bends 65 degrees left (Praça Emilio Abunahman), and the arrow pointed
+     * right all through it.
+     */
+    fun counterBendBefore(route: FloatArray, side: Int, toM: Float): Float? {
+        val start = routeHeading(route, 0f, 10f) ?: return null
+        var worst = 0f
+        var s = 5f
+        while (s + 10f <= toM - CHEVRON_COUNTER_END_M) {
+            val h = routeHeading(route, s, s + 10f) ?: break
+            val d = angleDiff(h, start)
+            if (d * side < worst * side) worst = d
+            s += 5f
+        }
+        return worst.takeIf { it * side <= -CHEVRON_COUNTER_MIN_DEG }
     }
 
     /** How far either side of the maneuver the route's heading is read for its turn angle. */
@@ -825,6 +862,17 @@ object HudOverlayModel {
         }
         if (kotlin.math.abs(heading) < CHEVRON_MIN_DEG) return followRoad
         val side = if (heading > 0f) 1 else -1
+        // The road bends the other way first (owner, 2026-11-24): "Sempre" leans with that bend
+        // and the turn's arrows wait until it is behind the car.
+        if (!tbt.dynamicRoundabout && meters <= CHEVRON_ALWAYS_UP_M) {
+            tbt.route?.takeIf { tbt.routeMatched }?.let { counterBendBefore(it, side, meters) }?.let { counter ->
+                return if (!always) null
+                else Chevrons(
+                    if (counter > 0f) 1 else -1, 0f, animate = false, sharp = false, lean = 0f,
+                    roadDeg = (counter * CHEVRON_ROAD_GAIN).coerceIn(-CHEVRON_ROAD_MAX_DEG, CHEVRON_ROAD_MAX_DEG)
+                )
+            }
+        }
         val sharp = kotlin.math.abs(heading) >= CHEVRON_SHARP_DEG
         val animate = meters <= CHEVRON_ANIM_M && !notOurs
         val intensity = if (animate) (1f - meters / CHEVRON_ANIM_M).coerceIn(0f, 1f) else 0f

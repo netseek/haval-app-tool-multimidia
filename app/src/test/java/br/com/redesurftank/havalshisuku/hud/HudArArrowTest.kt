@@ -599,6 +599,42 @@ class HudArArrowTest {
     }
 
     @Test
+    fun `a bend the other way before the turn is shown first`() {
+        // R. Fernando Couto -> Av. Rui Barbosa (owner, 2026-11-24): 40 m on, 65 deg left for 35 m,
+        // then right at 75 m; AA only says TURN_RIGHT.
+        val pts = ArrayList<Float>()
+        for (s in 0..40 step 5) { pts += 0f; pts += s.toFloat() }
+        val l = Math.toRadians(-65.0)
+        for (s in 5..35 step 5) { pts += (s * kotlin.math.sin(l)).toFloat(); pts += 40f + (s * kotlin.math.cos(l)).toFloat() }
+        val jx = pts[pts.size - 2]
+        val jy = pts[pts.size - 1]
+        for (s in 10..80 step 10) { pts += jx + s * 0.7f; pts += jy + s * 0.7f }
+        val route = pts.toFloatArray()
+        assertEquals(-65f, HudOverlayModel.counterBendBefore(route, 1, 75f)!!, 3f)
+        assertNull(HudOverlayModel.counterBendBefore(route, -1, 75f)) // a left turn: that bend is on its way
+        val tbt = HudOverlayModel.Tbt(icon = "TURN_RIGHT", distanceValue = "75", distanceUnit = "m", lanes = emptyList(),
+            style = HudOverlayModel.TbtStyle.AR, trip = "", route = route, routeMatched = true, routeClear = true,
+            guideMeters = 75f, guideAngle = 90f)
+        // "Sempre": the still arrow leans left with the bend, not the right diagonal.
+        val ch = HudOverlayModel.chevronsFor(tbt, 30.0, always = true)!!
+        assertEquals(0f, ch.lean, 0f)
+        assertTrue(!ch.animate)
+        assertEquals(-HudOverlayModel.CHEVRON_ROAD_MAX_DEG, ch.roadDeg, 0.01f)
+        // "Perto das curvas": the turn's arrows wait until the bend is behind.
+        assertNull(HudOverlayModel.chevronsFor(tbt, 30.0))
+        // Past it (on the left stretch, the right turn 20 m on): the turn as usual.
+        val after = ArrayList<Float>()
+        for (s in 0..20 step 5) { after += 0f; after += s.toFloat() }
+        for (s in 10..80 step 10) { after += s.toFloat(); after += 20f }
+        val near = HudOverlayModel.chevronsFor(tbt.copy(route = after.toFloatArray(), guideMeters = 20f), 30.0, always = true)!!
+        assertEquals(1, near.side)
+        assertEquals(1f, near.lean, 0f)
+        assertTrue(near.animate)
+        // A plain right turn: no counter-bend.
+        assertNull(HudOverlayModel.counterBendBefore(after.toFloatArray(), 1, 20f))
+    }
+
+    @Test
     fun `chevrons on a roundabout - never entering it, only near the exit`() {
         val ar = HudOverlayModel.Config(layout = HudOverlayModel.Layout.AR, chevronsAlways = true)
         val rb = Directions(active = true, distance = "120 m", distanceM = 120, turn = "ROUNDABOUT", exitNumber = 3, turnAngle = 270, roundaboutClockwise = false)
@@ -657,8 +693,11 @@ class HudArArrowTest {
     fun `destination - flag beside the arrow's end, on AA's side`() {
         assertEquals(-1, HudArArrow.destinationSide("DESTINATION_LEFT"))
         assertEquals(1, HudArArrow.destinationSide("DESTINATION_RIGHT"))
-        // No side from AA: the right curb, not the middle of the road.
-        assertEquals(1, HudArArrow.destinationSide("DESTINATION"))
+        // No side from AA (every arrival on this car): on the road at the end, not a guessed curb
+        // (owner, 2026-11-24: the right curb was the wrong side half the time).
+        assertEquals(0, HudArArrow.destinationSide("DESTINATION"))
+        val onRoad = HudArArrow.destination(60f, 0)
+        assertTrue(onRoad.flag!!.x > onRoad.blue.last().lx && onRoad.flag!!.x < onRoad.blue.last().rx)
         assertNull(HudArArrow.destinationSide("TURN_RIGHT"))
         val leftShape = HudArArrow.destination(60f, -1)
         val rightShape = HudArArrow.destination(60f, 1)
@@ -786,8 +825,13 @@ class HudArArrowTest {
     fun `three-digit speeds - wider arcs ending earlier on the right, with hysteresis`() {
         assertTrue(!HudOverlayModel.wideArcs(99.0, wasWide = false))
         assertTrue(HudOverlayModel.wideArcs(100.0, wasWide = false))
-        assertTrue(HudOverlayModel.wideArcs(96.0, wasWide = true))   // stays wide down to 95
-        assertTrue(!HudOverlayModel.wideArcs(94.0, wasWide = true))
+        assertTrue(HudOverlayModel.wideArcs(99.7, wasWide = true))   // a little hysteresis under 100
+        assertTrue(!HudOverlayModel.wideArcs(99.0, wasWide = true))  // not wide on a "99" (was 95)
+        // By the speed the HUD shows (owner, 2026-11-24: 101 on the HUD, two-digit arcs): the car's
+        // 94-95 km/h is already 100 there, 93 still 99.
+        assertTrue(HudOverlayModel.wideArcs(HudOverlayModel.shownSpeedKmh(94.0), wasWide = false))
+        assertTrue(!HudOverlayModel.wideArcs(HudOverlayModel.shownSpeedKmh(93.0), wasWide = false))
+        assertEquals(101, HudOverlayModel.shownSpeedKmh(94.5).toInt())
         // A bigger circle (2026-10-26), its top at the HUD's top edge, ticks as long as before.
         val last = HudOverlayModel.ARC_TICKS - 1
         val o = HudOverlayModel.ARC_POWER_R_OUT
