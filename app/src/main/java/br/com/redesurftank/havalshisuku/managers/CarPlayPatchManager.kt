@@ -387,24 +387,31 @@ object CarPlayPatchManager {
      * refreshes them itself (refreshClientsOnce is for its own warm restart only), and while its
      * attempt is in flight the deferral rule skipped this refresh: the phone linked but no CarPlay
      * UI ever started (car 11-25 19:07). So wait until the new host is past its cold gate (OEM
-     * libs loaded: at once without a gate, <= 10 s with one), then refresh as before the bridge.
+     * libs loaded: at once without a gate, usually <= 10 s with one), then refresh as before the
+     * bridge. The refresh must not be skippable: a loaded boot kept the host cold for > 15 s and a
+     * fail-closed check left the UI dead again (car 11-25 19:29). After 45 s it refreshes anyway,
+     * on its own thread so the boot handler is not held.
      */
     private fun refreshClientsAfterOwnHostReload(reason: String) {
         if (!CarPlayBridgeBootstrapManager.isAutomaticEnabled()) {
             refreshOemCarPlayClientsAfterHostReload(reason)
             return
         }
-        val began = SystemClock.elapsedRealtime()
-        var host = sh(hostWarmProbe).trim()
-        while (host == "host-cold" && SystemClock.elapsedRealtime() - began < 15_000L) {
-            Thread.sleep(250)
-            host = sh(hostWarmProbe).trim()
-        }
-        ClusterPersistentEventLogger.log(
-            "carplay_client_refresh_after_reload",
-            mapOf("reason" to reason, "host" to host, "waitedMs" to SystemClock.elapsedRealtime() - began)
-        )
-        refreshOemCarPlayClientsAfterHostReload(reason) { sh(hostWarmProbe).trim() == "host-warm" }
+        Thread({
+            runCatching {
+                val began = SystemClock.elapsedRealtime()
+                var host = sh(hostWarmProbe).trim()
+                while (host != "host-warm" && SystemClock.elapsedRealtime() - began < 45_000L) {
+                    Thread.sleep(500)
+                    host = sh(hostWarmProbe).trim()
+                }
+                ClusterPersistentEventLogger.log(
+                    "carplay_client_refresh_after_reload",
+                    mapOf("reason" to reason, "host" to host, "waitedMs" to SystemClock.elapsedRealtime() - began)
+                )
+                refreshOemCarPlayClientsAfterHostReload(reason) { sh(hostWarmProbe).trim() != "host-absent" }
+            }.onFailure { Log.e(TAG, "[$reason] CarPlay client refresh after host reload failed", it) }
+        }, "carplay-client-refresh").apply { isDaemon = true; start() }
     }
 
     private fun deferPatchProcessReload(reason: String): Boolean {
