@@ -222,7 +222,24 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private val lastAppliedConfigs =
             mutableMapOf<String, br.com.redesurftank.havalshisuku.models.DisplayAppConfig>()
 
+    // Volatile: the bridge's getTurnByTurnHost reads it from the JavaScript thread.
+    @Volatile
     private var activeThemeMetadata: br.com.redesurftank.havalshisuku.models.ThemeMetadata? = null
+    // The host's own turn-by-turn card (docs/architecture/tbt-host-card.md).
+    private val tbtHostCard by lazy {
+        TbtHostCard(outerContext, preferences) { event, details -> logClusterPerfEvent(event, details) }
+    }
+    private val tbtSampleHandler: () -> Boolean = { tbtHostCard.showSample(webView) }
+    // A debug build's external HTML has no manifest, so it keeps its own turn-by-turn card.
+    @Volatile
+    private var loadedExternalDebugHtml = false
+    private val embeddedDefaultTurnByTurn by lazy {
+        runCatching {
+            br.com.redesurftank.havalshisuku.managers.ThemeManager.getInstance(outerContext)
+                    .getEmbeddedDefaultTheme()
+                    .turnByTurn
+        }.getOrNull()
+    }
     private var nativeMaskContainer: FrameLayout? = null
     private var fuelMaskView: android.widget.ImageView? = null
     private var batteryMaskView: android.widget.ImageView? = null
@@ -381,6 +398,11 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     private val prefsListener =
             SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key ||
+                                key in TbtHostCardSettings.LAYOUT_KEYS
+                ) {
+                    ensureUi { tbtHostCard.onPreferenceChanged(webView, key) }
+                }
                 if (key in
                                 listOf(
                                         SharedPreferencesKeys
@@ -1507,6 +1529,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         handler.post(clockRunnable)
         handler.post(watchdogRunnable)
         preferences.registerOnSharedPreferenceChangeListener(prefsListener)
+        TbtHostCard.sampleHandler = tbtSampleHandler
         bridgePrefsListener = br.com.redesurftank.havalshisuku.bridge.PreferencePushListener(this@InstrumentProjector2) { virtualKey, value ->
             themeBridge?.pushOnDataChanged(virtualKey, value)
         }
@@ -1580,6 +1603,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         dataChangedListener = null
         vehiclePropertyReader.close()
         AaClusterVideoHost.detachParent()
+        if (TbtHostCard.sampleHandler === tbtSampleHandler) TbtHostCard.sampleHandler = null
+        tbtHostCard.clear()
 
         // Hardening: Explicitly destroy WebView to prevent leaks and broken channels
         webView?.let { wv: WebView ->
@@ -1744,6 +1769,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                         themeBridge.pushOnDataChanged(key, value)
                     }
                 }
+                // Directions and radar for the host turn-by-turn card, whatever the theme subscribed.
+                tbtHostCard.onData(webView, key, value)
                 when (key) {
                     CarConstants.CAR_BASIC_VEHICLE_SPEED.value -> {
                         val speedStr = getAdjustedSpeed(value)
@@ -2077,6 +2104,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                                     ) {
                                         super.onPageStarted(view, url, favicon)
                                         view?.let { markWebViewLoading(it, "PAGE_STARTED", url) }
+                                        tbtHostCard.onPageStarted()
                                     }
 
                                     override fun onReceivedError(
@@ -2160,6 +2188,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                                             )
                                             // Inject polyfills if necessary
                                             br.com.redesurftank.havalshisuku.bridge.CompatTranslationLayer.injectPolyfillsIfNecessary(wv, activeThemeMetadata)
+                                            // Impulse's own turn-by-turn card, on themes that hand it over.
+                                            tbtHostCard.onPageFinished(wv, url, loadedThemeTurnByTurn(), isSportThemeActive())
                                         }
                                     }
                                 }
@@ -3679,8 +3709,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     }
 
     private fun readAppContent(context: Context): String {
+        loadedExternalDebugHtml = false
         if (isDebuggableApp()) {
             tryLoadExternalDebugHtml()?.let { externalHtml ->
+                loadedExternalDebugHtml = true
                 return externalHtml
             }
         }
@@ -4099,6 +4131,23 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     override fun runOnUiThread(action: Runnable) {
         ensureUi { action.run() }
     }
+
+    /**
+     * The loaded theme's `<TurnByTurn>`. The bundled Default is loaded with no custom metadata
+     * (also as the fallback for a missing theme), so it reads the embedded manifest.
+     */
+    private fun loadedThemeTurnByTurn(): br.com.redesurftank.havalshisuku.models.ThemeTurnByTurn? =
+            TbtHostCardPolicy.loadedThemeSpec(
+                    customTheme = activeThemeMetadata,
+                    embeddedDefault = embeddedDefaultTurnByTurn,
+                    externalDebugPage = loadedExternalDebugHtml
+            )
+
+    override fun turnByTurnHostJson(): String =
+            TbtHostCardPolicy.hostStateJson(
+                    TbtHostCardPolicy.resolveOwner(loadedThemeTurnByTurn(), isSportThemeActive()),
+                    tbtHostCard.isEnabled()
+            )
 
     override fun getExtendedTelemetryValue(key: String): String? {
         return ThemeTelemetryKeys.tirePressureValue(lastTpmsPressures, key)

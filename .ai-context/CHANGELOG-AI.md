@@ -102,3 +102,11 @@ provided an AR override and did not exercise the controller's Navigation path.
 - cbc416d8 / fc7fe0bd: themes Default 1.4.51, Minimalist 1.0.11 and ApexGT 1.0.20. They request the CarPlay map and treat carPlayClusterInDash like aaClusterInDash. The shared tbtCard hides the glyph for text-only guidance and draws slight/sharp/keep/off-ramp turns at the HUD angles.
 - Validation: :app:testDebugUnitTest 1014 tests, all pass except the same 11 Windows-only failures. ApexGT npm run check passes. On the car: install + AOT, cold boot healthy, MOUNT_EARLY all 11/12. AA navigation on 11-24 06:35–06:48 went through NavigationOwnership (navigation_owner AA→NONE). Minimalist 1.0.11 had no console errors and no watchdog reloads.
 - Not verified: the CarPlay map and HUD text with a real iPhone route (the test iPhone has no SIM, so it can't navigate over wireless CarPlay), and whether the AA map was on D3 on 11-24 (no durable trace).
+
+## 2026-11-24/25 — Theme-agnostic turn-by-turn card (local feature/tbt-host-card)
+
+- Design note `docs/architecture/tbt-host-card.md`, agreed with the owner. Injecting the shared JS card was chosen over a native layer.
+- Finding: only ApexGT really blurs behind the card today. Parcel's minifier keeps only `-webkit-backdrop-filter` in Default/Minimalist, and Chromium ignores it. Desktop proxy (`cluster-widgets/dev/bench-tbt-glass.mjs`): blur ≈ 4–6× the compositor CPU of a tinted card.
+- Host card on themes declaring `<TurnByTurn owner="host"/>`, with bridge 1.0.3 `getTurnByTurnHost()`. Telas "Card de navegação no cluster": position presets/custom, 70–130 %, styles glass/solid/theme/glass_blur, fill opacity, 15 s sample. Old themes keep their own card.
+- Themes: Default 1.4.52, Minimalist 1.0.12, ApexGT 1.0.21. "Exibir Card de Navegação" retired (owner).
+- Validation: `:app:testDebugUnitTest` 1029 tests, only the 11 known Windows-only failures; cluster-widgets and ApexGT `npm run check` pass; three theme builds; headless-Chrome check of the injected card on the built packages. No car test.

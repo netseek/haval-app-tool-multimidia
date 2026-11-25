@@ -418,6 +418,7 @@ class ThemeManager private constructor(val context: Context) {
             var infoMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 1320, y = 0, width = 600, height = 720)
             var topCenterMask = br.com.redesurftank.havalshisuku.models.NativeMaskSpec(x = 710, y = 0, width = 500, height = 67)
             var hasNativeMasks = false
+            var turnByTurn: br.com.redesurftank.havalshisuku.models.ThemeTurnByTurn? = null
 
             while (parser.next() != XmlPullParser.END_DOCUMENT) {
                 val eventType = parser.eventType
@@ -447,6 +448,15 @@ class ThemeManager private constructor(val context: Context) {
                                 Log.w(TAG, "Ignoring <DisplayMode> in $folderName: needs name, x, y, width and height attributes")
                             }
                         }
+                        // Who draws the turn-by-turn card (docs/architecture/tbt-host-card.md).
+                        // Attributes for the same reason as DisplayMode above.
+                        "TurnByTurn" -> turnByTurn =
+                            br.com.redesurftank.havalshisuku.models.ThemeTurnByTurn.fromAttributes(
+                                owner = parser.getAttributeValue(null, "owner"),
+                                x = parser.getAttributeValue(null, "x"),
+                                y = parser.getAttributeValue(null, "y"),
+                                scale = parser.getAttributeValue(null, "scale")
+                            )
                         "fuelMask", "batteryMask", "speedMask", "infoMask", "topCenterMask" -> {
                             hasNativeMasks = true
                             val enabled = (parser.getAttributeValue(null, "enabled") ?: "true").trim().lowercase() == "true"
@@ -552,7 +562,8 @@ class ThemeManager private constructor(val context: Context) {
                 displayModes = displayModes,
                 background = background,
                 backgroundAbsolutePath = resolvedBackgroundAbs,
-                nativeMasks = nativeMasksConfig
+                nativeMasks = nativeMasksConfig,
+                turnByTurn = turnByTurn
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing theme.xml in $folderName", e)

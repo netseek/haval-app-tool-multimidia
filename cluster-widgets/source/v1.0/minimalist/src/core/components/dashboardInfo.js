@@ -4,6 +4,7 @@ import { logger } from '../../../../shared/utils/logger.js';
 import { createOdometerInfo } from './display/odometer/odometerInfo.js';
 import { createPowerFlowIcon } from './powerFlowIcon.js';
 import { createTbtCard } from '../../../../shared/tbt/tbtCard.js';
+import { hostOwnsTurnByTurn } from '../../../../shared/tbt/tbtOwner.js';
 
 const fuelIconBase64 = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xLDEyTDUsOVYxNVoiLz48cGF0aCBkPSJNMjIsMTBWOGEyLDIsMCwwLDAtMi0yaC0zVjRhMiwyLDAsMCwwLTItMkg5QTIsMiwwLDAsMCw3LDR2MTZhMiwyLDAsMCwwLDIsMmg4YTIsMiwwLDAsMCw2LTJWMTJoMXY0YTIsMiwwLDAsMCw0LDBWMTBaTTksNGg4djZIOVptOCwxNkg5VjEyaDhaIi8+PC9zdmc+";
 const batteryIconBase64 = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjwhLS0gQm9keSAtLT48cGF0aCBkPSJNMyw2aDE4YzEuMSwwLDIsMC45LDIsMnYxMGMwLDEuMS0wLjksMi0yLDJIM2MtMS4xLDAtMi0wLjktMi0yVjhDMSw2LjksMS45LDYsMyw2eiBNMyw4djEwaDE4VjhIM3oiLz48IS0tIFBvbGVzIC0tPjxyZWN0IHg9IjUiIHk9IjMiIHdpZHRoPSI0IiBoZWlnaHQ9IjMiLz48cmVjdCB4PSIxNSIgeT0iMyIgd2lkdGg9IjQiIGhlaWdodD0iMyIvPjwhLS0gTWludXMgc2lnbiAoLSkgLS0+PHJlY3QgeD0iNiIgeT0iMTIiIHdpZHRoPSI0IiBoZWlnaHQ9IjMiLz48IS0tIFBsdXMgc2lnbiAoKykgLS0+PHBhdGggZD0iTTE2LDEwaC0ydjJoLTJ2MmgydjJoMnYtMmgydi0yaC0yVjEweiIvPjwvc3ZnPg==";
@@ -428,15 +429,15 @@ export function createDashboardInfo() {
     container.appendChild(menuWrapper);
     container.appendChild(cardTitle);
 
-    // Turn-by-turn card, shared with the default theme (shared/tbt/tbtCard.js).
-    const tbtCard = createTbtCard();
-    container.appendChild(tbtCard.element);
-    // "Exibir Card de Navegação" off: the card reads no navigation (the radar still shows).
-    const updateTbtStrip = () => tbtCard.update(
-        getState('showNavigationCard') === false ? { active: false } : getState('navigationDirections')
-    );
+    // Turn-by-turn card, shared with the default theme (shared/tbt/tbtCard.js). When Impulse
+    // draws it (theme.xml <TurnByTurn owner="host"/>, bridge 1.0.3) this theme mounts none.
+    const tbtCard = hostOwnsTurnByTurn(window.Android) ? null : createTbtCard();
+    if (tbtCard) container.appendChild(tbtCard.element);
+    const updateTbtStrip = () => {
+        if (tbtCard) tbtCard.update(getState('navigationDirections'));
+    };
     updateTbtStrip();
-    tbtCard.setRadar(getState('radarAlert'));
+    if (tbtCard) tbtCard.setRadar(getState('radarAlert'));
 
     const clockInterval = setInterval(() => {
         const now = new Date();
@@ -500,8 +501,9 @@ export function createDashboardInfo() {
     const subscriptions = [
         subscribe('cardId', updateCardTitle),
         subscribe('navigationDirections', updateTbtStrip),
-        subscribe('showNavigationCard', updateTbtStrip),
-        subscribe('radarAlert', radar => tbtCard.setRadar(radar)),
+        subscribe('radarAlert', radar => {
+            if (tbtCard) tbtCard.setRadar(radar);
+        }),
         subscribe('projectionMirrorInDash', updateTbtStrip),
         subscribe('carPlayInDash', updateTbtStrip),
         subscribe('aaClusterInDash', updateTbtStrip),

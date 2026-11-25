@@ -18,6 +18,7 @@ import { loadPrefIn, savePref } from '../../../shared/utils/preferences.js';
 import { bridge } from '../../../shared/bridge/ThemeBridgeAdapter.js';
 import { translateFriendlyValue, FRIENDLY_KEY_TO_CAN_KEY, KEYS, getLabel } from '../../../shared/car/carConstants.js';
 import { createGraphTelemetryHandler, getAdjustedSpeed } from '../../../shared/car/carDerivations.js';
+import { hostOwnsTurnByTurn } from '../../../shared/tbt/tbtOwner.js';
 
 const acFocusPreference = createAcFocusPreference(() => window.Android);
 let acFocusTouched = false;
@@ -1198,8 +1199,6 @@ async function initMinimalistBridge() {
     bindSetting('showRpmIcon', true);
     bindSetting('showTractionIcon', true);
     bindSetting('navigationDisplayMode', 'Clean');
-    // The turn-by-turn card (owner, 2026-10-25); the app has its own switch for every theme too.
-    bindSetting('showNavigationCard', true);
     bindSetting('appDisplayMode', 'Reduzido');
     bindSetting('display', 'Normal');
 
@@ -1258,8 +1257,13 @@ async function initMinimalistBridge() {
         }
     }
 
+    // Impulse draws the turn-by-turn card when it can (theme.xml <TurnByTurn owner="host"/>,
+    // bridge 1.0.3): this theme then has no card, so it neither needs nor seeds those keys.
+    const hostTurnByTurn = hostOwnsTurnByTurn(window.Android);
     bridge.subscribe(
-        [KEYS.APP_ANDROID_AUTO_SESSION, KEYS.APP_CARPLAY_SESSION, KEYS.APP_NAVIGATION_DIRECTIONS, KEYS.APP_NAVIGATION_RADAR],
+        hostTurnByTurn
+            ? [KEYS.APP_ANDROID_AUTO_SESSION, KEYS.APP_CARPLAY_SESSION]
+            : [KEYS.APP_ANDROID_AUTO_SESSION, KEYS.APP_CARPLAY_SESSION, KEYS.APP_NAVIGATION_DIRECTIONS, KEYS.APP_NAVIGATION_RADAR],
         (key, value) => {
             if (key === KEYS.APP_ANDROID_AUTO_SESSION) {
                 handleAndroidAutoSession(value);
@@ -1275,8 +1279,10 @@ async function initMinimalistBridge() {
     );
     handleAndroidAutoSession(bridge.getCarData(KEYS.APP_ANDROID_AUTO_SESSION));
     handleCarPlaySession(bridge.getCarData(KEYS.APP_CARPLAY_SESSION));
-    setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
-    setState('radarAlert', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
+    if (!hostTurnByTurn) {
+        setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
+        setState('radarAlert', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
+    }
 
     // Seed One-Pedal / HEV reserve from the live cache so the first paint matches
     // the car even before card-entry control() or a subscribe echo arrives.

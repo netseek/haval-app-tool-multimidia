@@ -358,6 +358,15 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
         }
     }
 
+    /**
+     * Optional additive bridge API (1.0.3): who draws the turn-by-turn card on this page,
+     * `{"v":1,"owner":"host"|"theme"|"none","enabled":bool}`. A theme that declares
+     * `<TurnByTurn owner="host"/>` mounts its own card only when this method is missing.
+     * See docs/architecture/tbt-host-card.md.
+     */
+    @JavascriptInterface
+    fun getTurnByTurnHost(): String = context.turnByTurnHostJson()
+
     /** Optional additive bridge API: persisted UI focus only, never HVAC commands. */
     @JavascriptInterface
     fun getClusterAcFocus(): String = ClusterAcFocusPreference.read {

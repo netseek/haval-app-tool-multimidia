@@ -1,8 +1,8 @@
 # Turn-by-turn card owned by the host (theme-agnostic TBT)
 
-Status: **agreed with the owner on 2026-11-24**, with the changes recorded in §9 (default style is a
-dark translucent card without blur on every theme; the themes' own "Exibir Card de Navegação" is
-retired).
+Status: **agreed with the owner on 2026-11-24** (changes recorded in §9: the default style is a
+dark translucent card without blur on every theme, and the themes' own "Exibir Card de Navegação"
+is retired). **Implemented 2026-11-25** on this branch; not yet tried on the car (§7).
 Branch: `feature/tbt-host-card` (from local `integration/carplay-v10`).
 
 Owner request (2026-11-22):
@@ -89,17 +89,18 @@ renderer and no blur benefit.
 
 ## 3. Host card runtime
 
-| Piece | Plan |
+| Piece | Implementation |
 |---|---|
 | Generated asset | `app/src/main/assets/tbt/hostTbtCard.js`, built from `shared/tbt/*` (+ `tbtCard.css` as a string) by `cluster-widgets/source/v1.0/shared/tbt/build-host-card.mjs`. A check fails when the committed asset is stale (like ApexGT's `check-package`). |
-| Injection | `onPageFinished` (after the heartbeat/polyfills), only when the resolved owner is `host` (§4). Idempotent: `window.__impulseTbt` guards a second run. |
+| Injection | `TbtHostCard.onPageFinished` (after the heartbeat/polyfills), only when the resolved owner is `host` (§4). Idempotent: `window.__impulseTbt` guards a second run. The owner comes from the theme metadata the projector sets *before* loading the page (`loadedThemeTurnByTurn()`; the bundled Default reads `assets/Default/theme.xml`), so the theme's own init and the injection agree. |
 | DOM | `<div id="impulse-tbt-host" class="impulse-tbt-host style-…">` appended to `<body>`: `position:fixed; inset:0; pointer-events:none; z-index:40`, holding one `createTbtCard()` element. If a theme removes it, the next update re-appends it (`isConnected` check, no observer). |
 | Data | `InstrumentProjector2.handleDataChanged` forwards `app.navigation.directions` (through the same `forTheme` gate) and `app.navigation.radar` to `window.__impulseTbt.update/setRadar`. This happens independently of theme subscriptions, after the existing same-value dedup. Directions arrive throttled by `AndroidAutoNavigationTelemetry` (~1 Hz). It adds one `evaluateJavascript` per update, the same rate the theme gets today, and nothing for themes that keep their own card. |
-| Config | `window.__impulseTbt.configure({x, y, scale, style, opacity})`, sent at injection and on every Telas preference change (`prefsListener`). Geometry is resolved and clamped in Kotlin (§5), so JS only applies it. |
+| Config | `window.__impulseTbt.configure({x, y, scale, style, opacity})`, sent at injection and on every Telas preference change (`prefsListener`). Geometry is resolved and clamped in Kotlin (`TbtHostCardPolicy`, §5), so JS only applies it. |
+| Sample | `window.__impulseTbt.showSample(15000)`: Telas' "Mostrar no cluster por 15 s" (through `TbtHostCard.requestSample()`) shows a sample maneuver on the host card only; real pushes wait and are drawn after. |
 | Placement | `left: x; top: y; transform: translateX(-50%) scale(s); transform-origin: top center` on the card: `x` is the card's centre, `y` its top, in the 1920×720 canvas. |
 | Source-agnostic | It reads only the owner-arbitrated `app.navigation.directions`. No Android Auto or CarPlay code is touched; CarPlay's text-only guidance hides the glyph as today. |
 | Not injected | Legacy SportRed/SportRedLite (trusted immutable packages; see Q5), and themes whose owner resolves to `theme` or `none`. |
-| Diagnostics | `tbt_host_card` in cluster-diagnostics (`ClusterPersistentEventLogger`) on inject/configure, with owner, style, scale and slot. ClusterPerf sees it in debug builds. Gives A/B windows for §6. |
+| Diagnostics | `cluster_tbt_host_card` in cluster-diagnostics (through the projector's `logClusterPerfEvent`, so ClusterPerf logs it too in debug builds) on inject, configure and sample, with the config JSON. Gives A/B windows for §6. |
 
 ## 4. Theme override (additive to contract v1.0, bridge 1.0.3)
 
@@ -148,7 +149,11 @@ surface rules, so the theme's CSS shows unchanged.
 | older | updated (`owner="host"`) | `getTurnByTurnHost` missing → the theme mounts its own card, as today. |
 | new | updated (`owner="host"`) | Host card; Telas settings apply; the theme mounts nothing. |
 
-→ 100% backward compatible both ways. No contract v2.
+→ 100% backward compatible both ways. No contract v2. **An older theme's own card always wins**:
+the decision comes from the loaded page's manifest (`TbtHostCardPolicy.loadedThemeSpec`), and only
+an explicit `owner="host"` lets the host inject. A custom theme never inherits the bundled
+Default's choice, and a debug build's external HTML (no manifest) keeps its own card too.
+`TbtHostCardPolicyTest` pins all three.
 
 ### 4.5 The three themes
 
@@ -239,29 +244,34 @@ moving map. Worth a separate, flagged experiment only after `glass` is measured 
 Debug build; route active, or the Telas "Mostrar no cluster" sample. For each style
 (`glass`, `solid`, `theme`, `glass_blur`), 3 minutes on card 1 with the speedometer moving:
 
-1. `tbt_host_card` marks the style change in cluster-diagnostics.
+1. `cluster_tbt_host_card` (`action=configure`) marks the style change in cluster-diagnostics.
 2. ClusterPerf `webview_heartbeat` (every 60 s): `cpuProcPct` and `cpuSystemPct`.
 3. `dumpsys gfxinfo br.com.redesurftank.havalshisuku framestats`, before and after each window.
 4. Freeze check: `cluster_input_key` vs `cluster_input_key_projector` lag (normal 6–10 ms).
 
 `glass_blur` stays experimental unless it shows no cost above `glass` there.
 
-## 7. Validation plan
+## 7. Validation
 
-- JVM: `TbtHostCardPolicyTest` (owner resolution incl. missing/unknown, presets, clamping, OEM-zone
-  push-out, config JSON), a `<TurnByTurn>` parse test beside `ThemeManagerCatalogTest`, and the
-  bridge's `getTurnByTurnHost` answer.
-- JS: a stale-asset check for `hostTbtCard.js`, a `vm` test of the injected controller (configure,
-  update, radar, sample preview, re-append), and theme mount guards (with and without the bridge method).
+- JVM: `TbtHostCardPolicyTest` (manifest parsing incl. missing/unknown owner, legacy Sport,
+  presets, theme size, 70–130 % limits, canvas clamping, a sweep proving the card never covers the
+  OEM zones, nearest-side push-out, config JSON, bridge answer, parser source and the bundled
+  Default manifest). `CompatTranslationLayerTest` accepts 1.0.3.
+- JS: `cluster-widgets/dev/check-host-tbt-card.mjs` (in `npm run check`): stale-asset parity,
+  blur only in the experimental style, and a fake-DOM run of the injected script (install once,
+  CSS order, configure, guidance, text-only rule, radar, sample, re-append, theme guard). ApexGT
+  `check-tbt.mjs` covers its guard.
 - `./gradlew :app:testDebugUnitTest` (Windows: 11 known env-only failures), ApexGT `npm run check`,
   `npm run check` in `cluster-widgets`, and builds of Default, Minimalist and ApexGT.
 - Not claimed without the car: look over the map, stacking against theme overlays, the cost table above.
 
 ## 8. Risks
 
-- **Stacking.** The host card sits at `z-index:40` at body level. Theme overlays above 40 in the
-  root stacking context draw over it, and lower ones under it. Today it is at 40 inside each
-  theme's dashboard container. Check warning overlays per theme in the Theme Lab before release.
+- **Stacking.** The host card sits at `z-index:40` at body level, the same layer as each theme's
+  own card today. Seen in Chrome (2026-11-25): at the default positions nothing overlaps. In
+  ApexGT, whose root is an isolated stacking context, the card is above all theme content. In
+  Default, a card dragged onto the right-hand menu circle draws *under* the menu text. Whether a
+  driver-placed card should always sit on top is an open owner decision.
 - **CSS collisions.** Theme rules on the shared class names now reach the host card. That is wanted
   for restyling, but an accidental global rule would leak in too. The style classes are scoped
   under `#impulse-tbt-host`.
