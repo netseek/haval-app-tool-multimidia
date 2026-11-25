@@ -581,8 +581,17 @@ object HudOverlayModel {
     /** Soft turn: the length of its diagonal, and the highest row its end may reach. */
     const val CHEVRON_SOFT_LEN = 61f
     const val CHEVRON_SOFT_TOP_Y = 50f
-    /** "Sempre": the still chevron points straight up from this far, leaning to the diagonal by [CHEVRON_SHOW_M]. */
-    const val CHEVRON_ALWAYS_UP_M = 130f
+    /**
+     * "Sempre": the still chevron points straight up from this far, leaning to the diagonal by
+     * [CHEVRON_SHOW_M]. 170 (owner, 2026-11-24; was 130): 30 m took ~3 s at 36 km/h, a jump.
+     */
+    const val CHEVRON_ALWAYS_UP_M = 170f
+    /**
+     * The lead chevron glides to each new place with this time constant (ms) instead of jumping
+     * on every frame (~1 s apart); after this long without chevrons it starts where it is.
+     */
+    const val CHEVRON_EASE_MS = 300f
+    const val CHEVRON_EASE_RESET_MS = 1_500L
     /** On a roundabout's ring: only this far round it (never while entering, owner 2026-10-23). */
     const val RB_CHEVRON_MIN_PROGRESS = 0.3f
 
@@ -811,7 +820,7 @@ object HudOverlayModel {
         return right
     }
     const val CHEVRON_HALF_H = 7f
-    /** The map/arrow's destination flag shows from this far (owner, 2026-10-25). */
+    /** The map/arrow's finish line (the flag before 2026-11-24) shows from this far (owner, 2026-10-25). */
     const val DEST_FLAG_SHOW_M = 150f
     /** Margin each chevron clears in the text under it, so it reads as on top. */
     const val CHEVRON_CUT_MARGIN = 1.5f
