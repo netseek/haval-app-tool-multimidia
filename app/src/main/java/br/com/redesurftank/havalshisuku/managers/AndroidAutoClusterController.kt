@@ -155,7 +155,7 @@ object AndroidAutoClusterController {
     /**
      * AA could send the map right now: linked and guiding, and the tee can hand it out - and AA owns
      * navigation. The first source to share navigation owns every navigation output, so while
-     * CarPlay guides, no AA map shows anywhere, hub widgets included. (mayShowMap is true when
+     * another source guides, no AA map shows anywhere, hub widgets included. (mayShowMap is true when
      * nobody is guiding.) Owner changes re-run reconcileOutput via the listener in start(), which
      * republishes this.
      */
