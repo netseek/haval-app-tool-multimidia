@@ -54,6 +54,17 @@ object CarPlayPatchManager {
         done
         echo bridge-map-clear
     """.trimIndent()
+    /** host-warm once a CarPlay host has loaded its OEM AirPlay libs, i.e. is past the cold gate. */
+    private val hostWarmProbe = """
+        impulse_cp_pids=${'$'}(pidof com.ts.carplay 2>/dev/null)
+        if [ -z "${'$'}impulse_cp_pids" ]; then echo host-absent; exit 0; fi
+        for impulse_cp_pid in ${'$'}impulse_cp_pids; do
+            if grep -qE 'libairplay_ts|libcarplaystack|libcoreutils_ts' "/proc/${'$'}impulse_cp_pid/maps" 2>/dev/null; then
+                echo host-warm; exit 0
+            fi
+        done
+        echo host-cold
+    """.trimIndent()
 
     private data class BundledPatchInstallResult(
         val success: Boolean,
@@ -341,7 +352,7 @@ object CarPlayPatchManager {
                 reason = reason
             )
             if (hostReloaded) {
-                refreshOemCarPlayClientsAfterHostReload(reason)
+                refreshClientsAfterOwnHostReload(reason)
             }
             if (visualTaskOnDisplay3) {
                 sh("am start --display 3 --windowingMode 5 --activity-multiple-task -f 0x18000000 -n com.ts.carplay.app/com.ts.carplay.app.ui.display.view.CarPlayDisplayActivity 2>/dev/null || true")
@@ -366,8 +377,34 @@ object CarPlayPatchManager {
             reason = reason
         )
         if (hostReloaded) {
-            refreshOemCarPlayClientsAfterHostReload(reason)
+            refreshClientsAfterOwnHostReload(reason)
         }
+    }
+
+    /**
+     * This manager just replaced the host, so SystemUI and AppList hold a dead CarPlayManager
+     * Binder whatever the bridge does next. An automatic cold attach keeps that new host and never
+     * refreshes them itself (refreshClientsOnce is for its own warm restart only), and while its
+     * attempt is in flight the deferral rule skipped this refresh: the phone linked but no CarPlay
+     * UI ever started (car 11-25 19:07). So wait until the new host is past its cold gate (OEM
+     * libs loaded: at once without a gate, <= 10 s with one), then refresh as before the bridge.
+     */
+    private fun refreshClientsAfterOwnHostReload(reason: String) {
+        if (!CarPlayBridgeBootstrapManager.isAutomaticEnabled()) {
+            refreshOemCarPlayClientsAfterHostReload(reason)
+            return
+        }
+        val began = SystemClock.elapsedRealtime()
+        var host = sh(hostWarmProbe).trim()
+        while (host == "host-cold" && SystemClock.elapsedRealtime() - began < 15_000L) {
+            Thread.sleep(250)
+            host = sh(hostWarmProbe).trim()
+        }
+        ClusterPersistentEventLogger.log(
+            "carplay_client_refresh_after_reload",
+            mapOf("reason" to reason, "host" to host, "waitedMs" to SystemClock.elapsedRealtime() - began)
+        )
+        refreshOemCarPlayClientsAfterHostReload(reason) { sh(hostWarmProbe).trim() == "host-warm" }
     }
 
     private fun deferPatchProcessReload(reason: String): Boolean {
