@@ -16,6 +16,7 @@ import { bridge } from '../../../shared/bridge/ThemeBridgeAdapter.js';
 import { bootstrapThemeFromManifest, themeEngine } from '../../../shared/runtime/clusterRuntime.js';
 import { KEYS, getLabel, translateFriendlyValue, FRIENDLY_KEY_TO_CAN_KEY } from '../../../shared/car/carConstants.js';
 import { parseNavigationDirections, parseRadarAlert } from '../../../shared/tbt/tbtCard.js';
+import { hostOwnsTurnByTurn } from '../../../shared/tbt/tbtOwner.js';
 import { createGraphTelemetryHandler, getAdjustedSpeed } from '../../../shared/car/carDerivations.js';
 import { initSimulationHarness } from '../../../shared/runtime/testing-utils.js';
 import { applyAccent, applyIconColor, DEFAULT_ACCENT, DEFAULT_ICON_COLOR } from './accent.js';
@@ -719,8 +720,6 @@ async function initDecentralizedBridge() {
     bridge.bindThemeSetting('gaugeStyle', 'Esportivo', setState);
     bridge.bindThemeSetting('barImages', true, setState);
     bridge.bindThemeSetting('navigationDisplayMode', 'Mapa', setState);
-    // The turn-by-turn card (owner, 2026-10-25); the app has its own switch for every theme too.
-    bridge.bindThemeSetting('showNavigationCard', true, setState);
     bridge.bindThemeSetting('appDisplayMode', 'Normal', setState);
     bridge.bindThemeSetting('display', 'Normal', setState);
     bridge.bindThemeSetting('accentColor', DEFAULT_ACCENT, setState);
@@ -833,10 +832,19 @@ async function initDecentralizedBridge() {
         "projectionCardOverlayAllowed"
     ];
 
+    // Impulse draws the turn-by-turn card when it can (theme.xml <TurnByTurn owner="host"/>,
+    // bridge 1.0.3): this theme then has no card, so it neither needs nor seeds these keys.
+    const hostTurnByTurn = hostOwnsTurnByTurn(window.Android);
+    const themeKeys = hostTurnByTurn
+        ? keysToSubscribe.filter(k => k !== KEYS.APP_NAVIGATION_DIRECTIONS && k !== KEYS.APP_NAVIGATION_RADAR)
+        : keysToSubscribe;
+
     // Seed turn-by-turn from the live cache so a route already running shows on
     // first paint rather than waiting for the next update.
-    setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
-    setState('radarAlert', parseRadarAlert(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
+    if (!hostTurnByTurn) {
+        setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
+        setState('radarAlert', parseRadarAlert(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
+    }
 
     // Ask the host for the Android Auto cluster map while a session is up. The host
     // answers with control('aaClusterInDash', ...) once the map surface is attached.
@@ -863,7 +871,7 @@ async function initDecentralizedBridge() {
     }
     handleCarPlaySession(bridge.getCarData(KEYS.APP_CARPLAY_SESSION));
 
-    bridge.subscribe(keysToSubscribe, (key, value) => {
+    bridge.subscribe(themeKeys, (key, value) => {
         if (handleGraphTelemetry(key, value)) return;
 
         let val = value;

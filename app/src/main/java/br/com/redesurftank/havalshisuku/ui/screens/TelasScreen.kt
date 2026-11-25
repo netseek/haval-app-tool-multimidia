@@ -1298,47 +1298,27 @@ fun TelasTab() {
                     HorizontalDivider(color = ImpTokens.TrackOff)
                     Spacer(Modifier.height(16.dp))
 
-                // Navegação do Android Auto no painel (owner, 2026-10-25): the theme's turn-by-turn
-                // card. Off, the theme reads "no navigation"; the radar and the HUD are unaffected.
-                var showNavigationOnTheme by remember {
-                    mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, true))
+                // Card de navegação no cluster (owner, 2026-11-22): the switch is the existing
+                // CLUSTER_SHOW_NAVIGATION (every theme); position, size and style drive Impulse's
+                // own card on themes with <TurnByTurn owner="host"/>. docs/architecture/tbt-host-card.md
+                val activeThemeFolder = remember(selectedTheme) {
+                    prefs.getString(SharedPreferencesKeys.ACTIVE_CUSTOM_THEME.key, "") ?: ""
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .background(ImpTokens.TrackOff, RoundedCornerShape(8.dp))
-                        .clickable(enabled = allClusterFunctionsEnabled) {
-                            val next = !showNavigationOnTheme
-                            showNavigationOnTheme = next
-                            prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, next) }
-                            br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.republishDirections()
-                        }
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Navegação do Android Auto no painel",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Card de curva a curva no tema do cluster. O HUD e o radar não mudam.",
-                            color = ImpTokens.TextSecondary,
-                            fontSize = 12.sp
-                        )
+                val activeTurnByTurn = remember(activeThemeFolder) {
+                    val themeManager = ThemeManager.getInstance(context)
+                    if (activeThemeFolder.isBlank() || activeThemeFolder.equals("Default", ignoreCase = true)) {
+                        themeManager.getEmbeddedDefaultTheme().turnByTurn
+                    } else {
+                        themeManager.getThemeMetadata(activeThemeFolder)?.turnByTurn
                     }
-                    Switch(
-                        checked = showNavigationOnTheme,
-                        enabled = allClusterFunctionsEnabled,
-                        onCheckedChange = null,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
-                        modifier = Modifier.padding(start = 16.dp, end = 8.dp)
-                    )
                 }
+                br.com.redesurftank.havalshisuku.ui.components.TbtCardSection(
+                    prefs = prefs,
+                    themeTurnByTurn = activeTurnByTurn,
+                    isLegacySport = activeThemeFolder.equals("SportRed", ignoreCase = true) ||
+                        activeThemeFolder.equals("SportRedLite", ignoreCase = true),
+                    enabled = allClusterFunctionsEnabled
+                )
                 Spacer(Modifier.height(12.dp))
 
                 // Odômetro e Aviso de Revisão

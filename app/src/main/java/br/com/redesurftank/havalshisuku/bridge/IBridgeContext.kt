@@ -23,4 +23,10 @@ interface IBridgeContext {
     fun setNativeMasksConfig(jsonConfig: String) {}
     fun getExtendedTelemetryValue(key: String): String? = null
     fun onThemeSubscriptionsChanged() {}
+    /** `getTurnByTurnHost()` answer (bridge 1.0.3). Default: the theme draws its own card. */
+    fun turnByTurnHostJson(): String =
+        br.com.redesurftank.havalshisuku.projectors.TbtHostCardPolicy.hostStateJson(
+            br.com.redesurftank.havalshisuku.models.TbtOwner.THEME,
+            true
+        )
 }

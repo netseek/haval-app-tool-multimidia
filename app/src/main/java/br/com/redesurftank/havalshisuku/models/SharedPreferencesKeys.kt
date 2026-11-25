@@ -443,6 +443,14 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
     // The theme's turn-by-turn card (owner, 2026-10-25). Off: the theme gets "no navigation";
     // the radar and the HUD still read the real directions.
     CLUSTER_SHOW_NAVIGATION("clusterShowNavigation", "Painel: mostrar a navegação do Android Auto no tema (card de curva a curva)"),
+    // The host's own turn-by-turn card (docs/architecture/tbt-host-card.md), on themes that
+    // declare <TurnByTurn owner="host"/>. Read through TbtHostCardSettings.
+    CLUSTER_TBT_POSITION("clusterTbtPosition", "Card de navegação: posição (theme, top, center, bottom, custom)"),
+    CLUSTER_TBT_X("clusterTbtX", "Card de navegação: centro horizontal na posição personalizada (px, 1920x720)"),
+    CLUSTER_TBT_Y("clusterTbtY", "Card de navegação: topo na posição personalizada (px, 1920x720)"),
+    CLUSTER_TBT_SCALE("clusterTbtScale", "Card de navegação: tamanho (%)"),
+    CLUSTER_TBT_STYLE("clusterTbtStyle", "Card de navegação: estilo (glass, solid, theme, glass_blur)"),
+    CLUSTER_TBT_OPACITY("clusterTbtOpacity", "Card de navegação: opacidade do fundo no vidro (%)"),
     RADAR_ENABLED("radarEnabled", "Alerta de radar: ativo"),
     RADAR_SHOW_HUD("radarShowHud", "Alerta de radar: mostrar no HUD"),
     RADAR_SHOW_THEME("radarShowTheme", "Alerta de radar: mostrar no tema do cluster"),
