@@ -55,6 +55,8 @@ object CarPlayBridgeBootstrapManager {
             coldClearObservedAtMs > 0 && nowMs - coldClearObservedAtMs in 0..2_500
     }
     @Volatile private var activeAttempt: ActiveAttempt? = null
+    /** Ticket whose cold lease may still be renewed: set for a COLD_ATTACH, cleared at gate release. */
+    @Volatile private var coldRenewalTicket: String? = null
     @Volatile private var safety = Safety()
     private var payload: Payload? = null
     private var installedRevision: String? = null
@@ -254,10 +256,16 @@ object CarPlayBridgeBootstrapManager {
             .put("coldAttach", coldAttach)
             .put("preparationState", mutableStatus.value.state)
         synchronized(safetyWriteLock) {
+            // The cold renewer may have replaced or revoked the lease while this publisher was
+            // reading quiescence. Never publish that stale snapshot (marcelofp a4eccf1f).
+            if (attempt !== activeAttempt) return@synchronized
             val enabled = isAutomaticEnabled()
             val phase = prefs().getString("cpBridgeAttemptPhase", "").orEmpty()
+            val freshColdAttach = attempt?.hasFreshColdClearProof(SystemClock.elapsedRealtime()) == true
+            val eligibleNow = eligible && (quiet == true || freshColdAttach)
+            packet.put("coldAttach", freshColdAttach)
             val decision = publicationGate.decide(attempt?.publicationKey(), activeAttempt?.publicationKey(),
-                eligible, enabled, inFlight.get(), phase)
+                eligibleNow, enabled, inFlight.get(), phase)
             if (decision == CarPlaySafetyPublicationGate.Decision.DROP) return@synchronized
             packet.put("eligible", decision == CarPlaySafetyPublicationGate.Decision.ALLOW)
                 .put("enabled", enabled).put("inFlight", inFlight.get()).put("attemptPhase", phase)
@@ -752,6 +760,62 @@ object CarPlayBridgeBootstrapManager {
         return SystemClock.elapsedRealtime()
     }
 
+    /**
+     * Records a cold/clear observation for [ticket], or revokes the lease ([observedAtMs] = 0).
+     * Only while the gate is still held: once released, the lease can only lapse on its own TTL.
+     */
+    private fun renewColdProof(identity: Identity, ticket: String, observedAtMs: Long): Boolean =
+        synchronized(safetyWriteLock) {
+            val current = activeAttempt
+            if (coldRenewalTicket != ticket || current == null || current.ticket != ticket ||
+                current.identity != identity || current.action != Policy.Action.COLD_ATTACH) {
+                return@synchronized false
+            }
+            activeAttempt = current.copy(coldClearObservedAtMs =
+                if (observedAtMs > 0) maxOf(current.coldClearObservedAtMs, observedAtMs) else 0)
+            // Publish the renewed (or revoked) lease now instead of on the next 500 ms tick.
+            publisher.execute { runCatching { publishSafety() } }
+            true
+        }
+
+    /**
+     * The same check as [refreshColdAttachProof], repeated off the attempt thread while the
+     * native resident arms. One serial observation costs ~1.7 s of the 10 s gate at boot, and
+     * the lease lasts 2.5 s, so it must be kept warm in parallel, not re-taken at release.
+     * Renews only on an exact cold/clear sample. Revokes on a visible projection or a different
+     * host. A slow, failed or unknown sample never renews, so the lease just lapses.
+     */
+    private fun startColdProofRenewer(bundle: Payload, identity: Identity, ticket: String,
+        stopAtMs: Long): Thread = Thread({
+        var renewals = 0
+        while (coldRenewalTicket == ticket && SystemClock.elapsedRealtime() < stopAtMs) {
+            val began = SystemClock.elapsedRealtime()
+            val state = runCatching { observe(bundle, minimal = true, includeVisuals = true) }.getOrNull()
+            val finished = SystemClock.elapsedRealtime()
+            if (state == null || finished - began > 2_500) { Thread.sleep(100); continue }
+            val visible = state.visualEvidenceKnown && (state.cpVisual || state.aaVisual)
+            if (state.id != identity || visible) {
+                renewColdProof(identity, ticket, 0)
+                ClusterPersistentEventLogger.log("carplay_bridge_cold_lease_revoked", mapOf(
+                    "pid" to identity.pid, "same_host" to (state.id == identity), "visible" to visible))
+                return@Thread
+            }
+            val clear = state.cold == true && state.visualEvidenceKnown &&
+                state.mappedPath.let { it == null || it == bundle.bridge }
+            if (!clear) { Thread.sleep(50); continue }
+            if (!renewColdProof(identity, ticket, finished)) return@Thread
+            if (renewals++ == 0) ClusterPersistentEventLogger.log("carplay_bridge_step", mapOf(
+                "step" to "cold_renewed", "pid" to identity.pid, "observe_ms" to finished - began,
+                "elapsed_since_start_ms" to processAgeMs(identity)))
+        }
+    }, "carplay-cold-lease").apply { isDaemon = true; start() }
+
+    private fun coldLeaseAgeMs(identity: Identity, ticket: String): Long? {
+        val current = activeAttempt ?: return null
+        if (current.identity != identity || current.ticket != ticket || current.coldClearObservedAtMs <= 0) return null
+        return SystemClock.elapsedRealtime() - current.coldClearObservedAtMs
+    }
+
     private fun attempt(bundle: Payload, before: Observation, action: Policy.Action) {
         val original = before.id ?: return
         attemptsStarted++
@@ -768,6 +832,7 @@ object CarPlayBridgeBootstrapManager {
         synchronized(safetyWriteLock) {
             if (!inFlight.compareAndSet(false, true)) return
             activeAttempt = ActiveAttempt(original, attemptTicket, action, initialColdProof)
+            coldRenewalTicket = attemptTicket.takeIf { action == Policy.Action.COLD_ATTACH }
         }
         try {
             check(isAutomaticEnabled())
@@ -825,10 +890,11 @@ object CarPlayBridgeBootstrapManager {
             val identity = requireNotNull(current.id)
             check(current.cold == true && (action == Policy.Action.COLD_ATTACH || identity != original))
             step("host_found", identity)
-            val coldProof = refreshColdAttachProof(bundle, identity, action)
-            step("cold_proof", identity)
-            synchronized(safetyWriteLock) {
-                activeAttempt = ActiveAttempt(identity, attemptTicket, action, coldProof)
+            // A cold attach keeps the attempt's own identity and lease: launch() re-observes the
+            // host (cold, unmapped, visuals clear) right before launching and renews it from that.
+            // A separate observation here cost ~1.7 s of the gate. A restart has a new host.
+            if (action != Policy.Action.COLD_ATTACH) synchronized(safetyWriteLock) {
+                activeAttempt = ActiveAttempt(identity, attemptTicket, action, 0)
             }
             check(prefs().edit().putString("cpBridgeAttemptIdentity", identity.key).commit())
             if (identity != original) {
@@ -857,13 +923,26 @@ object CarPlayBridgeBootstrapManager {
             requireFreshSafety(identity)
             launch(bundle, identity, "$run/cold-launcher.js", "$run/native-injector.log", coldBudget.proofDeadlineMs)
             step("launched", identity)
+            if (action == Policy.Action.COLD_ATTACH) {
+                startColdProofRenewer(bundle, identity, attemptTicket, coldBudget.releaseDeadlineMs)
+            }
             val proof = awaitResident(bundle, identity, "native", coldBudget.proofDeadlineMs, starting = true)
             check(CarPlayResidentProof.nativeArmed(proof) || CarPlayResidentProof.nativeInstalled(proof)) {
                 "Native resident peer not prepared before gate release"
             }
-            val releaseColdProof = refreshColdAttachProof(bundle, identity, action)
-            if (action == Policy.Action.COLD_ATTACH) synchronized(safetyWriteLock) {
-                activeAttempt = ActiveAttempt(identity, attemptTicket, action, releaseColdProof)
+            step("resident_armed", identity)
+            if (action == Policy.Action.COLD_ATTACH) {
+                // Release on a recent lease: the native install re-reads the packet while the OEM
+                // libs load after release, and nothing extends the lease past that point.
+                val waitUntil = minOf(SystemClock.elapsedRealtime() + 1_200, proof.firstElapsedMs + 2_000,
+                    coldBudget.releaseDeadlineMs - 600)
+                while ((coldLeaseAgeMs(identity, attemptTicket) ?: Long.MAX_VALUE) > 1_000 &&
+                    SystemClock.elapsedRealtime() < waitUntil) Thread.sleep(40)
+                if (activeAttempt?.hasFreshColdClearProof(SystemClock.elapsedRealtime()) != true) {
+                    check(renewColdProof(identity, attemptTicket, refreshColdAttachProof(bundle, identity, action))) {
+                        "Cold attach lease closed before gate release"
+                    }
+                }
             }
             requireFreshSafety(identity)
             check(CarPlayResidentProof.fresh(proof, SystemClock.elapsedRealtime(), System.currentTimeMillis())) {
@@ -879,9 +958,11 @@ object CarPlayBridgeBootstrapManager {
                 coldBudget.releaseDeadlineMs, proof.firstElapsedMs) + "setprop $GATE " +
                 UUID.randomUUID().toString().replace("-", ""),
                 CarPlayResidentProof.rootTimeout(coldBudget.releaseDeadlineMs, SystemClock.elapsedRealtime()))
+            synchronized(safetyWriteLock) { if (coldRenewalTicket == attemptTicket) coldRenewalTicket = null }
             check(SystemClock.elapsedRealtime() < coldBudget.releaseDeadlineMs) { "Cold gate release completed after its deadline" }
             ClusterPersistentEventLogger.log("carplay_bridge_gate_released", mapOf(
-                "pid" to identity.pid, "elapsed_since_start_ms" to processAgeMs(identity)))
+                "pid" to identity.pid, "elapsed_since_start_ms" to processAgeMs(identity),
+                "cold_lease_age_ms" to (coldLeaseAgeMs(identity, attemptTicket) ?: -1L)))
             recoverAttempt(bundle, observe(bundle, minimal = true))
             return
         } catch (error: Exception) {
@@ -890,6 +971,7 @@ object CarPlayBridgeBootstrapManager {
             synchronized(safetyWriteLock) {
                 inFlight.set(false)
                 activeAttempt = null
+                if (coldRenewalTicket == attemptTicket) coldRenewalTicket = null
             }
         }
     }
@@ -904,7 +986,16 @@ object CarPlayBridgeBootstrapManager {
         val action = if (prefs().getBoolean("cpBridgeAttemptWarmRestart", false)) {
             Policy.Action.COLD_RESTART
         } else Policy.Action.COLD_ATTACH
-        synchronized(safetyWriteLock) { activeAttempt = ActiveAttempt(identity, attemptTicket, action) }
+        synchronized(safetyWriteLock) {
+            val recovered = ActiveAttempt(identity, attemptTicket, action)
+            val previous = activeAttempt
+            // Exact boot/PID/start/ticket only: keep the lease issued before the gate released, so
+            // the native install can still read an eligible packet while the OEM libs load. It is
+            // never extended here and lapses on its own TTL (marcelofp a4eccf1f).
+            activeAttempt = if (previous != null && previous.publicationKey() == recovered.publicationKey()) {
+                recovered.copy(coldClearObservedAtMs = previous.coldClearObservedAtMs)
+            } else recovered
+        }
         val deadline = prefs().getLong("cpBridgeAttemptDeadlineElapsed", 0)
         check(deadline - SystemClock.elapsedRealtime() in 1L..330_000L)
         while (SystemClock.elapsedRealtime() < deadline) {
@@ -1045,6 +1136,10 @@ object CarPlayBridgeBootstrapManager {
         check(isAutomaticEnabled())
         if (scriptPath.endsWith("/cold-launcher.js")) {
             check(now.cold == true && now.mappedPath == null && !now.cpVisual && !now.aaVisual)
+            // The same exact cold/clear check refreshColdAttachProof makes: it renews the lease.
+            activeAttempt?.takeIf { it.identity == identity }?.let {
+                renewColdProof(identity, it.ticket, SystemClock.elapsedRealtime())
+            }
             requireFreshSafety(identity)
         }
         val execDeadline = deadline ?: minOf(prefs().getLong("cpBridgeAttemptDeadlineElapsed", 0),
