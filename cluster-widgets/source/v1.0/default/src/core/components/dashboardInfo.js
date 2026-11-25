@@ -2,6 +2,7 @@ import { getState, setState, subscribe } from '../state.js';
 import { div, span, img } from '../../../../shared/utils/createElement.js';
 import { logger } from '../../../../shared/utils/logger.js';
 import { createTbtCard } from '../../../../shared/tbt/tbtCard.js';
+import { hostOwnsTurnByTurn } from '../../../../shared/tbt/tbtOwner.js';
 import { createOdometerInfo } from './display/odometer/odometerInfo.js';
 import { createSpeedometerScreen } from './speedometer/speedometer.js';
 
@@ -376,14 +377,14 @@ export function createDashboardInfo() {
     container.appendChild(alertIndicatorsContainer);
     container.appendChild(tripAnalysisIndicator);
 
-    // Turn-by-turn card, shared with minimalist (shared/tbt/tbtCard.js).
-    const tbtCard = createTbtCard();
-    container.appendChild(tbtCard.element);
-    // "Exibir Card de Navegação" off: the card reads no navigation (the radar still shows).
-    const shownDirections = () =>
-        getState('showNavigationCard') === false ? { active: false } : getState('navigationDirections');
-    tbtCard.update(shownDirections());
-    tbtCard.setRadar(getState('radarAlert'));
+    // Turn-by-turn card, shared with minimalist (shared/tbt/tbtCard.js). When Impulse draws
+    // it (theme.xml <TurnByTurn owner="host"/>, bridge 1.0.3) this theme mounts none.
+    const tbtCard = hostOwnsTurnByTurn(window.Android) ? null : createTbtCard();
+    if (tbtCard) {
+        container.appendChild(tbtCard.element);
+        tbtCard.update(getState('navigationDirections'));
+        tbtCard.setRadar(getState('radarAlert'));
+    }
 
     // Subscriptions
     const updateBarSegments = (tracks, percent) => {
@@ -434,9 +435,10 @@ export function createDashboardInfo() {
     };
 
     const subscriptions = [
-        subscribe('navigationDirections', () => tbtCard.update(shownDirections())),
-        subscribe('showNavigationCard', () => tbtCard.update(shownDirections())),
-        subscribe('radarAlert', radar => tbtCard.setRadar(radar)),
+        ...(tbtCard ? [
+            subscribe('navigationDirections', directions => tbtCard.update(directions)),
+            subscribe('radarAlert', radar => tbtCard.setRadar(radar))
+        ] : []),
         subscribe('clockTime', val => clock.textContent = val),
         subscribe('gearState', val => {
             gear.textContent = val;
