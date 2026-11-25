@@ -378,7 +378,17 @@ object CarPlayPatchManager {
             return true
         }
         // A bridge mapped into the current host (manual or automatic) owns it: never drop it.
-        val mappingState = sh(bridgeMappingProbe).trim()
+        var mappingState = sh(bridgeMappingProbe).trim()
+        // An early-boot root shell can answer before it can read the host's maps (car 11-25 08:54:
+        // one "unknown" at +19 s left the whole boot unpatched). Re-probe briefly off the main
+        // thread. A real mapping still reads as present; a lasting unknown still defers.
+        val probeUntil = SystemClock.elapsedRealtime() +
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) 0L else 8_000L
+        while (mappingState != "bridge-map-present" && mappingState != "bridge-map-clear" &&
+            SystemClock.elapsedRealtime() < probeUntil) {
+            Thread.sleep(500)
+            mappingState = sh(bridgeMappingProbe).trim()
+        }
         val cause = when (mappingState) {
             "bridge-map-present" -> "bridge_mapped"
             "bridge-map-clear" -> {
@@ -396,7 +406,8 @@ object CarPlayPatchManager {
         Log.w(TAG, "[$reason] Deferring CarPlay patch process reload: $cause")
         ClusterPersistentEventLogger.log(
             "carplay_patch_process_reload_deferred",
-            mapOf("reason" to reason, "cause" to cause)
+            mapOf("reason" to reason, "cause" to cause,
+                "probe" to mappingState.take(60).replace(Regex("[^A-Za-z0-9_.:-]"), "_"))
         )
         return true
     }
