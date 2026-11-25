@@ -10,6 +10,7 @@ import br.com.redesurftank.havalshisuku.api.AaClusterProtocol
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.models.CarConstants
 import br.com.redesurftank.havalshisuku.projectors.AaClusterVideoHost
+import br.com.redesurftank.havalshisuku.streams.ImpulseStreams
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -42,13 +43,17 @@ object AndroidAutoClusterController {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val client by lazy {
         AndroidAutoClusterClient(App.getContext()) { state, reason ->
-            val live = state == AaClusterProtocol.LIVE && wantsOutput() &&
+            // Frames reach the decoder's output (the D3 view, or with the GPU tee its input).
+            val streaming = state == AaClusterProtocol.LIVE && streamWanted() &&
                 AaClusterVideoHost.peekSurface()?.isValid == true
+            // ...and D3 is what wants them. Unchanged meaning for everything D3-side.
+            val live = streaming && wantsOutput()
             surfaceAttached.set(live)
             AaClusterVideoHost.setLive(live)
             notifyHostProjectionFlag(live)
+            ImpulseStreams.onMapStreaming(streaming, mapAvailable())
             mainHandler.post { onLiveChanged(live) }
-            Log.w(TAG, "CLUSTER state=$state live=$live reason=$reason")
+            Log.w(TAG, "CLUSTER state=$state live=$live streaming=$streaming reason=$reason")
         }
     }
 
@@ -144,6 +149,23 @@ object AndroidAutoClusterController {
 
     fun isSurfaceAttached(): Boolean = surfaceAttached.get()
 
+    /** GPU tee on: the stream can feed Impulse hub subscribers, not only D3. */
+    private fun teeActive(): Boolean = AaClusterVideoHost.isTeeMode()
+
+    /** AA could send the map right now: linked and guiding, and the tee can hand it out. */
+    private fun mapAvailable(): Boolean = teeActive() && isSessionActive() && navigationActive.get()
+
+    /**
+     * The CLUSTER stream is wanted: D3 shows it ([wantsOutput]), or a hub widget does. A widget
+     * does not need the cluster theme to ask, nor D1/D3 to be free - D3 stays hidden for it.
+     */
+    private fun streamWanted(): Boolean = wantsOutput() || (mapAvailable() && ImpulseStreams.mapDemand())
+
+    /** ImpulseStreams: the first map subscriber arrived, or the last one left. Any thread. */
+    fun onMapDemandChanged() {
+        attachIfSessionAllows("hub_map_demand")
+    }
+
     /**
      * Theme / external command. Does not persist across disconnects: a new
      * session starts over and the theme must ask again.
@@ -206,7 +228,8 @@ object AndroidAutoClusterController {
             mainHandler.removeCallbacks(navigationEndedRunnable)
             if (!navigationActive.getAndSet(true)) {
                 Log.w(TAG, "CLUSTER navigation started")
-                if (clusterRequested.get()) attachIfSessionAllows("navigation_started")
+                ImpulseStreams.onMapAvailability(mapAvailable())
+                if (clusterRequested.get() || ImpulseStreams.mapDemand()) attachIfSessionAllows("navigation_started")
             }
             if (AndroidAutoSessionTelemetry.shouldReviveSessionFromNavigation(
                     navigationActive = true,
@@ -234,8 +257,9 @@ object AndroidAutoClusterController {
         ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.SESSION, value)
         if (value == AndroidAutoTelemetryKeys.SESSION_STOPPED) {
             onSessionStopped()
-        } else if (clusterRequested.get()) {
-            attachIfSessionAllows("session_active")
+        } else {
+            ImpulseStreams.onMapAvailability(mapAvailable())
+            if (clusterRequested.get() || ImpulseStreams.mapDemand()) attachIfSessionAllows("session_active")
         }
     }
 
@@ -257,9 +281,10 @@ object AndroidAutoClusterController {
     }
 
     private fun reconcileOutput(source: String) {
+        ImpulseStreams.onMapAvailability(mapAvailable())
         // Re-read demand on the main thread: an older posted enable must not
         // recreate output after a rapid disable or session disconnect.
-        if (!wantsOutput()) {
+        if (!streamWanted()) {
             surfaceAttached.set(false)
             notifyHostProjectionFlag(false)
             if (deliveredGeneration != -1L) client.setOutput(null)
@@ -267,14 +292,19 @@ object AndroidAutoClusterController {
             AaClusterVideoHost.hide()
             return
         }
-        if (!AaClusterVideoHost.isShown()) {
+        if (!wantsOutput()) {
+            // Only a hub widget wants the map: the stream runs into the tee, D3 stays hidden.
+            AaClusterVideoHost.hide()
+        } else if (!AaClusterVideoHost.isShown()) {
             surfaceAttached.set(false)
             notifyHostProjectionFlag(false)
             if (!AaClusterVideoHost.show(App.getContext())) {
                 Log.w(TAG, "CLUSTER awaits Presentation ($source)")
-                return
+                // The tee input does not need the Presentation; without the tee there is nothing yet.
+                if (!teeActive()) return
             }
         }
+        AaClusterVideoHost.ensureTeeOutput()
         AaClusterVideoHost.peekOutput()?.let {
             onSurfaceAvailable(it, AaClusterVideoHost.surfaceGeneration())
         }
@@ -283,10 +313,10 @@ object AndroidAutoClusterController {
     /** The client borrows the owned consumer until an authenticated terminal release. */
     internal fun onSurfaceAvailable(surface: ClusterSurfaceOutput, generation: Long) {
         val epoch = demandEpoch.get()
-        if (wantsOutput() && surface.isAvailable && deliveredGeneration == generation && deliveredDemandEpoch == epoch) return
+        if (streamWanted() && surface.isAvailable && deliveredGeneration == generation && deliveredDemandEpoch == epoch) return
         surfaceAttached.set(false)
         notifyHostProjectionFlag(false)
-        if (wantsOutput() && surface.isAvailable) {
+        if (streamWanted() && surface.isAvailable) {
             deliveredGeneration = generation
             deliveredDemandEpoch = epoch
             client.setOutput(surface)

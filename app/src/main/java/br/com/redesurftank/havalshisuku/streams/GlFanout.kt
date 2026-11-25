@@ -1,0 +1,531 @@
+package br.com.redesurftank.havalshisuku.streams
+
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.util.Log
+import android.view.Surface
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Draws stream frames into surfaces, on the GPU, on one thread.
+ *
+ * Why the GPU: on this head unit the GPU sits idle (`gl.finish` 0.1 ms) and the CPU is the
+ * bottleneck. A client that drew camera frames itself with a software Canvas paid ~13 % of a core
+ * (measured on the car 2026-11-06). Here every frame is uploaded (camera) or received (map) once,
+ * then copied into each subscriber's surface by the GPU: a second subscriber costs a blit.
+ *
+ * Two sources:
+ *  - camera: RGBA frames from [CameraSource], uploaded to a 2D texture.
+ *  - map: AA's cluster video, decoded by the OEM service straight into [createMapInput]'s
+ *    SurfaceTexture (an external OES texture). This is the GPU tee: the same frame goes to the D3
+ *    cluster view ("local" outputs, every frame, whole frame) and to hub subscribers (capped).
+ *
+ * Threading: everything that touches EGL/GL runs on [thread]. Public methods only post, except
+ * [createMapInput], which waits for the GL thread because its caller needs the texture back.
+ */
+class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
+
+    private class Output(
+        val handle: Int,
+        val stream: String,
+        val surface: Surface,
+        @Volatile var variant: String,
+        val minIntervalMs: Long,
+    ) {
+        var egl: EGLSurface = EGL14.EGL_NO_SURFACE
+        var lastDrawAt = 0L
+    }
+
+    /** A D3 cluster view: drawn on every map frame, uncapped, with the whole coded frame. */
+    private class Local(val texture: SurfaceTexture, val surface: Surface) {
+        var egl: EGLSurface = EGL14.EGL_NO_SURFACE
+    }
+
+    /**
+     * One RGBA frame waiting to be uploaded; the newest replaces an older one not yet drawn.
+     * [release] hands the array back to the producer's pool once it is uploaded or dropped.
+     */
+    private class Frame(val pixels: ByteArray, val width: Int, val height: Int, val release: (ByteArray) -> Unit)
+
+    private val thread = HandlerThread("impulse-streams-gl").apply { start() }
+    private val handler = Handler(thread.looper)
+
+    private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var context: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var config: EGLConfig? = null
+    private var idleSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var program2d = 0
+    private var programOes = 0
+    private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val identity = FloatArray(16).also { android.opengl.Matrix.setIdentityM(it, 0) }
+
+    private val outputs = LinkedHashMap<Int, Output>()
+    private val locals = LinkedHashMap<SurfaceTexture, Local>()
+
+    // Camera source: an RGBA texture fed by [submitCameraFrame].
+    private var cameraTex = 0
+    private var cameraW = 0
+    private var cameraH = 0
+    private val pendingCamera = AtomicReference<Frame?>()
+    private val cameraDrainQueued = AtomicBoolean(false)
+
+    // Map source: the tee input.
+    private var mapTex = 0
+    private var mapInput: SurfaceTexture? = null
+    private var mapFrames = 0L
+    private val mapMatrix = FloatArray(16)
+    private var onMapFrame: (() -> Unit)? = null
+
+    @Volatile var ready = false
+        private set
+    private val readyLatch = CountDownLatch(1)
+
+    init {
+        handler.post {
+            ready = runCatching { initGl() }.onFailure { Log.e(TAG, "GL init failed", it) }.isSuccess
+            readyLatch.countDown()
+        }
+    }
+
+    /** Waits up to [ms] for GL init; true when it succeeded. */
+    fun awaitReady(ms: Long): Boolean {
+        readyLatch.await(ms, TimeUnit.MILLISECONDS)
+        return ready
+    }
+
+    // ── Subscriber outputs ───────────────────────────────────────────────────
+
+    fun addOutput(handle: Int, stream: String, surface: Surface, variant: String, maxFps: Int) {
+        val interval = if (maxFps > 0) 1000L / maxFps else 0L
+        handler.post {
+            val out = Output(handle, stream, surface, variant, interval)
+            out.egl = windowSurface(surface)
+            if (out.egl == EGL14.EGL_NO_SURFACE) {
+                runCatching { surface.release() }
+                onOutputLost(handle)
+                return@post
+            }
+            outputs[handle] = out
+            // Show the last frame at once rather than a blank surface until the next one.
+            if (hasFrame(stream)) draw(out, force = true)
+        }
+    }
+
+    fun setVariant(handle: Int, variant: String) {
+        handler.post {
+            val out = outputs[handle] ?: return@post
+            out.variant = variant
+            if (hasFrame(out.stream)) draw(out, force = true)
+        }
+    }
+
+    fun removeOutput(handle: Int) {
+        handler.post { outputs.remove(handle)?.let { dispose(it.egl, it.surface); it.egl = EGL14.EGL_NO_SURFACE } }
+    }
+
+    private fun hasFrame(stream: String) =
+        if (stream == StreamProtocol.STREAM_CAMERA) cameraTex != 0 && cameraW > 0 else mapFrames > 0
+
+    // ── Camera ───────────────────────────────────────────────────────────────
+
+    /**
+     * Called on the camera reader thread for every frame. Only the newest frame is kept: if the GL
+     * thread is still busy with the previous one, this one replaces whatever was waiting.
+     */
+    fun submitCameraFrame(pixels: ByteArray, width: Int, height: Int, release: (ByteArray) -> Unit) {
+        pendingCamera.getAndSet(Frame(pixels, width, height, release))?.let { it.release(it.pixels) }
+        if (cameraDrainQueued.compareAndSet(false, true)) handler.post { drainCamera() }
+    }
+
+    private fun drainCamera() {
+        cameraDrainQueued.set(false)
+        val frame = pendingCamera.getAndSet(null) ?: return
+        try {
+            if (!ready || !makeIdleCurrent()) return
+            if (cameraTex == 0) cameraTex = newTexture(GLES20.GL_TEXTURE_2D)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, cameraTex)
+            val pixels = ByteBuffer.wrap(frame.pixels)
+            if (frame.width != cameraW || frame.height != cameraH) {
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, frame.width, frame.height, 0,
+                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+                cameraW = frame.width
+                cameraH = frame.height
+            } else {
+                GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, frame.width, frame.height,
+                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+            }
+        } finally {
+            frame.release(frame.pixels)
+        }
+        for (out in outputs.values.toList()) {
+            if (out.stream == StreamProtocol.STREAM_CAMERA) draw(out, force = false)
+        }
+    }
+
+    // ── Map (the GPU tee) ────────────────────────────────────────────────────
+
+    /**
+     * Creates the tee input: the SurfaceTexture AA's decoder writes into. Waits for the GL thread
+     * (it must create the texture with the context current). Null if GL is not up. [onFrame] runs
+     * on the GL thread for every decoded frame (the D3 host's stall watchdog reads it).
+     */
+    fun createMapInput(onFrame: () -> Unit): SurfaceTexture? {
+        val result = AtomicReference<SurfaceTexture?>()
+        val done = CountDownLatch(1)
+        handler.post {
+            try {
+                if (!ready || !makeIdleCurrent()) return@post
+                mapInput?.let { Log.w(TAG, "map input replaced while still open") }
+                mapTex = newTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
+                val st = SurfaceTexture(mapTex)
+                st.setDefaultBufferSize(MAP_CODED_W, MAP_CODED_H)
+                st.setOnFrameAvailableListener({ drainMap() }, handler)
+                mapInput = st
+                mapFrames = 0
+                onMapFrame = onFrame
+                result.set(st)
+            } finally {
+                done.countDown()
+            }
+        }
+        done.await(2, TimeUnit.SECONDS)
+        return result.get()
+    }
+
+    /** Releases a tee input on the GL thread; called by ClusterSurfaceOutput once every borrow closed. */
+    fun releaseMapInput(st: SurfaceTexture, surface: Surface) {
+        handler.post {
+            if (mapInput === st) {
+                mapInput = null
+                onMapFrame = null
+                mapFrames = 0
+            }
+            runCatching { surface.release() }
+            runCatching { st.release() }
+            if (mapTex != 0 && makeIdleCurrent()) {
+                GLES20.glDeleteTextures(1, intArrayOf(mapTex), 0)
+                mapTex = 0
+            }
+        }
+    }
+
+    /** A D3 cluster view's SurfaceTexture: from now on it is drawn on every map frame. */
+    fun addLocalMapOutput(texture: SurfaceTexture) {
+        handler.post {
+            if (locals.containsKey(texture)) return@post
+            // The decoder used to size this buffer itself; we are the producer now. Keep the coded
+            // size, so AaClusterVideoHost.applyStreamTransform's crop maths still holds.
+            texture.setDefaultBufferSize(MAP_CODED_W, MAP_CODED_H)
+            val surface = Surface(texture)
+            val local = Local(texture, surface)
+            local.egl = windowSurface(surface)
+            if (local.egl == EGL14.EGL_NO_SURFACE) {
+                runCatching { surface.release() }
+                return@post
+            }
+            locals[texture] = local
+            if (mapFrames > 0) drawLocal(local)
+        }
+    }
+
+    /** Stop drawing into [texture]; [then] runs afterwards (on the GL thread), so it may release it. */
+    fun removeLocalMapOutput(texture: SurfaceTexture, then: Runnable) {
+        handler.post {
+            locals.remove(texture)?.let { dispose(it.egl, it.surface); it.egl = EGL14.EGL_NO_SURFACE }
+            then.run()
+        }
+    }
+
+    private fun drainMap() {
+        val st = mapInput ?: return
+        if (!ready || !makeIdleCurrent()) return
+        try {
+            st.updateTexImage()
+            st.getTransformMatrix(mapMatrix)
+        } catch (t: RuntimeException) {
+            Log.w(TAG, "map frame dropped", t)
+            return
+        }
+        mapFrames++
+        onMapFrame?.invoke()
+        for (local in locals.values.toList()) drawLocal(local)
+        for (out in outputs.values.toList()) {
+            if (out.stream == StreamProtocol.STREAM_MAP) draw(out, force = false)
+        }
+    }
+
+    private fun drawLocal(local: Local) {
+        if (!EGL14.eglMakeCurrent(display, local.egl, local.egl, context)) {
+            Log.w(TAG, "D3 map output lost: 0x${Integer.toHexString(EGL14.eglGetError())}")
+            locals.remove(local.texture)
+            dispose(local.egl, local.surface)
+            local.egl = EGL14.EGL_NO_SURFACE
+            return
+        }
+        EGL14.eglSwapInterval(display, 0)
+        val (ow, oh) = surfaceSize(local.egl)
+        GLES20.glViewport(0, 0, ow, oh)
+        // The whole coded frame, 1:1: the view's own transform and clip do the rest, as before.
+        fillQuad(0f, 0f, MAP_CODED_W.toFloat(), MAP_CODED_H.toFloat(),
+            MAP_CODED_W.toFloat(), MAP_CODED_H.toFloat(), ow, oh, contain = false, flipV = true)
+        drawQuad(programOes, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mapTex, mapMatrix)
+        if (!EGL14.eglSwapBuffers(display, local.egl)) {
+            Log.w(TAG, "D3 map swap failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
+        }
+    }
+
+    // ── Drawing ──────────────────────────────────────────────────────────────
+
+    /** One subscriber output, one frame. */
+    private fun draw(out: Output, force: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        if (!force && out.minIntervalMs > 0 && now - out.lastDrawAt < out.minIntervalMs) return
+        if (!EGL14.eglMakeCurrent(display, out.egl, out.egl, context)) {
+            lose(out, "makeCurrent")
+            return
+        }
+        // Never block this thread on a client that is slow to take its buffers.
+        EGL14.eglSwapInterval(display, 0)
+        val (ow, oh) = surfaceSize(out.egl)
+        GLES20.glViewport(0, 0, ow, oh)
+        GLES20.glClearColor(0f, 0f, 0f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+
+        if (out.stream == StreamProtocol.STREAM_CAMERA && out.variant == StreamProtocol.VARIANT_FULL) {
+            drawCameraPanes(ow, oh)
+        } else if (out.stream == StreamProtocol.STREAM_CAMERA) {
+            val (x0, x1) = cameraRegion(out.variant)
+            fillQuad(x0, 0f, x1, cameraH.toFloat(), cameraW.toFloat(), cameraH.toFloat(), ow, oh,
+                contain = false, flipV = false)
+            drawQuad(program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+        } else {
+            // The band the phone actually draws, left of Google's guidance card, centred on the
+            // vehicle (x≈785, see AaClusterVideoHost.VEHICLE_CENTER_SHIFT).
+            fillQuad(0f, MAP_BAND_TOP.toFloat(), MAP_CARD_LEFT.toFloat(), (MAP_CODED_H - MAP_BAND_TOP).toFloat(),
+                MAP_CODED_W.toFloat(), MAP_CODED_H.toFloat(), ow, oh, contain = false, flipV = true)
+            drawQuad(programOes, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mapTex, mapMatrix)
+        }
+
+        if (!EGL14.eglSwapBuffers(display, out.egl)) {
+            lose(out, "swap")
+            return
+        }
+        out.lastDrawAt = now
+    }
+
+    /**
+     * "Both": the bird's-eye and the camera view side by side, each filling its own pane (cropped,
+     * never stretched or letterboxed). The panes split the width in proportion to the two views'
+     * own widths, so both get the same crop. The whole AVM screen letterboxed into a wide card left
+     * black bars on both sides of a 3x1 (seen on the car 2026-11-24).
+     */
+    private fun drawCameraPanes(ow: Int, oh: Int) {
+        val (bx0, bx1) = cameraRegion(StreamProtocol.VARIANT_BIRDSEYE)
+        val (cx0, cx1) = cameraRegion(StreamProtocol.VARIANT_CAMERA)
+        val gap = maxOf(2, ow / 400)
+        val left = (((ow - gap) * (bx1 - bx0)) / ((bx1 - bx0) + (cx1 - cx0))).toInt().coerceIn(1, ow - gap - 1)
+        val h = cameraH.toFloat()
+        val tw = cameraW.toFloat()
+        GLES20.glViewport(0, 0, left, oh)
+        fillQuad(bx0, 0f, bx1, h, tw, h, left, oh, contain = false, flipV = false)
+        drawQuad(program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+        val right = ow - left - gap
+        GLES20.glViewport(left + gap, 0, right, oh)
+        fillQuad(cx0, 0f, cx1, h, tw, h, right, oh, contain = false, flipV = false)
+        drawQuad(program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+        GLES20.glViewport(0, 0, ow, oh)
+    }
+
+    private fun drawQuad(program: Int, target: Int, texture: Int, texMatrix: FloatArray) {
+        GLES20.glUseProgram(program)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(target, texture)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uTex"), 0)
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "uTexMatrix"), 1, false, texMatrix, 0)
+        val aPos = GLES20.glGetAttribLocation(program, "aPos")
+        val aUv = GLES20.glGetAttribLocation(program, "aUv")
+        quad.position(0)
+        GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, quad)
+        GLES20.glEnableVertexAttribArray(aPos)
+        quad.position(2)
+        GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 16, quad)
+        GLES20.glEnableVertexAttribArray(aUv)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+    }
+
+    private fun cameraRegion(variant: String): Pair<Float, Float> {
+        // CameraFeedService.BIRDSEYE_W / CAMERA_X are in its 880-wide output; scale to whatever arrived.
+        val k = cameraW / CameraFeedService.OUT_W.toFloat()
+        return when (variant) {
+            StreamProtocol.VARIANT_BIRDSEYE -> 0f to CameraFeedService.BIRDSEYE_W * k
+            StreamProtocol.VARIANT_CAMERA -> CameraFeedService.CAMERA_X * k to cameraW.toFloat()
+            else -> 0f to cameraW.toFloat()
+        }
+    }
+
+    /**
+     * Quad for the source rectangle (sx0,sy0)-(sx1,sy1) (pixels, top-left origin) of a texW x texH
+     * texture into an ow x oh output. Cover crops the source to fill the output; contain
+     * letterboxes the whole source. [flipV]: the texture's v runs bottom-up (a SurfaceTexture,
+     * whose transform matrix expects GL convention); otherwise row 0 is the top (an upload).
+     * Interleaved x, y, u, v.
+     */
+    private fun fillQuad(
+        sx0: Float, sy0: Float, sx1: Float, sy1: Float,
+        texW: Float, texH: Float, ow: Int, oh: Int, contain: Boolean, flipV: Boolean,
+    ) {
+        val sw = sx1 - sx0
+        val sh = sy1 - sy0
+        var ux0 = sx0
+        var ux1 = sx1
+        var vy0 = sy0
+        var vy1 = sy1
+        var nx = 1f
+        var ny = 1f
+        if (contain) {
+            val scale = minOf(ow / sw, oh / sh)
+            nx = sw * scale / ow
+            ny = sh * scale / oh
+        } else {
+            val scale = maxOf(ow / sw, oh / sh)
+            val vw = ow / scale
+            val vh = oh / scale
+            val cx = (sx0 + sx1) / 2f
+            val cy = (sy0 + sy1) / 2f
+            ux0 = cx - vw / 2f
+            ux1 = cx + vw / 2f
+            vy0 = cy - vh / 2f
+            vy1 = cy + vh / 2f
+        }
+        val u0 = ux0 / texW
+        val u1 = ux1 / texW
+        val vTop = if (flipV) 1f - vy0 / texH else vy0 / texH
+        val vBottom = if (flipV) 1f - vy1 / texH else vy1 / texH
+        quad.position(0)
+        quad.put(floatArrayOf(
+            -nx, ny, u0, vTop,
+            -nx, -ny, u0, vBottom,
+            nx, ny, u1, vTop,
+            nx, -ny, u1, vBottom,
+        ))
+    }
+
+    private fun surfaceSize(egl: EGLSurface): Pair<Int, Int> {
+        val size = IntArray(2)
+        EGL14.eglQuerySurface(display, egl, EGL14.EGL_WIDTH, size, 0)
+        EGL14.eglQuerySurface(display, egl, EGL14.EGL_HEIGHT, size, 1)
+        return size[0].coerceAtLeast(1) to size[1].coerceAtLeast(1)
+    }
+
+    private fun windowSurface(surface: Surface): EGLSurface = try {
+        if (!ready) EGL14.EGL_NO_SURFACE
+        else EGL14.eglCreateWindowSurface(display, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
+    } catch (t: RuntimeException) {
+        Log.w(TAG, "surface rejected", t)
+        EGL14.EGL_NO_SURFACE
+    }
+
+    private fun lose(out: Output, where: String) {
+        Log.w(TAG, "output ${out.handle} (${out.stream}) lost at $where: 0x${Integer.toHexString(EGL14.eglGetError())}")
+        outputs.remove(out.handle)
+        dispose(out.egl, out.surface)
+        out.egl = EGL14.EGL_NO_SURFACE
+        onOutputLost(out.handle)
+    }
+
+    private fun dispose(egl: EGLSurface, surface: Surface) {
+        makeIdleCurrent()
+        if (egl != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, egl)
+        runCatching { surface.release() }
+    }
+
+    private fun makeIdleCurrent(): Boolean =
+        EGL14.eglMakeCurrent(display, idleSurface, idleSurface, context)
+
+    private fun newTexture(target: Int): Int {
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        GLES20.glBindTexture(target, ids[0])
+        GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        return ids[0]
+    }
+
+    private fun initGl() {
+        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val version = IntArray(2)
+        check(EGL14.eglInitialize(display, version, 0, version, 1)) { "eglInitialize" }
+        val configs = arrayOfNulls<EGLConfig>(1)
+        val count = IntArray(1)
+        EGL14.eglChooseConfig(display, intArrayOf(
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
+            EGL14.EGL_NONE,
+        ), 0, configs, 0, 1, count, 0)
+        config = checkNotNull(configs[0]) { "no EGL config" }
+        context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT,
+            intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+        idleSurface = EGL14.eglCreatePbufferSurface(display, config,
+            intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+        check(makeIdleCurrent()) { "eglMakeCurrent" }
+        val vs = "uniform mat4 uTexMatrix; attribute vec2 aPos; attribute vec2 aUv; varying vec2 vUv;" +
+            "void main(){ gl_Position = vec4(aPos, 0.0, 1.0); vUv = (uTexMatrix * vec4(aUv, 0.0, 1.0)).xy; }"
+        program2d = buildProgram(vs,
+            "precision mediump float; uniform sampler2D uTex; varying vec2 vUv;" +
+                "void main(){ gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }")
+        programOes = buildProgram(vs,
+            "#extension GL_OES_EGL_image_external : require\n" +
+                "precision mediump float; uniform samplerExternalOES uTex; varying vec2 vUv;" +
+                "void main(){ gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }")
+        Log.w(TAG, "GL ready: EGL ${version[0]}.${version[1]}")
+    }
+
+    private fun buildProgram(vs: String, fs: String): Int {
+        fun shader(type: Int, src: String): Int {
+            val s = GLES20.glCreateShader(type)
+            GLES20.glShaderSource(s, src)
+            GLES20.glCompileShader(s)
+            val ok = IntArray(1)
+            GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0)
+            check(ok[0] != 0) { "shader: " + GLES20.glGetShaderInfoLog(s) }
+            return s
+        }
+        val p = GLES20.glCreateProgram()
+        GLES20.glAttachShader(p, shader(GLES20.GL_VERTEX_SHADER, vs))
+        GLES20.glAttachShader(p, shader(GLES20.GL_FRAGMENT_SHADER, fs))
+        GLES20.glLinkProgram(p)
+        val ok = IntArray(1)
+        GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0)
+        check(ok[0] != 0) { "program: " + GLES20.glGetProgramInfoLog(p) }
+        return p
+    }
+
+    companion object {
+        // WARN: this head unit drops Log.i/Log.d (persist.log.tag=WARN).
+        private const val TAG = "ImpulseStreamsGl"
+        /** AaClusterProtocol: the coded CLUSTER video is 1920x1080, the phone draws the middle 720. */
+        const val MAP_CODED_W = 1920
+        const val MAP_CODED_H = 1080
+        const val MAP_BAND_TOP = 180
+        /** Google's guidance card sits right of here (AaClusterVideoHost: x≈1570-1910). */
+        const val MAP_CARD_LEFT = 1570
+    }
+}
