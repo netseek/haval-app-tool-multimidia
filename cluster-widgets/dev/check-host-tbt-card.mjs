@@ -26,6 +26,13 @@ test('bundle keeps the unprefixed backdrop-filter only for the experimental styl
     assert.match(hostCss, /style-glass_blur \.dashboard-tbt-lanes \{\s*backdrop-filter: blur\(6px\)/);
 });
 
+test('host card sits above every theme layer, under the Theme Lab foreground', () => {
+    const hostCss = fs.readFileSync(new URL('../source/v1.0/shared/tbt/hostTbtCard.css', import.meta.url), 'utf8');
+    const rule = /#impulse-tbt-host \{[^}]*\}/.exec(hostCss)[0];
+    const z = Number(/z-index:\s*(\d+)/.exec(rule)[1]);
+    assert.ok(z > 100000 && z < 2147483647, `z-index ${z}`);
+});
+
 // ---- minimal DOM, just what createElement/tbtCard/hostTbtCard touch ----
 class FakeElement {
     constructor(tag, doc) {

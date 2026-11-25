@@ -9,6 +9,10 @@
    blur re-runs on every WebView frame (docs/architecture/tbt-host-card.md §6).
    ========================================================================== */
 
+/* Above every theme layer (owner, 2026-11-25: a card the driver moves onto
+   theme graphics stays readable), one step under the Theme Lab's simulated
+   OEM foreground (2147483647). The real READY/sign/ESP are native, above the
+   whole WebView, and the host keeps the card off them. */
 #impulse-tbt-host {
   position: fixed;
   left: 0;
@@ -17,7 +21,7 @@
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  z-index: 40;
+  z-index: 2147483000;
 }
 
 /* Dark, translucent glass: tint + faint top light + thin edge. The fill

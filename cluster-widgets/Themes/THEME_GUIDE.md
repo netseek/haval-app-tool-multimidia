@@ -609,7 +609,7 @@ When the host owns the card, also skip subscribing to `app.navigation.directions
 `app.navigation.radar` unless the theme uses them for something else.
 
 The host card lives in your page: a `#impulse-tbt-host` container at the end of `<body>`
-(`position: fixed`, `z-index: 40`) holding the shared card's DOM. It hides with the page
+(`position: fixed`, above every theme layer: `z-index: 2147483000`) holding the shared card's DOM. It hides with the page
 (`html.cluster-disabled`). Telas styles (`style-glass`, `style-solid`, `style-glass_blur`) are
 scoped under the container id and beat theme CSS. The `style-theme` choice ("Do tema") adds no
 surface rules, so your own rules on `.dashboard-tbt-strip::before` / `.dashboard-tbt-lanes`

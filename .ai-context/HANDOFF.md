@@ -225,11 +225,10 @@ Validation (Windows, JBR 21):
 Not verified: anything on the car. Look over the Android Auto/CarPlay map, Chromium 91 behaviour, the cost on the head unit (protocol in §6 of the note), and the Telas UI on device.
 
 Risks:
-- Stacking: z-index 40 at body level, same as today. In Default a card dragged onto the right menu draws under it; owner decision pending.
+- Stacking: owner chose "Always on top" (2026-11-25): z-index 2147483000, above every theme layer, so it can cover a theme popup while guidance shows.
 - Minimalist/ApexGT need publishing to the catalog branch before cars get them. Until then cars keep the theme-drawn card (fine).
 
 Next:
-1. Owner decision on stacking.
-2. Car session: install, check the default look on all three themes plus "Mostrar no cluster", then run the style cost protocol.
-3. Publish Minimalist 1.0.12 / ApexGT 1.0.21.
-4. Native map blur experiment only after `glass` is measured.
+1. Car session: install, check the default look on all three themes plus "Mostrar no cluster", then run the style cost protocol.
+2. Publish Minimalist 1.0.12 / ApexGT 1.0.21.
+3. Native map blur experiment only after `glass` is measured.

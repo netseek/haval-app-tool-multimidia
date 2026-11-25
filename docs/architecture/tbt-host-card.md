@@ -93,7 +93,7 @@ renderer and no blur benefit.
 |---|---|
 | Generated asset | `app/src/main/assets/tbt/hostTbtCard.js`, built from `shared/tbt/*` (+ `tbtCard.css` as a string) by `cluster-widgets/source/v1.0/shared/tbt/build-host-card.mjs`. A check fails when the committed asset is stale (like ApexGT's `check-package`). |
 | Injection | `TbtHostCard.onPageFinished` (after the heartbeat/polyfills), only when the resolved owner is `host` (§4). Idempotent: `window.__impulseTbt` guards a second run. The owner comes from the theme metadata the projector sets *before* loading the page (`loadedThemeTurnByTurn()`; the bundled Default reads `assets/Default/theme.xml`), so the theme's own init and the injection agree. |
-| DOM | `<div id="impulse-tbt-host" class="impulse-tbt-host style-…">` appended to `<body>`: `position:fixed; inset:0; pointer-events:none; z-index:40`, holding one `createTbtCard()` element. If a theme removes it, the next update re-appends it (`isConnected` check, no observer). |
+| DOM | `<div id="impulse-tbt-host" class="impulse-tbt-host style-…">` appended to `<body>`: `position:fixed; inset:0; pointer-events:none; z-index:2147483000` (above every theme layer, owner 2026-11-25; one step under the Theme Lab foreground), holding one `createTbtCard()` element. If a theme removes it, the next update re-appends it (`isConnected` check, no observer). |
 | Data | `InstrumentProjector2.handleDataChanged` forwards `app.navigation.directions` (through the same `forTheme` gate) and `app.navigation.radar` to `window.__impulseTbt.update/setRadar`. This happens independently of theme subscriptions, after the existing same-value dedup. Directions arrive throttled by `AndroidAutoNavigationTelemetry` (~1 Hz). It adds one `evaluateJavascript` per update, the same rate the theme gets today, and nothing for themes that keep their own card. |
 | Config | `window.__impulseTbt.configure({x, y, scale, style, opacity})`, sent at injection and on every Telas preference change (`prefsListener`). Geometry is resolved and clamped in Kotlin (`TbtHostCardPolicy`, §5), so JS only applies it. |
 | Sample | `window.__impulseTbt.showSample(15000)`: Telas' "Mostrar no cluster por 15 s" (through `TbtHostCard.requestSample()`) shows a sample maneuver on the host card only; real pushes wait and are drawn after. |
@@ -267,11 +267,11 @@ Debug build; route active, or the Telas "Mostrar no cluster" sample. For each st
 
 ## 8. Risks
 
-- **Stacking.** The host card sits at `z-index:40` at body level, the same layer as each theme's
-  own card today. Seen in Chrome (2026-11-25): at the default positions nothing overlaps. In
-  ApexGT, whose root is an isolated stacking context, the card is above all theme content. In
-  Default, a card dragged onto the right-hand menu circle draws *under* the menu text. Whether a
-  driver-placed card should always sit on top is an open owner decision.
+- **Stacking.** Owner, 2026-11-25: "Always on top". The host card sits above every theme layer
+  (`z-index:2147483000`), so a card the driver moves onto theme graphics stays readable; Chrome
+  confirmed it over Default's right-hand menu. It can therefore cover a theme's own popups while
+  guidance shows. The OEM READY/sign/ESP stay above it (native, over the whole WebView), and the
+  placement policy keeps it off them.
 - **CSS collisions.** Theme rules on the shared class names now reach the host card. That is wanted
   for restyling, but an accidental global rule would leak in too. The style classes are scoped
   under `#impulse-tbt-host`.
@@ -297,3 +297,5 @@ Debug build; route active, or the Telas "Mostrar no cluster" sample. For each st
   method.
 - **Q5. Legacy Sport themes.** Left out for now.
 - **Q6. Native blurred backdrop over the Android Auto map.** Documented only (§6), not built.
+- **Q7. Stacking (2026-11-25).** Owner: "Always on top". The host card draws above all theme
+  content, not at the theme card's old layer (`z-index:40`).
