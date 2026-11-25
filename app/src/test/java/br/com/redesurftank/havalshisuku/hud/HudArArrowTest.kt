@@ -370,9 +370,9 @@ class HudArArrowTest {
                 chevronsAlways = true, chevronsEvenHidden = evenHidden)
             fun at(meters: Int) = HudOverlayModel.frameFor(config,
                 Directions(active = true, distance = "$meters m", distanceM = meters, turn = turn), 0, null)
-            val leaning = at(115)
+            val leaning = at(135)
             assertEquals(HudOverlayModel.TbtStyle.HERO, leaning.tbt!!.style)
-            assertEquals(115f, leaning.tbt!!.guideMeters!!, 0f)
+            assertEquals(135f, leaning.tbt!!.guideMeters!!, 0f)
             assertEquals(side, leaning.chevrons!!.side)
             assertEquals(0.5f, leaning.chevrons!!.lean, 0.001f)
             assertTrue(!leaning.chevrons!!.animate)
@@ -499,10 +499,10 @@ class HudArArrowTest {
         assertEquals(1, hidden.side)
         assertTrue(!hidden.animate)
         assertNull(HudOverlayModel.frameFor(ar.copy(chevronsEvenHidden = true, showTurnFromM = 500), far, 0, null).chevrons)
-        // It follows the road until close: still straight at 200 m, leaning over from 130 m to 100 m.
+        // It follows the road until close: still straight at 200 m, leaning over from 170 m to 100 m.
         assertEquals(0f, always.lean, 0.001f)
         assertEquals(0f, HudOverlayModel.frameFor(ar.copy(chevronsAlways = true), d, 0, null, arMetersOverride = 200f).chevrons!!.lean, 0.001f)
-        assertEquals(0.5f, HudOverlayModel.frameFor(ar.copy(chevronsAlways = true), d, 0, null, arMetersOverride = 115f).chevrons!!.lean, 0.01f)
+        assertEquals(0.5f, HudOverlayModel.frameFor(ar.copy(chevronsAlways = true), d, 0, null, arMetersOverride = 135f).chevrons!!.lean, 0.01f)
         assertEquals(1f, HudOverlayModel.frameFor(ar.copy(chevronsAlways = true), d, 0, null, arMetersOverride = 90f).chevrons!!.lean, 0.001f)
         // It travels round the arc: on top pointing up, then to the turn's side, ending where the strip starts.
         val top = HudOverlayModel.chevronCompass(1, true, 0f)
@@ -690,32 +690,29 @@ class HudArArrowTest {
     }
 
     @Test
-    fun `destination - flag beside the arrow's end, on AA's side`() {
+    fun `destination - a checkered finish line across the arrow's end`() {
         assertEquals(-1, HudArArrow.destinationSide("DESTINATION_LEFT"))
         assertEquals(1, HudArArrow.destinationSide("DESTINATION_RIGHT"))
-        // No side from AA (every arrival on this car): on the road at the end, not a guessed curb
-        // (owner, 2026-11-24: the right curb was the wrong side half the time).
+        // No side from AA (every arrival on this car): still arriving.
         assertEquals(0, HudArArrow.destinationSide("DESTINATION"))
-        val onRoad = HudArArrow.destination(60f, 0)
-        assertTrue(onRoad.flag!!.x > onRoad.blue.last().lx && onRoad.flag!!.x < onRoad.blue.last().rx)
         assertNull(HudArArrow.destinationSide("TURN_RIGHT"))
-        val leftShape = HudArArrow.destination(60f, -1)
-        val rightShape = HudArArrow.destination(60f, 1)
-        val leftFlag = leftShape.flag!!
-        val rightFlag = rightShape.flag!!
-        assertTrue(leftFlag.x < HudArArrow.CX && rightFlag.x > HudArArrow.CX)
-        // No head on the last stretch: the route ends at the flag, which stands outside the road's
-        // own edge, not on its centreline. Pennant flies away from it.
-        assertTrue(leftShape.head.isEmpty() && rightShape.head.isEmpty())
-        assertTrue(leftFlag.x < leftShape.blue.last().lx && leftFlag.x < leftShape.blue.last().rx)
-        assertTrue(rightFlag.x > rightShape.blue.last().rx && rightFlag.x > rightShape.blue.last().lx)
-        assertEquals(-1, leftFlag.pennant)
-        assertEquals(1, rightFlag.pennant)
-        assertTrue(leftFlag.y in HudArArrow.TOP..HudArArrow.BOTTOM)
-        // Closer means bigger and lower.
-        val near = HudArArrow.destination(0f, 1).flag!!
-        assertTrue(near.height > HudArArrow.destination(300f, 1).flag!!.height)
-        assertTrue(near.y > HudArArrow.destination(300f, 1).flag!!.y)
+        // No head on the last stretch: the route ends at a finish line as wide as the arrow there
+        // (owner, 2026-11-24, instead of a flag beside it), its far edge at the route's end.
+        val shape = HudArArrow.destination(60f)
+        assertTrue(shape.head.isEmpty())
+        assertEquals(2, shape.finish.size)
+        val (near, far) = shape.finish
+        val end = shape.blue.last()
+        assertEquals(end.x, far.x, 0.5f)
+        assertEquals(end.y, far.y, 0.5f)
+        assertEquals(end.w, far.w, 1f)
+        assertTrue(near.y > far.y) // the near edge lower on the screen
+        assertTrue(far.y in HudArArrow.TOP..HudArArrow.BOTTOM)
+        // Closer means wider and lower.
+        assertTrue(HudArArrow.destination(0f).finish[1].w > HudArArrow.destination(300f).finish[1].w)
+        assertTrue(HudArArrow.destination(0f).finish[1].y > HudArArrow.destination(300f).finish[1].y)
+        // Not arriving: no finish line.
+        assertTrue(HudArArrow.shape(60f, 90f).finish.isEmpty())
         // The AR model carries the side only for destinations.
         val ar = HudOverlayModel.Config(layout = HudOverlayModel.Layout.AR)
         val arrive = Directions(active = true, distance = "80 m", distanceM = 80, turn = "DESTINATION_RIGHT")

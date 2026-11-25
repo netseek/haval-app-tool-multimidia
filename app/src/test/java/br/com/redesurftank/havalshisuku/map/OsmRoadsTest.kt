@@ -315,21 +315,23 @@ class OsmRoadsTest {
         val (x1, y1) = HudArArrow.mapProject(5f, 50f)!!
         val (x2, y2) = HudArArrow.mapProject(5f, 300f)!!
         assertEquals((x1 - HudArArrow.CX) / (y1 - HudArArrow.MAP_HORIZON_Y), (x2 - HudArArrow.CX) / (y2 - HudArArrow.MAP_HORIZON_Y), 0.001f)
-        // Arriving on the right: no head (the route ends at the flag), and the pole is outside the
-        // drawn street, not in its middle (far away the street is widened).
+        // Arriving: no head, a finish line across the route's end as wide as the blue there
+        // (owner, 2026-11-24, instead of a flag beside it), whatever the side.
         val arrive = RoutePath.route(roads, 250f, 0f)!!
-        val sceneR = HudArArrow.mapScene(roads, arrive.pts, 1)
-        val flag = sceneR.flag!!
-        assertTrue(sceneR.head.isEmpty())
-        assertTrue(flag.x > sceneR.blue.last().rx)
-        assertEquals(1, flag.pennant)
-        val sceneL = HudArArrow.mapScene(roads, arrive.pts, -1)
-        val left = sceneL.flag!!
-        assertTrue(left.x < sceneL.blue.last().lx)
-        assertEquals(-1, left.pennant)
+        for (side in listOf(-1, 0, 1)) {
+            val scene = HudArArrow.mapScene(roads, arrive.pts, side)
+            assertTrue(scene.head.isEmpty())
+            assertEquals(2, scene.finish.size)
+            assertEquals(scene.blue.last().x, scene.finish[1].x, 1f)
+            assertEquals(scene.blue.last().w, scene.finish[1].w, 1f)
+        }
+        assertTrue(HudArArrow.mapScene(roads, arrive.pts, null).finish.isEmpty())
+        // Far away the line still shows a few px deep (deeper in metres), widened like the street.
         val farRoad = listOf(LocalRoad(floatArrayOf(0f, -20f, 0f, 650f), 1f))
         val farRoute = RoutePath.route(farRoad, 550f, 0f)!!
-        val far = HudArArrow.mapScene(farRoad, farRoute.pts, 1, HudArArrow.MAP_HORIZON_TOP_Y)
-        assertTrue(far.flag!!.x > far.blue.last().rx)
+        val far = HudArArrow.mapScene(farRoad, farRoute.pts, 0, HudArArrow.MAP_HORIZON_TOP_Y)
+        val (n, f) = far.finish
+        assertTrue(kotlin.math.hypot(f.x - n.x, f.y - n.y) >= HudArArrow.MAP_FINISH_MIN_PX - 0.5f)
+        assertTrue(f.w >= HudArArrow.MAP_MIN_PX - 0.5f)
     }
 }

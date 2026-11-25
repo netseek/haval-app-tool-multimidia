@@ -27,7 +27,8 @@ class HudOverlayView(context: Context) : View(context) {
         traceCarPlayFrame()
         // Chevrons animate: keep redrawing (~30 fps) only while they are up; the
         // "carregando mapa" bar sweeps slowly while nothing has arrived yet.
-        if (frame?.chevrons?.animate == true) postInvalidateDelayed(CHEVRON_FRAME_MS)
+        // ...and while the direction arrow glides to a new place (HudOverlayRenderer.eased).
+        if (frame?.chevrons?.animate == true || renderer.chevronsSettling) postInvalidateDelayed(CHEVRON_FRAME_MS)
         else if (frame?.tbt?.mapPending == true) postInvalidateDelayed(PENDING_FRAME_MS)
     }
 
