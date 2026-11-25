@@ -1177,7 +1177,16 @@ object CarPlayBridgeBootstrapManager {
             cp ${q(supervisor.absolutePath)} ${q(remote)} || exit 1
             chown 0:0 ${q(remote)}; chmod 500 ${q(remote)}
             ${deadline?.let { CarPlayResidentProof.deadlineGuard(it) }.orEmpty()}
-            nohup setsid sh ${q(remote)} > ${q("${identity.directory}/$role-supervisor.log")} 2>&1 < /dev/null & :
+            nohup setsid sh ${q(remote)} > ${q("${identity.directory}/$role-supervisor.log")} 2>&1 < /dev/null &
+            cpb_sup=§!
+            cpb_wait=0
+            # No job control here, so the child shares this console's process group: closing the
+            # console now would SIGHUP it if it has not reached setsid yet (car 11-25 08:42: empty
+            # supervisor log, no injector log). Its injector log appears only after setsid.
+            while [ ! -e ${q("${identity.directory}/$role-injector.log")} ] && kill -0 "§cpb_sup" 2>/dev/null && [ "§cpb_wait" -lt 150 ]; do
+              cpb_wait=§((cpb_wait+1)); sleep 0.01
+            done
+            :
         """), deadline?.let { CarPlayResidentProof.rootTimeout(it, SystemClock.elapsedRealtime()) } ?: 5000L)
     }
 
@@ -1264,7 +1273,8 @@ object CarPlayBridgeBootstrapManager {
         val admission = startingBindings["${identity.key}/$role"].takeIf { starting }
         val admissionHash = admission?.let(CarPlayResidentProof::supervisorSha256).orEmpty()
         val supervisorPath = "${identity.directory}/$role-supervisor.sh"
-        val receipts = root.run(identityGuard(identity) + script("""
+        val receipts = try {
+            root.run(identityGuard(identity) + script("""
             cpb_receipts_pending=no
             cpb_startup_attested=no
             if [ ! -f ${q(launchPath)} ] || [ ! -f ${q(exitPath)} ]; then
@@ -1301,7 +1311,12 @@ object CarPlayBridgeBootstrapManager {
             printf '\nexit=%s' "§cpb_exit"
             printf '\nreceipts_pending=%s\n' "§cpb_receipts_pending"
         """) + "\n" + identityGuard(identity) + ":",
-            deadline?.let { CarPlayResidentProof.rootTimeout(it, SystemClock.elapsedRealtime()) } ?: 5000L)
+            // Read-only, so a stuck console costs one poll, not the whole cold window (car 11-25
+            // 08:42: one session never echoed for 5 s while others ran).
+            minOf(deadline?.let { CarPlayResidentProof.rootTimeout(it, SystemClock.elapsedRealtime()) } ?: 5000L, 2_000L))
+        } catch (timeout: CarPlayBootstrapRoot.CommandTimeout) {
+            throw CarPlayResidentProof.Pending("Resident receipt read timed out")
+        }
         val values = fields(receipts)
         if (values["receipts_pending"] == "yes") {
             if (!values["launch"].isNullOrBlank()) {
