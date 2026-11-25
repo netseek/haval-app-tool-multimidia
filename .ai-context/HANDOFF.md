@@ -258,3 +258,11 @@ Next:
 1. Car session: install, check the default look on all three themes plus "Mostrar no cluster", then run the style cost protocol.
 2. Publish Minimalist 1.0.12 / ApexGT 1.0.21.
 3. Native map blur experiment only after `glass` is measured.
+
+### Update 2026-11-25 19:10 — CarPlay bridge READY at boot (first time on this car)
+
+- Installed 1f86bc46 at 19:02:53 = integration/carplay-v10 (234cce02) + merge of tbt-on-carplay-v10 (TBT host card). Pushed Minimalist 1.0.12 and ApexGT 1.0.21 into files/themes (md5 match). Deleted 4 stale bridge revisions in /data/local/tmp/impulse-carplay/versions (≈235 MB; /data 782 MB → 1.1 GB free). Rebooted at 19:04.
+- Boot 19:04: patches loaded. COLD_ATTACH at +0.79 s, launched +3.12, resident_armed +7.33, **gate released +8.05 s** (lease 32 ms), host_warm +9.59 (lease 1.57 s). Native `installed-pinned`, 9 replacements, pinned. Clean-map endpoint `armed`. **carplay_bridge_ready pid=5907 at +50 s.** The host maps both the OEM libs and libcarplay_video_bridge.so.
+- Wart: the first Java-endpoint wait failed at +31.6 s ("Resident proof deadline expired: Resident receipt read timed out", the 2 s receipt bound timing out repeatedly on a loaded boot). The next tick's recovery reached READY anyway. Worth a look: a longer bound for the java role, or count the stall, not fail.
+- TBT: `cluster_tbt_host_card action=inject` (glass, 0.62, x=960 y=80) on Minimalist; the cluster renders live (screenshot 19:10). Not yet seen with navigation or the Telas "Mostrar no cluster por 15 s" test.
+- Next: a CarPlay session with a SIM iPhone, to see whether the READY bridge gets video (Rafael's display-type-111 hypothesis). The HUD and AVM sessions are holding off the car until "car released".
