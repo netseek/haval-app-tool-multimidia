@@ -1149,14 +1149,24 @@ object CarPlayBridgeBootstrapManager {
         deadline: Long? = null) {
         if (deadline != null) CarPlayResidentProof.rootTimeout(deadline, SystemClock.elapsedRealtime())
         val role = if (scriptPath.endsWith("/cold-launcher.js")) "native" else "java"
-        val now = observe(bundle, skipResidentRole = role)
+        // A cold launch on a lease <= 1.5 s old already holds visual-clear evidence, and
+        // requireFreshSafety below still demands an eligible packet from it. Re-running the
+        // visibility probe here cost 1-2 s of the 10 s gate on a loaded boot (car 11-25 18:22).
+        // The host part (identity, cold, unmapped) is always re-read.
+        val leaseCoversVisuals = role == "native" && activeAttempt?.takeIf { it.identity == identity }
+            ?.let { SystemClock.elapsedRealtime() - it.coldClearObservedAtMs in 0..1_500 &&
+                it.hasFreshColdClearProof(SystemClock.elapsedRealtime()) } == true
+        val now = observe(bundle, skipResidentRole = role, includeVisuals = !leaseCoversVisuals)
         check(now.id == identity)
         check(isAutomaticEnabled())
         if (scriptPath.endsWith("/cold-launcher.js")) {
-            check(now.cold == true && now.mappedPath == null && !now.cpVisual && !now.aaVisual)
-            // The same exact cold/clear check refreshColdAttachProof makes: it renews the lease.
-            activeAttempt?.takeIf { it.identity == identity }?.let {
-                renewColdProof(identity, it.ticket, SystemClock.elapsedRealtime())
+            check(now.cold == true && now.mappedPath == null)
+            if (!leaseCoversVisuals) {
+                check(!now.cpVisual && !now.aaVisual)
+                // The same exact cold/clear check refreshColdAttachProof makes: it renews the lease.
+                activeAttempt?.takeIf { it.identity == identity }?.let {
+                    renewColdProof(identity, it.ticket, SystemClock.elapsedRealtime())
+                }
             }
             requireFreshSafety(identity)
         }
