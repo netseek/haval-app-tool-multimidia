@@ -1660,7 +1660,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                         br.com.redesurftank.havalshisuku.managers.NavigationSource.CARPLAY) &&
                         !AndroidAutoClusterController.isSurfaceAttached(),
                     tasks.carPlayOnMain,
-                    !isWarningActive && !hvacNativePanelActive && !avmNativePreviewActive,
+                    // A warning blocks only while it is shown (active and not dismissed), the
+                    // same condition the AA map yields to (syncAaClusterMapWindow). A persistent
+                    // TPMS/belt warning blocked the CarPlay map for good (car 11-27 20:46).
+                    !(isWarningActive && !isWarningDismissed) && !hvacNativePanelActive && !avmNativePreviewActive,
                     !isAnyAppOnDisplay3,
                     tasks.known,
                     tasks.carPlayOnSecondary,
@@ -2586,6 +2589,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         AaClusterVideoHost.setNativeCardShown(
                 currentCard == ClusterCardIds.NATIVE_CARD || (isWarningActive && !isWarningDismissed)
         )
+        // The CarPlay map's eligibility reads the same warning/card state; nothing re-checked it
+        // when that state changed, so a dismissed warning never let the map in.
+        CarPlayCleanMapCoordinator.inputsChanged()
     }
 
     private fun applyWarningState(active: Boolean, reason: String) {
