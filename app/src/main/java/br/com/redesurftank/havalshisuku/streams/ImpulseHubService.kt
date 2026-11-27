@@ -139,7 +139,14 @@ class ImpulseHubService : Service() {
         }
 
         override fun detach(handle: Int) {
-            if (owned(handle) != null) main.post { drop(handle, "detached") }
+            if (owned(handle) == null) return
+            // Queue the GL removal NOW, on this binder thread, not from main: a client that
+            // re-attaches the same Surface (a rate change) sends attach right after, and attach
+            // queues its output straight onto the GL thread. Removed from main, the new output
+            // reached GL first, found the Surface still connected to the old EGL surface, failed,
+            // and the camera stopped (measured on the car 2026-11-27: 2 of 4 switches to 30 fps).
+            fanout.removeOutput(handle)
+            main.post { drop(handle, "detached") }
         }
 
         override fun reboot(caller: PendingIntent?): Int {
