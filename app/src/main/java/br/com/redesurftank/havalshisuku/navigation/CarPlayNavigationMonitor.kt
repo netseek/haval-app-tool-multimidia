@@ -48,6 +48,9 @@ object CarPlayNavigationMonitor {
     /** The 5-minute capture test unsubscribes its own callback; re-assert ours now and then. */
     private const val RESUBSCRIBE_MS = 30_000L
     private const val GUIDANCE_TRACE_BUDGET = 40
+    // A restart replays "no route/loading" first, so never sooner than stale guidance is cleared.
+    private const val STREAM_SILENCE_RESTART_MS = 60_000L
+    private const val SESSION_UP_RESTART_DELAY_MS = 3_000L
 
     private val thread = HandlerThread("CarPlayNavMonitor").apply { start() }
     private val worker = Handler(thread.looper)
@@ -102,9 +105,26 @@ object CarPlayNavigationMonitor {
     private val resubscribe = object : Runnable {
         override fun run() {
             binding?.takeIf { it.subscribed }?.let {
-                if (!transactCallback(it, TRANSACTION_SUBSCRIBE)) traceGuidance(it, "resubscribe_refused", emptyMap())
+                val silentMs = SystemClock.elapsedRealtime() - it.lastGuidanceAtMs
+                if (it.lastGuidanceAtMs == 0L || silentMs > STREAM_SILENCE_RESTART_MS) restartGuidanceStream(it, "silent")
+                else if (!transactCallback(it, TRANSACTION_SUBSCRIBE)) traceGuidance(it, "resubscribe_refused", emptyMap())
             }
             worker.postDelayed(this, RESUBSCRIBE_MS)
+        }
+    }
+
+    /**
+     * The OEM service asks the iPhone for route guidance only when its listener set changes, and
+     * the shared iAP2 stream can be stopped by the OEM app without our listener leaving it. A plain
+     * re-subscribe then never revives it: car 11-27 07:18-07:33 got nothing with a route set,
+     * while a fresh subscription at 07:33 got the route state at once. Stop then start forces it.
+     * Only when the stream is silent or a CarPlay link just came up, never under live guidance.
+     */
+    private fun restartGuidanceStream(active: Binding, reason: String) {
+        transactCallback(active, TRANSACTION_UNSUBSCRIBE)
+        val started = transactCallback(active, TRANSACTION_SUBSCRIBE)
+        if (active.restarts++ < 3 || !started) {
+            traceGuidance(active, "stream_restart", mapOf("reason" to reason, "started" to started))
         }
     }
 
@@ -112,6 +132,9 @@ object CarPlayNavigationMonitor {
         /** Durable guidance traces left for this binding (Log.w rolls out of logcat in ~5 min). */
         val traceBudget = java.util.concurrent.atomic.AtomicInteger(GUIDANCE_TRACE_BUDGET)
         @Volatile var lastTracedState = Int.MIN_VALUE
+        /** elapsedRealtime of the last guidance callback; 0 = none yet on this binding. */
+        @Volatile var lastGuidanceAtMs = 0L
+        var restarts = 0
         var requested = false
         var binder: IBinder? = null
         var subscribed = false
@@ -272,6 +295,12 @@ object CarPlayNavigationMonitor {
         ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.CARPLAY_SESSION, value)
         ClusterPersistentEventLogger.log("carplay_session", mapOf("value" to value))
         if (!session.active) offer(AndroidAutoNavigationTelemetry.inactive(), force = true)
+        // A new CarPlay session does not inherit the previous session's route guidance request
+        // (car 11-27 07:31-07:32 reconnect: silent until a fresh subscription). Ask again once the
+        // link has settled.
+        if (session.active) worker.postDelayed({
+            binding?.takeIf { it.subscribed && session.active }?.let { restartGuidanceStream(it, "session_up") }
+        }, SESSION_UP_RESTART_DELAY_MS)
         notifyState()
     }
 
@@ -300,6 +329,7 @@ object CarPlayNavigationMonitor {
                 traceGuidance(owner, "dropped_uid", mapOf("caller" to caller, "expected" to owner.uid))
                 return true
             }
+            owner.lastGuidanceAtMs = SystemClock.elapsedRealtime()
             val parsed = runCatching {
                 require(data.dataAvail() <= CarPlayGuidanceParcel.MAX_BYTES + 512) { "oversized transaction" }
                 data.enforceInterface(CALLBACK_DESCRIPTOR)
