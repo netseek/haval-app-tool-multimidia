@@ -303,3 +303,11 @@ Next:
 - b952f162: after release only every third renewer sample runs the visibility probe (host-only samples renew while the last probe was clear). carplay_bridge_reset_deferred is now durable. Installed 20:39:55. The circuit was cleared by deleting cpBridgeCircuitRevision/Identity from haval_prefs.xml with Impulse force-stopped, because a reset is refused while the bridge is mapped.
 - Boot 20:40: gate released at +6.7 s (lease 396 ms), libs loaded at +33.8 s, **carplay_bridge_ready at 20:42:53**. Native installed-pinned (9), endpoint armed, SystemUI and AppList refreshed.
 - Next: a CarPlay session with a route, to see whether the cluster map gets frames (Rafael's display-type-111 hypothesis). The HUD for CarPlay tokens is still open. The AVM session is waiting for a ~15 min car slot (MAPA 3D, Impulse Home only).
+
+### Update 2026-11-27 20:58 — CarPlay map reaches the native grant
+
+- f1e0915d: the CarPlay map's safetyUiClear now uses the shown-warning condition (active and not dismissed), like the AA map window. syncAaClusterMapWindow re-checks CarPlay eligibility. Before, the persistent belt/TPMS warning kept it at SAFETY_UI_ACTIVE.
+- With the bridge READY plus an Apple Maps route: eligibility ALLOWED → clean_map_request → endpoint accepted → GRANT_FAILED. 70d7ddca records the grant error: the second attempt (20:53) got `IllegalStateException: Native runtime activation failed: 6`, which is HookInstallResult.registrationUnavailable (activeApiOwner still set).
+- live_surface_activation.cpp keeps the owner only for installed(8), alreadyInstalled(9) and publicationFailedPinned(7), and Java accepts only 8, so the first attempt (20:50, error not recorded) most likely returned 7. That fits Rafael's hypothesis: the secondary display (type 111, "impulse-navigation-v1") cannot be published into a CarPlay session that started without it. Unconfirmed. After that, grants fail with 6 until the CarPlay host restarts.
+- Next: reboot, then connect CarPlay with a route. The first grant now logs carplay_clean_map_grant_error. If it is 7, the fix is to request or advertise the cluster display once the bridge is READY and before the iPhone session starts (the AA pattern), not when navigation begins.
+- Also open: HUD for CarPlay tokens (DEPART shows a flag, no street).
