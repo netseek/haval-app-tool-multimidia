@@ -24,13 +24,18 @@
   z-index: 2147483000;
 }
 
-/* Dark, translucent glass: tint + faint top light + thin edge. The fill
-   alpha is the Telas "Opacidade do fundo" (default 62%, Default's tint). */
+/* Dark, frosted glass: tint + static frost grain + top sheen + thin edge. The
+   fill alpha is the Telas "Opacidade do fundo" (default 70% since 11-27: the
+   owner asked for slightly darker). The frost is a fixed noise tile (an SVG
+   image rasterized once, then a plain texture), not a live filter: it costs
+   what the cheap glass costs (tbt-host-card.md §6.1). A real backdrop blur stays
+   opt-in (style-glass_blur) and never reaches the native map anyway. */
 #impulse-tbt-host.style-glass .dashboard-tbt-strip::before,
 #impulse-tbt-host.style-glass_blur .dashboard-tbt-strip::before {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 42%),
-    rgba(8, 12, 20, var(--impulse-tbt-fill-alpha, 0.62));
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'><filter id='f'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.07 0'/></filter><rect width='96' height='96' filter='url(%23f)'/></svg>"),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 46%, rgba(255, 255, 255, 0) 70%),
+    rgba(8, 12, 20, var(--impulse-tbt-fill-alpha, 0.70));
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 32px rgba(0, 0, 0, 0.35);
   backdrop-filter: none;
@@ -39,7 +44,7 @@
 
 #impulse-tbt-host.style-glass .dashboard-tbt-lanes,
 #impulse-tbt-host.style-glass_blur .dashboard-tbt-lanes {
-  background: rgba(8, 12, 20, var(--impulse-tbt-fill-alpha, 0.62));
+  background: rgba(8, 12, 20, var(--impulse-tbt-fill-alpha, 0.70));
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-top: none;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);

@@ -142,7 +142,7 @@ class TbtHostCardPolicyTest {
     @Test
     fun `config json carries placement style and opacity`() {
         assertEquals(
-            "{\"x\":960,\"y\":130,\"scale\":1.00,\"style\":\"glass\",\"opacity\":0.62}",
+            "{\"x\":960,\"y\":130,\"scale\":1.00,\"style\":\"glass\",\"opacity\":0.70}",
             TbtHostCardPolicy.configJson(Settings(), apex)
         )
         assertEquals(

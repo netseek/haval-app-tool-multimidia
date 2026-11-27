@@ -183,7 +183,7 @@ virtual-cluster card. It replaces today's "Navegação do Android Auto no painel
 | X / Y (Personalizada) | `CLUSTER_TBT_X` (centre), `CLUSTER_TBT_Y` (top), 10 px steps | 960 / 80 |
 | Tamanho 70–130 % | `CLUSTER_TBT_SCALE` (5 % steps) | 100 |
 | Estilo: Vidro escuro · Sólido · Do tema · Vidro com desfoque (experimental) | `CLUSTER_TBT_STYLE` = `glass`/`solid`/`theme`/`glass_blur` | `glass` |
-| Opacidade do fundo 30–95 % (Vidro escuro and desfoque) | `CLUSTER_TBT_OPACITY` | 62 |
+| Opacidade do fundo 30–95 % (Vidro escuro and desfoque) | `CLUSTER_TBT_OPACITY` | 70 (was 62 until 11-27: owner asked for a slightly darker card) |
 | Preview + "Mostrar no cluster" (15 s sample maneuver, host card only, never the theme key) | none | none |
 
 Size, position and style are greyed out unless the active theme's owner is `host`.
@@ -224,10 +224,21 @@ passes plus intermediate textures, and GPU memory allocation goes through the hy
 
 | Style | Surface | Blur |
 |---|---|---|
-| `glass` (default, every theme) | Dark `rgba(8,12,20, opacity)` (62 % = Default's tint today) + faint top gradient + 1 px `rgba(255,255,255,.14)` border + inset top highlight + today's shadow | none |
+| `glass` (default, every theme) | Dark `rgba(8,12,20, opacity)` (70 % default since 11-27; 62 % = Default's own tint) + static frost grain (§6.1) + faint top gradient + 1 px `rgba(255,255,255,.14)` border + inset top highlight + today's shadow | none |
 | `solid` | Opaque `#080c14` (Minimalist's look today) | none |
 | `theme` | No host surface rules: whatever the theme's CSS draws (Default tint, Minimalist opaque, ApexGT tint + its 18 px blur) | as the theme |
 | `glass_blur` (experimental) | `glass` + a light real `backdrop-filter: blur(6px)` (written unprefixed, so it survives) | Theme DOM only. Over the map and wallpaper it looks the same as `glass`. Labelled as costly in Telas. |
+
+### 6.1 Frost grain (2026-11-27)
+
+The owner asked for "a slight frost glass blur" and a slightly darker card. Default opacity is now
+70 % (was 62 %). `glass` (and `glass_blur` underneath its blur) gains a **static frost**: a 96×96
+SVG `feTurbulence` noise tile at 7 % white alpha plus a slightly stronger top sheen. The SVG is an
+image, rasterized once and then sampled as a plain texture, so it is not a per-frame filter and
+costs what the cheap glass costs; `backdrop-filter` stays `none` for `glass`. A real blur remains the
+opt-in `glass_blur` (Telas: "Vidro com desfoque (experimental)"). It only reaches theme graphics,
+never the native map or wallpaper, and costs 4–6× (table above). Visual check: headless Edge render
+of the host card over a theme-like background, before/after (not yet measured on the car).
 
 ### Native blur behind the card (experiment only, not part of this change)
 

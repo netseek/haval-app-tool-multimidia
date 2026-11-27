@@ -15,7 +15,7 @@ import { createTbtCard, parseNavigationDirections, parseRadarAlert } from './tbt
 export const HOST_TBT_CONTAINER_ID = 'impulse-tbt-host';
 export const HOST_TBT_STYLES = ['glass', 'solid', 'theme', 'glass_blur'];
 
-const DEFAULT_CONFIG = Object.freeze({ x: 960, y: 80, scale: 1, style: 'glass', opacity: 0.62 });
+const DEFAULT_CONFIG = Object.freeze({ x: 960, y: 80, scale: 1, style: 'glass', opacity: 0.70 });
 
 // What "Mostrar no cluster" in Telas shows while the car is parked.
 const SAMPLE_DIRECTIONS = Object.freeze({

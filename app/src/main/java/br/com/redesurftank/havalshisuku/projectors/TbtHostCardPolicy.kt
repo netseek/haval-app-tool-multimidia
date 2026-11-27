@@ -29,7 +29,7 @@ object TbtHostCardPolicy {
     const val MIN_SCALE = 70
     const val MAX_SCALE = 130
 
-    const val DEFAULT_OPACITY = 62
+    const val DEFAULT_OPACITY = 70
     const val MIN_OPACITY = 30
     const val MAX_OPACITY = 95
 

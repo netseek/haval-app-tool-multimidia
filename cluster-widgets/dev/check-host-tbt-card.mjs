@@ -195,7 +195,7 @@ test('theme guard: only a host that says host/none takes the card from the theme
 });
 
 test('config normalisation clamps and falls back', () => {
-    assert.deepEqual(normalizeHostTbtConfig(null), { x: 960, y: 80, scale: 1, style: 'glass', opacity: 0.62 });
+    assert.deepEqual(normalizeHostTbtConfig(null), { x: 960, y: 80, scale: 1, style: 'glass', opacity: 0.70 });
     assert.deepEqual(normalizeHostTbtConfig({ x: -5, y: 9999, scale: 9, style: 'theme', opacity: 2 }),
         { x: 0, y: 720, scale: 2, style: 'theme', opacity: 1 });
 });
