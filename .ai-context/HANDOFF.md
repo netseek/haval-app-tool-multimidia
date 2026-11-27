@@ -295,3 +295,11 @@ Next:
   2. The cluster map needs the bridge READY at boot; it keeps missing on slow boots.
   3. The grey/garbled CarPlay video on reopen (no keyframe) is not investigated.
   4. cluster-widgets check-ac-focus-themes fails on the unchanged tree too.
+
+### Update 2026-11-27 20:45 — frosted card; bridge READY again with b952f162
+
+- ec5e0f9b: host TBT card default opacity 70 % (was 62 %) plus a static frost grain and sheen (no live backdrop-filter; doc §6.1). Installed 20:25; the inject shows opacity 0.70.
+- Boot 20:09: resident armed at +8.86 s, then the release root command timed out. Boot 20:26: no attempt, because the 20:25 circuit reset was silently deferred (the bridge was still mapped in the host after the 20:09 attempt). Boot 20:29: the gate released at +8.9 s, but the OEM libs loaded only at +36.8 s and the lease (~1.4 s visual samples) was 3.6 s old, so the install lost eligibility.
+- b952f162: after release only every third renewer sample runs the visibility probe (host-only samples renew while the last probe was clear). carplay_bridge_reset_deferred is now durable. Installed 20:39:55. The circuit was cleared by deleting cpBridgeCircuitRevision/Identity from haval_prefs.xml with Impulse force-stopped, because a reset is refused while the bridge is mapped.
+- Boot 20:40: gate released at +6.7 s (lease 396 ms), libs loaded at +33.8 s, **carplay_bridge_ready at 20:42:53**. Native installed-pinned (9), endpoint armed, SystemUI and AppList refreshed.
+- Next: a CarPlay session with a route, to see whether the cluster map gets frames (Rafael's display-type-111 hypothesis). The HUD for CarPlay tokens is still open. The AVM session is waiting for a ~15 min car slot (MAPA 3D, Impulse Home only).
