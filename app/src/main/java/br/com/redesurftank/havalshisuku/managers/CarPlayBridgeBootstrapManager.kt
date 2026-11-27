@@ -222,6 +222,10 @@ object CarPlayBridgeBootstrapManager {
             report("waiting", "Aguardando confirmação dos serviços de projeção")
             } catch (error: Exception) {
                 Log.w(TAG, "Failure reset deferred; current session is preserved", error)
+                // Logcat-only before: the 11-27 20:25 reset was skipped (bridge still mapped in
+                // the host) and the next boot made no attempt with the circuit still open.
+                ClusterPersistentEventLogger.log("carplay_bridge_reset_deferred", mapOf(
+                    "error" to error.javaClass.simpleName, "message" to error.message.orEmpty().take(120)))
                 report("blocked", "A sessão atual deve terminar antes de repetir o preparo")
             }
         }
@@ -795,9 +799,18 @@ object CarPlayBridgeBootstrapManager {
     private fun startColdProofRenewer(bundle: Payload, identity: Identity, ticket: String,
         stopAtMs: Long): Thread = Thread({
         var renewals = 0
+        var samples = 0
+        var lastVisualsClear = false
         while (coldRenewalTicket == ticket && SystemClock.elapsedRealtime() < stopAtMs) {
             val began = SystemClock.elapsedRealtime()
-            val state = runCatching { observe(bundle, minimal = true, includeVisuals = true) }.getOrNull()
+            // After release the lease must still be fresh whenever the OEM libs load, which took
+            // 28 s on a loaded boot (car 11-27 20:30: warm at +36.8 s with the lease 3.6 s old, so
+            // the install lost eligibility). The visibility probe is most of a ~1.4 s sample, so
+            // after release only every third sample takes it (it can still revoke); the others
+            // re-read only the host, which is what "cold" means: no OEM libs, so no session.
+            val released = coldGateReleasedTicket == ticket
+            val withVisuals = !released || samples++ % 3 == 0
+            val state = runCatching { observe(bundle, minimal = true, includeVisuals = withVisuals) }.getOrNull()
             val finished = SystemClock.elapsedRealtime()
             if (state == null || finished - began > 2_500) { Thread.sleep(100); continue }
             val visible = state.visualEvidenceKnown && (state.cpVisual || state.aaVisual)
@@ -815,7 +828,10 @@ object CarPlayBridgeBootstrapManager {
                     "elapsed_since_start_ms" to processAgeMs(identity)))
                 return@Thread
             }
-            val clear = state.cold == true && state.visualEvidenceKnown &&
+            if (withVisuals) lastVisualsClear = state.visualEvidenceKnown && !visible
+            // A host-only sample renews only while the last visibility probe was known and clear.
+            val visualsOk = if (withVisuals) state.visualEvidenceKnown else lastVisualsClear
+            val clear = state.cold == true && visualsOk &&
                 state.mappedPath.let { it == null || it == bundle.bridge }
             if (!clear) { Thread.sleep(50); continue }
             // After release the libs may load mid-sample, so only the sample's start is claimed.
