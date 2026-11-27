@@ -47,6 +47,7 @@ object CarPlayNavigationMonitor {
     private const val LINK_POLL_MS = 1_500L
     /** The 5-minute capture test unsubscribes its own callback; re-assert ours now and then. */
     private const val RESUBSCRIBE_MS = 30_000L
+    private const val GUIDANCE_TRACE_BUDGET = 40
 
     private val thread = HandlerThread("CarPlayNavMonitor").apply { start() }
     private val worker = Handler(thread.looper)
@@ -100,12 +101,17 @@ object CarPlayNavigationMonitor {
 
     private val resubscribe = object : Runnable {
         override fun run() {
-            binding?.takeIf { it.subscribed }?.let { transactCallback(it, TRANSACTION_SUBSCRIBE) }
+            binding?.takeIf { it.subscribed }?.let {
+                if (!transactCallback(it, TRANSACTION_SUBSCRIBE)) traceGuidance(it, "resubscribe_refused", emptyMap())
+            }
             worker.postDelayed(this, RESUBSCRIBE_MS)
         }
     }
 
     private class Binding(val number: Long, val uid: Int) {
+        /** Durable guidance traces left for this binding (Log.w rolls out of logcat in ~5 min). */
+        val traceBudget = java.util.concurrent.atomic.AtomicInteger(GUIDANCE_TRACE_BUDGET)
+        @Volatile var lastTracedState = Int.MIN_VALUE
         var requested = false
         var binder: IBinder? = null
         var subscribed = false
@@ -224,9 +230,26 @@ object CarPlayNavigationMonitor {
     private fun onGuidance(owner: Binding, raw: RawCarPlayGuidance?) {
         if (binding !== owner) return
         val directions = CarPlayHudPolicy.textDirections(raw)
+        // First real CarPlay sessions (11-27) produced no guidance event at all. Record what
+        // arrives: every state change, plus the first samples. Presence only, never road names.
+        val state = raw?.mRouteGuidanceState ?: -1
+        if (state != owner.lastTracedState || owner.traceBudget.get() > GUIDANCE_TRACE_BUDGET - 4) {
+            owner.lastTracedState = state
+            traceGuidance(owner, "sample", mapOf("state" to state, "maneuver" to (raw?.mManeuverType ?: -1),
+                "units" to (raw?.mDistanceBetweenManeuverDisplayUnits ?: -1),
+                "hasDistance" to !raw?.mDistanceBetweenManeuverDisplayStr.isNullOrBlank(),
+                "hasRoad" to !raw?.mAfterManeuverRoadName.isNullOrBlank(), "active" to directions.active))
+        }
         worker.removeCallbacks(staleGuidance)
         if (directions.active) worker.postDelayed(staleGuidance, STALE_GUIDANCE_MS)
         offer(directions, force = false)
+    }
+
+    /** Bounded durable trace of what the guidance callback receives, per binding. */
+    private fun traceGuidance(owner: Binding, kind: String, fields: Map<String, Any?>) {
+        if (owner.traceBudget.getAndDecrement() <= 0) return
+        ClusterPersistentEventLogger.log("carplay_guidance_trace",
+            mapOf("kind" to kind, "generation" to owner.number) + fields)
     }
 
     private fun offer(directions: AndroidAutoNavigationTelemetry.Directions, force: Boolean) {
@@ -268,8 +291,15 @@ object CarPlayNavigationMonitor {
                 reply?.writeString(CALLBACK_DESCRIPTOR)
                 return true
             }
-            if (code != CALLBACK_GUIDANCE_UPDATE) return super.onTransact(code, data, reply, flags)
-            if (Binder.getCallingUid() != owner.uid) return true
+            if (code != CALLBACK_GUIDANCE_UPDATE) {
+                traceGuidance(owner, "unexpected_code", mapOf("code" to code))
+                return super.onTransact(code, data, reply, flags)
+            }
+            val caller = Binder.getCallingUid()
+            if (caller != owner.uid) {
+                traceGuidance(owner, "dropped_uid", mapOf("caller" to caller, "expected" to owner.uid))
+                return true
+            }
             val parsed = runCatching {
                 require(data.dataAvail() <= CarPlayGuidanceParcel.MAX_BYTES + 512) { "oversized transaction" }
                 data.enforceInterface(CALLBACK_DESCRIPTOR)
@@ -277,6 +307,9 @@ object CarPlayNavigationMonitor {
             }
             if (parsed.isFailure) {
                 Log.w(TAG, "Unreadable CarPlay guidance callback", parsed.exceptionOrNull())
+                val error = parsed.exceptionOrNull()
+                traceGuidance(owner, "unreadable", mapOf("error" to (error?.javaClass?.simpleName ?: "?"),
+                    "message" to (error?.message.orEmpty().take(80))))
                 return true
             }
             worker.post { onGuidance(owner, parsed.getOrNull()) }
