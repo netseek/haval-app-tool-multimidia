@@ -42,6 +42,10 @@ class CameraSource(
     @Volatile private var reader: Thread? = null
     @Volatile private var stream: ParcelFileDescriptor? = null
     private var wanted = false
+    /** qcarcam keeps every Nth frame of its 30: 1 for viewers above 15 fps, else 2. */
+    private var wantEvery = DUMP_EVERY
+    /** The rate the open stream was started with; a change reopens it. */
+    private var openEvery = 0
     /** An open is queued or running on [ctl]; do not queue another. */
     private var opening = false
 
@@ -52,8 +56,14 @@ class CameraSource(
     /** Can this unit and this Impulse serve the camera at all right now? */
     fun available(): Boolean = CameraFeedService.supported() && shizukuReady()
 
-    fun start() {
+    /**
+     * {@code fps}: the fastest viewer's cap (ImpulseHubService.cameraFps). Above 15 the dump runs at
+     * the source's full 30, which roughly doubles this side's cost (the dump, the RGBA pump and the
+     * upload) - NOT YET MEASURED ON THE CAR at 30. No argument (the retries below) keeps the rate.
+     */
+    fun start(fps: Int = -1) {
         wanted = true
+        if (fps >= 0) wantEvery = if (fps > 15) 1 else DUMP_EVERY
         main.removeCallbacks(stopNow)
         main.removeCallbacks(unbindNow)
         if (!available()) {
@@ -63,6 +73,11 @@ class CameraSource(
         when {
             connection == null -> bind()
             service != null && reader == null -> openStream()
+            // Streaming at another rate: reopen. The root side's open() closes the old qcarcam first.
+            service != null && reader != null && openEvery != wantEvery && !opening -> {
+                closeStream()
+                openStream()
+            }
             // else: bound and streaming, or the binding is still coming (onServiceConnected opens).
         }
     }
@@ -129,8 +144,9 @@ class CameraSource(
         val svc = service ?: return
         if (opening || reader != null) return
         opening = true
+        val every = wantEvery
         ctl.post {
-            val pfd = runCatching { svc.open(DUMP_EVERY) }
+            val pfd = runCatching { svc.open(every) }
                 .onFailure { Log.w(TAG, "camera open failed", it) }
                 .getOrNull()
             main.post {
@@ -147,9 +163,13 @@ class CameraSource(
                 }
                 closeStream()
                 stream = pfd
+                openEvery = every
+                Log.w(TAG, "camera open at " + (30 / every) + " fps")
                 val t = Thread({ readLoop(pfd) }, "impulse-cam-read")
                 reader = t
                 t.start()
+                // The rate changed while this open was in flight: reopen at the new one.
+                if (wantEvery != every) main.post { if (wanted) start() }
             }
         }
     }
@@ -227,7 +247,7 @@ class CameraSource(
     companion object {
         // WARN: this head unit drops Log.i/Log.d (persist.log.tag=WARN).
         private const val TAG = "ImpulseCamera"
-        /** Every 2nd frame: 15 fps from the source's 30. */
+        /** Every 2nd frame: 15 fps from the source's 30. The default; see [start] for 30. */
         private const val DUMP_EVERY = 2
         private const val POOL_SIZE = 3
         private const val STOP_GRACE_MS = 5000L

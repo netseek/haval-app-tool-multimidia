@@ -44,7 +44,15 @@ class ImpulseHubService : Service() {
         val stream: String,
         val token: IBinder,
         val death: IBinder.DeathRecipient,
+        /** What the client asked for, 1..30; 0 = uncapped. */
+        val maxFps: Int,
     )
+
+    /** The camera runs at the rate its fastest viewer asked for (0 = uncapped counts as 30). */
+    private fun cameraFps(): Int = synchronized(lock) {
+        attachments.values.filter { it.stream == StreamProtocol.STREAM_CAMERA }
+            .maxOfOrNull { if (it.maxFps <= 0) 30 else it.maxFps } ?: 0
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
@@ -113,10 +121,11 @@ class ImpulseHubService : Service() {
             } catch (e: Exception) {
                 return StreamProtocol.ERR_BAD_ARGUMENT
             }
-            synchronized(lock) { attachments[handle] = Attachment(handle, uid, stream, token, death) }
-            fanout.addOutput(handle, stream, surface, v, maxFps.coerceIn(0, 30))
+            val fps = maxFps.coerceIn(0, 30)
+            synchronized(lock) { attachments[handle] = Attachment(handle, uid, stream, token, death, fps) }
+            fanout.addOutput(handle, stream, surface, v, fps)
             Log.w(TAG, "attach #$handle $stream/$v for $pkg (fps cap $maxFps)")
-            if (stream == StreamProtocol.STREAM_CAMERA) main.post { camera.start() }
+            if (stream == StreamProtocol.STREAM_CAMERA) main.post { camera.start(cameraFps()) }
             // A widget asking for the map is demand: AA is asked for the stream even if the
             // cluster theme is not showing it (AndroidAutoClusterController.streamWanted).
             if (stream == StreamProtocol.STREAM_MAP) ImpulseStreams.mapSubscriberAdded()
@@ -205,7 +214,10 @@ class ImpulseHubService : Service() {
         fanout.removeOutput(handle)
         Log.w(TAG, "detach #$handle ${a.stream} ($why)")
         val cameraLeft = synchronized(lock) { attachments.values.any { it.stream == StreamProtocol.STREAM_CAMERA } }
-        if (a.stream == StreamProtocol.STREAM_CAMERA && !cameraLeft) camera.stopSoon()
+        if (a.stream == StreamProtocol.STREAM_CAMERA) {
+            // The last viewer left: stop. Otherwise the rate may come down to what is left.
+            if (cameraLeft) camera.start(cameraFps()) else camera.stopSoon()
+        }
         if (a.stream == StreamProtocol.STREAM_MAP) ImpulseStreams.mapSubscriberRemoved()
     }
 

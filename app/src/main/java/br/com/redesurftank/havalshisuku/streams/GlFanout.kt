@@ -294,7 +294,10 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     /** One subscriber output, one frame. */
     private fun draw(out: Output, force: Boolean) {
         val now = SystemClock.uptimeMillis()
-        if (!force && out.minIntervalMs > 0 && now - out.lastDrawAt < out.minIntervalMs) return
+        // A quarter of slack: frames do not arrive on the exact interval, and a strict test drops
+        // every one that is a millisecond early - at a cap equal to the source rate (30 on 30)
+        // that halves the rate, and at 15 on 30 it falls to 10 whenever the decoder jitters.
+        if (!force && out.minIntervalMs > 0 && now - out.lastDrawAt < out.minIntervalMs - out.minIntervalMs / 4) return
         if (!EGL14.eglMakeCurrent(display, out.egl, out.egl, context)) {
             lose(out, "makeCurrent")
             return
