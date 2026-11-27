@@ -144,8 +144,15 @@ class CarPlayHudPolicy {
         const val FRESHNESS_MS = 5_000L
         const val ANDROID_AUTO_OBSERVATION_FRESHNESS_MS = 5_000L
 
+        /**
+         * Guiding states. PROCEED_TO_ROUTE is real guidance onto the route once Go was pressed:
+         * on the car (11-27 07:45) Apple Maps sent maneuver 11 with a distance and a road in state
+         * 6 while parked off the route. It still needs the same complete maneuver as ROUTE_SET.
+         */
+        private val GUIDING_STATES = setOf(CarPlayRouteGuidanceState.ROUTE_SET, CarPlayRouteGuidanceState.PROCEED_TO_ROUTE)
+
         fun textDirections(raw: RawCarPlayGuidance?): AndroidAutoNavigationTelemetry.Directions {
-            if (raw == null || raw.routeGuidanceState != CarPlayRouteGuidanceState.ROUTE_SET) {
+            if (raw == null || raw.routeGuidanceState !in GUIDING_STATES) {
                 return AndroidAutoNavigationTelemetry.inactive()
             }
             val road = raw.mAfterManeuverRoadName?.trim().orEmpty()

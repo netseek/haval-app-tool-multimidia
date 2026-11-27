@@ -64,10 +64,22 @@ class CarPlayHudPolicyTest {
     }
 
     @Test fun inactivePendingReroutingUnknownAndNullNeverProduceGuidance() {
-        for (state in listOf(0, 2, 3, 4, 5, 6, -1, 999)) {
+        for (state in listOf(0, 2, 3, 4, 5, -1, 999)) {
             assertFalse(CarPlayHudPolicy.textDirections(raw(state)).active)
         }
         assertFalse(CarPlayHudPolicy.textDirections(null).active)
+    }
+
+    @Test fun proceedToRouteWithACompleteManeuverIsGuidance() {
+        // Car 11-27 07:45: Apple Maps, parked off the route after Go: state 6, maneuver 11,
+        // meters, distance and road present.
+        val directions = CarPlayHudPolicy.textDirections(raw(6))
+        assertTrue(directions.active)
+        assertEquals(CarPlayHudPolicy.textDirections(raw(1)).street, directions.street)
+        assertEquals(CarPlayHudPolicy.textDirections(raw(1)).distance, directions.distance)
+        // Still never without the complete maneuver.
+        assertFalse(CarPlayHudPolicy.textDirections(raw(6).copy(mAfterManeuverRoadName = "")).active)
+        assertFalse(CarPlayHudPolicy.textDirections(raw(6).copy(mDistanceBetweenManeuverDisplayStr = null)).active)
     }
 
     @Test fun arrivalWithStaleRoadAndDistanceStillClearsGuidance() {
