@@ -281,3 +281,17 @@ Next:
 - ec5e85be (installed 07:15:21, includes the stream hub's aed3574b as c19e4390): `carplay_guidance_trace` records the callback outcomes (sample state, maneuver, units, hasDistance, hasRoad, active; dropped_uid, unreadable, unexpected_code, resubscribe_refused). It is bounded to 40 traces per binding and never records road names.
 - First trace right after the install, iPhone in a CarPlay session (parked): state 0 → 3 (loading) → 5 (rerouting), maneuver -1/0, no distance, no road, so active=false. The pipe works (uid, parcel, codes). What arrives during a real route is still unknown: TBT shows only for state 1 (ROUTE_SET) with a road, a distance and a known unit.
 - Next: after a drive with a route, grep carplay_guidance_trace, carplay_navigation and navigation_owner in cluster-events-YYYYMMDD.log.
+
+### Update 2026-11-27 08:20 — CarPlay TBT on the cluster works; HUD needs work
+
+- Installed 68a1c47c at 08:16:40 (car parked). Commits since ec5e85be:
+  - f5f0ad97: stop+start of the guidance stream on CarPlay link-up and after 60 s of silence. The stream died across a reconnect.
+  - 3c65e47b: route state 6 (proceed to route) with a complete maneuver counts as guidance.
+  - 68a1c47c: iAP2 maneuver→AA turn tokens (CarPlayManeuvers), distance/remaining meters (unambiguous numbers only), remaining seconds. Shared card text-only hides only the glyph. Host card asset rebuilt. The session-up restart is skipped when guidance is live (it blinked ownership).
+  - Also picked: a2866f29 (hub detach fix, ad87f4a2).
+- Verified on the car with an Apple Maps route: trace `state=6 maneuver=11 turn=DEPART remainingM=450 timeLeftRaw=180` (seconds confirmed against "3 min"), navigation_owner CARPLAY, carplay_cluster_map_wanted=true. Cluster host card shows the arrow, Rua L, 5 m, 450 m, 3 min, 08:20.
+- Open:
+  1. HUD (display 4096, `screencap -d 5`) shows a checkered flag "0.5 km / 2 m" and a route ribbon, but no turn arrow or street for CarPlay DEPART. HudOverlayModel.tbtFor/hudIcon need a look for CarPlay tokens (DEPART at small distances).
+  2. The cluster map needs the bridge READY at boot; it keeps missing on slow boots.
+  3. The grey/garbled CarPlay video on reopen (no keyframe) is not investigated.
+  4. cluster-widgets check-ac-focus-themes fails on the unchanged tree too.
