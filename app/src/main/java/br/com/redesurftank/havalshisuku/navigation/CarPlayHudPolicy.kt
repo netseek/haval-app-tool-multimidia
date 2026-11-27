@@ -165,7 +165,20 @@ class CarPlayHudPolicy {
             if (road.isEmpty() || value.isEmpty() || suffix.isEmpty()) {
                 return AndroidAutoNavigationTelemetry.inactive()
             }
-            return AndroidAutoNavigationTelemetry.Directions(active = true, street = road, distance = "$value $suffix")
+            // The user wants the arrow and the trip figures, not just text (car 11-27): add the
+            // mapped maneuver (CarPlayManeuvers) plus the remaining distance and time when they
+            // read as plausible. An unmapped maneuver keeps the text-only card.
+            val turn = CarPlayManeuvers.turnFor(raw.mManeuverType)
+            val remainingM = CarPlayManeuvers.meters(raw.mDistanceRemainingDisplayStr, raw.distanceRemainingUnits)
+            val remainingS = raw.mTimeRemainingToDestination.takeIf { it in 1..86_400 }?.toInt()
+            return AndroidAutoNavigationTelemetry.Directions(
+                active = true, street = road, distance = "$value $suffix",
+                // The HUD and the card read a numeric distance as "has a maneuver": without a mapped
+                // turn it would draw a default arrow, so it stays text-only then.
+                distanceM = turn?.let { CarPlayManeuvers.meters(value, raw.distanceBetweenManeuverUnits) },
+                turn = turn?.token.orEmpty(), exitNumber = turn?.roundaboutExit,
+                remainingM = remainingM, remainingS = remainingS
+            )
         }
     }
 }

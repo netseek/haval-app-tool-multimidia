@@ -137,7 +137,10 @@ test('renders guidance, keeps the text-only rule, hides when inactive', () => {
     assert.equal(p.strip().find('dashboard-tbt-street').textContent, 'Av. Paulista');
     assert.notEqual(p.strip().find('dashboard-tbt-maneuver').style.display, 'none');
     p.win.__impulseTbt.update(JSON.stringify({ v: 1, active: true, street: 'Rua A', distance: '200 m', turn: '' }));
-    assert.equal(p.strip().find('dashboard-tbt-maneuver').style.display, 'none', 'CarPlay text-only: no arrow');
+    assert.equal(p.strip().find('dashboard-tbt-glyph').style.display, 'none', 'CarPlay text-only: no arrow');
+    // Car 11-27: hiding the whole maneuver column also hid CarPlay's distance.
+    assert.notEqual(p.strip().find('dashboard-tbt-maneuver').style.display, 'none', 'distance column stays');
+    assert.equal(p.strip().find('dashboard-tbt-distance').textContent, '200 m', 'CarPlay text-only: distance shown');
     p.win.__impulseTbt.update('{"v":1,"active":false}');
     assert.equal(p.strip().style.display, 'none');
     p.win.__impulseTbt.update('not json');

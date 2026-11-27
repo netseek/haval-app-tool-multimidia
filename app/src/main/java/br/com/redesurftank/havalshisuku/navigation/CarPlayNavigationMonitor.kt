@@ -256,12 +256,19 @@ object CarPlayNavigationMonitor {
         // First real CarPlay sessions (11-27) produced no guidance event at all. Record what
         // arrives: every state change, plus the first samples. Presence only, never road names.
         val state = raw?.mRouteGuidanceState ?: -1
-        if (state != owner.lastTracedState || owner.traceBudget.get() > GUIDANCE_TRACE_BUDGET - 4) {
-            owner.lastTracedState = state
-            traceGuidance(owner, "sample", mapOf("state" to state, "maneuver" to (raw?.mManeuverType ?: -1),
+        val maneuver = raw?.mManeuverType ?: -1
+        // State or maneuver change, plus the first samples: enough to check each mapped arrow and
+        // the time unit against what the phone shows (CarPlayManeuvers).
+        val key = state * 1000 + maneuver
+        if (key != owner.lastTracedState || owner.traceBudget.get() > GUIDANCE_TRACE_BUDGET - 4) {
+            owner.lastTracedState = key
+            traceGuidance(owner, "sample", mapOf("state" to state, "maneuver" to maneuver,
+                "turn" to directions.turn.ifEmpty { "-" },
                 "units" to (raw?.mDistanceBetweenManeuverDisplayUnits ?: -1),
                 "hasDistance" to !raw?.mDistanceBetweenManeuverDisplayStr.isNullOrBlank(),
-                "hasRoad" to !raw?.mAfterManeuverRoadName.isNullOrBlank(), "active" to directions.active))
+                "hasRoad" to !raw?.mAfterManeuverRoadName.isNullOrBlank(),
+                "timeLeftRaw" to (raw?.mTimeRemainingToDestination ?: -1L),
+                "remainingM" to (directions.remainingM ?: -1), "active" to directions.active))
         }
         worker.removeCallbacks(staleGuidance)
         if (directions.active) worker.postDelayed(staleGuidance, STALE_GUIDANCE_MS)
@@ -298,9 +305,16 @@ object CarPlayNavigationMonitor {
         // A new CarPlay session does not inherit the previous session's route guidance request
         // (car 11-27 07:31-07:32 reconnect: silent until a fresh subscription). Ask again once the
         // link has settled.
-        if (session.active) worker.postDelayed({
-            binding?.takeIf { it.subscribed && session.active }?.let { restartGuidanceStream(it, "session_up") }
-        }, SESSION_UP_RESTART_DELAY_MS)
+        // Only if nothing arrived since the link came up: restarting a live stream replays
+        // no-route/loading first, which blinked the card and let NavigationOwnership go to NONE for
+        // 0.4 s (car 11-27 07:49:54), long enough for another source to take the outputs.
+        if (session.active) {
+            val upAt = SystemClock.elapsedRealtime()
+            worker.postDelayed({
+                binding?.takeIf { it.subscribed && session.active && it.lastGuidanceAtMs < upAt }
+                    ?.let { restartGuidanceStream(it, "session_up") }
+            }, SESSION_UP_RESTART_DELAY_MS)
+        }
         notifyState()
     }
 

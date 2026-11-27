@@ -42,14 +42,33 @@ class CarPlayHudPolicyTest {
         assertFalse(policy.snapshot(101).active)
     }
 
-    @Test fun activeCarPlayDisplaysOnlyTextWithoutInventingAAFields() {
+    @Test fun activeCarPlayMapsTheManeuverAndTripFigures() {
+        // Fixture: maneuver 32 = iAP2 roundabout exit 5, 150 m, 2,2 km and 480 s remaining.
         val directions = CarPlayHudPolicy.textDirections(raw())
         assertTrue(directions.active)
         assertEquals("Via de teste", directions.street)
         assertEquals("150 m", directions.distance)
+        assertEquals("ROUNDABOUT", directions.turn)
+        assertEquals(5, directions.exitNumber)
+        assertNull(directions.turnId)
+        assertEquals(150, directions.distanceM)
+        assertEquals(2200, directions.remainingM)
+        assertEquals(480, directions.remainingS)
+        assertEquals("", directions.eta)
+        assertEquals("", directions.nextStreet)
+        assertTrue(directions.lanes.isEmpty())
+        assertNull(directions.turnAngle)
+        assertEquals("TURN_LEFT", CarPlayHudPolicy.textDirections(raw().copy(mManeuverType = 1)).turn)
+        assertEquals("DEPART", CarPlayHudPolicy.textDirections(raw(6).copy(mManeuverType = 11)).turn)
+        assertEquals("SLIGHT_RIGHT", CarPlayHudPolicy.textDirections(raw().copy(mManeuverType = 50)).turn)
+    }
+
+    @Test fun unknownManeuverStaysTextOnlyWithoutInventingAAFields() {
+        val directions = CarPlayHudPolicy.textDirections(raw().copy(mManeuverType = 999,
+            mDistanceRemainingDisplayStr = null, mTimeRemainingToDestination = 0))
+        assertTrue(directions.active)
         assertEquals("", directions.turn)
         assertNull(directions.turnId)
-        assertNull(directions.distanceM)
         assertNull(directions.remainingM)
         assertNull(directions.remainingS)
         assertEquals("", directions.eta)
