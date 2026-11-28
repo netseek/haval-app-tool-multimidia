@@ -809,7 +809,9 @@ object CarPlayBridgeBootstrapManager {
             // after release only every third sample takes it (it can still revoke); the others
             // re-read only the host, which is what "cold" means: no OEM libs, so no session.
             val released = coldGateReleasedTicket == ticket
-            val withVisuals = !released || samples++ % 3 == 0
+            // The first post-release sample is host-only: the probe has just run before release, and
+            // a slow first sample let the lease lapse when the libs loaded 2 s later (20:57).
+            val withVisuals = !released || ++samples % 3 == 0
             val state = runCatching { observe(bundle, minimal = true, includeVisuals = withVisuals) }.getOrNull()
             val finished = SystemClock.elapsedRealtime()
             if (state == null || finished - began > 2_500) { Thread.sleep(100); continue }
