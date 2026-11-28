@@ -311,3 +311,26 @@ Next:
 - live_surface_activation.cpp keeps the owner only for installed(8), alreadyInstalled(9) and publicationFailedPinned(7), and Java accepts only 8, so the first attempt (20:50, error not recorded) most likely returned 7. That fits Rafael's hypothesis: the secondary display (type 111, "impulse-navigation-v1") cannot be published into a CarPlay session that started without it. Unconfirmed. After that, grants fail with 6 until the CarPlay host restarts.
 - Next: reboot, then connect CarPlay with a route. The first grant now logs carplay_clean_map_grant_error. If it is 7, the fix is to request or advertise the cluster display once the bridge is READY and before the iPhone session starts (the AA pattern), not when navigation begins.
 - Also open: HUD for CarPlay tokens (DEPART shows a flag, no street).
+
+### Update 2026-11-27 21:22 — bridge timing at boot: 2 of 7 READY; the 10 s gate is the limit
+
+Boots tonight, with the fix each one led to:
+
+| Boot | Result | Fix |
+|---|---|---|
+| 20:29 | libs at +36.8 s, lease lapsed | b952f162: fast post-release renewal |
+| 20:40 | **READY** | |
+| 20:57 | first post-release sample was the slow one | fcce3686: first sample host-only |
+| 21:02 | release timed out; the fresh-lease wait ate the budget | 7f23b997 |
+| 21:08 | lease lapsed; telnet samples take seconds at load 15 | a2a601e9: Shizuku host check |
+| 21:14 | 34 renewals, but inline full probes left a gap | 6fe46339: watcher thread |
+| 21:19 | load 18.7: a challenge root command timed out before resident_armed, at +9.1 s | |
+
+The remaining limit is the patched TsCarPlayService's 10 s onCreate hold (Rafael's smali, md5 pinned). Injection takes 3–5 s on a loaded boot, and the OEM libs load anywhere from 1.5 to 30 s after release.
+
+Options (owner's call):
+- (a) a longer hold (≤ ~15–18 s, below the 20 s service-start timeout) in a re-patched service APK;
+- (b) defer the patch-manager reload (and so the cold attempt) until boot load settles, at the cost of an unpatched CarPlay early in each drive;
+- (c) keep the current code (READY on some boots).
+
+The map grant after READY is also unproven: status 6 seen, 7 suspected (see 20:58).
