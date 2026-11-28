@@ -969,8 +969,11 @@ object CarPlayBridgeBootstrapManager {
             if (action == Policy.Action.COLD_ATTACH) {
                 // Release on a recent lease: the native install re-reads the packet while the OEM
                 // libs load after release, and nothing extends the lease past that point.
+                // Never at the release command's expense: on a loaded boot the resident armed at
+                // +8.1 s, this wait ran to +9.4 s and the release itself timed out (car 11-27
+                // 21:02). The post-release renewer keeps the lease fresh from here anyway.
                 val waitUntil = minOf(SystemClock.elapsedRealtime() + 1_200, proof.firstElapsedMs + 2_000,
-                    coldBudget.releaseDeadlineMs - 600)
+                    coldBudget.releaseDeadlineMs - 1_500)
                 while ((coldLeaseAgeMs(identity, attemptTicket) ?: Long.MAX_VALUE) > 1_000 &&
                     SystemClock.elapsedRealtime() < waitUntil) Thread.sleep(40)
                 if (activeAttempt?.hasFreshColdClearProof(SystemClock.elapsedRealtime()) != true) {
