@@ -799,21 +799,26 @@ object CarPlayBridgeBootstrapManager {
     private fun startColdProofRenewer(bundle: Payload, identity: Identity, ticket: String,
         stopAtMs: Long): Thread = Thread({
         var renewals = 0
-        var samples = 0
-        var lastVisualsClear = false
+        // Shared with the post-release visibility watcher: the last full probe was known + clear,
+        // and whether it revoked the lease.
+        val visualsClear = java.util.concurrent.atomic.AtomicBoolean(false)
+        val revoked = java.util.concurrent.atomic.AtomicBoolean(false)
+        var watcherStarted = false
         while (coldRenewalTicket == ticket && SystemClock.elapsedRealtime() < stopAtMs) {
             val began = SystemClock.elapsedRealtime()
-            // After release the lease must still be fresh whenever the OEM libs load, which took
-            // 28 s on a loaded boot (car 11-27 20:30: warm at +36.8 s with the lease 3.6 s old, so
-            // the install lost eligibility). The visibility probe is most of a ~1.4 s sample, so
-            // after release only every third sample takes it (it can still revoke); the others
-            // re-read only the host, which is what "cold" means: no OEM libs, so no session.
+            // After release the lease must still be fresh whenever the OEM libs load, anywhere from
+            // 1.5 to 30 s later on this unit (11-27: 20:30 +36.8 s, 20:57 +2 s, 21:14 +27 s). Any
+            // slow sample in this loop is a gap: inline full probes still let it lapse at 21:14
+            // (34 renewals, lease 2.5 s old when the libs loaded). So after release this loop only
+            // runs the ~40 ms host check (fastHostCold: cold = no OEM libs, so no session), and the
+            // full visibility probe moves to its own watcher thread, which can still revoke.
             val released = coldGateReleasedTicket == ticket
-            // The first post-release sample is host-only: the probe has just run before release, and
-            // a slow first sample let the lease lapse when the libs loaded 2 s later (20:57).
-            val withVisuals = !released || ++samples % 3 == 0
-            if (!withVisuals) {
-                // Host-only samples go through one Shizuku spawn (fastHostCold), not telnet.
+            if (released) {
+                if (!watcherStarted) {
+                    watcherStarted = true
+                    startColdVisibilityWatcher(bundle, identity, ticket, stopAtMs, visualsClear, revoked)
+                }
+                if (revoked.get()) return@Thread
                 val cold = fastHostCold(identity)
                 val done = SystemClock.elapsedRealtime()
                 if (cold == false) {
@@ -823,13 +828,14 @@ object CarPlayBridgeBootstrapManager {
                         "elapsed_since_start_ms" to processAgeMs(identity)))
                     return@Thread
                 }
-                if (cold == true && lastVisualsClear && done - began <= 2_500) {
+                if (cold == true && visualsClear.get() && done - began <= 2_500) {
                     if (!renewColdProof(identity, ticket, began)) return@Thread
                     renewals++
                     Thread.sleep(150)
                 } else Thread.sleep(50)
                 continue
             }
+            val withVisuals = true
             val state = runCatching { observe(bundle, minimal = true, includeVisuals = withVisuals) }.getOrNull()
             val finished = SystemClock.elapsedRealtime()
             if (state == null || finished - began > 2_500) { Thread.sleep(100); continue }
@@ -848,10 +854,9 @@ object CarPlayBridgeBootstrapManager {
                     "elapsed_since_start_ms" to processAgeMs(identity)))
                 return@Thread
             }
-            if (withVisuals) lastVisualsClear = state.visualEvidenceKnown && !visible
-            // A host-only sample renews only while the last visibility probe was known and clear.
-            val visualsOk = if (withVisuals) state.visualEvidenceKnown else lastVisualsClear
-            val clear = state.cold == true && visualsOk &&
+            // Post-release host-only samples renew only while the last full probe was known + clear.
+            visualsClear.set(state.visualEvidenceKnown && !visible)
+            val clear = state.cold == true && state.visualEvidenceKnown &&
                 state.mappedPath.let { it == null || it == bundle.bridge }
             if (!clear) { Thread.sleep(50); continue }
             // After release the libs may load mid-sample, so only the sample's start is claimed.
@@ -880,6 +885,34 @@ object CarPlayBridgeBootstrapManager {
         if (fields.size != 4 || fields[1] != identity.boot || fields[2].toLongOrNull() != identity.start) return null
         when (fields[3]) { "yes" -> true; "no" -> false; else -> null }
     }.getOrNull()
+
+    /**
+     * Post-release visibility watcher: the full observation (visibility probe included) every
+     * ~500 ms on its own thread, so its multi-second samples at boot load never stall the lease
+     * renewals. A visible projection, another host or a foreign bridge mapping revokes the lease and
+     * stops the renewer; an unknown probe only pauses renewals; a warm host ends the watch.
+     */
+    private fun startColdVisibilityWatcher(bundle: Payload, identity: Identity, ticket: String,
+        stopAtMs: Long, visualsClear: java.util.concurrent.atomic.AtomicBoolean,
+        revoked: java.util.concurrent.atomic.AtomicBoolean) = Thread({
+        while (coldRenewalTicket == ticket && SystemClock.elapsedRealtime() < stopAtMs && !revoked.get()) {
+            val state = runCatching { observe(bundle, minimal = true, includeVisuals = true) }.getOrNull()
+            if (state == null) { Thread.sleep(200); continue }
+            val visible = state.visualEvidenceKnown && (state.cpVisual || state.aaVisual)
+            val foreign = state.mappedPath.let { it != null && it != bundle.bridge }
+            if (state.id != identity || visible || foreign) {
+                revoked.set(true)
+                renewColdProof(identity, ticket, 0)
+                ClusterPersistentEventLogger.log("carplay_bridge_cold_lease_revoked", mapOf(
+                    "pid" to identity.pid, "same_host" to (state.id == identity), "visible" to visible,
+                    "foreign_mapping" to foreign, "post_release" to true))
+                return@Thread
+            }
+            if (state.cold == false) return@Thread
+            visualsClear.set(state.visualEvidenceKnown)
+            Thread.sleep(500)
+        }
+    }, "carplay-cold-visibility").apply { isDaemon = true; start() }
 
     private fun coldLeaseAgeMs(identity: Identity, ticket: String): Long? {
         val current = activeAttempt ?: return null
