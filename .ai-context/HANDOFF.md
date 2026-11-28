@@ -334,3 +334,14 @@ Options (owner's call):
 - (c) keep the current code (READY on some boots).
 
 The map grant after READY is also unproven: status 6 seen, 7 suspected (see 20:58).
+
+### Update 2026-11-27 21:35 — how a working CarPlay cluster implementation does it
+
+Static study of an existing working CarPlay-cluster implementation on this head unit (public release APK, read offline only; none of its code or binaries are copied here):
+
+- **Early bind mount before com.ts.carplay forks.** Its root helper runs at ~11.4 s, CarPlay forks at ~13 s. The mount covers a patched TsCarPlayService.apk plus the stock lib/arm64 dir with one extra native helper library, and an empty oat dir; the dalvik-cache entry is cleared. The mounted APK carries the stock file's mtime (otherwise a PMS rescan fails "Signature mismatch for shared user" and wipes CarPlay), and the stock APK sha256 is checked before mounting.
+- **Loading.** The patched service adds a tiny loader dex that calls loadLibrary on the helper at process start. The helper's constructor reads a hook mask from a /data/local/tmp flag file (an empty mask once broke every session).
+- **Display advertisement.** The helper hooks the AirPlay info-array builder (AirPlayInfoArrayAdd{Main,Alt}ScreenDisplay[WithViewAreas]) and advertises an alternate display at session setup (size, mm, fps 30/60). The phone then streams that display separately; the helper forwards it to the app and can ShowUI/ForceKeyFrame/ViewAreaUpdate.
+- **Consequence for our bridge.** Our secondary display ("impulse-navigation-v1", type 111) is only added at Surface-grant time, mid-session, after the phone has read the display list. That matches the native grant failure (6 after a pinned 7) and Rafael's .153 zero frames. The Frida cold attach also races a 10 s gate that loaded boots miss (2/7 READY tonight).
+- 16 s gate APK built and verified but **not** embedded or installed: TsCarPlayService gate const 0x2710→0x3e80 at dex 0x270f86 in ImpulseColdStartGate.awaitController, re-signed with the debug key; in the scratchpad (gate16). It would only raise the READY rate; the advertisement problem remains.
+- Decision pending (owner): (a) re-architect to the early-mount + advertise-at-setup design, or (b) keep the Frida bridge and make it advertise display 111 from READY, which still needs READY before the phone connects.
