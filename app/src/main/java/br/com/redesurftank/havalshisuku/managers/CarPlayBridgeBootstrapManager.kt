@@ -812,6 +812,24 @@ object CarPlayBridgeBootstrapManager {
             // The first post-release sample is host-only: the probe has just run before release, and
             // a slow first sample let the lease lapse when the libs loaded 2 s later (20:57).
             val withVisuals = !released || ++samples % 3 == 0
+            if (!withVisuals) {
+                // Host-only samples go through one Shizuku spawn (fastHostCold), not telnet.
+                val cold = fastHostCold(identity)
+                val done = SystemClock.elapsedRealtime()
+                if (cold == false) {
+                    ClusterPersistentEventLogger.log("carplay_bridge_step", mapOf(
+                        "step" to "host_warm", "pid" to identity.pid, "renewals" to renewals,
+                        "lease_age_ms" to (coldLeaseAgeMs(identity, ticket) ?: -1L),
+                        "elapsed_since_start_ms" to processAgeMs(identity)))
+                    return@Thread
+                }
+                if (cold == true && lastVisualsClear && done - began <= 2_500) {
+                    if (!renewColdProof(identity, ticket, began)) return@Thread
+                    renewals++
+                    Thread.sleep(150)
+                } else Thread.sleep(50)
+                continue
+            }
             val state = runCatching { observe(bundle, minimal = true, includeVisuals = withVisuals) }.getOrNull()
             val finished = SystemClock.elapsedRealtime()
             if (state == null || finished - began > 2_500) { Thread.sleep(100); continue }
@@ -844,6 +862,24 @@ object CarPlayBridgeBootstrapManager {
                 "elapsed_since_start_ms" to processAgeMs(identity)))
         }
     }, "carplay-cold-lease").apply { isDaemon = true; start() }
+
+    /**
+     * Read-only host check for the post-release renewer through Shizuku's root server: a single
+     * spawn (~30-40 ms here) instead of two telnet root sessions, which took seconds at boot load 15
+     * (car 11-27 21:08: no post-release renewal landed in 2.5 s). True = same boot, pid and start
+     * time, no OEM AirPlay libs mapped; false = libs loaded; null = unknown (never renews).
+     */
+    private fun fastHostCold(identity: Identity): Boolean? = runCatching {
+        val pid = identity.pid
+        val out = br.com.redesurftank.havalshisuku.utils.ShizukuUtils.runCommandAndGetOutput(arrayOf("sh", "-c",
+            "b=\$(cat /proc/sys/kernel/random/boot_id); s=\$(cat /proc/$pid/stat 2>/dev/null) || exit 0; " +
+            "s=\${s##*) }; set -- \$s; shift 19; " +
+            "if grep -qE 'libairplay_ts|libcarplaystack|libcoreutils_ts' /proc/$pid/maps 2>/dev/null; then c=no; " +
+            "elif [ -r /proc/$pid/maps ]; then c=yes; else c=unknown; fi; echo \"cpbfast \$b \$1 \$c\"")).orEmpty()
+        val fields = out.lineSequence().firstOrNull { it.startsWith("cpbfast ") }?.split(' ') ?: return null
+        if (fields.size != 4 || fields[1] != identity.boot || fields[2].toLongOrNull() != identity.start) return null
+        when (fields[3]) { "yes" -> true; "no" -> false; else -> null }
+    }.getOrNull()
 
     private fun coldLeaseAgeMs(identity: Identity, ticket: String): Long? {
         val current = activeAttempt ?: return null
