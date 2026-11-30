@@ -144,7 +144,7 @@ fun InstallAppsTab() {
         )
     }
     var carPlayClusterMap by remember {
-        mutableStateOf(CarPlayBridgeBootstrapManager.isAutomaticEnabled())
+        mutableStateOf(br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController.isMapEnabled())
     }
 
     LaunchedEffect(Unit) {
@@ -681,7 +681,10 @@ fun InstallAppsTab() {
                                                 onCheckedChange = { enabled ->
                                                     carPlayClusterMap = enabled
                                                     scope.launch(Dispatchers.IO) {
-                                                        CarPlayBridgeBootstrapManager.setAutomaticEnabled(context, enabled)
+                                                        br.com.redesurftank.havalshisuku.navigation
+                                                                .CarPlayClusterController.setMapEnabled(enabled)
+                                                        // The old bridge goes off with the map, never on again from here.
+                                                        if (!enabled) CarPlayBridgeBootstrapManager.setAutomaticEnabled(context, false)
                                                     }
                                                 }
                                         )

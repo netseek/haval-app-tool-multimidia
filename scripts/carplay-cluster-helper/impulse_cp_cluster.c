@@ -1,10 +1,11 @@
-// Impulse CarPlay cluster helper, stage 2: announce the cluster as CarPlay's alternate screen and
-// OBSERVE the stream the phone sends for it. Nothing is rendered yet (stage 3).
+// Impulse CarPlay cluster helper: announce the cluster as CarPlay's alternate screen (stage 2) and
+// forward the stream the phone sends for it to Impulse, which draws it on display 3 (stage 3).
 //
 // Loaded by the patched TsCarPlayService (ImpulseClusterHelper.load, right after CarPlayNative loads
 // carplay_jni, which pulls in libCarPlayAPI -> libcarplaystack -> libAirPlay_ts as NEEDED libs), so
 // the OEM stack is in memory and no CarPlay native API has run yet.
-// Inert unless FLAG exists; FLAG is also the config (key=value lines). stage=1 only reports.
+// Inert unless FLAG exists; FLAG is also the config (key=value lines). stage=1 only reports, stage=2
+// observes the stream, stage=3 also forwards it.
 // Design and evidence: docs/architecture/carplay-early-mount-cluster.md.
 //
 // Two hooks, both pointer swaps, no code patching:
@@ -34,8 +35,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -46,6 +50,9 @@
 #define FLAG IMPULSE_DIR ".enable"
 #define STATUS IMPULSE_DIR "/status.log"
 #define CAPTURE IMPULSE_DIR "/alt.h264"
+#ifndef IMPULSE_SOCKET
+#define IMPULSE_SOCKET "impulse_cp_cluster"  // abstract name, served by Impulse (CarPlayClusterVideoHost)
+#endif
 
 #define STREAM_TYPE_ALT 111u
 #define CF_UTF8 0x08000100u
@@ -160,6 +167,7 @@ static struct {
     uint8_t (*has_context)(CFRef);
     long (*copy_alt_urls)(CFRef, CFRef*);
     int32_t (*show_ui)(CFRef, CFRef, CFRef, void*, void*);
+    int32_t (*force_key_frame)(CFRef, CFRef, void*, void*);
     const uint8_t* supports_alt;   // gSupportsAltScreen
     void* const* session;          // gAirPlaySession
 } oem;
@@ -190,6 +198,7 @@ static int oem_resolve(void* stack, void* airplay, void* core) {
         { (void**)&oem.has_alt, airplay, "AirPlayReceiverSessionHasFeatureAltScreen" },
         { (void**)&oem.copy_alt_urls, airplay, "AirPlayReceiverSessionCopyAltScreenURLs" },
         { (void**)&oem.show_ui, airplay, "AirPlayReceiverSessionShowUI" },
+        { (void**)&oem.force_key_frame, airplay, "AirPlayReceiverSessionForceKeyFrame" },
         { (void**)&oem.supports_alt, stack, "gSupportsAltScreen" },
         { (void**)&oem.session, stack, "gAirPlaySession" },
     };
@@ -398,6 +407,146 @@ static struct {
     long captured;
 } alt = { .capture_fd = -1 };
 
+// ---- Forwarding to Impulse (stage 3). Frames: 12-byte big-endian header (magic, type, length), payload.
+// The screen thread only ever does a short, bounded send; everything else runs on control_thread.
+#define MSG_MAGIC 0x4943504Du  // "ICPM"
+enum { MSG_CONFIG = 1, MSG_FRAME = 2, MSG_STOP = 3 };
+
+static struct {
+    pthread_mutex_t lock;
+    int fd;
+    int config_sent, wait_idr;
+    uint32_t width, height;
+    size_t avcc_size;
+    uint8_t avcc[512];
+    uint64_t sent, dropped;
+} out = { .lock = PTHREAD_MUTEX_INITIALIZER, .fd = -1 };
+
+static void put32(uint8_t* p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+
+// Sends a whole message or closes the connection (a partial message would break the framing). The socket has
+// a send timeout, so a stuck reader costs the screen thread at most that long, once.
+static int out_send_locked(uint32_t type, const uint8_t* head, size_t head_size, const uint8_t* data, size_t size) {
+    uint8_t header[12];
+    put32(header, MSG_MAGIC);
+    put32(header + 4, type);
+    put32(header + 8, (uint32_t)(head_size + size));
+    const struct { const uint8_t* p; size_t n; } parts[] = { { header, sizeof header }, { head, head_size }, { data, size } };
+    for (size_t i = 0; i < 3; i++) {
+        size_t done = 0;
+        while (done < parts[i].n) {
+            ssize_t n = send(out.fd, parts[i].p + done, parts[i].n - done, MSG_NOSIGNAL);
+            if (n > 0) { done += (size_t)n; continue; }
+            if (n < 0 && errno == EINTR) continue;
+            report("Impulse link closed (send errno=%d sent=%llu)", errno, (unsigned long long)out.sent);
+            shutdown(out.fd, SHUT_RDWR);  // control_thread closes it
+            out.config_sent = 0;
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void out_config_locked(void) {
+    if (out.fd < 0 || !out.avcc_size || !out.width) return;
+    uint8_t head[8];
+    put32(head, out.width);
+    put32(head + 4, out.height);
+    out.config_sent = out_send_locked(MSG_CONFIG, head, sizeof head, out.avcc, out.avcc_size);
+    out.wait_idr = 1;
+}
+
+static int has_idr(const uint8_t* data, size_t size, int nal_length) {
+    size_t pos = 0;
+    while (nal_length >= 1 && pos + (size_t)nal_length < size) {
+        size_t length = 0;
+        for (int i = 0; i < nal_length; i++) length = length << 8 | data[pos++];
+        if (!length || length > size - pos) return 0;
+        if ((data[pos] & 0x1f) == 5) return 1;
+        pos += length;
+    }
+    return 0;
+}
+
+static void out_frame(const uint8_t* data, size_t size, uint64_t ticks, int nal_length) {
+    pthread_mutex_lock(&out.lock);
+    if (out.fd >= 0 && out.config_sent) {
+        if (out.wait_idr && has_idr(data, size, nal_length)) out.wait_idr = 0;
+        if (out.wait_idr) {
+            out.dropped++;
+        } else {
+            uint8_t head[8];
+            put32(head, (uint32_t)(ticks >> 32));
+            put32(head + 4, (uint32_t)ticks);
+            if (out_send_locked(MSG_FRAME, head, sizeof head, data, size)) out.sent++;
+        }
+    }
+    pthread_mutex_unlock(&out.lock);
+}
+
+static void out_stop(void) {
+    pthread_mutex_lock(&out.lock);
+    if (out.fd >= 0 && out.config_sent) out_send_locked(MSG_STOP, NULL, 0, NULL, 0);
+    out.config_sent = 0;
+    out.avcc_size = 0;
+    pthread_mutex_unlock(&out.lock);
+}
+
+static void request_key_frame(const char* why) {
+    CFRef session = *oem.session;
+    if (!session) return;
+    oem.retain(session);
+    int32_t rc = oem.force_key_frame(session, cf_uuid, NULL, NULL);
+    oem.release(session);
+    static int logged;
+    if (logged++ < 20) report("key frame requested (%s) rc=%d", why, rc);
+}
+
+static int alt_is_active(void);
+
+// Connects to Impulse while the phone streams, then reads its one-byte commands ('K' = key frame).
+static void* control_thread(void* arg) {
+    (void)arg;
+    struct sockaddr_un address;
+    memset(&address, 0, sizeof address);
+    address.sun_family = AF_UNIX;
+    strcpy(address.sun_path + 1, IMPULSE_SOCKET);
+    socklen_t length = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + strlen(IMPULSE_SOCKET));
+    for (;;) {
+        if (!alt_is_active()) { usleep(300000); continue; }
+        int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (fd < 0 || connect(fd, (struct sockaddr*)&address, length)) {
+            if (fd >= 0) close(fd);
+            usleep(1000000);
+            continue;
+        }
+        int buffer = 1 << 20;
+        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &buffer, sizeof buffer);
+        struct timeval timeout = { 0, 100000 };
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
+        pthread_mutex_lock(&out.lock);
+        out.fd = fd;
+        out.sent = out.dropped = 0;
+        out_config_locked();
+        pthread_mutex_unlock(&out.lock);
+        report("Impulse link open");
+        request_key_frame("link");
+        uint8_t command[16];
+        ssize_t n;
+        while ((n = read(fd, command, sizeof command)) > 0 || (n < 0 && errno == EINTR)) {
+            for (ssize_t i = 0; i < n; i++) if (command[i] == 'K') { request_key_frame("Impulse"); break; }
+        }
+        pthread_mutex_lock(&out.lock);
+        report("Impulse link ended sent=%llu dropped=%llu", (unsigned long long)out.sent, (unsigned long long)out.dropped);
+        out.fd = -1;
+        out.config_sent = 0;
+        pthread_mutex_unlock(&out.lock);
+        close(fd);
+        usleep(500000);
+    }
+    return NULL;
+}
+
 static void capture_write(const uint8_t* data, size_t size) {
     if (alt.capture_fd < 0) return;
     if (alt.captured + (long)size > cfg.capture_bytes || write(alt.capture_fd, data, size) != (ssize_t)size) {
@@ -428,6 +577,13 @@ static void alt_avcc(const uint8_t* data, size_t size) {
     report_hex("alt avcc", data, size);
     if (size < 7) return;
     alt.nal_length = (data[4] & 3) + 1;
+    if (cfg.stage >= 3 && size <= sizeof out.avcc) {
+        pthread_mutex_lock(&out.lock);
+        memcpy(out.avcc, data, size);
+        out.avcc_size = size;
+        out_config_locked();
+        pthread_mutex_unlock(&out.lock);
+    }
     size_t pos = 6;
     for (int set = 0; set < 2; set++) {
         int count = set == 0 ? data[5] & 0x1f : (pos < size ? data[pos++] : 0);
@@ -442,6 +598,7 @@ static void alt_avcc(const uint8_t* data, size_t size) {
 }
 
 static void alt_data(const uint8_t* data, size_t size, uint64_t ticks) {
+    if (cfg.stage >= 3) out_frame(data, size, ticks, alt.nal_length);
     alt.frames++;
     alt.bytes += size;
     alt.window_frames++;
@@ -469,6 +626,8 @@ static void alt_data(const uint8_t* data, size_t size, uint64_t ticks) {
         alt.window_frames = alt.window_bytes = 0;
     }
 }
+
+static int alt_is_active(void) { return atomic_load(&alt.active); }
 
 static void report_phone_urls(CFRef session) {
     CFRef urls = NULL;
@@ -553,7 +712,13 @@ static int32_t hooked_start(void* stream, uint32_t type, CFRef uuid) {
 
 static void hooked_set_width_height(const void* stream, uint32_t width, uint32_t height) {
     int kind = stream_kind(stream);
-    if (kind == KIND_ALT) report("alt size %ux%u", width, height);
+    if (kind == KIND_ALT) {
+        report("alt size %ux%u", width, height);
+        pthread_mutex_lock(&out.lock);
+        out.width = width;
+        out.height = height;
+        pthread_mutex_unlock(&out.lock);
+    }
     else if (kind != KIND_PENDING) oem_video.set_width_height(stream, width, height);
 }
 
@@ -561,6 +726,7 @@ static void hooked_stop(void* stream) {
     int kind = stream_kind(stream);
     if (kind == KIND_ALT) {
         atomic_store(&alt.active, 0);
+        if (cfg.stage >= 3) out_stop();
         report("alt stop frames=%llu bytes=%llu after_ms=%lld", (unsigned long long)alt.frames,
             (unsigned long long)alt.bytes, now_ms() - alt.started_ms);
     } else if (kind != KIND_PENDING) {
@@ -730,6 +896,8 @@ static void install(void) {
         oem_plist = (plist_fn)parser;
         logs = relro_store(plist.slot, (void*)hooked_plist);
     }
+    pthread_t thread;
+    if (cfg.stage >= 3 && !pthread_create(&thread, NULL, control_thread, NULL)) pthread_detach(thread);
     report("installed stage=%ld advertise=%ld variant=%ld %ldx%ldmm fps=%ld uuid=%s url=%s initial_url=%d "
         "show_ui_ms=%ld capture=%ld request_log=%d", cfg.stage, cfg.advertise, cfg.profile, cfg.width_mm,
         cfg.height_mm, cfg.fps, cfg.uuid, cfg.url, cfg.initial_url, cfg.show_ui_ms, cfg.capture_bytes, logs);

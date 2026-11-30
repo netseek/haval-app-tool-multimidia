@@ -8,19 +8,22 @@ import br.com.redesurftank.havalshisuku.experimental.CarPlayCleanMapCoordinator
 import br.com.redesurftank.havalshisuku.managers.CarPlayBridgeBootstrapManager
 import br.com.redesurftank.havalshisuku.managers.NavigationOwnership
 import br.com.redesurftank.havalshisuku.managers.NavigationSource
+import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import br.com.redesurftank.havalshisuku.navigation.CarPlayMapDemandPolicy.Action
+import br.com.redesurftank.havalshisuku.projectors.CarPlayClusterVideoHost
+import android.content.Context
+import br.com.redesurftank.App
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The CarPlay counterpart of AndroidAutoClusterController: owns the demand for the CarPlay map
  * on display 3, with the same rules ([CarPlayMapDemandPolicy]).
  *
- * The map is wanted while "Mapa no cluster" in the CarPlay card is on (it also arms the bridge at
- * boot), the theme asked for it (`window.Android.setCarPlayClusterMapEnabled(true)`), CarPlay is
+ * The map is wanted while "Mapa no cluster" in the CarPlay card is on, the theme asked for it (`window.Android.setCarPlayClusterMapEnabled(true)`), CarPlay is
  * linked (`app.carplay.session`), CarPlay is guiding, and no other source owns navigation
- * ([NavigationOwnership]: the first to share guidance wins). The display-level checks (slot, app on
- * D1/D3, safety UI, CarPlay on the main screen, Android Auto map gone) stay in
- * CarPlayClusterHostPolicy, evaluated by [CarPlayCleanMapCoordinator].
+ * ([NavigationOwnership]: the first to share guidance wins), with no app on D1/D3. It is drawn by
+ * [CarPlayClusterVideoHost] from the stream of the helper inside com.ts.carplay. The older Frida bridge
+ * ([CarPlayCleanMapCoordinator]) only gets the demand while it is enabled.
  */
 object CarPlayClusterController {
     private const val TAG = "CarPlayClusterCtrl"
@@ -30,6 +33,7 @@ object CarPlayClusterController {
     private val main = Handler(Looper.getMainLooper())
     private val started = AtomicBoolean(false)
     private val clusterRequested = AtomicBoolean(false)
+    private val secondaryAppActive = AtomicBoolean(false)
     // Main thread.
     private var shown = false
     private var sessionWasActive = false
@@ -38,6 +42,7 @@ object CarPlayClusterController {
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
+        CarPlayClusterVideoHost.start()
         CarPlayNavigationMonitor.addStateListener { main.post { reconcile("carplay_state") } }
         NavigationOwnership.addOwnerListener { main.post { reconcile("navigation_owner") } }
     }
@@ -51,17 +56,35 @@ object CarPlayClusterController {
         main.post { reconcile("requested_by_$source") }
     }
 
+    /** Projector: an app, or CarPlay's own screen, is on display 1 or 3. */
+    fun setSecondaryAppActive(active: Boolean, source: String) {
+        if (secondaryAppActive.getAndSet(active) != active) main.post { reconcile("secondary_app_$source") }
+    }
+
+    fun isMapEnabled(): Boolean = runCatching {
+        App.getDeviceProtectedContext().getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+            .getBoolean(SharedPreferencesKeys.CARPLAY_CLUSTER_MAP.key, true)
+    }.getOrDefault(true)
+
+    /** "Mapa no cluster" in the CarPlay card. */
+    fun setMapEnabled(enabled: Boolean) {
+        App.getDeviceProtectedContext().getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean(SharedPreferencesKeys.CARPLAY_CLUSTER_MAP.key, enabled).apply()
+        settingChanged()
+    }
+
     /** "Mapa no cluster" in the CarPlay card changed. */
     fun settingChanged() {
         main.post { reconcile("setting") }
     }
 
     private fun inputs() = CarPlayMapDemandPolicy.Inputs(
-        settingOn = CarPlayBridgeBootstrapManager.isAutomaticEnabled(),
+        settingOn = isMapEnabled(),
         requested = clusterRequested.get(),
         sessionActive = CarPlayNavigationMonitor.isSessionActive(),
         navigating = CarPlayNavigationMonitor.navigationActive,
-        mayShowMap = NavigationOwnership.mayShowMap(NavigationSource.CARPLAY)
+        mayShowMap = NavigationOwnership.mayShowMap(NavigationSource.CARPLAY),
+        secondaryAppActive = secondaryAppActive.get()
     )
 
     private fun reconcile(source: String, debounceElapsed: Boolean = false) {
@@ -93,6 +116,8 @@ object CarPlayClusterController {
         shown = wanted
         Log.w(TAG, "CarPlay map wanted=$wanted source=$source")
         ClusterPersistentEventLogger.log("carplay_cluster_map_wanted", mapOf("wanted" to wanted, "source" to source))
-        CarPlayCleanMapCoordinator.setPersistentDemand(wanted, source)
+        CarPlayClusterVideoHost.setWanted(wanted)
+        CarPlayCleanMapCoordinator.setPersistentDemand(
+            wanted && CarPlayBridgeBootstrapManager.isAutomaticEnabled(), source)
     }
 }

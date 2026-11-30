@@ -816,6 +816,16 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 isAnyAppOnDisplay1 || isAnyAppOnDisplay3,
                 source
         )
+        syncCarPlayMapForSecondaryApps(source)
+    }
+
+    /** Same rule for the CarPlay map, plus CarPlay's own screen when it is sent to the cluster. */
+    private fun syncCarPlayMapForSecondaryApps(source: String) {
+        br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController.setSecondaryAppActive(
+                isAnyAppOnDisplay1 || isAnyAppOnDisplay3 || lastCarPlayInDash == true ||
+                        lastProjectionMirrorInDash == true,
+                source
+        )
     }
 
     private fun isAaClusterInDash(): Boolean {
@@ -823,7 +833,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     }
 
     /** The CarPlay map is drawing on D3 (CarPlayClusterController / CarPlayCleanMapCoordinator). */
-    private fun isCarPlayClusterInDash(): Boolean = CarPlayCleanMapCoordinator.mapLive
+    private fun isCarPlayClusterInDash(): Boolean =
+            CarPlayClusterVideoHost.live || CarPlayCleanMapCoordinator.mapLive
 
     /** A projection map (Android Auto or CarPlay) covers D3: same layout rules for both. */
     private fun isClusterMapInDash(): Boolean = isAaClusterInDash() || isCarPlayClusterInDash()
@@ -1148,6 +1159,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             evaluateJsIfReady(webView, "control('carPlayClusterInDash', $carPlayClusterInDash)")
             lastCarPlayClusterInDash = carPlayClusterInDash
         }
+        syncCarPlayMapForSecondaryApps("projection_state")
 
         // May the card menu be drawn over the projection? Only a card-backed menu has
         // anything to draw — card 0 is the car's own content and must stay clear.
@@ -1557,6 +1569,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         // Directly above the native masks, below the theme WebView: the masks can never
         // cover the map, so the map needs no mask hole.
         AaClusterVideoHost.attachParent(root, above = nativeMaskContainer)
+        CarPlayClusterVideoHost.attachParent(root, above = nativeMaskContainer)
         syncAaClusterMapWindow()
         if (AndroidAutoClusterController.isClusterRequested()) {
             AndroidAutoClusterController.setClusterMapEnabled(true, "projector_attach")
@@ -1603,6 +1616,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         dataChangedListener = null
         vehiclePropertyReader.close()
         AaClusterVideoHost.detachParent()
+        CarPlayClusterVideoHost.detachParent()
         if (TbtHostCard.sampleHandler === tbtSampleHandler) TbtHostCard.sampleHandler = null
         tbtHostCard.clear()
 
@@ -2587,6 +2601,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
      */
     private fun syncAaClusterMapWindow() {
         AaClusterVideoHost.setNativeCardShown(
+                currentCard == ClusterCardIds.NATIVE_CARD || (isWarningActive && !isWarningDismissed)
+        )
+        CarPlayClusterVideoHost.setNativeCardShown(
                 currentCard == ClusterCardIds.NATIVE_CARD || (isWarningActive && !isWarningDismissed)
         )
         // The CarPlay map's eligibility reads the same warning/card state; nothing re-checked it

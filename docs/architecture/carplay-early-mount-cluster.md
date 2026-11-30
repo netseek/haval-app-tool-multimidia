@@ -112,6 +112,25 @@ session looped every ~2.6 s: `enabledFeatures` (phone does **not** offer altScre
   nothing is advertised, so CarPlay is stock without a restart. It also logs the phone's `features` and
   `altScreenURLs` (read-only hook of libAirPlay_ts's plist parser slot).
 
+## Stage 2 result (car, 2026-11-30 20:28, parked): the iPhone streams a clean map
+
+Variant 0 (altScreen+viewAreas enabled, 1920x720 with one full view area, UUID id, initialURL
+maps:/car/instrumentcluster/map) was accepted at once. The phone lists
+features [uiContext, viewAreas, cornerMasks, focusTransfer] (no altScreen) and altScreenURLs map,
+instructioncard and instrumentcluster. It opened stream 111 by itself, before 110, without ShowUI: H.264
+High, 1920x720, up to 60 fps while moving and 6-20 fps / 150-1000 kbps parked. The recording decodes to
+Apple Maps without any card. Main CarPlay worked on D0, TBT on the cluster. One session ended after 39 s
+for an unknown reason and the next one kept streaming for 8+ minutes.
+
+## Stage 3 (written 2026-11-30, not on the car yet)
+
+Helper stage=3 forwards config and frames (`CarPlayClusterStreamProtocol`) over the abstract socket
+`impulse_cp_cluster`, served by `CarPlayClusterVideoHost` (peer uid 1000 only); 'K' asks for a key frame.
+`CarPlayClusterDecoder` draws into a TextureView above the native masks, window = Android Auto's. The
+setting is its own pref (`carPlayClusterMap`, default on), no longer the Frida bridge's. Forwarding was
+tested off-process on the car (mock stack): config, key-frame gating, stuck reader (193 ms once, then the
+link is dropped), reconnect, stop. Not yet done: the mount at boot (stage 4).
+
 ## Stage 2 verification so far (2026-11-30, on the car, separate process, not in CarPlay)
 
 The helper against the real OEM libraries and a mock stack, 0 failures: displays 1->2 with the right

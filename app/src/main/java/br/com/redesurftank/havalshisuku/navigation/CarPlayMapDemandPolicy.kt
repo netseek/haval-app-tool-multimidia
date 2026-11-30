@@ -6,7 +6,7 @@ package br.com.redesurftank.havalshisuku.navigation
  */
 object CarPlayMapDemandPolicy {
     data class Inputs(
-        /** "Mapa no cluster" in the CarPlay card (it also arms the bridge at boot). */
+        /** "Mapa no cluster" in the CarPlay card. */
         val settingOn: Boolean,
         /** The theme asked (`setCarPlayClusterMapEnabled(true)`). */
         val requested: Boolean,
@@ -15,13 +15,15 @@ object CarPlayMapDemandPolicy {
         /** CarPlay is guiding. */
         val navigating: Boolean,
         /** No other source owns navigation (first to share wins). */
-        val mayShowMap: Boolean
+        val mayShowMap: Boolean,
+        /** An app (or CarPlay itself) is on display 1 or 3: the map would draw over it. */
+        val secondaryAppActive: Boolean = false
     )
 
     enum class Action { SHOW, KEEP, HIDE_AFTER_DEBOUNCE, HIDE_NOW }
 
     fun wanted(inputs: Inputs): Boolean = with(inputs) {
-        settingOn && requested && sessionActive && navigating && mayShowMap
+        settingOn && requested && sessionActive && navigating && mayShowMap && !secondaryAppActive
     }
 
     /**

@@ -375,3 +375,10 @@ First run with an iPhone (20:06-20:14): the session looped, because the display 
 feature; the phone did not offer altScreen. Helper removed, CarPlay stock. The fix (feature first, variant
 ladder, automatic shut-off, request log) passes the off-process tests on the car (0 failures) and is not
 mounted. No iPhone session has started since the removal. Next: owner's OK, `mount_test.sh on`, connect.
+
+### Update 20:40
+
+The iPhone accepted the display and streams a clean 1920x720 map (stage 2 proven). Stage 3 (forward,
+decode, draw on D3) is written: `CarPlayClusterVideoHost/Decoder/StreamProtocol`, helper stage=3. Build ok;
+1042 unit tests, 11 known Windows-only failures; off-process helper tests 0 real failures. Not installed.
+Next: install Impulse + helper stage 3 (parked), then the mount at boot (stage 4).

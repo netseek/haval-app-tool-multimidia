@@ -390,7 +390,7 @@ object AaClusterVideoHost {
      * and erases the band before the edge with a transparent gradient (DST_OUT); the layer
      * exists only while that fade is on (card 0).
      */
-    private class MapLayer(context: Context) : FrameLayout(context) {
+    internal class MapLayer(context: Context) : FrameLayout(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
         }
