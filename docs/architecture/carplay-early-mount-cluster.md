@@ -1,6 +1,6 @@
 # CarPlay cluster map via an in-process helper (early-mount redesign)
 
-Status: **design, not implemented** (2026-11-27). Owner decision: replace the Frida cold attach for
+Status: **stage 1 validated on the car by a manual mount** (2026-11-30); stages 2-4 not started. Owner decision: replace the Frida cold attach for
 the CarPlay cluster map with a helper that lives in the CarPlay host from process start, the same
 shape as the Android Auto cluster patch.
 
@@ -83,6 +83,29 @@ no inline code patching and no Frida.
    an iPhone session.
 3. Forward frames to Impulse; decode on D3; ShowUI and keyframe requests; ownership and eligibility.
 4. Early mount (stage 2), then retire the bridge for the map.
+
+## Stage 1 result (car, 2026-11-30 19:20, parked, no phone)
+
+Manual mount of the loader-patched service (sha256 93604ba6..., b61f0e4d + loader) and of a staged
+lib/arm64 (12 stock libs + helper), stock mtime 1719888200 kept, stock APK sha256 03cc69d1... checked
+first; `kill -TERM` of com.ts.carplay (6610 -> 29996), then the SystemUI/AppList refresh.
+
+- Helper loaded (uid 1000). Both advertisement slots and HasFeatureAltScreen in libcarplaystack
+  resolve to libAirPlay_ts at the offsets read offline.
+- libAirPlay_ts stream slots: ScreenStreamCreate -> libCoreUtils_ts; Start, Stop, SetAVCC,
+  ProcessData, SetWidthHeight -> libcarplay_proxy_ts. ScreenStreamFinalize is not imported.
+- The four alternate-screen APIs resolve with dlsym. No crash, no tombstone, no Frida in the process.
+- Every slot is inside GNU_RELRO and the libs are BIND_NOW: stage 2 must mprotect the page
+  read-write, store the pointer, and restore read-only.
+- Not yet checked: CarPlay with a phone on this host (UI, audio, HVAC/camera patches).
+- Undone by a reboot (CarPlayPatchManager remounts b61f0e4d).
+
+## Latent issue found on the way: the current mount does not keep the stock mtime
+
+CarPlayPatchManager bind-mounts TsCarPlayApp/Service APKs dated 2026-11-22 over files dated 2024-07-01.
+If system_server restarts while mounted, PMS rescans and may reject the debug-signed APK of a shared
+system uid ("Signature mismatch"), removing CarPlay until a reboot (documented by the working
+implementation; not reproduced here). The integration step must `touch -r` the stock file first.
 
 ## Risks and open points
 
