@@ -550,7 +550,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
     }
 
     /**
-     * What the theme may see of [canonicalKey]: with "Navegação do Android Auto no painel" off
+     * What the theme may see of [canonicalKey]: with CLUSTER_SHOW_NAVIGATION off
      * (owner, 2026-10-25) the directions read as inactive, the existing "no navigation" value,
      * so every theme hides its turn-by-turn card. Only the theme: radar and HUD keep the real ones.
      */

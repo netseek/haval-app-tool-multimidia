@@ -83,3 +83,20 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Autorizada execução da CI do PR168 sobre a árvore pública da preview.
 - Novo commit documental sem [skip ci]; implementação e regressões mantidas.
 - Resultados pendentes, sem assinatura, release, integração ou acesso ao veículo.
+
+## 2026-11-25 — Backlog de configurações nav/AA/CarPlay/A-C (só documentação)
+
+- Criado `docs/handoff/BACKLOG-CONFIG-NAV-AA-CARPLAY-AC-2026-11-25.md` com as 4 notas do owner e os locais de código.
+- Nenhum código, build ou teste alterado/executado.
+
+## 2026-11-27 — Itens 1, 4a, 4b do backlog de configurações
+
+- Removido "Mover navegação para o cluster ao iniciar"; auto-start nunca move AA/CarPlay para o D3.
+- Removido toggle "A/C pelo Haval H6 3D"; pedido do viewer pela API é o opt-in.
+- Nova opção HIDE_HVAC_SCREEN (holder do HvacPanelSuppressor); resume do ServiceManager respeita isHeld().
+- Validação: assembleDebug ok; 814 testes, 1 falha pré-existente (hash LF vs checkout CRLF). Sem teste no carro.
+
+## 2026-11-30 — Toggle único de navegação no cluster
+
+- Mapa AA no D3 e curva a curva seguem CLUSTER_SHOW_NAVIGATION; linha movida para o card "Exibição do cluster".
+- Parte CarPlay em branch separada. v10: 817 testes, 1 falha pré-existente (CRLF). Sem teste no carro.

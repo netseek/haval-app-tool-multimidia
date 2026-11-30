@@ -863,14 +863,6 @@ fun BasicSettingsTab() {
                         )
                 )
         }
-        var autoMoveProjectionToCluster by remember {
-                mutableStateOf(
-                        prefs.getBoolean(
-                                SharedPreferencesKeys.AUTO_MOVE_PROJECTION_TO_CLUSTER.key,
-                                true
-                        )
-                )
-        }
         var showStartPicker by remember { mutableStateOf(false) }
         var showEndPicker by remember { mutableStateOf(false) }
         var enableSpeedAdjustment by remember {
@@ -966,14 +958,7 @@ fun BasicSettingsTab() {
         var enableHotRouter by remember {
                 mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.ENABLE_HOT_ROUTER.key, false))
         }
-        var viewerClimateHandoff by remember {
-                mutableStateOf(
-                        prefs.getBoolean(
-                                SharedPreferencesKeys.VIEWER_CLIMATE_HANDOFF.key,
-                                false
-                        )
-                )
-        }
+        var hideHvacScreen by remember { mutableStateOf(HvacPanelSuppressor.isHideScreenEnabled()) }
         // ===== Controle de dados móveis do carro (master + regras) =====
         val mdm = br.com.redesurftank.havalshisuku.managers.MobileDataManager
         var mobileControlEnabled by remember { mutableStateOf(mdm.isControlEnabled()) }
@@ -1018,38 +1003,29 @@ fun BasicSettingsTab() {
 
         val settingsList = mutableListOf<SettingItem>()
 
-        if (viewerStatus.supports(ViewerPresencePolicy.API_PRESENT_ONLY)) {
-                // Controles de A/C pelo viewer: enquanto ele estiver ligado ao Impulse, o app de
-                // climatizacao do carro fica desativado e o popup passa a ser o do Haval H6 3D.
-                // So aparece para um viewer que declara saber responder (nivel 2).
-                if (viewerStatus.supports(ViewerPresencePolicy.API_CLIMATE_HANDOFF)) {
-                        settingsList.add(
-                                SettingItem(
-                                        title = "Ar-condicionado pelo Haval H6 3D",
-                                        group = SettingsGroups.CLIMATE,
-                                        description =
-                                                SharedPreferencesKeys.VIEWER_CLIMATE_HANDOFF
-                                                        .description +
-                                                        ". Os botoes fisicos continuam funcionando " +
-                                                        "normalmente; some so o popup do carro. O " +
-                                                        "app do carro volta sozinho se o viewer " +
-                                                        "fechar, travar ou for desinstalado.",
-                                        checked = viewerClimateHandoff,
-                                        onCheckedChange = {
-                                                viewerClimateHandoff = it
-                                                // setFeatureEnabled grava a pref E avisa quem ja
-                                                // esta ligado: o viewer pede a licenca UMA vez, ao
-                                                // conectar, entao gravar a pref aqui e so chamar
-                                                // reconcile nao fazia nada (medido no carro
-                                                // 2026-09-23 -- o toggle ligado e o app de A/C do
-                                                // carro seguia ativo). Desligar devolve o app na
-                                                // hora, sem esperar o viewer desconectar.
-                                                HvacPanelSuppressor.setFeatureEnabled(it)
-                                        }
-                                )
-                        )
-                }
-        } else {
+        // Owner, 2026-11-27: o toggle "Ar-condicionado pelo Haval H6 3D" saiu da tela. O viewer
+        // (Impulse Home) pede a licenca pela API e isso ja e o opt-in (ViewerClimateBridgeService).
+        // No lugar dele, esta opcao mantem o app de A/C do carro desativado o tempo todo.
+        settingsList.add(
+                SettingItem(
+                        title = "Não mostrar a tela do ar-condicionado ao mudar o ar",
+                        group = SettingsGroups.CLIMATE,
+                        description =
+                                "Mantém o app de ar-condicionado do carro desativado, inclusive " +
+                                        "ao mudar pelo volante. Os botões físicos continuam " +
+                                        "funcionando; a aba de A/C da barra lateral deixa de " +
+                                        "abrir a tela enquanto estiver ligado.",
+                        checked = hideHvacScreen,
+                        onCheckedChange = {
+                                hideHvacScreen = it
+                                // pm disable/enable pelo Shizuku: fora da main thread.
+                                Thread { HvacPanelSuppressor.setHideScreenEnabled(it) }.start()
+                        }
+                )
+        )
+
+        // Com o viewer presente nao ha opcao dele nesta tela (ele se configura pela API).
+        if (!viewerStatus.supports(ViewerPresencePolicy.API_PRESENT_ONLY)) {
                 // Uma linha fica visivel de proposito: esconder o grupo inteiro sem deixar rastro e
                 // o que gera "sumiu a opcao do Haval 3D".
                 settingsList.add(
@@ -1059,14 +1035,12 @@ fun BasicSettingsTab() {
                                 description =
                                         if (viewerStatus.installedButDisabled)
                                                 "O app esta instalado, mas desativado neste " +
-                                                        "usuario. Reative-o para voltar a ver as " +
-                                                        "opcoes do Haval H6 3D aqui."
+                                                        "usuario. Reative-o para usar os controles " +
+                                                        "de ar-condicionado do Haval H6 3D."
                                         else
-                                                "Nao instalado. As opcoes que dependem do app " +
-                                                        "(abrir no boot, controles de ar-" +
-                                                        "condicionado) aparecem aqui assim que " +
-                                                        "ele for instalado -- veja a aba " +
-                                                        "\"Instalar Apps\".",
+                                                "Nao instalado. Para usar os controles de " +
+                                                        "ar-condicionado do Haval H6 3D, instale-o " +
+                                                        "pela aba \"Instalar Apps\".",
                                 checked = false,
                                 onCheckedChange = {},
                                 enabled = false,
@@ -2776,107 +2750,23 @@ fun BasicSettingsTab() {
                                                 }
                                         } else null
                         ),
+                        // "Mover navegação para o cluster ao iniciar" saiu (owner, 2026-11-27): o
+                        // auto-start nunca mais move AA/CarPlay para o D3. Este sub-switch, que
+                        // morava dentro dela, virou um item proprio.
                         SettingItem(
-                                title = "Mover navegação para o cluster ao iniciar",
-                                description =
-                                        "Enviar Android Auto ou CarPlay automaticamente para o cluster ao iniciar (só se AA/CarPlay estiver selecionado como app inicial na tela Telas)",
-                                checked = autoMoveProjectionToCluster,
+                                title = "Abrir Impulse Drive na projeção do cluster",
+                                description = "Ao iniciar Android Auto ou CarPlay no cluster",
+                                checked = clusterProjectionOpensDashboard,
                                 onCheckedChange = { checked ->
-                                        autoMoveProjectionToCluster = checked
+                                        clusterProjectionOpensDashboard = checked
                                         prefs.edit()
                                                 .putBoolean(
                                                         SharedPreferencesKeys
-                                                                .AUTO_MOVE_PROJECTION_TO_CLUSTER
+                                                                .CLUSTER_PROJECTION_OPENS_DASHBOARD
                                                                 .key,
                                                         checked
                                                 )
                                                 .apply()
-                                        if (!checked) {
-                                                prefs.edit()
-                                                        .remove("desiredAndroidAutoDisplayId")
-                                                        .remove("desiredCarPlayDisplayId")
-                                                        .apply()
-                                        }
-                                },
-                                alwaysShowCustomContent = true,
-                                customContent = {
-                                        Column(
-                                                verticalArrangement =
-                                                        Arrangement.spacedBy(12.dp)
-                                        ) {
-                                                Row(
-                                                        modifier =
-                                                                Modifier.fillMaxWidth(),
-                                                        horizontalArrangement =
-                                                                Arrangement
-                                                                        .SpaceBetween,
-                                                        verticalAlignment =
-                                                                Alignment
-                                                                        .CenterVertically
-                                                ) {
-                                                        Column(
-                                                                modifier =
-                                                                        Modifier.weight(
-                                                                                1f
-                                                                        )
-                                                        ) {
-                                                                Text(
-                                                                        "Abrir Impulse Drive na projeção do cluster",
-                                                                        color =
-                                                                                Color.White,
-                                                                        fontSize =
-                                                                                16.sp
-                                                                )
-                                                                Text(
-                                                                        "Ao iniciar Android Auto ou CarPlay no cluster",
-                                                                        color =
-                                                                                Color.Gray,
-                                                                        fontSize =
-                                                                                12.sp
-                                                                )
-                                                        }
-                                                        Switch(
-                                                                checked =
-                                                                        clusterProjectionOpensDashboard,
-                                                                onCheckedChange = { checked ->
-                                                                        clusterProjectionOpensDashboard =
-                                                                                checked
-                                                                        prefs.edit()
-                                                                                .putBoolean(
-                                                                                        SharedPreferencesKeys
-                                                                                                .CLUSTER_PROJECTION_OPENS_DASHBOARD
-                                                                                                .key,
-                                                                                        checked
-                                                                                )
-                                                                                .apply()
-                                                                },
-                                                                modifier =
-                                                                        Modifier.scale(
-                                                                                0.9f
-                                                                        ),
-                                                                colors =
-                                                                        SwitchDefaults
-                                                                                .colors(
-                                                                                        checkedThumbColor =
-                                                                                                AppColors
-                                                                                                        .TextPrimary,
-                                                                                        checkedTrackColor =
-                                                                                                AppColors
-                                                                                                        .Primary,
-                                                                                        uncheckedThumbColor =
-                                                                                                AppColors
-                                                                                                        .TextSecondary,
-                                                                                        uncheckedTrackColor =
-                                                                                                AppColors
-                                                                                                        .ButtonSecondary,
-                                                                                        uncheckedBorderColor =
-                                                                                                Color.Transparent,
-                                                                                        checkedBorderColor =
-                                                                                                Color.Transparent
-                                                                                )
-                                                        )
-                                                }
-                                        }
                                 }
                         ),
                         SettingItem(

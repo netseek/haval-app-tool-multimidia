@@ -869,12 +869,13 @@ object DisplayAppLauncher {
         Log.w(TAG, "[$reason] Desired Android Auto display set to $displayId")
     }
 
-    fun isAutoMoveProjectionToClusterEnabled(): Boolean {
-        return getPrefs().getBoolean(
-            br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys.AUTO_MOVE_PROJECTION_TO_CLUSTER.key,
-            true
-        )
-    }
+    /**
+     * Always false since the "Mover navegação para o cluster ao iniciar" setting was removed
+     * (owner, 2026-11-27): the AA map Service and the CarPlay cluster flow own D3 now, so the
+     * startup auto-launch never moves the full AA/CarPlay projection there. An explicit
+     * send-to-display from the UI is unaffected (see [resolveAutoLaunchConfig]).
+     */
+    fun isAutoMoveProjectionToClusterEnabled(): Boolean = false
 
     /**
      * Gate for the startup auto-launch only (InstrumentProjector2.triggerAutoLaunch).
@@ -888,8 +889,8 @@ object DisplayAppLauncher {
      * UI must still be able to put projection on the cluster. The setting only covers the
      * automatic move at start.
      *
-     * Coerces a copy instead of rewriting the stored config, so switching the setting back
-     * on restores cluster launch with no reconfiguration.
+     * Coerces a copy instead of rewriting the stored config, so the stored D3 choice is kept
+     * as it was.
      */
     fun resolveAutoLaunchConfig(config: DisplayAppConfig): DisplayAppConfig {
         if (config.displayId != 3) return config
@@ -899,7 +900,7 @@ object DisplayAppLauncher {
         Log.w(
             TAG,
             "[AUTO_LAUNCH_CLUSTER_GATE] ${config.packageName} configured for D3 but " +
-                    "autoMoveProjectionToCluster is off; auto-launching on D0 instead"
+                    "auto-move to the cluster is retired; auto-launching on D0 instead"
         )
         return config.copy(displayId = 0)
     }

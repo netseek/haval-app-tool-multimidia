@@ -154,3 +154,34 @@ regressões do PR168. O código e os testes do HUD permanecem idênticos ao comm
 Resultados desta execução ainda pendentes. Usar somente o SHA e os relatórios da
 CI desta árvore ao atualizar a validação pública. PR continua como rascunho.
 Comandos: git diff/check/commit/push; consulta de runs/jobs da CI pelo GitHub.
+
+## Backlog de configurações (nav / AA / CarPlay / A/C) — 25/11/2026
+
+Só documentação; nenhum código alterado. Notas do owner para tocar depois, com o
+mapeamento de código em `docs/handoff/BACKLOG-CONFIG-NAV-AA-CARPLAY-AC-2026-11-25.md`:
+remover "Mover navegação para o cluster ao iniciar"; renomear/reposicionar
+"Navegação do Android Auto no painel" (não é só texto: hoje só gateia o curva a
+curva do tema); inventário de outras opções AA/CarPlay; remover o toggle "A/C pelo
+Haval H6 3D" mantendo API; nova opção para manter o app de A/C do carro desativado.
+Riscos: 4a muda o contrato da API do viewer; 4b perde a aba de A/C da nav-bar.
+Comandos: só leitura (grep/sed). Testes: nenhum (não aplicável).
+
+## Configurações nav/AA/A-C — implementação parcial — 27/11/2026
+
+Itens 1, 4a e 4b do backlog implementados (detalhes e decisões no topo de
+`docs/handoff/BACKLOG-CONFIG-NAV-AA-CARPLAY-AC-2026-11-25.md`). Item 2 aguarda decisão.
+Arquivos: DisplayAppLauncher.kt, HvacPanelSuppressor.kt, HvacSuppressionPolicy.kt (+teste),
+ServiceManager.java (guard do resume), StealthModeManager.kt, SharedPreferencesKeys.kt,
+ViewerClimateBridgeService.kt, BasicSettingsScreen.kt.
+Riscos: auto-start de AA/CarPlay passa a abrir no D0; viewer ganha a entrega do A/C sem
+toggle; com 4b ligado a aba de A/C da nav-bar não abre. Sem teste no carro.
+Comandos: gradlew :app:assembleDebug, :app:testDebugUnitTest (814, 1 falha pré-existente
+de hash CRLF em SteeringWheelNativeConfigSourceContractTest). Nada commitado.
+
+## Item 2 do backlog — 30/11/2026
+
+CLUSTER_SHOW_NAVIGATION controla curva a curva e mapa no D3. v10: AaClusterDemandPolicy (+teste),
+AndroidAutoClusterController, TelasScreen, SharedPreferencesKeys, ThemeBridgeImpl (comentário),
+HvacPanelSuppressor (reconcile). CarPlay: worktree haval-carplay-nav-toggle. Nada commitado; sem
+carro nem validação visual. v10: assembleDebug ok; 817 testes, 1 falha pré-existente (CRLF).
+Próximo: instalar e testar no carro; juntar a parte CarPlay quando integration/carplay-v10 entrar.

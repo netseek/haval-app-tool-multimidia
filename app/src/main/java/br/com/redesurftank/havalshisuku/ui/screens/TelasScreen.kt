@@ -1123,6 +1123,46 @@ fun TelasTab() {
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        // Navigation on the cluster (owner, 2026-11-30): the theme's turn-by-turn and
+                        // the map on D3, together. The radar and the HUD are unaffected.
+                        var showClusterNavigation by remember {
+                            mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, true))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = allClusterFunctionsEnabled) {
+                                    val next = !showClusterNavigation
+                                    showClusterNavigation = next
+                                    prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, next) }
+                                    br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.onNavigationSettingChanged()
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.description,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Mapa e curva a curva no painel. O HUD e o radar não mudam.",
+                                    color = ImpTokens.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Switch(
+                                checked = showClusterNavigation,
+                                enabled = allClusterFunctionsEnabled,
+                                onCheckedChange = null,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
+                                modifier = Modifier.padding(start = 16.dp)
+                            )
+                        }
+                        HorizontalDivider(color = ImpTokens.Container)
+
                         Column {
                             Text(
                                 "Exibição do cluster",
@@ -1297,49 +1337,6 @@ fun TelasTab() {
                     Spacer(Modifier.height(16.dp))
                     HorizontalDivider(color = ImpTokens.TrackOff)
                     Spacer(Modifier.height(16.dp))
-
-                // Navegação do Android Auto no painel (owner, 2026-10-25): the theme's turn-by-turn
-                // card. Off, the theme reads "no navigation"; the radar and the HUD are unaffected.
-                var showNavigationOnTheme by remember {
-                    mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, true))
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .background(ImpTokens.TrackOff, RoundedCornerShape(8.dp))
-                        .clickable(enabled = allClusterFunctionsEnabled) {
-                            val next = !showNavigationOnTheme
-                            showNavigationOnTheme = next
-                            prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, next) }
-                            br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.republishDirections()
-                        }
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Navegação do Android Auto no painel",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Card de curva a curva no tema do cluster. O HUD e o radar não mudam.",
-                            color = ImpTokens.TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Switch(
-                        checked = showNavigationOnTheme,
-                        enabled = allClusterFunctionsEnabled,
-                        onCheckedChange = null,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
-                        modifier = Modifier.padding(start = 16.dp, end = 8.dp)
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
 
                 // Odômetro e Aviso de Revisão
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
