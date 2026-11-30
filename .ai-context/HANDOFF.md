@@ -368,3 +368,10 @@ Static study of an existing working CarPlay-cluster implementation on this head 
   a reboot undoes the mount.
 - Noticed, not investigated: today's log has 400 `webview_watchdog_reload` events, all card 3 / screen
   aircon, one every ~15 s since 18:11 (11-28 had 7 on card 3).
+
+### Update 20:25
+
+First run with an iPhone (20:06-20:14): the session looped, because the display was listed without the
+feature; the phone did not offer altScreen. Helper removed, CarPlay stock. The fix (feature first, variant
+ladder, automatic shut-off, request log) passes the off-process tests on the car (0 failures) and is not
+mounted. No iPhone session has started since the removal. Next: owner's OK, `mount_test.sh on`, connect.

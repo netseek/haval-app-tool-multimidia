@@ -9,8 +9,10 @@
 //
 // Two hooks, both pointer swaps, no code patching:
 //  1. libcarplaystack's GLOB_DAT slot of _AirPlayHandleServerCopyProperty (the receiver delegate). The
-//     wrapper calls the OEM handler, then adds the alternate display to "displays" and "altScreen" to
-//     "enabledFeatures" (the OEM stack negotiates the feature but never enables it).
+//     wrapper calls the OEM handler, then answers "enabledFeatures" with altScreen (the OEM stack never
+//     enables it) and lists the alternate display in "displays" for that same session only. A phone that
+//     gets the display without the feature drops the session and retries forever (car, 11-30 20:12), so a
+//     refused variant is replaced by the next one and, after the last, nothing is advertised any more.
 //  2. libcarplaystack's gVideoCallback table (writable .data). libcarplay_proxy_ts calls every screen
 //     stream through it. Streams of type 111 (alternate) are handled here and never reach the OEM
 //     decoder, whose finalize tears down global state; type 110 (main) is forwarded unchanged.
@@ -84,11 +86,17 @@ static void report(const char* fmt, ...) {
 // Config (FLAG file)
 
 static struct {
-    long stage, advertise, always, width, height, width_mm, height_mm, fps, show_ui_ms, capture_bytes;
+    long stage, advertise, profile, width_mm, height_mm, fps, show_ui_ms, capture_bytes;
     int initial_url;
     char uuid[64];
     char url[128];
-} cfg = { 0, 1, 1, 1920, 720, 292, 110, 30, 0, 0, 0, "impulse-navigation-v1", "" };
+} cfg = { 0, 1, 0, 292, 110, 30, 0, 0, 0, "b0c5e7d2-6f1a-4c39-8e24-91d7a3f05c68", "" };
+
+// What is offered to the phone, in the order tried. A refused variant is never tried again in this process.
+static const struct profile { uint32_t width, height; int view_areas; } profiles[] = {
+    { 1920, 720, 1 }, { 1920, 720, 0 }, { 1280, 720, 1 }, { 1280, 720, 0 },
+};
+#define PROFILE_COUNT ((int)(sizeof profiles / sizeof profiles[0]))
 
 static void config_line(char* line) {
     char* eq = strchr(line, '=');
@@ -99,9 +107,7 @@ static void config_line(char* line) {
     long number = strtol(value, NULL, 10);
     if (!strcmp(line, "stage")) cfg.stage = number;
     else if (!strcmp(line, "advertise")) cfg.advertise = number;
-    else if (!strcmp(line, "always")) cfg.always = number;
-    else if (!strcmp(line, "width")) cfg.width = number;
-    else if (!strcmp(line, "height")) cfg.height = number;
+    else if (!strcmp(line, "profile")) cfg.profile = number;
     else if (!strcmp(line, "width_mm")) cfg.width_mm = number;
     else if (!strcmp(line, "height_mm")) cfg.height_mm = number;
     else if (!strcmp(line, "fps")) cfg.fps = number;
@@ -118,13 +124,15 @@ static int config_load(void) {
     char line[256];
     while (fgets(line, sizeof line, f)) config_line(line);
     fclose(f);
-    return cfg.width >= 64 && cfg.width <= 4096 && cfg.height >= 64 && cfg.height <= 4096 &&
-        cfg.width_mm > 0 && cfg.width_mm < 2000 && cfg.height_mm > 0 && cfg.height_mm < 2000 &&
+    return cfg.profile >= 0 && cfg.profile < PROFILE_COUNT && cfg.width_mm > 0 && cfg.width_mm < 2000 && cfg.height_mm > 0 && cfg.height_mm < 2000 &&
         cfg.fps >= 1 && cfg.fps <= 60 && cfg.uuid[0];
 }
 
 // ---------------------------------------------------------------------------------------------
 // OEM API (resolved by name; every one is required)
+
+// One entry of the display's viewAreas/safeAreas (20 bytes, read by AirPlayInfoArrayAddScreenDisplayWithViewAreas).
+struct view_area { uint32_t height, width, x, y; uint8_t transition; };
 
 static struct {
     CFRef (*string_create)(CFRef, const char*, uint32_t);
@@ -138,17 +146,25 @@ static struct {
     CFRef (*array_get)(CFRef, long);
     CFRef (*retain)(CFRef);
     void (*release)(CFRef);
+    CFRef (*dict_get)(CFRef, CFRef);
+    unsigned long (*dict_type)(void);
     const void* array_callbacks;
+    int32_t (*add_alt_areas)(void**, CFRef, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t initial_area,
+        uint32_t adjacent_count, const uint32_t* adjacent, uint32_t area_count, const struct view_area* areas,
+        const struct view_area* safe_areas, const uint8_t*, const uint8_t*, uint32_t, CFRef);
     int32_t (*add_alt)(void**, CFRef, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, const uint8_t*,
         const uint8_t*, uint32_t, CFRef);
     uint8_t (*has_alt)(CFRef);
+    uint8_t (*has_areas)(CFRef);
+    uint8_t (*has_siri)(CFRef);
+    uint8_t (*has_context)(CFRef);
     long (*copy_alt_urls)(CFRef, CFRef*);
     int32_t (*show_ui)(CFRef, CFRef, CFRef, void*, void*);
     const uint8_t* supports_alt;   // gSupportsAltScreen
     void* const* session;          // gAirPlaySession
 } oem;
 
-static CFRef cf_uuid, cf_url, cf_alt_screen;
+static CFRef cf_uuid, cf_url, cf_alt_screen, cf_view_areas, cf_features, cf_alt_urls;
 
 static int oem_resolve(void* stack, void* airplay, void* core) {
     struct { void** out; void* lib; const char* name; } need[] = {
@@ -163,8 +179,14 @@ static int oem_resolve(void* stack, void* airplay, void* core) {
         { (void**)&oem.array_get, core, "CFArrayGetValueAtIndex" },
         { (void**)&oem.retain, core, "CFRetain" },
         { (void**)&oem.release, core, "CFRelease" },
+        { (void**)&oem.dict_get, core, "CFDictionaryGetValue" },
+        { (void**)&oem.dict_type, core, "CFDictionaryGetTypeID" },
         { (void**)&oem.array_callbacks, core, "kCFLArrayCallBacksCFLTypes" },
         { (void**)&oem.add_alt, airplay, "AirPlayInfoArrayAddAltScreenDisplay" },
+        { (void**)&oem.add_alt_areas, airplay, "AirPlayInfoArrayAddAltScreenDisplayWithViewAreas" },
+        { (void**)&oem.has_areas, airplay, "AirPlayReceiverSessionHasFeatureViewAreas" },
+        { (void**)&oem.has_siri, airplay, "AirPlayReceiverSessionHasFeatureEnhancedSiri" },
+        { (void**)&oem.has_context, airplay, "AirPlayReceiverSessionHasFeatureUIContext" },
         { (void**)&oem.has_alt, airplay, "AirPlayReceiverSessionHasFeatureAltScreen" },
         { (void**)&oem.copy_alt_urls, airplay, "AirPlayReceiverSessionCopyAltScreenURLs" },
         { (void**)&oem.show_ui, airplay, "AirPlayReceiverSessionShowUI" },
@@ -185,44 +207,134 @@ static int oem_resolve(void* stack, void* airplay, void* core) {
 typedef CFRef (*copy_property_fn)(void*, CFRef, CFRef, int32_t*, void*);
 static copy_property_fn oem_copy_property;
 
+static pthread_mutex_t offer_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct {
+    int profile;             // current variant; PROFILE_COUNT = every variant refused, advertise nothing
+    int listed;              // the display was listed and no main screen has started since
+    int short_sessions;      // consecutive sessions whose main screen stopped quickly
+    long long enabled_ms;    // when this session's enabledFeatures got altScreen (0 = not in this session)
+    long long main_start_ms;
+} offer;
+
+static void offer_refused_locked(const char* why) {
+    report("variant %d refused (%s)%s", offer.profile, why,
+        offer.profile + 1 < PROFILE_COUNT ? ", next one" : ", nothing left: CarPlay is stock from now on");
+    offer.profile++;
+    offer.listed = 0;
+    offer.short_sessions = 0;
+}
+
+static void cf_describe(CFRef value, char* out, size_t size) {
+    out[0] = 0;
+    if (!value) { snprintf(out, size, "none"); return; }
+    if (oem.type_id(value) == oem.string_type()) { oem.string_get(value, out, (long)size, CF_UTF8); return; }
+    if (oem.type_id(value) == oem.array_type()) {
+        long count = oem.array_count(value);
+        size_t used = 0;
+        for (long i = 0; i < count && i < 24 && used + 2 < size; i++) {
+            CFRef item = oem.array_get(value, i);
+            char text[120] = "?";
+            if (item && oem.type_id(item) == oem.string_type()) oem.string_get(item, text, sizeof text, CF_UTF8);
+            int n = snprintf(out + used, size - used, "%s%s", i ? "," : "", text);
+            if (n < 0) break;
+            used += (size_t)n;
+        }
+        if (!count) snprintf(out, size, "[]");
+        return;
+    }
+    if (oem.type_id(value) == oem.dict_type()) {
+        snprintf(out, size, "dict viewAreas=%d altScreen=%d", !!oem.dict_get(value, cf_view_areas),
+            !!oem.dict_get(value, cf_alt_screen));
+        return;
+    }
+    snprintf(out, size, "type %lu", oem.type_id(value));
+}
+
+static CFRef on_enabled_features(CFRef value, int32_t* err) {
+    char text[200];
+    cf_describe(value, text, sizeof text);
+    CFRef session = *oem.session;
+    pthread_mutex_lock(&offer_lock);
+    if (offer.listed) offer_refused_locked("no main screen after the display was listed");
+    int profile = offer.profile;
+    int add = cfg.advertise && profile < PROFILE_COUNT;
+    offer.enabled_ms = add ? now_ms() : 0;
+    pthread_mutex_unlock(&offer_lock);
+    report("enabledFeatures: oem=[%s] phone areas=%d siri=%d alt=%d context=%d, variant %d%s", text,
+        session ? oem.has_areas(session) : -1, session ? oem.has_siri(session) : -1,
+        session ? oem.has_alt(session) : -1, session ? oem.has_context(session) : -1, profile,
+        add ? "" : " (nothing added)");
+    if (!add) return value;
+    if (!value) {
+        value = oem.array_create(NULL, 0, oem.array_callbacks);
+        if (!value) return NULL;
+        if (err) *err = 0;
+    } else if (oem.type_id(value) != oem.array_type()) {
+        return value;
+    }
+    oem.array_append((void*)value, cf_alt_screen);
+    if (profiles[profile].view_areas && !strstr(text, "viewAreas")) oem.array_append((void*)value, cf_view_areas);
+    cf_describe(value, text, sizeof text);
+    report("enabledFeatures: answered [%s]", text);
+    return value;
+}
+
+static void on_displays(CFRef value) {
+    if (!value || oem.type_id(value) != oem.array_type()) {
+        report("displays: OEM returned %s, not touched", value ? "a non-array" : "nothing");
+        return;
+    }
+    long long now = now_ms();
+    pthread_mutex_lock(&offer_lock);
+    int profile = offer.profile;
+    int add = profile < PROFILE_COUNT && offer.enabled_ms && now - offer.enabled_ms < 10000;
+    if (add) offer.listed = 1;
+    pthread_mutex_unlock(&offer_lock);
+    long before = oem.array_count(value);
+    if (!add) { report("displays: count=%ld, not added (feature not enabled in this session)", before); return; }
+
+    // The OEM handler builds this array on every call, so appending to it changes no shared state.
+    const struct profile* p = &profiles[profile];
+    void* array = (void*)value;
+    CFRef url = cfg.initial_url ? cf_url : NULL;
+    int32_t rc;
+    if (p->view_areas) {
+        const struct view_area area = { p->height, p->width, 0, 0, 0 };
+        const uint32_t adjacent = 0;
+        rc = oem.add_alt_areas(&array, cf_uuid, (uint32_t)cfg.fps, p->width, p->height, (uint32_t)cfg.width_mm,
+            (uint32_t)cfg.height_mm, 0, 0, &adjacent, 1, &area, &area, NULL, NULL, 0, url);
+    } else {
+        rc = oem.add_alt(&array, cf_uuid, (uint32_t)cfg.fps, p->width, p->height, (uint32_t)cfg.width_mm,
+            (uint32_t)cfg.height_mm, NULL, NULL, 0, url);
+    }
+    report("displays: variant %d rc=%d count=%ld->%ld %ux%u areas=%d", profile, rc, before, oem.array_count(value),
+        p->width, p->height, p->view_areas);
+}
+
 static CFRef hooked_copy_property(void* server, CFRef property, CFRef qualifier, int32_t* err, void* ctx) {
     CFRef value = oem_copy_property(server, property, qualifier, err, ctx);
     char name[32];
     if (!property || !oem.string_get(property, name, sizeof name, CF_UTF8)) return value;
+    if (!strcmp(name, "displays")) on_displays(value);
+    else if (!strcmp(name, "enabledFeatures")) value = on_enabled_features(value, err);
+    return value;
+}
 
-    if (!strcmp(name, "displays")) {
-        int supported = *oem.supports_alt;
-        if (!value || oem.type_id(value) != oem.array_type()) {
-            report("displays: OEM returned %s, not touched", value ? "a non-array" : "nothing");
-            return value;
+// Read-only: logs what the phone declares in its requests (SETUP features, /info URLs).
+typedef CFRef (*plist_fn)(const void*, size_t, int32_t*, void*);
+static plist_fn oem_plist;
+
+static CFRef hooked_plist(const void* data, size_t size, int32_t* err, void* extra) {
+    CFRef value = oem_plist(data, size, err, extra);
+    if (value && oem.type_id(value) == oem.dict_type()) {
+        const struct { CFRef key; const char* name; } wanted[] = { { cf_features, "features" }, { cf_alt_urls, "altScreenURLs" } };
+        for (size_t i = 0; i < sizeof wanted / sizeof wanted[0]; i++) {
+            CFRef item = oem.dict_get(value, wanted[i].key);
+            char text[400];
+            if (!item) continue;
+            cf_describe(item, text, sizeof text);
+            report("phone %s: [%s]", wanted[i].name, text);
         }
-        long before = oem.array_count(value);
-        if (!cfg.advertise || (!cfg.always && !supported)) {
-            report("displays: count=%ld alt_negotiated=%d not added", before, supported);
-            return value;
-        }
-        // The OEM handler builds this array on every call, so appending to it changes no shared state.
-        void* array = (void*)value;
-        int32_t rc = oem.add_alt(&array, cf_uuid, (uint32_t)cfg.fps, (uint32_t)cfg.width, (uint32_t)cfg.height,
-            (uint32_t)cfg.width_mm, (uint32_t)cfg.height_mm, NULL, NULL, 0, cfg.initial_url ? cf_url : NULL);
-        report("displays: alternate rc=%d count=%ld->%ld %ldx%ld %ldx%ldmm fps=%ld alt_negotiated=%d", rc, before,
-            oem.array_count(value), cfg.width, cfg.height, cfg.width_mm, cfg.height_mm, cfg.fps, supported);
-    } else if (!strcmp(name, "enabledFeatures")) {
-        int supported = *oem.supports_alt;
-        if (!cfg.advertise || !supported) {
-            report("enabledFeatures: phone_alt=%d not added", supported);
-            return value;
-        }
-        if (value && oem.type_id(value) == oem.array_type()) {
-            oem.array_append((void*)value, cf_alt_screen);
-        } else if (!value) {
-            value = oem.array_create(NULL, 0, oem.array_callbacks);
-            if (value) {
-                oem.array_append((void*)value, cf_alt_screen);
-                if (err) *err = 0;
-            }
-        }
-        report("enabledFeatures: altScreen added, count=%ld", value ? oem.array_count(value) : -1L);
     }
     return value;
 }
@@ -384,7 +496,7 @@ static void* prompt_thread(void* arg) {
         if (atomic_load(&prompt_generation) != generation || !session) return NULL;
         oem.retain(session);
         if (attempt == 1) report_phone_urls(session);
-        if (!atomic_load(&alt.active) && cfg.advertise && cf_url && oem.has_alt(session)) {
+        if (!atomic_load(&alt.active) && cf_url && offer.enabled_ms) {
             int32_t rc = oem.show_ui(session, cf_uuid, cf_url, NULL, NULL);
             report("showUI attempt=%d url=%s rc=%d", attempt, cfg.url, rc);
         }
@@ -426,7 +538,12 @@ static int32_t hooked_start(void* stream, uint32_t type, CFRef uuid) {
         stream_set(stream, KIND_MAIN);
     }
     int32_t rc = oem_video.start(stream, type, uuid);
-    if (cfg.show_ui_ms > 0) {
+    pthread_mutex_lock(&offer_lock);
+    if (offer.listed) report("variant %d: main screen started, session accepted", offer.profile);
+    offer.listed = 0;
+    offer.main_start_ms = offer.enabled_ms ? now_ms() : 0;
+    pthread_mutex_unlock(&offer_lock);
+    if (cfg.show_ui_ms > 0 && offer.enabled_ms) {
         int generation = atomic_fetch_add(&prompt_generation, 1) + 1;
         pthread_t thread;
         if (!pthread_create(&thread, NULL, prompt_thread, (void*)(intptr_t)generation)) pthread_detach(thread);
@@ -447,7 +564,16 @@ static void hooked_stop(void* stream) {
         report("alt stop frames=%llu bytes=%llu after_ms=%lld", (unsigned long long)alt.frames,
             (unsigned long long)alt.bytes, now_ms() - alt.started_ms);
     } else if (kind != KIND_PENDING) {
-        report("main stop ref=%p", stream);
+        pthread_mutex_lock(&offer_lock);
+        long long lived = offer.main_start_ms ? now_ms() - offer.main_start_ms : -1;
+        offer.main_start_ms = 0;
+        if (lived >= 0 && lived < 15000) {
+            if (++offer.short_sessions >= 2) offer_refused_locked("two short sessions");
+        } else if (lived >= 0) {
+            offer.short_sessions = 0;
+        }
+        pthread_mutex_unlock(&offer_lock);
+        report("main stop ref=%p after_ms=%lld", stream, lived);
         oem_video.stop(stream);
     }
 }
@@ -494,10 +620,10 @@ static int in_module(const void* address, const char* module) {
     return address && dladdr(address, &where) && !strcmp(base_name(where.dli_fname), module);
 }
 
-struct slot_search { const char* module; const char* symbol; void** slot; };
+struct slot_search { const char* module; const char* symbol; unsigned type; void** slot; };
 
-// Finds the GLOB_DAT slot of a symbol in one module's DT_RELA. Dynamic-section pointers may be link-time
-// addresses; add the load bias when they are below it.
+// Finds a symbol's GLOB_DAT (DT_RELA) or JUMP_SLOT (DT_JMPREL) slot in one module. Dynamic-section pointers
+// may be link-time addresses; add the load bias when they are below it.
 static int find_slot(struct dl_phdr_info* info, size_t size, void* data) {
     (void)size;
     struct slot_search* want = data;
@@ -510,8 +636,10 @@ static int find_slot(struct dl_phdr_info* info, size_t size, void* data) {
     for (const ElfW(Dyn)* d = dyn; d && d->d_tag != DT_NULL; d++) {
         ElfW(Addr) p = d->d_un.d_ptr < info->dlpi_addr ? info->dlpi_addr + d->d_un.d_ptr : d->d_un.d_ptr;
         switch (d->d_tag) {
-            case DT_RELA: rela = p; break;
-            case DT_RELASZ: relasz = d->d_un.d_val; break;
+            case DT_RELA: if (want->type == R_AARCH64_GLOB_DAT) rela = p; break;
+            case DT_RELASZ: if (want->type == R_AARCH64_GLOB_DAT) relasz = d->d_un.d_val; break;
+            case DT_JMPREL: if (want->type == R_AARCH64_JUMP_SLOT) rela = p; break;
+            case DT_PLTRELSZ: if (want->type == R_AARCH64_JUMP_SLOT) relasz = d->d_un.d_val; break;
             case DT_SYMTAB: symtab = p; break;
             case DT_STRTAB: strtab = p; break;
             case DT_STRSZ: strsz = d->d_un.d_val; break;
@@ -521,7 +649,7 @@ static int find_slot(struct dl_phdr_info* info, size_t size, void* data) {
     const ElfW(Rela)* r = (const ElfW(Rela)*)rela;
     const ElfW(Sym)* syms = (const ElfW(Sym)*)symtab;
     for (size_t i = 0; i < relasz / sizeof *r; i++) {
-        if (ELF64_R_TYPE(r[i].r_info) != R_AARCH64_GLOB_DAT) continue;
+        if (ELF64_R_TYPE(r[i].r_info) != want->type) continue;
         const ElfW(Sym)* sym = &syms[ELF64_R_SYM(r[i].r_info)];
         if (sym->st_name < strsz && !strcmp((const char*)strtab + sym->st_name, want->symbol))
             want->slot = (void**)(info->dlpi_addr + r[i].r_offset);
@@ -550,7 +678,7 @@ static void install(void) {
     if (!oem_resolve(stack, airplay, core)) return;
 
     // Verify everything before changing anything.
-    struct slot_search search = { "libcarplaystack.so", "_AirPlayHandleServerCopyProperty", NULL };
+    struct slot_search search = { "libcarplaystack.so", "_AirPlayHandleServerCopyProperty", R_AARCH64_GLOB_DAT, NULL };
     dl_iterate_phdr(find_slot, &search);
     void* handler = dlsym(stack, "_AirPlayHandleServerCopyProperty");
     if (!search.slot || !handler || *search.slot != handler) {
@@ -573,7 +701,11 @@ static void install(void) {
     cf_uuid = oem.string_create(NULL, cfg.uuid, CF_UTF8);
     cf_alt_screen = oem.string_create(NULL, "altScreen", CF_UTF8);
     cf_url = cfg.url[0] ? oem.string_create(NULL, cfg.url, CF_UTF8) : NULL;
-    if (!cf_uuid || !cf_alt_screen || (cfg.url[0] && !cf_url)) { report("string creation failed"); return; }
+    cf_view_areas = oem.string_create(NULL, "viewAreas", CF_UTF8);
+    cf_features = oem.string_create(NULL, "features", CF_UTF8);
+    cf_alt_urls = oem.string_create(NULL, "altScreenURLs", CF_UTF8);
+    offer.profile = (int)cfg.profile;
+    if (!cf_uuid || !cf_alt_screen || !cf_view_areas || !cf_features || !cf_alt_urls || (cfg.url[0] && !cf_url)) { report("string creation failed"); return; }
 
     // Streams first: an advertised display must never reach the OEM decoder.
     oem_video = *table;
@@ -590,9 +722,17 @@ static void install(void) {
         report("property slot not writable, streams restored: CarPlay is stock");
         return;
     }
-    report("installed stage=%ld advertise=%ld always=%ld %ldx%ld %ldx%ldmm fps=%ld uuid=%s url=%s initial_url=%d "
-        "show_ui_ms=%ld capture=%ld", cfg.stage, cfg.advertise, cfg.always, cfg.width, cfg.height, cfg.width_mm,
-        cfg.height_mm, cfg.fps, cfg.uuid, cfg.url, cfg.initial_url, cfg.show_ui_ms, cfg.capture_bytes);
+    struct slot_search plist = { "libAirPlay_ts.so", "CFBinaryPlistV0CreateWithData", R_AARCH64_JUMP_SLOT, NULL };
+    dl_iterate_phdr(find_slot, &plist);
+    void* parser = dlsym(core, "CFBinaryPlistV0CreateWithData");
+    int logs = 0;
+    if (plist.slot && parser && *plist.slot == parser) {
+        oem_plist = (plist_fn)parser;
+        logs = relro_store(plist.slot, (void*)hooked_plist);
+    }
+    report("installed stage=%ld advertise=%ld variant=%ld %ldx%ldmm fps=%ld uuid=%s url=%s initial_url=%d "
+        "show_ui_ms=%ld capture=%ld request_log=%d", cfg.stage, cfg.advertise, cfg.profile, cfg.width_mm,
+        cfg.height_mm, cfg.fps, cfg.uuid, cfg.url, cfg.initial_url, cfg.show_ui_ms, cfg.capture_bytes, logs);
 }
 
 __attribute__((constructor)) static void impulse_cp_cluster_init(void) {

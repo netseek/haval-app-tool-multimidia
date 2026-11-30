@@ -64,7 +64,7 @@ no inline code patching and no Frida.
    after verifying that every target is the expected OEM symbol; otherwise CarPlay stays stock:
    - **Advertise.** libcarplaystack's GLOB_DAT slot of `_AirPlayHandleServerCopyProperty` (RELRO:
      mprotect, store, restore). The wrapper calls the OEM handler, appends the alternate display to
-     `displays`, and adds `altScreen` to `enabledFeatures` when the phone offered it.
+     `displays`, and adds `altScreen` to `enabledFeatures` (see the first run below).
    - **Capture.** The `gVideoCallback` entries. Type 111 streams stay in the helper; type 110 is
      forwarded. The OEM initialize is deferred from Create to Start, where the type is known.
    - **Control.** ShowUI with a map URL when the phone does not start the stream by itself; later
@@ -95,10 +95,27 @@ no inline code patching and no Frida.
 3. Forward frames to Impulse; decode on D3; ShowUI and keyframe requests; ownership and eligibility.
 4. Early mount (stage 2), then retire the bridge for the map.
 
+## Stage 2 first run with an iPhone (car, 2026-11-30 20:06-20:14, parked): refused, fixed, not retested
+
+Mounted through the shim: host healthy, hooks installed, APK untouched (b61f0e4d). With the phone, the
+session looped every ~2.6 s: `enabledFeatures` (phone does **not** offer altScreen, `phone_alt=0`), then
+`displays` with the alternate display added anyway (`always=1`), then the phone dropped. Removed with
+`mount_test.sh off`.
+
+- The order is proved: SETUP (`enabledFeatures`) first, then `/info` (`displays`). A display listed without
+  the feature in the same session makes the phone drop and retry forever.
+- A working implementation answers `enabledFeatures = [altScreen, viewAreas]` whatever the phone offered, and
+  lists the display with view areas and a real UUID (static facts). Not yet proven for this phone.
+- Fix: feature first, display only in that session (and within 10 s), UUID-format id, and a **ladder of four
+  variants** (1920x720 with/without view areas, 1280x720 with/without). A variant is refused when no main
+  screen starts after the display was listed, or after two sessions shorter than 15 s; after the last one
+  nothing is advertised, so CarPlay is stock without a restart. It also logs the phone's `features` and
+  `altScreenURLs` (read-only hook of libAirPlay_ts's plist parser slot).
+
 ## Stage 2 verification so far (2026-11-30, on the car, separate process, not in CarPlay)
 
 The helper against the real OEM libraries and a mock stack, 0 failures: displays 1->2 with the right
-fields, altScreen enabled only when offered, three alternate streams through the real CoreUtils and proxy
+fields, the variant ladder and its shut-off, three alternate streams through the real CoreUtils and proxy
 without touching the OEM, main stream forwarded exactly once, capture is valid Annex B. The shim: JNI
 symbols resolve in the OEM library; flag off, helper missing and invalid config all leave stock pointers.
 `scripts/carplay-cluster-helper/mount_test.sh on|off|status` is the manual mount with rollback.
