@@ -1,7 +1,8 @@
 # CarPlay cluster map via an in-process helper (early-mount redesign)
 
-Status: **stage 1 validated on the car by a manual mount** (2026-11-30); stages 2-4 not started. Owner decision: replace the Frida cold attach for
-the CarPlay cluster map with a helper that lives in the CarPlay host from process start, the same
+Status: stage 1 loaded on the car (2026-11-30, no phone); **stage 2 written and verified off-process on
+the car, not yet mounted in CarPlay**; stages 3-4 not started. Owner decision: replace the Frida cold
+attach for the CarPlay cluster map with a helper that lives in the CarPlay host from process start, the same
 shape as the Android Auto cluster patch.
 
 ## Why the current bridge cannot deliver the map
@@ -37,43 +38,53 @@ shape as the Android Auto cluster patch.
 So every hook this design needs is a **GOT slot rewrite** in an already-loaded OEM library. There is
 no inline code patching and no Frida.
 
+## Stage 2 findings (car libs, 2026-11-30)
+
+- **The missing piece is `enabledFeatures`, not only the display list.** At SETUP the phone lists its
+  features (viewAreas, enhancedSiri, altScreen, uiContext). libAirPlay_ts stores them per connection and
+  answers with the receiver property `enabledFeatures`. libcarplaystack's handler
+  (`_AirPlayHandleServerCopyProperty`) only ever returns `viewAreas`, so altScreen is negotiated
+  (`gSupportsAltScreen`) and never enabled. No earlier attempt, including the Frida bridge, changed it.
+- `/info` asks the same handler for `displays`; the OEM builds a new array on every call. The phone also
+  posts `altScreenURLs` there (`AirPlayReceiverSessionCopyAltScreenURLs`).
+- `AirPlayInfoArrayAddAltScreenDisplay(array*, uuid, fps, wPx, hPx, wMm, hMm, nightMode*, limitedUI*,
+  limitedUIMask, initialURL)`. `ShowUI/RequestUI(session, uuid, url, completion, ctx)`,
+  `ForceKeyFrame/StopUI(session, uuid, completion, ctx)`.
+- libAirPlay_ts already runs one screen thread per stream and passes type and uuid to
+  `ScreenStreamStart`. Every call reaches the OEM through `libcarplay_proxy_ts` and the table
+  **`gVideoCallback`** (7 pointers, exported, writable .data of libcarplaystack). ProcessData's
+  completion is always NULL.
+- The OEM finalize calls the global `CarPlayScreenDeInit`, so a second stream must never reach the OEM
+  callbacks: it would tear down the main picture.
+
 ## Components
 
-1. **Native helper** `libimpulse_cp_cluster.so` (new, our own code, NDK). Its constructor is inert
-   unless `/data/local/tmp/impulse-carplay-cluster.enable` exists (it also holds the config).
-   - It never runs with an empty or invalid config: no hooks, stock behaviour.
-   - **Advertise.** It rewrites the two `AirPlayInfoArrayAddMainScreenDisplay*` GOT slots in
-     `libcarplaystack.so`. The wrapper calls the original, then
-     `AirPlayInfoArrayAddAltScreenDisplay*` with the cluster geometry (D3 1920×720 or the theme
-     rect; physical mm; 30 fps). It only does so when the config enables it and
-     `AirPlayReceiverSessionHasFeatureAltScreen` says the phone supports it.
-   - **Capture.** It rewrites the `ScreenStream*` GOT slots in `libAirPlay_ts.so`. Streams belonging
-     to the alternate display (by UUID/type at Create/Start) have their AVCC and NAL units forwarded
-     over a local socket to Impulse; the original call still runs, so the OEM pipeline stays intact.
-     Main-screen streams pass through untouched.
-   - **Control.** On Impulse's request it calls `AirPlayReceiverSessionShowUI` for the alternate
-     display with a map URL, plus ForceKeyFrame and night mode.
-   - Fail-safe: any hook failure leaves the slot stock and logs the reason.
-2. **Patched service** `TsCarPlayService.apk`. It is today's b61f0e4d (v14 HVAC/camera patches) plus
-   a loader that loads the helper right after the OEM native libs load in `CarPlayService.onCreate`.
-   The cold gate becomes unnecessary: remove it, or leave it inert without a nonce.
-3. **Mount**: the APK plus a staged `lib/arm64` dir (stock libs + helper) plus an empty `oat` dir.
-   - The mounted APK **keeps the stock file's mtime**. Otherwise a PMS rescan on a system_server
-     restart re-verifies it, fails "Signature mismatch for shared user" (android.uid.system), and
-     removes CarPlay until a reboot.
-   - Mount only after checking the stock APK sha256.
-   - **Stage 1:** the existing CarPlayPatchManager mount plus its boot host reload. The new host loads
-     the helper long before a phone session, so nothing races.
-   - **Stage 2:** an early mount from `App.attachBaseContext`, like `aa-cluster-mount-early.sh`. It
-     avoids the reload when it lands before `com.ts.carplay` forks (~12–13 s); otherwise stage 1
-     remains the fallback.
-4. **Impulse receiver.** A local socket server receives AVCC and NAL units. A MediaCodec decoder
-   renders them into the D3 slot (the CarPlay clean-map slot in `InstrumentProjector2`, same
-   eligibility policy as today), mirroring `AaClusterVideoHost` for Android Auto.
-   - NavigationOwnership still decides the owner (first source wins). CarPlay and AA code stay
-     isolated.
-5. **Retire** the Frida cold-attach path for the map once stage 1 streams. CarPlayBridgeBootstrap
-   then stays off; it remains in the tree until removal is agreed with Rafael and mumu.
+1. **Native helper** `libimpulse_cp_cluster.so`. Inert unless
+   `/data/local/tmp/impulse-carplay-cluster.enable` exists (it also holds the config). Two pointer swaps,
+   after verifying that every target is the expected OEM symbol; otherwise CarPlay stays stock:
+   - **Advertise.** libcarplaystack's GLOB_DAT slot of `_AirPlayHandleServerCopyProperty` (RELRO:
+     mprotect, store, restore). The wrapper calls the OEM handler, appends the alternate display to
+     `displays`, and adds `altScreen` to `enabledFeatures` when the phone offered it.
+   - **Capture.** The `gVideoCallback` entries. Type 111 streams stay in the helper; type 110 is
+     forwarded. The OEM initialize is deferred from Create to Start, where the type is known.
+   - **Control.** ShowUI with a map URL when the phone does not start the stream by itself; later
+     ForceKeyFrame and night mode.
+2. **Loader shim** `libcarplay_jni.so`: takes the OEM library's name in the mounted folder and depends on
+   the unmodified OEM library, renamed `libcarplay_jni_oem.so`. ART's JNI lookups go through the shim's
+   handle, which searches dependencies. It loads the helper from its constructor; a missing helper is
+   ignored.
+3. **Mount**: only TsCarPlayService's `lib/arm64` folder (stock copies + shim + renamed OEM + helper).
+   - **No APK change**: no smali patch, no Regra 30 pin, no signature or mtime risk.
+   - Stage 1's mounted APK was undone 3 min later: Android recreated Impulse's ForegroundService, whose
+     CarPlayPatchManager auto-mount put b61f0e4d back and reloaded the host (11-30 19:22:53). The library
+     folder survived, and with the shim the helper survives that reload too.
+   - Early mount later, from `App.attachBaseContext` like `aa-cluster-mount-early.sh`.
+4. **Impulse receiver** (stage 3). A local socket server receives AVCC and NAL units. A MediaCodec decoder
+   renders them into the D3 slot (the CarPlay clean-map slot in `InstrumentProjector2`, same eligibility
+   policy as today), mirroring `AaClusterVideoHost` for Android Auto. NavigationOwnership still decides
+   the owner (first source wins). CarPlay and AA code stay isolated.
+5. **Retire** the Frida cold-attach path for the map once this streams. CarPlayBridgeBootstrap then stays
+   off; it remains in the tree until removal is agreed with Rafael and mumu.
 
 ## Staged plan (car validation at each step)
 
@@ -83,6 +94,15 @@ no inline code patching and no Frida.
    an iPhone session.
 3. Forward frames to Impulse; decode on D3; ShowUI and keyframe requests; ownership and eligibility.
 4. Early mount (stage 2), then retire the bridge for the map.
+
+## Stage 2 verification so far (2026-11-30, on the car, separate process, not in CarPlay)
+
+The helper against the real OEM libraries and a mock stack, 0 failures: displays 1->2 with the right
+fields, altScreen enabled only when offered, three alternate streams through the real CoreUtils and proxy
+without touching the OEM, main stream forwarded exactly once, capture is valid Annex B. The shim: JNI
+symbols resolve in the OEM library; flag off, helper missing and invalid config all leave stock pointers.
+`scripts/carplay-cluster-helper/mount_test.sh on|off|status` is the manual mount with rollback.
+Not yet done: CarPlay with a phone on this helper.
 
 ## Stage 1 result (car, 2026-11-30 19:20, parked, no phone)
 
@@ -97,8 +117,8 @@ first; `kill -TERM` of com.ts.carplay (6610 -> 29996), then the SystemUI/AppList
 - The four alternate-screen APIs resolve with dlsym. No crash, no tombstone, no Frida in the process.
 - Every slot is inside GNU_RELRO and the libs are BIND_NOW: stage 2 must mprotect the page
   read-write, store the pointer, and restore read-only.
-- Not yet checked: CarPlay with a phone on this host (UI, audio, HVAC/camera patches).
-- Undone by a reboot (CarPlayPatchManager remounts b61f0e4d).
+- **Never tested with a phone**: the host with the helper lived 19:20-19:22. The CarPlay session with TBT at
+  ~19:28 ran on b61f0e4d without it (an earlier note wrongly counted it as validation).
 
 ## Latent issue found on the way: the current mount does not keep the stock mtime
 

@@ -110,3 +110,9 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Host card on themes declaring `<TurnByTurn owner="host"/>`, with bridge 1.0.3 `getTurnByTurnHost()`. Telas "Card de navegação no cluster": position presets/custom, 70–130 %, styles glass/solid/theme/glass_blur, fill opacity, 15 s sample. Old themes keep their own card.
 - Themes: Default 1.4.52, Minimalist 1.0.12, ApexGT 1.0.21. "Exibir Card de Navegação" retired (owner).
 - Validation: `:app:testDebugUnitTest` 1029 tests, only the 11 known Windows-only failures; cluster-widgets and ApexGT `npm run check` pass; three theme builds; headless-Chrome check of the injected card on the built packages. No car test.
+
+## 2026-11-30 — CarPlay cluster helper stage 2 (local, not mounted in CarPlay)
+
+- Helper announces the alternate display and altScreen, and observes its stream; loader shim instead of an
+  APK patch; manual mount script with rollback. Off-process tests on the car: 0 failures. No Impulse build
+  change, no Gradle run (native and docs only).

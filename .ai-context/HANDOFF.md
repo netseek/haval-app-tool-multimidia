@@ -352,3 +352,19 @@ Static study of an existing working CarPlay-cluster implementation on this head 
 - Open on stage 1: the owner checks CarPlay with an iPhone on this host. Then stage 2 (advertise the alternate screen; mprotect the RELRO page).
 - scripts/Share-Internet-And-Connect.ps1 (a85585cc here; same edit uncommitted in the main checkout, where the owner runs it): the car had a 155-byte stub of share_internet.sh, the Telnet presence check matched its own echo, dnsmasq had no forwarders (Android chose the dead vlan13 upstream). Now md5-checked, DNS DNATed to 8.8.8.8, success only from the car's own line. The car's uplink to the `seek` phone hotspot (2.4 GHz ch 1) is itself intermittent.
 - Still open: HUD for CarPlay turns (DEPART), D0 projection size above the bottom bar (owner, 11-27), grey CarPlay video on reopen, CarPlayPatchManager mount without stock mtime, gate16 APK parked in the scratchpad.
+
+## CarPlay cluster helper stage 2 — 2026-11-30 (integration/carplay-v10, local)
+
+- Files: `scripts/carplay-cluster-helper/impulse_cp_cluster.c` (stage 2), `impulse_cp_shim.c` (loader in
+  place of libcarplay_jni.so, no APK change), `mount_test.sh`, `docs/architecture/carplay-early-mount-cluster.md`.
+- Finding: the OEM stack never lists `altScreen` in `enabledFeatures`, so the phone ignores any second
+  display. The helper adds it plus the display, and keeps type-111 streams away from the OEM decoder.
+- Correction: stage 1 was never validated with a phone. CarPlayPatchManager put b61f0e4d back at 19:22:53
+  (ForegroundService recreated) and restarted the host without the helper.
+- Validation: off-process smoke on the car (real OEM libs, mock stack, shim), 0 failures. Not mounted in
+  CarPlay: the car was in gear. Next: parked, `mount_test.sh on`, connect an iPhone with a route, read
+  `status.log` and `alt.h264` (root).
+- Risk: the helper runs in the system-uid CarPlay host. `mount_test.sh` rolls back if the host is unhealthy;
+  a reboot undoes the mount.
+- Noticed, not investigated: today's log has 400 `webview_watchdog_reload` events, all card 3 / screen
+  aircon, one every ~15 s since 18:11 (11-28 had 7 on card 3).
