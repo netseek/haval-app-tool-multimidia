@@ -561,6 +561,46 @@ static void request_key_frame(const char* why) {
     if (logged++ < 20) report("key frame requested (%s) rc=%d", why, rc);
 }
 
+// The main screen's decoder is recreated every time the CarPlay activity comes back, and the phone does not
+// know: it then shows grey and partial pictures until the next full frame (car, 12-01 19:49). Ask for one
+// after every attach; the decoder is not ready at once, so more than once.
+static CFRef main_uuid;  // retained; replaced at each main start
+static pthread_mutex_t main_lock = PTHREAD_MUTEX_INITIALIZER;
+static atomic_int main_attach;
+static uintptr_t (*oem_screen_init)(void*);
+
+static void* main_refresh_thread(void* arg) {
+    int generation = (int)(intptr_t)arg;
+    const int waits_ms[] = { 300, 700, 1500 };
+    for (size_t i = 0; i < sizeof waits_ms / sizeof waits_ms[0]; i++) {
+        usleep((useconds_t)waits_ms[i] * 1000);
+        if (atomic_load(&main_attach) != generation) return NULL;
+        CFRef session = *oem.session;
+        pthread_mutex_lock(&main_lock);
+        CFRef uuid = main_uuid ? oem.retain(main_uuid) : NULL;
+        pthread_mutex_unlock(&main_lock);
+        if (session && uuid) {
+            oem.retain(session);
+            int32_t rc = oem.force_key_frame(session, uuid, NULL, NULL);
+            oem.release(session);
+            static int logged;
+            if (logged++ < 30) report("main key frame requested after attach rc=%d", rc);
+        }
+        if (uuid) oem.release(uuid);
+    }
+    return NULL;
+}
+
+static uintptr_t hooked_screen_init(void* window) {
+    uintptr_t result = oem_screen_init(window);
+    int generation = atomic_fetch_add(&main_attach, 1) + 1;
+    if (window) {
+        pthread_t thread;
+        if (!pthread_create(&thread, NULL, main_refresh_thread, (void*)(intptr_t)generation)) pthread_detach(thread);
+    }
+    return result;
+}
+
 static int alt_is_active(void);
 
 // Connects to Impulse while the phone streams, then reads its one-byte commands ('K' = key frame).
@@ -760,6 +800,12 @@ static int32_t hooked_start(void* stream, uint32_t type, CFRef uuid) {
         stream_set(stream, KIND_MAIN);
     }
     int32_t rc = oem_video.start(stream, type, uuid);
+    if (uuid) {
+        pthread_mutex_lock(&main_lock);
+        if (main_uuid) oem.release(main_uuid);
+        main_uuid = oem.retain(uuid);
+        pthread_mutex_unlock(&main_lock);
+    }
     pthread_mutex_lock(&offer_lock);
     if (offer.listed) report("variant %d: main screen started, session accepted", offer.profile);
     offer.listed = 0;
@@ -964,6 +1010,16 @@ static void install(void) {
         oem_plist = (plist_fn)parser;
         logs = relro_store(plist.slot, (void*)hooked_plist);
     }
+    struct slot_search attach = { "libCarPlayAPI.so", "_Z17CarPlayScreenInitP13ANativeWindow", R_AARCH64_JUMP_SLOT, NULL };
+    dl_iterate_phdr(find_slot, &attach);
+    Dl_info owner;
+    memset(&owner, 0, sizeof owner);
+    int refresh = 0;
+    if (attach.slot && *attach.slot && dladdr(*attach.slot, &owner) && owner.dli_sname && !strcmp(owner.dli_sname, attach.symbol)) {
+        *(void**)&oem_screen_init = *attach.slot;
+        refresh = relro_store(attach.slot, (void*)hooked_screen_init);
+    }
+    report("main refresh on attach=%d (%s)", refresh, owner.dli_fname ? base_name(owner.dli_fname) : "?");
     pthread_t thread;
     if (cfg.stage >= 3 && !pthread_create(&thread, NULL, control_thread, NULL)) pthread_detach(thread);
     report("installed stage=%ld advertise=%ld variant=%ld %ldx%ldmm fps=%ld uuid=%s url=%s initial_url=%d "

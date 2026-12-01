@@ -8,6 +8,7 @@ import br.com.redesurftank.havalshisuku.experimental.CarPlayCleanMapCoordinator
 import br.com.redesurftank.havalshisuku.managers.CarPlayBridgeBootstrapManager
 import br.com.redesurftank.havalshisuku.managers.NavigationOwnership
 import br.com.redesurftank.havalshisuku.managers.NavigationSource
+import br.com.redesurftank.havalshisuku.models.BottomBarState
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import br.com.redesurftank.havalshisuku.navigation.CarPlayMapDemandPolicy.Action
 import br.com.redesurftank.havalshisuku.projectors.CarPlayClusterVideoHost
@@ -43,7 +44,11 @@ object CarPlayClusterController {
     fun start() {
         if (!started.compareAndSet(false, true)) return
         CarPlayClusterVideoHost.start()
-        CarPlayNavigationMonitor.addStateListener { main.post { reconcile("carplay_state") } }
+        CarPlayNavigationMonitor.addStateListener {
+            BottomBarState.publishCarPlaySession(CarPlayNavigationMonitor.isSessionActive())
+            main.post { reconcile("carplay_state") }
+        }
+        BottomBarState.publishCarPlaySession(CarPlayNavigationMonitor.isSessionActive())
         NavigationOwnership.addOwnerListener { main.post { reconcile("navigation_owner") } }
     }
 

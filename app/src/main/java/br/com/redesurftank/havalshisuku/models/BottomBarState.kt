@@ -142,9 +142,15 @@ object BottomBarState {
      */
     var androidAutoLinked by mutableStateOf(false)
     var carPlayLinked by mutableStateOf(false)
+    /** CarPlay's own session (CarPlayNavigationMonitor). The link-status read above is occasional and goes stale. */
+    var carPlaySessionActive by mutableStateOf(false)
 
     fun publishAndroidAutoLinked(linked: Boolean) {
         postOnMain { if (androidAutoLinked != linked) androidAutoLinked = linked }
+    }
+
+    fun publishCarPlaySession(active: Boolean) {
+        postOnMain { if (carPlaySessionActive != active) carPlaySessionActive = active }
     }
 
     fun publishCarPlayLinked(linked: Boolean) {

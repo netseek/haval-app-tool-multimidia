@@ -410,3 +410,10 @@ start counter cleared after 20 s. Pending: a head-unit reboot (boot mount), an i
 Boot mount proven (reboot 19:29). Map live with AA fades and safe area; main safe area accepted. Fixed in the
 tree, not installed: inset 41 instead of 60 (view 700 for 720 lines); the live config on the car was set to 41.
 Open: owner's choice on the smaller 2x CarPlay UI, drive test, AA handover, card changes.
+
+### Update 2026-12-01 19:55 (second)
+
+Owner report: CarPlay grey/partial on D0 after coming back to it, and the dock shows the phone-link icon while
+CarPlay is in the background. Written, not installed: the helper asks for a main-screen key frame after each
+CarPlayScreenInit (300/1000/2500 ms), and the dock follows CarPlayNavigationMonitor's session. Not checked in
+the car: the hook on libCarPlayAPI (run the jni smoke before installing), and whether the key frame cures it.

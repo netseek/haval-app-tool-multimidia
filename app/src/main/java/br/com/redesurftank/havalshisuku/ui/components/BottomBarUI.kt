@@ -1687,7 +1687,7 @@ private fun projectionTypeForPackage(packageName: String): ProjectionType {
 private fun rememberActiveProjection(activePkg: String): ProjectionType {
 	val activeClusterPkg = BottomBarState.activeClusterProjectionPackage
 	val androidAutoLinked = BottomBarState.androidAutoLinked
-	val carPlayLinked = BottomBarState.carPlayLinked
+	val carPlayLinked = BottomBarState.carPlayLinked || BottomBarState.carPlaySessionActive
 	return resolveDockProjectionType(
 		mainProjection = projectionTypeForPackage(activePkg),
 		clusterProjection = projectionTypeForPackage(activeClusterPkg),
