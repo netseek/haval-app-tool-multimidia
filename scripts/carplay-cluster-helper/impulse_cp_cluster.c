@@ -574,14 +574,18 @@ static void report_hex(const char* what, const uint8_t* data, size_t size) {
 
 // Writes the avcC's SPS and PPS to the capture and reads the NAL length size.
 static void alt_avcc(const uint8_t* data, size_t size) {
-    report_hex("alt avcc", data, size);
+    static int reported;
+    if (reported++ < 10) report_hex("alt avcc", data, size);
     if (size < 7) return;
     alt.nal_length = (data[4] & 3) + 1;
     if (cfg.stage >= 3 && size <= sizeof out.avcc) {
         pthread_mutex_lock(&out.lock);
+        // The phone repeats the same avcC with every key frame: forward only a change, or each key frame
+        // Impulse asks for would restart its decoder, which asks for another (car, 11-30 20:48).
+        int same = out.config_sent && out.avcc_size == size && !memcmp(out.avcc, data, size);
         memcpy(out.avcc, data, size);
         out.avcc_size = size;
-        out_config_locked();
+        if (!same) out_config_locked();
         pthread_mutex_unlock(&out.lock);
     }
     size_t pos = 6;
@@ -713,7 +717,6 @@ static int32_t hooked_start(void* stream, uint32_t type, CFRef uuid) {
 static void hooked_set_width_height(const void* stream, uint32_t width, uint32_t height) {
     int kind = stream_kind(stream);
     if (kind == KIND_ALT) {
-        report("alt size %ux%u", width, height);
         pthread_mutex_lock(&out.lock);
         out.width = width;
         out.height = height;
@@ -733,6 +736,8 @@ static void hooked_stop(void* stream) {
         pthread_mutex_lock(&offer_lock);
         long long lived = offer.main_start_ms ? now_ms() - offer.main_start_ms : -1;
         offer.main_start_ms = 0;
+        // The phone may restart its main screen at once inside a healthy session (21 ms, car 11-30 21:03).
+        if (atomic_load(&alt.active)) lived = -1;
         if (lived >= 0 && lived < 15000) {
             if (++offer.short_sessions >= 2) offer_refused_locked("two short sessions");
         } else if (lived >= 0) {

@@ -20,7 +20,11 @@ object CarPlayClusterStreamProtocol {
     data class Header(val type: Int, val length: Int)
 
     /** Decoder setup: csd-0/csd-1 in Annex B, and the size of the NAL length prefix. */
-    class Config(val width: Int, val height: Int, val sps: ByteArray, val pps: ByteArray, val nalLength: Int)
+    class Config(val width: Int, val height: Int, val sps: ByteArray, val pps: ByteArray, val nalLength: Int) {
+        /** The phone repeats its setup with every key frame; only a different one restarts the decoder. */
+        fun sameAs(other: Config?): Boolean = other != null && width == other.width && height == other.height &&
+            nalLength == other.nalLength && sps.contentEquals(other.sps) && pps.contentEquals(other.pps)
+    }
 
     fun int32(b: ByteArray, at: Int): Int =
         (b[at].toInt() and 0xff shl 24) or (b[at + 1].toInt() and 0xff shl 16) or

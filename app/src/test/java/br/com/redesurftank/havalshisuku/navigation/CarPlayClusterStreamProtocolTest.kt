@@ -25,6 +25,14 @@ class CarPlayClusterStreamProtocolTest {
         assertArrayEquals(hex("00 00 00 01 28 ee 3c b0"), c.pps)
     }
 
+    @Test fun repeatedConfigIsTheSameAndAnotherLevelIsNot() {
+        val a = CarPlayClusterStreamProtocol.config(config, config.size)!!
+        assertTrue(a.sameAs(CarPlayClusterStreamProtocol.config(config.clone(), config.size)))
+        val other = config.clone().also { it[8 + 3] = 0x29; it[8 + 8 + 3] = 0x29 }
+        assertFalse(a.sameAs(CarPlayClusterStreamProtocol.config(other, other.size)))
+        assertFalse(a.sameAs(null))
+    }
+
     @Test fun truncatedOrAbsurdConfigsAreRefused() {
         for (n in 0 until config.size - 4) CarPlayClusterStreamProtocol.config(config, n)?.let {
             assertTrue("length $n", it.pps.isNotEmpty() && it.sps.isNotEmpty())

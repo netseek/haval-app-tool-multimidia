@@ -382,3 +382,10 @@ The iPhone accepted the display and streams a clean 1920x720 map (stage 2 proven
 decode, draw on D3) is written: `CarPlayClusterVideoHost/Decoder/StreamProtocol`, helper stage=3. Build ok;
 1042 unit tests, 11 known Windows-only failures; off-process helper tests 0 real failures. Not installed.
 Next: install Impulse + helper stage 3 (parked), then the mount at boot (stage 4).
+
+### Update 21:05: the CarPlay map draws on the cluster
+
+Installed 20:51 (parked): Impulse with CarPlayClusterVideoHost + helper stage 3 by manual mount (a reboot
+removes it). Live 21:03:58 with an iPhone and Apple Maps. Fixed: avcC/key-frame restart loop. In the tree but
+not on the car: a main-screen restart inside a healthy session no longer counts as a short session. Unit
+tests 1043, the 11 known Windows-only failures. Next: stage 4 (mount at boot), drive test, AA handover.

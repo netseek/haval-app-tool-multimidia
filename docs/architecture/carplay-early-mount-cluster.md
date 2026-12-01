@@ -122,7 +122,7 @@ High, 1920x720, up to 60 fps while moving and 6-20 fps / 150-1000 kbps parked. T
 Apple Maps without any card. Main CarPlay worked on D0, TBT on the cluster. One session ended after 39 s
 for an unknown reason and the next one kept streaming for 8+ minutes.
 
-## Stage 3 (written 2026-11-30, not on the car yet)
+## Stage 3 (on the car 2026-11-30: the map draws on display 3)
 
 Helper stage=3 forwards config and frames (`CarPlayClusterStreamProtocol`) over the abstract socket
 `impulse_cp_cluster`, served by `CarPlayClusterVideoHost` (peer uid 1000 only); 'K' asks for a key frame.
@@ -130,6 +130,13 @@ Helper stage=3 forwards config and frames (`CarPlayClusterStreamProtocol`) over 
 setting is its own pref (`carPlayClusterMap`, default on), no longer the Frida bridge's. Forwarding was
 tested off-process on the car (mock stack): config, key-frame gating, stuck reader (193 ms once, then the
 link is dropped), reconnect, stop. Not yet done: the mount at boot (stage 4).
+
+First install (20:41): no picture. The phone repeats its avcC with every key frame, each one restarted the
+decoder, and each restart asked for another key frame (about 10 per second). Fixed on both ends: only a
+different setup is forwarded and restarts the decoder. Second install (20:51): live at 21:03:58, 3.3 s after
+the session, with the TBT card and the theme over it; main CarPlay normal. The avcC level changes with load
+(0x2a, 0x29, 0x28), each a decoder restart. Not checked: driving, card changes, native card window, warnings,
+handover with Android Auto, long sessions.
 
 ## Stage 2 verification so far (2026-11-30, on the car, separate process, not in CarPlay)
 

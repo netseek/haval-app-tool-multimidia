@@ -128,6 +128,7 @@ object CarPlayClusterVideoHost {
     }
 
     private fun onConfig(next: CarPlayClusterStreamProtocol.Config?) {
+        if (next != null && next.sameAs(config)) return
         config = next
         main.post { syncDecoder(restart = true) }
     }
