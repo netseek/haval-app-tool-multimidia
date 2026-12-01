@@ -368,6 +368,7 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
             "Pacote do app aberto ao deslizar a barra para cima"
     ),
     BOTTOM_BAR_VERSION("bottomBarVersion", "Versão da barra inferior (old/new)"),
+    BOTTOM_BAR_SIZE("bottomBarSize", "Tamanho da barra inferior v2 (normal/large)"),
     CLUSTER_PROJECTION_OPENS_DASHBOARD(
             "clusterProjectionOpensDashboard",
             "Abrir o Impulse Drive quando a projeção inicia no cluster"

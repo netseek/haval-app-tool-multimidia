@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import br.com.redesurftank.havalshisuku.models.BottomBarState
 import br.com.redesurftank.havalshisuku.ui.theme.Michroma
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -125,36 +126,133 @@ internal const val V2_LEFT_GROUP_WIDTH_DP = V2_SIDE_CLUSTER_WIDTH_DP + V2_FAN_SL
 internal const val V2_MIN_LEFT_CLEARANCE_DP = 12f
 
 /**
- * Estimated width (dp) of the centred v2 dock. Tiles are 46dp (back/apps/vehicle/home) or 50dp
- * (projection + apps), separated by 10dp; the dynamic slot adds a 5dp separator and one tile;
+ * Every size (dp / sp) that differs between the standard and the large v2 bar. [NORMAL] is the
+ * original layout. [largeV2Metrics] is not a plain 1.5x scale - that would be ~2440dp wide - it grows
+ * heights, icons and text and pays for the width with tighter gaps. Side clusters, both sizes:
+ * left = 2 x 52 + 4 + [leftTilesGap] + [tempWidth] + [seatGap] + [seatWidth];
+ * right = [seatWidth] + [seatGap] + [tempWidth] + [overrideGap] + 44 + [trailing].
+ */
+internal data class V2Metrics(
+        val sideCluster: Float = V2_SIDE_CLUSTER_WIDTH_DP,
+        val fanSlot: Float = V2_FAN_SLOT_WIDTH_DP,
+        val leftTilesGap: Float = V2_LEFT_TILES_GAP_DP,
+        val seatGap: Float = 24f,
+        val overrideGap: Float = 12f,
+        val trailing: Float = 82f,
+        /** Dock: touch tile of an app, and the space between tiles. */
+        val appTile: Float = 50f,
+        val gap: Float = 10f,
+        val tempWidth: Float = 172f,
+        val tempCenter: Float = 96f,
+        val tempChevronWidth: Float = 38f,
+        val tempFont: Float = 23f,
+        val tempUnitFont: Float = 14f,
+        val seatWidth: Float = 44f,
+        val volumeWidth: Float = 64f,
+        /** Height of the temperature / fan / volume / seat controls, and of the Enviar/Trazer tiles. */
+        val controlHeight: Float = 44f,
+        val transferHeight: Float = 46f,
+        val transferFont: Float = 8f,
+        val transferWideFont: Float = 10f,
+        /** Glyphs (nav icons, fan, seat, volume, chevrons, underline). */
+        val iconScale: Float = 1f
+) {
+        val navTile: Float get() = appTile - 4f
+        val appInner: Float get() = appTile - 6f
+        val appIcon: Float get() = appTile - 14f
+        val leftGroup: Float get() = sideCluster + fanSlot
+
+        companion object {
+                val NORMAL = V2Metrics()
+        }
+}
+
+/** Tile sizes tried for the large bar, biggest first; the smallest fits even a full dock in edit mode. */
+private val LARGE_APP_TILES = floatArrayOf(72f, 68f, 64f, 60f, 56f)
+
+/** Content width with the left navigation pane shown; caps the tile choice so it never depends on the pane. */
+internal const val V2_PANE_CONTENT_WIDTH_DP = 1768f
+
+/** Large bar sizes; the dock tile is the biggest one that fits next to the side groups. */
+internal fun largeV2Metrics(
+        contentWidthDp: Float,
+        appTiles: Int,
+        showProjectionTile: Boolean,
+        editMode: Boolean
+): V2Metrics {
+        val base = V2Metrics(
+                sideCluster = 368f,
+                fanSlot = 96f,
+                leftTilesGap = 8f,
+                seatGap = 12f,
+                overrideGap = 8f,
+                trailing = 64f,
+                appTile = LARGE_APP_TILES.last(),
+                gap = 8f,
+                tempWidth = 188f,
+                tempCenter = 120f,
+                tempChevronWidth = 34f,
+                tempFont = 30f,
+                tempUnitFont = 17f,
+                seatWidth = 52f,
+                volumeWidth = 88f,
+                controlHeight = 72f,
+                transferHeight = 72f,
+                transferFont = 9f,
+                transferWideFont = 12f,
+                iconScale = 1.35f
+        )
+        val width = minOf(contentWidthDp, V2_PANE_CONTENT_WIDTH_DP)
+        // Prefer sizes that leave room for the dynamic slot, so opening an unpinned app never resizes
+        // the tiles; a full dock gives that slot up (it is skipped when it does not fit).
+        for (reserveDynamicSlot in if (editMode) listOf(false) else listOf(true, false)) {
+                for (tile in LARGE_APP_TILES) {
+                        val candidate = base.copy(appTile = tile)
+                        val dock = estimateDockWidthDp(
+                                appTiles, showProjectionTile, reserveDynamicSlot, editMode, candidate
+                        )
+                        if (resolveLeftGroupClearanceDp(width, dock, candidate.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP) {
+                                return candidate
+                        }
+                }
+        }
+        return base
+}
+
+/**
+ * Estimated width (dp) of the centred v2 dock: nav tiles (back/apps/vehicle/home) and app tiles
+ * (projection + apps) of [metrics] with its gap; the dynamic slot adds a 5dp separator and one tile;
  * edit mode swaps vehicle+home for the ~112dp "Concluir" button.
  */
 internal fun estimateDockWidthDp(
         appTiles: Int,
         showProjectionTile: Boolean,
         showDynamicSlot: Boolean,
-        editMode: Boolean
+        editMode: Boolean,
+        metrics: V2Metrics = V2Metrics.NORMAL
 ): Float {
-        var width = 46f + 46f
+        val nav = metrics.navTile
+        val app = metrics.appTile
+        var width = nav + nav
         var items = 2
         if (showProjectionTile) {
-                width += 50f
+                width += app
                 items++
         }
-        width += appTiles.coerceAtLeast(0) * 50f
+        width += appTiles.coerceAtLeast(0) * app
         items += appTiles.coerceAtLeast(0)
         if (showDynamicSlot) {
-                width += 5f + 50f
+                width += 5f + app
                 items += 2
         }
         if (editMode) {
                 width += 112f
                 items += 1
         } else {
-                width += 46f + 46f
+                width += nav + nav
                 items += 2
         }
-        return width + 10f * (items - 1)
+        return width + metrics.gap * (items - 1)
 }
 
 /**
@@ -167,6 +265,47 @@ internal fun resolveLeftGroupClearanceDp(
         dockWidthDp: Float,
         leftGroupWidthDp: Float = V2_LEFT_GROUP_WIDTH_DP
 ): Float = (contentWidthDp - dockWidthDp) / 2f - leftGroupWidthDp
+
+// ---- Popup inactivity timeout ---------------------------------------------------------------
+
+/** The fan/A-C, temperature, volume and drive-mode popups close after this long without a touch. */
+internal const val POPUP_IDLE_TIMEOUT_MS = 5_000L
+
+/**
+ * Reports touches to the popup inactivity timeout. It only watches (Initial pass, nothing consumed),
+ * so gestures underneath are unaffected.
+ */
+internal fun Modifier.trackPopupTouches(): Modifier = this.pointerInput(Unit) {
+        awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                BottomBarState.popupFingerDown = true
+                BottomBarState.popupTouchTick++
+                try {
+                        do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                        } while (event.changes.any { it.pressed })
+                } finally {
+                        BottomBarState.popupFingerDown = false
+                        BottomBarState.popupTouchTick++
+                }
+        }
+}
+
+/** Closes the v2 quick popups after [POPUP_IDLE_TIMEOUT_MS] without a touch on them or on the bar. */
+@Composable
+internal fun PopupIdleTimeout() {
+        val acOpen = BottomBarState.isAcMenuExpanded
+        val modesOpen = BottomBarState.isSettingsMenuExpanded
+        val hudOpen = BottomBarState.activeSwipeHud != null
+        val fingerDown = BottomBarState.popupFingerDown
+        LaunchedEffect(acOpen, modesOpen, hudOpen, fingerDown, BottomBarState.popupTouchTick) {
+                if (fingerDown || !(acOpen || modesOpen || hudOpen)) return@LaunchedEffect
+                kotlinx.coroutines.delay(POPUP_IDLE_TIMEOUT_MS)
+                BottomBarState.isAcMenuExpanded = false
+                BottomBarState.isSettingsMenuExpanded = false
+                BottomBarState.activeSwipeHud = null
+        }
+}
 
 // ---- Press / selection feedback ------------------------------------------------------------
 
@@ -210,9 +349,14 @@ internal val DOCK_INDICATOR_WIDTH = 30.dp
  * app, dark gray for an app that is open behind it. Grows / shrinks from the centre.
  */
 @Composable
-internal fun DockAppIndicator(active: Boolean, open: Boolean, modifier: Modifier = Modifier) {
+internal fun DockAppIndicator(
+        active: Boolean,
+        open: Boolean,
+        modifier: Modifier = Modifier,
+        sizeScale: Float = 1f
+) {
         val width by animateDpAsState(
-                targetValue = if (active || open) DOCK_INDICATOR_WIDTH else 0.dp,
+                targetValue = if (active || open) DOCK_INDICATOR_WIDTH * sizeScale else 0.dp,
                 animationSpec = tween(durationMillis = DOCK_ANIM_MS, easing = FastOutSlowInEasing),
                 label = "dockIndicatorWidth"
         )
@@ -224,7 +368,7 @@ internal fun DockAppIndicator(active: Boolean, open: Boolean, modifier: Modifier
         if (width > 0.dp) {
                 Box(
                         modifier = modifier
-                                .size(width = width, height = 3.dp)
+                                .size(width = width, height = 3.dp * sizeScale)
                                 .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
                                 .background(color)
                 )
@@ -453,7 +597,8 @@ internal fun SpinningFanIndicator(
         isPowerOn: Boolean,
         tint: Color,
         kick: Int = 0,
-        modifier: Modifier = Modifier
+        modifier: Modifier = Modifier,
+        sizeScale: Float = 1f
 ) {
         val rotation = remember { Animatable(0f) }
         var primed by remember { mutableStateOf(false) }
@@ -477,7 +622,7 @@ internal fun SpinningFanIndicator(
         }
         CoffeeOsFanIcon(
                 speed = if (isPowerOn) speed else 0,
-                modifier = modifier.size(38.dp),
+                modifier = modifier.size(38.dp * sizeScale),
                 tint = tint,
                 rotationDegrees = { rotation.value }
         )
@@ -488,7 +633,13 @@ internal fun SpinningFanIndicator(
  * (spring scale) and flashes the accent colour for a moment. The first composition stays quiet.
  */
 @Composable
-internal fun FanLevelLabel(speed: Int, isPowerOn: Boolean, color: Color, modifier: Modifier = Modifier) {
+internal fun FanLevelLabel(
+        speed: Int,
+        isPowerOn: Boolean,
+        color: Color,
+        modifier: Modifier = Modifier,
+        sizeScale: Float = 1f
+) {
         val text = if (!isPowerOn || speed == 0) "OFF" else "$speed"
         var seen by remember { mutableStateOf(false) }
         var flash by remember { mutableStateOf(false) }
@@ -509,7 +660,7 @@ internal fun FanLevelLabel(speed: Int, isPowerOn: Boolean, color: Color, modifie
                 animationSpec = tween(durationMillis = 140),
                 label = "fanLevelColor"
         )
-        Box(modifier = modifier.size(width = 30.dp, height = 14.dp), contentAlignment = Alignment.BottomStart) {
+        Box(modifier = modifier.size(width = 30.dp, height = 14.dp * sizeScale), contentAlignment = Alignment.BottomStart) {
                 AnimatedContent(
                         targetState = text,
                         transitionSpec = { (fadeIn(tween(120)) togetherWith fadeOut(tween(90))).using(SizeTransform(clip = false)) },
@@ -521,7 +672,7 @@ internal fun FanLevelLabel(speed: Int, isPowerOn: Boolean, color: Color, modifie
                                 softWrap = false,
                                 style = TextStyle(
                                         fontFamily = Michroma,
-                                        fontSize = if (value == "OFF") 8.sp else 11.sp,
+                                        fontSize = if (value == "OFF") 8.sp * sizeScale else 11.sp * sizeScale,
                                         fontWeight = FontWeight.Bold,
                                         color = shown
                                 ),
@@ -558,6 +709,7 @@ internal fun ClusterTransferTile(
         description: String,
         widthProgress: Float,
         wideWidthDp: Float,
+        metrics: V2Metrics = V2Metrics.NORMAL,
         modifier: Modifier = Modifier,
         onClick: () -> Unit
 ) {
@@ -592,7 +744,7 @@ internal fun ClusterTransferTile(
         val caption = if (toCluster) "ENVIAR" else "TRAZER"
         val captionStyle = TextStyle(
                 fontFamily = Michroma,
-                fontSize = 8.sp,
+                fontSize = metrics.transferFont.sp,
                 fontWeight = FontWeight.Bold,
                 color = tint
         )
@@ -601,7 +753,7 @@ internal fun ClusterTransferTile(
                 contentAlignment = Alignment.Center,
                 modifier = modifier
                         .dockPressScale(pressed && enabled)
-                        .size(width = tileWidth, height = 46.dp)
+                        .size(width = tileWidth, height = metrics.transferHeight.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(pressBg)
                         .semantics { this.contentDescription = description }
@@ -620,7 +772,7 @@ internal fun ClusterTransferTile(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.graphicsLayer { alpha = 1f - progress }
                         ) {
-                                TransferArrow(toCluster, tint, { sweep.value }, Modifier.size(width = 30.dp, height = 18.dp))
+                                TransferArrow(toCluster, tint, { sweep.value }, Modifier.size(width = 30.dp * metrics.iconScale, height = 18.dp * metrics.iconScale))
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(text = caption, maxLines = 1, softWrap = false, style = captionStyle)
                         }
@@ -637,9 +789,9 @@ internal fun ClusterTransferTile(
                                 }
                                 if (toCluster) {
                                         arrow()
-                                        Text(text = caption, maxLines = 1, softWrap = false, style = captionStyle.copy(fontSize = 10.sp))
+                                        Text(text = caption, maxLines = 1, softWrap = false, style = captionStyle.copy(fontSize = metrics.transferWideFont.sp))
                                 } else {
-                                        Text(text = caption, maxLines = 1, softWrap = false, style = captionStyle.copy(fontSize = 10.sp))
+                                        Text(text = caption, maxLines = 1, softWrap = false, style = captionStyle.copy(fontSize = metrics.transferWideFont.sp))
                                         arrow()
                                 }
                         }
@@ -725,7 +877,8 @@ private const val SYMBOL_DROP =
 internal fun DriveModeWheelIcon(
         driveMode: String?,
         tint: Color,
-        modifier: Modifier = Modifier
+        modifier: Modifier = Modifier,
+        sizeScale: Float = 1f
 ) {
         val badge = resolveDriveModeBadge(driveMode)
         val shift = animateFloatAsState(
@@ -735,7 +888,7 @@ internal fun DriveModeWheelIcon(
         )
         Box(
                 modifier = modifier
-                        .size(30.dp)
+                        .size(30.dp * sizeScale)
                         .semantics { this.contentDescription = driveModeDescription(driveMode) }
         ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -777,9 +930,9 @@ internal fun DriveModeWheelIcon(
                         label = "driveModeBadge"
                 ) { current ->
                         if (current == null) {
-                                Box(modifier = Modifier.size(15.dp))
+                                Box(modifier = Modifier.size(15.dp * sizeScale))
                         } else {
-                                DriveModeBadgeGlyph(current, Modifier.size(15.dp))
+                                DriveModeBadgeGlyph(current, Modifier.size(15.dp * sizeScale))
                         }
                 }
         }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import br.com.redesurftank.havalshisuku.services.BottomBarService
+import br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
 import br.com.redesurftank.havalshisuku.utils.ShizukuUtils
 
 class BottomBarBootReceiver : BroadcastReceiver() {
@@ -36,7 +37,10 @@ class BottomBarBootReceiver : BroadcastReceiver() {
             // Aplica o overscan via Shizuku
             Thread {
                 try {
-                    val overscan = prefs.getInt(br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key, 20)
+                    val overscan = BottomBarGeometry.effectiveOverscanDp(
+                        prefs.getInt(br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key, 20),
+                        BottomBarGeometry.heightDpFromPrefs(prefs)
+                    )
                     val result = ShizukuUtils.runCommandAndGetOutput(arrayOf("wm", "overscan", "0,0,0,$overscan"))
 
                     if (result.isNotEmpty()) {

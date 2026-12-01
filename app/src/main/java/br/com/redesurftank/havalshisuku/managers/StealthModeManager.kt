@@ -957,7 +957,10 @@ object StealthModeManager {
             return
         }
         context.startService(Intent(context, BottomBarService::class.java))
-        val overscan = p.getInt(SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key, 20)
+        val overscan = br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.effectiveOverscanDp(
+            p.getInt(SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key, 20),
+            br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.heightDpFromPrefs(p)
+        )
         background("reapply_overscan") {
             ShizukuUtils.runCommandAndGetOutput(arrayOf("wm", "overscan", "0,0,0,$overscan"))
         }

@@ -549,8 +549,9 @@ fun CoffeeOsCarIcon(
 }
 
 @Composable
-fun BackButton(
+internal fun BackButton(
         scope: CoroutineScope,
+        metrics: V2Metrics = V2Metrics.NORMAL,
         modifier: Modifier = Modifier
 ) {
         val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -565,7 +566,7 @@ fun BackButton(
                 contentAlignment = Alignment.Center,
                 modifier = modifier
                         .dockPressScale(isPressed)
-                        .size(46.dp)
+                        .size(metrics.navTile.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(animatedBg)
                         .clickable(
@@ -581,13 +582,14 @@ fun BackButton(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Voltar",
                         tint = animatedDockTint(active = isPressed, idleColor = Color.White.copy(alpha = 0.85f)),
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(26.dp * metrics.iconScale)
                 )
         }
 }
 
 @Composable
-fun VehicleSettingsButton(
+internal fun VehicleSettingsButton(
+        metrics: V2Metrics = V2Metrics.NORMAL,
         modifier: Modifier = Modifier
 ) {
         val showSettings = BottomBarState.isSettingsMenuExpanded
@@ -619,7 +621,7 @@ fun VehicleSettingsButton(
                 contentAlignment = Alignment.Center,
                 modifier = modifier
                         .dockPressScale(isPressed)
-                        .size(46.dp)
+                        .size(metrics.navTile.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(conducaoColor)
                         .onGloballyPositioned { coords ->
@@ -640,16 +642,18 @@ fun VehicleSettingsButton(
                 // Steering wheel + drive-mode badge (replaces the old gear-and-car PNG).
                 DriveModeWheelIcon(
                         driveMode = driveMode,
-                        tint = animatedDockTint(active = showSettings)
+                        tint = animatedDockTint(active = showSettings),
+                        sizeScale = metrics.iconScale
                 )
         }
 }
 
 @Composable
-fun CoffeeOsSeatVentilationButton(
+internal fun CoffeeOsSeatVentilationButton(
         isDriver: Boolean,
         level: String,
         maxLevel: String,
+        metrics: V2Metrics = V2Metrics.NORMAL,
         modifier: Modifier = Modifier,
         onLevelChange: (String) -> Unit
 ) {
@@ -686,7 +690,7 @@ fun CoffeeOsSeatVentilationButton(
                 contentAlignment = Alignment.Center,
                 modifier = modifier
                         .dockPressScale(isPressed)
-                        .size(width = 44.dp, height = 44.dp)
+                        .size(width = metrics.seatWidth.dp, height = metrics.controlHeight.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .clickable(
                                 interactionSource = interactionSource,
@@ -706,7 +710,7 @@ fun CoffeeOsSeatVentilationButton(
                                 contentDescription = if (isDriver) "Ventilação Motorista" else "Ventilação Passageiro",
                                 tint = iconTint,
                                 modifier = Modifier
-                                        .size(23.dp)
+                                        .size(23.dp * metrics.iconScale)
                                         .graphicsLayer {
                                                 scaleX = iconPop.value * (if (isDriver) -1f else 1f)
                                                 scaleY = iconPop.value
@@ -728,7 +732,7 @@ fun CoffeeOsSeatVentilationButton(
                                         )
                                         Box(
                                                 modifier = Modifier
-                                                        .size(width = 5.dp, height = 2.5.dp)
+                                                        .size(width = 5.dp * metrics.iconScale, height = 2.5.dp * metrics.iconScale)
                                                         .graphicsLayer {
                                                                 val k = 0.85f + 0.15f * lit
                                                                 scaleX = k
@@ -750,8 +754,9 @@ fun CoffeeOsSeatVentilationButton(
 }
 
 @Composable
-fun HomeButton(
+internal fun HomeButton(
         context: Context,
+        metrics: V2Metrics = V2Metrics.NORMAL,
         modifier: Modifier = Modifier
 ) {
         val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -766,7 +771,7 @@ fun HomeButton(
                 contentAlignment = Alignment.Center,
                 modifier = modifier
                         .dockPressScale(isPressed)
-                        .size(46.dp)
+                        .size(metrics.navTile.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(animatedBg)
                         .clickable(
@@ -789,7 +794,7 @@ fun HomeButton(
                         }
         ) {
                 CoffeeOsHomeIcon(
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(24.dp * metrics.iconScale),
                         tint = animatedDockTint(active = isPressed)
                 )
         }
@@ -1524,10 +1529,11 @@ enum class ChevronDirection {
  * change shape with the left navigation pane, so the left group keeps a constant width.
  */
 @Composable
-fun LeftArrowsSection(
+internal fun LeftArrowsSection(
 	hasSecondaryApps: Boolean,
 	widthProgress: Float,
 	wideExtraDp: Float,
+	metrics: V2Metrics = V2Metrics.NORMAL,
 	scope: CoroutineScope,
 	context: Context
 ) {
@@ -1546,6 +1552,7 @@ fun LeftArrowsSection(
 			description = "Enviar app para o painel",
 			widthProgress = widthProgress,
 			wideWidthDp = V2_TRANSFER_COMPACT_WIDTH_DP + wideExtraDp,
+			metrics = metrics,
 			onClick = {
 				val targetPkg =
 					if (activePkg.isNotEmpty()) activePkg
@@ -1567,6 +1574,7 @@ fun LeftArrowsSection(
 			description = "Trazer app para a central",
 			widthProgress = widthProgress,
 			wideWidthDp = V2_TRANSFER_COMPACT_WIDTH_DP + wideExtraDp,
+			metrics = metrics,
 			onClick = {
 				Log.w(BOTTOM_BAR_TAG, "Dock: Bring to Main Display clicked")
 				scope.launch {
@@ -1700,7 +1708,7 @@ private fun rememberActiveProjection(activePkg: String): ProjectionType {
 @Composable
 fun CenteredAppLauncherSection(
 	contentWidthDp: Float = Float.MAX_VALUE,
-	leftGroupWidthDp: Float = V2_LEFT_GROUP_WIDTH_DP,
+	isLargeBar: Boolean = false,
 	fanSpeed: Int = 1,
 	isPowerOn: Boolean = true,
 	onSpeedChange: (Int) -> Unit = {},
@@ -1719,7 +1727,6 @@ fun CenteredAppLauncherSection(
 	var draggedPkg by remember { mutableStateOf<String?>(null) }
 	var dragAccumulatedX by remember { mutableFloatStateOf(0f) }
 	val density = LocalDensity.current
-	val slotStepPx = with(density) { 58.dp.toPx() }
 
 	val prefs = remember { context.getSharedPreferences("haval_prefs", Context.MODE_PRIVATE) }
 	LaunchedEffect(Unit) {
@@ -1732,9 +1739,40 @@ fun CenteredAppLauncherSection(
 	val activeProjection = rememberActiveProjection(activePkg)
 	val openPackages = BottomBarState.openPackages
 
+	// Up to 7/8 apps selected in the Telas menu, strictly preserving Telas order. Resolved before the
+	// row because their count decides the tile size of the large bar.
+	val candidateConfigs = remember(configsVersion) {
+		val telas = br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.getAllConfigs()
+		if (telas.isNotEmpty()) telas else configs
+	}
+	val maxRegularApps = if (isProjectionShortcutEnabled) 7 else 8
+	val validDockConfigs = remember(candidateConfigs, configsVersion, isProjectionShortcutEnabled) {
+		val filtered = candidateConfigs.filter { cfg ->
+			(cfg.substituteIcon != null || br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.resolveAppInfo(context, cfg.packageName, cfg.customName).icon != null) &&
+			(!isProjectionShortcutEnabled || !br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.isProjectionLikePackage(cfg.packageName))
+		}
+		val validPackages = resolveDockApps(
+			telasPackages = filtered.map { it.packageName },
+			maxApps = maxRegularApps
+		)
+		validPackages.mapNotNull { pkg -> filtered.firstOrNull { it.packageName == pkg } }
+	}
+	val metrics =
+		if (isLargeBar) {
+			largeV2Metrics(
+				contentWidthDp = contentWidthDp,
+				appTiles = if (isDockEditMode) maxRegularApps else validDockConfigs.size,
+				showProjectionTile = isProjectionShortcutEnabled || isDockEditMode,
+				editMode = isDockEditMode
+			)
+		} else {
+			V2Metrics.NORMAL
+		}
+	val slotStepPx = with(density) { (metrics.appTile + metrics.gap - 2f).dp.toPx() }
+
 	Row(
 		verticalAlignment = Alignment.CenterVertically,
-		horizontalArrangement = Arrangement.spacedBy(10.dp),
+		horizontalArrangement = Arrangement.spacedBy(metrics.gap.dp),
 		// Tiles that join/leave the dock (edit slots, dynamic app) change the row width; animating the
 		// container makes the centred dock glide instead of re-centring in a single frame.
 		modifier = Modifier
@@ -1742,7 +1780,7 @@ fun CenteredAppLauncherSection(
 			.animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing))
 	) {
 	// 1. [ ← ] Back Button - FIRST IN DOCK!
-		BackButton(scope = scope)
+		BackButton(scope = scope, metrics = metrics)
 
 		// 2. [ ⊞ ] All Apps Button
 		val appsInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -1756,7 +1794,7 @@ fun CenteredAppLauncherSection(
 			contentAlignment = Alignment.Center,
 			modifier = Modifier
 				.dockPressScale(appsPressed)
-				.size(46.dp)
+				.size(metrics.navTile.dp)
 				.clip(RoundedCornerShape(11.dp))
 				.background(appsColor)
 				.onGloballyPositioned { coords ->
@@ -1780,7 +1818,7 @@ fun CenteredAppLauncherSection(
 				imageVector = Icons.Default.Apps,
 				contentDescription = "All Apps",
 				tint = animatedDockTint(active = isAppMenuExpanded, idleColor = Color.White),
-				modifier = Modifier.size(28.dp)
+				modifier = Modifier.size(28.dp * metrics.iconScale)
 			)
 		}
 
@@ -1807,11 +1845,11 @@ fun CenteredAppLauncherSection(
 					br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.isProjectionLikePackage(it)
 				}
 			// Full-height wrapper: the underline is drawn flush with the bottom edge of the bar.
-			Box(modifier = Modifier.width(50.dp).fillMaxHeight()) {
+			Box(modifier = Modifier.width(metrics.appTile.dp).fillMaxHeight()) {
 				Box(
 					modifier = Modifier
 						.align(Alignment.Center)
-						.size(50.dp)
+						.size(metrics.appTile.dp)
 						.onGloballyPositioned { coordinates ->
 							BottomBarState.projectionSlotCenterX = coordinates.positionInRoot().x + coordinates.size.width / 2f
 						}
@@ -1824,7 +1862,7 @@ fun CenteredAppLauncherSection(
 						contentAlignment = Alignment.Center,
 						modifier = Modifier
 							.dockPressScale(projPressed)
-							.size(44.dp)
+							.size(metrics.appInner.dp)
 							.clip(RoundedCornerShape(11.dp))
 							.background(projColor)
 							.combinedClickable(
@@ -1859,14 +1897,14 @@ fun CenteredAppLauncherSection(
 								Image(
 									painter = painterResource(id = R.drawable.ic_carplay_default),
 									contentDescription = "Apple CarPlay",
-									modifier = Modifier.size(36.dp)
+									modifier = Modifier.size(metrics.appIcon.dp)
 								)
 							}
 							ProjectionType.ANDROID_AUTO -> {
 								Image(
 									painter = painterResource(id = R.drawable.ic_android_auto_default),
 									contentDescription = "Android Auto",
-									modifier = Modifier.size(36.dp)
+									modifier = Modifier.size(metrics.appIcon.dp)
 								)
 							}
 							ProjectionType.NONE -> {
@@ -1874,7 +1912,7 @@ fun CenteredAppLauncherSection(
 									painter = painterResource(id = R.drawable.ic_phone_link),
 									contentDescription = "Conectividade",
 									tint = Color.Unspecified,
-									modifier = Modifier.size(36.dp)
+									modifier = Modifier.size(metrics.appIcon.dp)
 								)
 							}
 						}
@@ -1902,7 +1940,8 @@ fun CenteredAppLauncherSection(
 				DockAppIndicator(
 					active = isProjectionOnMain,
 					open = isProjectionOpenBehind,
-					modifier = Modifier.align(Alignment.BottomCenter)
+					modifier = Modifier.align(Alignment.BottomCenter),
+					sizeScale = metrics.iconScale
 				)
 			}
 		} else if (isDockEditMode) {
@@ -1910,7 +1949,7 @@ fun CenteredAppLauncherSection(
 			Box(
 				modifier = Modifier
 					.dockAppear()
-					.size(50.dp)
+					.size(metrics.appTile.dp)
 					.onGloballyPositioned { coordinates ->
 						BottomBarState.projectionSlotCenterX = coordinates.positionInRoot().x + coordinates.size.width / 2f
 					},
@@ -1919,7 +1958,7 @@ fun CenteredAppLauncherSection(
 				Box(
 					contentAlignment = Alignment.Center,
 					modifier = Modifier
-						.size(44.dp)
+						.size(metrics.appInner.dp)
 						.clip(RoundedCornerShape(11.dp))
 						.border(
 							width = 1.2.dp,
@@ -1963,24 +2002,7 @@ fun CenteredAppLauncherSection(
 			}
 		}
 
-		// 3. Up to 7/8 Apps selected in Telas menu, strictly preserving Telas order
-		val candidateConfigs = remember(configsVersion) {
-			val telas = br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.getAllConfigs()
-			if (telas.isNotEmpty()) telas else configs
-		}
-		val maxRegularApps = if (isProjectionShortcutEnabled) 7 else 8
-		val validDockConfigs = remember(candidateConfigs, configsVersion, isProjectionShortcutEnabled) {
-			val filtered = candidateConfigs.filter { cfg ->
-				(cfg.substituteIcon != null || br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.resolveAppInfo(context, cfg.packageName, cfg.customName).icon != null) &&
-				(!isProjectionShortcutEnabled || !br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.isProjectionLikePackage(cfg.packageName))
-			}
-			val validPackages = resolveDockApps(
-				telasPackages = filtered.map { it.packageName },
-				maxApps = maxRegularApps
-			)
-			validPackages.mapNotNull { pkg -> filtered.firstOrNull { it.packageName == pkg } }
-		}
-
+		// 3. Apps selected in the Telas menu (validDockConfigs above)
 		for ((index, config) in validDockConfigs.withIndex()) {
 			val pkg = config.packageName
 			val isCurrentApp = pkg == activePkg
@@ -2057,13 +2079,13 @@ fun CenteredAppLauncherSection(
 							br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.closeFromDock(context, pkg)
 						}
 					}
-					.width(50.dp)
+					.width(metrics.appTile.dp)
 					.fillMaxHeight()
 			) {
 				Box(
 					modifier = Modifier
 						.align(Alignment.Center)
-						.size(50.dp)
+						.size(metrics.appTile.dp)
 						.graphicsLayer {
 							rotationZ = if (isBeingDragged) 0f else appJiggle.value
 							translationX = if (isBeingDragged) dragAccumulatedX else 0f
@@ -2077,7 +2099,7 @@ fun CenteredAppLauncherSection(
 						contentAlignment = Alignment.Center,
 						modifier = Modifier
 							.dockPressScale(appPressed)
-							.size(44.dp)
+							.size(metrics.appInner.dp)
 							.clip(RoundedCornerShape(11.dp))
 							.background(appColor)
 							.then(gestureModifier)
@@ -2093,20 +2115,20 @@ fun CenteredAppLauncherSection(
 									}
 								),
 								contentDescription = displayName,
-								modifier = Modifier.size(36.dp)
+								modifier = Modifier.size(metrics.appIcon.dp)
 							)
 						} else if (substituteIconVector != null) {
 							Icon(
 								imageVector = substituteIconVector,
 								contentDescription = displayName,
 								tint = iconTint,
-								modifier = Modifier.size(36.dp)
+								modifier = Modifier.size(metrics.appIcon.dp)
 							)
 						} else {
 							AsyncImage(
 								model = ImageRequest.Builder(context).data(appInfo.icon).build(),
 								contentDescription = displayName,
-								modifier = Modifier.size(36.dp)
+								modifier = Modifier.size(metrics.appIcon.dp)
 							)
 						}
 
@@ -2130,7 +2152,8 @@ fun CenteredAppLauncherSection(
 				DockAppIndicator(
 					active = isCurrentApp,
 					open = isOpenApp,
-					modifier = Modifier.align(Alignment.BottomCenter)
+					modifier = Modifier.align(Alignment.BottomCenter),
+					sizeScale = metrics.iconScale
 				)
 			}
 		}
@@ -2141,13 +2164,13 @@ fun CenteredAppLauncherSection(
 			for (i in 0 until emptyCount) {
 				val slotIndex = validDockConfigs.size + i
 				Box(
-					modifier = Modifier.dockAppear().size(50.dp),
+					modifier = Modifier.dockAppear().size(metrics.appTile.dp),
 					contentAlignment = Alignment.Center
 				) {
 					Box(
 						contentAlignment = Alignment.Center,
 						modifier = Modifier
-							.size(44.dp)
+							.size(metrics.appInner.dp)
 							.clip(RoundedCornerShape(11.dp))
 							.border(
 								width = 1.2.dp,
@@ -2186,9 +2209,10 @@ fun CenteredAppLauncherSection(
 				appTiles = if (isDockEditMode) maxRegularApps else validDockConfigs.size,
 				showProjectionTile = isProjectionShortcutEnabled || isDockEditMode,
 				showDynamicSlot = true,
-				editMode = isDockEditMode
+				editMode = isDockEditMode,
+				metrics = metrics
 			),
-			leftGroupWidthDp = leftGroupWidthDp
+			leftGroupWidthDp = metrics.leftGroup
 		) >= V2_MIN_LEFT_CLEARANCE_DP
 
 		if (isDynamicAppVisible && dockFitsDynamicSlot) {
@@ -2198,7 +2222,7 @@ fun CenteredAppLauncherSection(
 					.dockAppear()
 					.padding(horizontal = 2.dp)
 					.width(1.dp)
-					.height(26.dp)
+					.height(26.dp * metrics.iconScale)
 					.clip(RoundedCornerShape(0.5.dp))
 					.background(Color.White.copy(alpha = 0.25f))
 			)
@@ -2228,18 +2252,18 @@ fun CenteredAppLauncherSection(
 							br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.closeFromDock(context, activePkg)
 						}
 					}
-					.width(50.dp)
+					.width(metrics.appTile.dp)
 					.fillMaxHeight(),
 			) {
 				Box(
-					modifier = Modifier.align(Alignment.Center).size(50.dp),
+					modifier = Modifier.align(Alignment.Center).size(metrics.appTile.dp),
 					contentAlignment = Alignment.Center
 				) {
 					Box(
 						contentAlignment = Alignment.Center,
 						modifier = Modifier
 							.dockPressScale(dynamicPressed)
-							.size(44.dp)
+							.size(metrics.appInner.dp)
 							.clip(RoundedCornerShape(11.dp))
 							.background(dynamicColor)
 							.combinedClickable(
@@ -2267,20 +2291,20 @@ fun CenteredAppLauncherSection(
 									}
 								),
 								contentDescription = dynamicDisplayName,
-								modifier = Modifier.size(36.dp)
+								modifier = Modifier.size(metrics.appIcon.dp)
 							)
 						} else if (dynamicSubVector != null) {
 							Icon(
 								imageVector = dynamicSubVector,
 								contentDescription = dynamicDisplayName,
 								tint = dynamicIconTint,
-								modifier = Modifier.size(36.dp)
+								modifier = Modifier.size(metrics.appIcon.dp)
 							)
 						} else {
 							AsyncImage(
 								model = ImageRequest.Builder(context).data(dynamicAppInfo.icon).build(),
 								contentDescription = dynamicDisplayName,
-								modifier = Modifier.size(36.dp)
+								modifier = Modifier.size(metrics.appIcon.dp)
 							)
 						}
 
@@ -2306,7 +2330,8 @@ fun CenteredAppLauncherSection(
 				DockAppIndicator(
 					active = true,
 					open = false,
-					modifier = Modifier.align(Alignment.BottomCenter)
+					modifier = Modifier.align(Alignment.BottomCenter),
+					sizeScale = metrics.iconScale
 				)
 			}
 		}
@@ -2324,7 +2349,7 @@ fun CenteredAppLauncherSection(
 					contentAlignment = Alignment.Center,
 					modifier = Modifier
 						.dockPressScale(donePressed)
-						.height(46.dp)
+						.height(metrics.navTile.dp)
 						.clip(RoundedCornerShape(12.dp))
 						.background(Color(0xFF2196F3).copy(alpha = 0.25f))
 						.border(1.dp, Color(0xFF2196F3), RoundedCornerShape(12.dp))
@@ -2361,13 +2386,13 @@ fun CenteredAppLauncherSection(
 			} else {
 				Row(
 					verticalAlignment = Alignment.CenterVertically,
-					horizontalArrangement = Arrangement.spacedBy(10.dp)
+					horizontalArrangement = Arrangement.spacedBy(metrics.gap.dp)
 				) {
 					// [ 🚗 ] Vehicle Settings (Condução - CoffeeOS 3.0 style)
-					VehicleSettingsButton()
+					VehicleSettingsButton(metrics = metrics)
 
 					// [ 🏠 ] Home Button (CoffeeOS 3.0 style) → com.beantechs.applist
-					HomeButton(context = context)
+					HomeButton(context = context, metrics = metrics)
 				}
 			}
 		}
@@ -2399,6 +2424,11 @@ private fun BoxScope.BottomBarNewContent(
         barContext: Context
 ) {
         val isACEnabled = hvacPower == "1"
+        val isLargeBar = BottomBarState.barSize == BottomBarState.BarSize.LARGE.key
+        // Side groups only: the dock derives its own tile size from the number of apps.
+        val metrics = remember(isLargeBar) {
+                if (isLargeBar) largeV2Metrics(V2_PANE_CONTENT_WIDTH_DP, 0, false, false) else V2Metrics.NORMAL
+        }
 
         // Layout is absolute, like v1: from the driver temperature on, nothing moves when the left
         // navigation pane shows or hides. The strip the pane covers ([leftGapDp]) belongs to the left
@@ -2411,8 +2441,8 @@ private fun BoxScope.BottomBarNewContent(
                 animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
                 label = "transferProgress"
         )
-        val leftClusterWidth = (V2_SIDE_CLUSTER_WIDTH_DP + leftGapDp).dp
-        val rightClusterWidth = V2_SIDE_CLUSTER_WIDTH_DP.dp
+        val leftClusterWidth = (metrics.sideCluster + leftGapDp).dp
+        val rightClusterWidth = metrics.sideCluster.dp
 
         // Left cluster | fan | dock | volume | right cluster.
         // Both clusters have the same fixed width, so the dock stays exactly centred; fan and volume
@@ -2433,14 +2463,16 @@ private fun BoxScope.BottomBarNewContent(
                                 hasSecondaryApps = BottomBarState.hasAppsOnSecondaryDisplays,
                                 widthProgress = transferProgress,
                                 wideExtraDp = leftGapDp / 2f,
+                                metrics = metrics,
                                 scope = scope,
                                 context = barContext
                         )
 
-                        Spacer(modifier = Modifier.width(V2_LEFT_TILES_GAP_DP.dp))
+                        Spacer(modifier = Modifier.width(metrics.leftTilesGap.dp))
 
                         TempControlSection(
                                 label = "Motorista",
+                                metrics = metrics,
                                 temp = driverTemp,
                                 isEnabled = isACEnabled,
                                 sliderType = BottomBarState.SliderType.DRIVER_TEMP,
@@ -2458,10 +2490,11 @@ private fun BoxScope.BottomBarNewContent(
                                 }
                         )
 
-                        Spacer(modifier = Modifier.width(24.dp))
+                        Spacer(modifier = Modifier.width(metrics.seatGap.dp))
 
                         CoffeeOsSeatVentilationButton(
                                 isDriver = true,
+                                metrics = metrics,
                                 level = driverSeatVentilation,
                                 maxLevel = seatVentilationMaxLevel,
                                 onLevelChange = { nextLevel ->
@@ -2478,6 +2511,7 @@ private fun BoxScope.BottomBarNewContent(
                 // 2. Fan, centred between the left cluster and the dock
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         FanControlSection(
+                                metrics = metrics,
                                 speed = fanSpeed,
                                 isPowerOn = isACEnabled,
                                 sliderType = BottomBarState.SliderType.FAN,
@@ -2509,6 +2543,7 @@ private fun BoxScope.BottomBarNewContent(
                 // 3. Centre: app dock (Back, Launcher, projection, apps, Condução, Home)
                 CenteredAppLauncherSection(
                         contentWidthDp = contentWidthDp,
+                        isLargeBar = isLargeBar,
                         scope = scope,
                         context = barContext
                 )
@@ -2517,6 +2552,7 @@ private fun BoxScope.BottomBarNewContent(
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         VolumeControlSection(
                                 label = "Volume",
+                                metrics = metrics,
                                 volume = volume,
                                 sliderType = BottomBarState.SliderType.VOLUME,
                                 onVolumeChange = { newVol ->
@@ -2537,6 +2573,7 @@ private fun BoxScope.BottomBarNewContent(
                 ) {
                         CoffeeOsSeatVentilationButton(
                                 isDriver = false,
+                                metrics = metrics,
                                 level = passengerSeatVentilation,
                                 maxLevel = seatVentilationMaxLevel,
                                 onLevelChange = { nextLevel ->
@@ -2549,10 +2586,11 @@ private fun BoxScope.BottomBarNewContent(
                                 }
                         )
 
-                        Spacer(modifier = Modifier.width(24.dp))
+                        Spacer(modifier = Modifier.width(metrics.seatGap.dp))
 
                         TempControlSection(
                                 label = "Passageiro",
+                                metrics = metrics,
                                 temp = passTemp,
                                 isEnabled = isACEnabled,
                                 sliderType = BottomBarState.SliderType.PASS_TEMP,
@@ -2570,7 +2608,7 @@ private fun BoxScope.BottomBarNewContent(
                                 }
                         )
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(metrics.overrideGap.dp))
 
                         // Override Section
                         val isOverrideExpanded = BottomBarState.isOverrideMenuExpanded
@@ -2610,7 +2648,7 @@ private fun BoxScope.BottomBarNewContent(
                                 Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                                .size(36.dp)
+                                                .size(minOf(44f, 36f * metrics.iconScale).dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(overrideColor)
                                 ) {
@@ -2618,11 +2656,11 @@ private fun BoxScope.BottomBarNewContent(
                                                 Icons.Default.SwapVert,
                                                 contentDescription = "Override",
                                                 tint = if (isOverrideExpanded) Color(0xFF2196F3) else Color.White.copy(alpha = 0.7f),
-                                                modifier = Modifier.size(24.dp)
+                                                modifier = Modifier.size(24.dp * metrics.iconScale)
                                         )
                                 }
                         }
-                        Spacer(modifier = Modifier.width(82.dp))
+                        Spacer(modifier = Modifier.width(metrics.trailing.dp))
                 }
         }
 }
@@ -3034,6 +3072,7 @@ fun BottomBarContent() {
         // Punch only the AA rail hole in the black strip; keep the button Row at the same physical
         // gutter as when AA is off so weights/positions do not jump.
         val surfaceStartPad = with(density) { aaCutoutPx.toDp() }
+        val barHeight = BottomBarState.barHeightDp.dp
         val rowStartPad =
                 with(density) {
                         resolveBottomBarRowStartPadPx(leftGutterPx, aaCutoutPx).toDp()
@@ -3063,7 +3102,10 @@ fun BottomBarContent() {
         // Exception: when Android Auto owns display 0 we pad the Surface by the AA cutout only (not
         // the full gutter) so the rail icon stays visible without reflowing the buttons.
         Box(
-                modifier = Modifier.fillMaxWidth().height(60.dp),
+                modifier =
+                        Modifier.fillMaxWidth()
+                                .height(if (BottomBarState.isVisible) barHeight else 60.dp)
+                                .trackPopupTouches(),
                 contentAlignment = Alignment.BottomCenter
         ) {
                 if (BottomBarState.isVisible && !BottomBarState.isDashboardExpanded) {
@@ -3071,7 +3113,7 @@ fun BottomBarContent() {
                                 modifier =
                                         Modifier.fillMaxWidth()
                                                 .padding(start = surfaceStartPad)
-                                                .height(60.dp)
+                                                .height(barHeight)
                                                 // Swipe-down gesture: if user drags down > 20dp,
                                                 // hide the bar.
                                                 // Taps and small movements pass through to buttons
@@ -4811,6 +4853,7 @@ fun BottomBarMenus() {
         val dashboardExpanded = BottomBarState.isDashboardExpanded
 
         val isModern = BottomBarState.barVersion == BottomBarState.BarVersion.NEW.key
+        if (isModern) PopupIdleTimeout()
         val isFloatingProjOnly =
                 isModern &&
                         BottomBarState.isDockEditMode &&
@@ -4855,6 +4898,7 @@ fun BottomBarMenus() {
         Box(
                 modifier =
                         Modifier.fillMaxSize()
+                                .trackPopupTouches()
                                 .alpha(contentAlpha)
                                 .background(
                                         if (dashboardExpanded) Color(0xFF05070A)
@@ -4906,7 +4950,7 @@ fun BottomBarMenus() {
                 } else {
                         // We use a Box with fillMaxWidth to contain our menus at the bottom
                         Box(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 60.dp),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = BottomBarState.barHeightDp.dp),
                         ) {
                                 // Custom Vertical Slider Overlay. Deliberately outside the gutter
                                 // inset below: it positions itself from an absolute root coordinate
@@ -9316,8 +9360,9 @@ fun ClassicControlsSection(scope: CoroutineScope) {
 }
 
 @Composable
-fun TempControlSection(
+internal fun TempControlSection(
         label: String,
+        metrics: V2Metrics = V2Metrics.NORMAL,
         temp: String,
         isEnabled: Boolean,
         sliderType: BottomBarState.SliderType? = null,
@@ -9372,15 +9417,15 @@ fun TempControlSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
-                        .width(172.dp)
-                        .height(44.dp)
+                        .width(metrics.tempWidth.dp)
+                        .height(metrics.controlHeight.dp)
                         .alpha(alpha)
         ) {
                 // Left Chevron < (Decrease temp)
                 Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                                .size(width = 38.dp, height = 40.dp)
+                                .size(width = metrics.tempChevronWidth.dp, height = (metrics.controlHeight - 4f).dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(
                                         enabled = canInteract,
@@ -9395,7 +9440,7 @@ fun TempControlSection(
                                         }
                                 }
                 ) {
-                        Canvas(modifier = Modifier.size(18.dp)) {
+                        Canvas(modifier = Modifier.size(18.dp * metrics.iconScale)) {
                                 val strokeW = 2.dp.toPx()
                                 val path = Path().apply {
                                         moveTo(size.width * 0.65f, size.height * 0.15f)
@@ -9414,7 +9459,7 @@ fun TempControlSection(
                 Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                                .width(96.dp)
+                                .width(metrics.tempCenter.dp)
                                 .fillMaxHeight()
                                 .onGloballyPositioned { coordinates ->
                                         centerX = coordinates.positionInRoot().x + coordinates.size.width / 2f
@@ -9492,7 +9537,7 @@ fun TempControlSection(
                                         text = displayTemp,
                                         style = TextStyle(
                                                 fontFamily = Michroma,
-                                                fontSize = 23.sp,
+                                                fontSize = metrics.tempFont.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = if (isTempValid) tempColor else Color.White.copy(alpha = 0.4f)
                                         )
@@ -9502,7 +9547,7 @@ fun TempControlSection(
                                                 text = "\u2103",
                                                 style = TextStyle(
                                                         fontFamily = Michroma,
-                                                        fontSize = 14.sp,
+                                                        fontSize = metrics.tempUnitFont.sp,
                                                         fontWeight = FontWeight.Normal,
                                                         color = if (isTempValid) tempColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.35f)
                                                 ),
@@ -9516,7 +9561,7 @@ fun TempControlSection(
                 Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                                .size(width = 38.dp, height = 40.dp)
+                                .size(width = metrics.tempChevronWidth.dp, height = (metrics.controlHeight - 4f).dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(
                                         enabled = canInteract,
@@ -9531,7 +9576,7 @@ fun TempControlSection(
                                         }
                                 }
                 ) {
-                        Canvas(modifier = Modifier.size(18.dp)) {
+                        Canvas(modifier = Modifier.size(18.dp * metrics.iconScale)) {
                                 val strokeW = 2.dp.toPx()
                                 val path = Path().apply {
                                         moveTo(size.width * 0.35f, size.height * 0.15f)
@@ -9548,8 +9593,9 @@ fun TempControlSection(
         }
 }
 @Composable
-fun FanControlSection(
+internal fun FanControlSection(
         speed: Int,
+        metrics: V2Metrics = V2Metrics.NORMAL,
         isPowerOn: Boolean = true,
         sliderType: BottomBarState.SliderType? = BottomBarState.SliderType.FAN,
         onSpeedChange: (Int) -> Unit = {},
@@ -9600,8 +9646,8 @@ fun FanControlSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
-                        .width(88.dp)
-                        .height(44.dp)
+                        .width(metrics.fanSlot.dp)
+                        .height(metrics.controlHeight.dp)
                         .onGloballyPositioned { coords ->
                                 centerX = coords.positionInRoot().x + coords.size.width / 2f
                                 BottomBarState.fanButtonCenterX = centerX
@@ -9612,8 +9658,8 @@ fun FanControlSection(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                                 .dockPressScale(isCenterPressed)
-                                .width(88.dp)
-                                .height(44.dp)
+                                .width(metrics.fanSlot.dp)
+                                .height(metrics.controlHeight.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(centerBg)
                                 .pointerInput(Unit) {
@@ -9684,13 +9730,15 @@ fun FanControlSection(
                                         speed = speed,
                                         isPowerOn = isPowerOn,
                                         tint = fanTint,
-                                        kick = spinKick
+                                        kick = spinKick,
+                                        sizeScale = metrics.iconScale
                                 )
                                 FanLevelLabel(
                                         speed = speed,
                                         isPowerOn = isPowerOn,
                                         color = fanTint,
-                                        modifier = Modifier.align(Alignment.BottomEnd)
+                                        modifier = Modifier.align(Alignment.BottomEnd),
+                                        sizeScale = metrics.iconScale
                                 )
                         }
                 }
@@ -9700,8 +9748,9 @@ fun FanControlSection(
 
 
 @Composable
-fun VolumeControlSection(
+internal fun VolumeControlSection(
         label: String,
+        metrics: V2Metrics = V2Metrics.NORMAL,
         volume: Int,
         sliderType: BottomBarState.SliderType? = null,
         buttonWidth: androidx.compose.ui.unit.Dp = 48.dp,
@@ -9752,8 +9801,8 @@ fun VolumeControlSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
-                        .width(64.dp)
-                        .height(44.dp)
+                        .width(metrics.volumeWidth.dp)
+                        .height(metrics.controlHeight.dp)
                         .onGloballyPositioned { coordinates ->
                                 centerX = coordinates.positionInRoot().x + coordinates.size.width / 2f
                         }
@@ -9762,8 +9811,8 @@ fun VolumeControlSection(
                 Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                                .width(64.dp)
-                                .height(44.dp)
+                                .width(metrics.volumeWidth.dp)
+                                .height(metrics.controlHeight.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(centerBg)
                                 .pointerInput(Unit) {
@@ -9837,18 +9886,18 @@ fun VolumeControlSection(
                                         imageVector = if (volume == 0) Icons.Default.VolumeMute else Icons.Default.VolumeUp,
                                         contentDescription = "Volume",
                                         tint = if (isCenterPressed) Color(0xFF2196F3) else Color.White.copy(alpha = 0.88f),
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(28.dp * metrics.iconScale)
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text(
                                         text = if (volume == 0) "OFF" else volume.toString(),
                                         style = TextStyle(
                                                 fontFamily = Michroma,
-                                                fontSize = if (volume == 0) 8.sp else 10.5.sp,
+                                                fontSize = (if (volume == 0) 8.sp else 10.5.sp) * metrics.iconScale,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (isCenterPressed) Color(0xFF2196F3) else Color.White.copy(alpha = 0.90f)
                                         ),
-                                        modifier = Modifier.offset(y = 8.dp)
+                                        modifier = Modifier.offset(y = 8.dp * metrics.iconScale)
                                 )
                         }
                 }
@@ -10390,7 +10439,9 @@ fun OverrideMenuContent() {
         // Helper to auto-apply and save
         val updateSettings = { newOverscan: Int, newOffset: Int ->
                 val density = context.resources.displayMetrics.density
-                val overscanPx = (newOverscan * density).toInt()
+                val overscanPx =
+                        (BottomBarGeometry.effectiveOverscanDp(newOverscan, BottomBarState.barHeightDp) * density)
+                                .toInt()
 
                 // Apply immediately
                 br.com.redesurftank.havalshisuku.utils.ShizukuUtils.runCommandAndGetOutput(
@@ -10489,6 +10540,57 @@ fun OverrideMenuContent() {
                                                                         fontSize = 12.sp,
                                                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                                                 )
+                                                        }
+                                                }
+                                        }
+                                }
+                        }
+
+                        // Tamanho da barra (só v2)
+                        if (BottomBarState.barVersion == BottomBarState.BarVersion.NEW.key) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                                text = "Tamanho da Barra",
+                                                style = labelStyle.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 12.sp
+                                                )
+                                        )
+                                        Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                                BottomBarState.BarSize.entries.forEach { option ->
+                                                        val isSelected = BottomBarState.barSize == option.key
+                                                        Surface(
+                                                                onClick = {
+                                                                        prefs.edit()
+                                                                                .putString(
+                                                                                        SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
+                                                                                        option.key
+                                                                                )
+                                                                                .apply()
+                                                                        BottomBarState.barSize = option.key
+                                                                },
+                                                                modifier = Modifier.weight(1f),
+                                                                color = if (isSelected) Color(0xFF2196F3).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f),
+                                                                shape = RoundedCornerShape(8.dp),
+                                                                border = BorderStroke(
+                                                                        1.dp,
+                                                                        if (isSelected) Color(0xFF2196F3) else Color.Transparent
+                                                                )
+                                                        ) {
+                                                                Box(
+                                                                        contentAlignment = Alignment.Center,
+                                                                        modifier = Modifier.padding(vertical = 8.dp)
+                                                                ) {
+                                                                        Text(
+                                                                                text = option.label,
+                                                                                color = if (isSelected) Color.White else Color.Gray,
+                                                                                fontSize = 12.sp,
+                                                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                                                        )
+                                                                }
                                                         }
                                                 }
                                         }
