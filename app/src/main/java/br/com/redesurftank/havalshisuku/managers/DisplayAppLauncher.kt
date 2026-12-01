@@ -2827,8 +2827,8 @@ object DisplayAppLauncher {
             }
         }
         if (displayId == 0) {
-            // End at the bottom bar's top edge, not under it (the bar is 60 dp; the
-            // system overscan is only the 20 dp touch margin). The AA App patch
+            // End at the bottom bar's top edge, not under it (the bar is 60 dp, 90 in the
+            // large size; by default the system overscan is 40 dp less). The AA App patch
             // (v2.7) keeps this window height, so the projection ends here.
             val bar = br.com.redesurftank.havalshisuku.services.BottomBarService.occupiedHeightPx()
             if (bar in 1 until res.second) return intArrayOf(0, 0, res.first, res.second - bar)
@@ -8756,7 +8756,19 @@ object DisplayAppLauncher {
 
     private data class BarSettings(val overscan: Int, val yOffset: Int)
 
+    /**
+     * Overscan of a Display 0 app in px. Stored values refer to the standard 60 dp bar; while a
+     * taller bar is up, apps with an overscan give up the extra height too.
+     */
     private fun getOverscanForPackage(packageName: String): Int {
+        val stored = getStoredOverscanForPackage(packageName)
+        if (stored <= 0 || !BottomBarState.isVisible) return stored
+        val extraDp = BottomBarState.barHeightDp -
+            br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.STANDARD_HEIGHT_DP
+        return stored + (extraDp * App.getContext().resources.displayMetrics.density).toInt()
+    }
+
+    private fun getStoredOverscanForPackage(packageName: String): Int {
         val prefs = getPrefs()
         val density = App.getContext().resources.displayMetrics.density
 

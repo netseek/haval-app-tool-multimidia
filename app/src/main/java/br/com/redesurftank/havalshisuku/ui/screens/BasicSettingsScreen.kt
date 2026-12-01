@@ -37,6 +37,7 @@ import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import coil.compose.AsyncImage
 import br.com.redesurftank.havalshisuku.models.BottomBarState
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
+import br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
 import br.com.redesurftank.havalshisuku.models.SteeringWheelClimateCommandType
 import br.com.redesurftank.havalshisuku.models.SteeringWheelCustomActionType
 import br.com.redesurftank.havalshisuku.ui.components.AppColors
@@ -852,6 +853,14 @@ fun BasicSettingsTab() {
                                 SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
                                 BottomBarState.BarVersion.OLD.key
                         ) ?: BottomBarState.BarVersion.OLD.key
+                )
+        }
+        var bottomBarSize by remember {
+                mutableStateOf(
+                        prefs.getString(
+                                SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
+                                BottomBarState.BarSize.NORMAL.key
+                        ) ?: BottomBarState.BarSize.NORMAL.key
                 )
         }
         var showSwipeUpAppPicker by remember { mutableStateOf(false) }
@@ -2317,11 +2326,14 @@ fun BasicSettingsTab() {
                                                                                 )
                                                                         )
                                                                 val overscan =
-                                                                        prefs.getInt(
-                                                                                SharedPreferencesKeys
-                                                                                        .PERSISTENT_BOTTOM_BAR_OVERSCAN
-                                                                                        .key,
-                                                                                20
+                                                                        BottomBarGeometry.effectiveOverscanDp(
+                                                                                prefs.getInt(
+                                                                                        SharedPreferencesKeys
+                                                                                                .PERSISTENT_BOTTOM_BAR_OVERSCAN
+                                                                                                .key,
+                                                                                        20
+                                                                                ),
+                                                                                BottomBarGeometry.heightDpFromPrefs(prefs)
                                                                         )
                                                                 br.com.redesurftank.havalshisuku
                                                                         .utils.ShizukuUtils
@@ -2640,6 +2652,49 @@ fun BasicSettingsTab() {
                                                                                         12.dp
                                                                                 )
                                                                 )
+
+                                                                if (bottomBarVersion == BottomBarState.BarVersion.NEW.key) {
+                                                                        Text(
+                                                                                "Tamanho da barra",
+                                                                                color = Color.White,
+                                                                                fontSize = 14.sp
+                                                                        )
+                                                                        BottomBarState.BarSize.entries.forEach { option ->
+                                                                                val selected = bottomBarSize == option.key
+                                                                                Row(
+                                                                                        modifier =
+                                                                                                Modifier.fillMaxWidth()
+                                                                                                        .clickable {
+                                                                                                                bottomBarSize = option.key
+                                                                                                                prefs.edit()
+                                                                                                                        .putString(
+                                                                                                                                SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
+                                                                                                                                option.key
+                                                                                                                        )
+                                                                                                                        .apply()
+                                                                                                                BottomBarState.barSize = option.key
+                                                                                                        }
+                                                                                                        .padding(vertical = 6.dp),
+                                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                                ) {
+                                                                                        RadioButton(
+                                                                                                selected = selected,
+                                                                                                onClick = null,
+                                                                                                colors =
+                                                                                                        RadioButtonDefaults.colors(
+                                                                                                                selectedColor = AppColors.Primary,
+                                                                                                                unselectedColor = AppColors.TextSecondary
+                                                                                                        )
+                                                                                        )
+                                                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                                                        Column {
+                                                                                                Text(text = option.label, color = Color.White, fontSize = 14.sp)
+                                                                                                Text(text = option.description, color = Color.Gray, fontSize = 12.sp)
+                                                                                        }
+                                                                                }
+                                                                        }
+                                                                        Spacer(modifier = Modifier.height(12.dp))
+                                                                }
 
                                                                 // Swipe-up action
                                                                 Text(

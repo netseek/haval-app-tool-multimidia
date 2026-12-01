@@ -62,4 +62,53 @@ class BottomBarV2LayoutBudgetTest {
         val dock = estimateDockWidthDp(7, true, true, true)
         assertTrue(resolveLeftGroupClearanceDp(Float.MAX_VALUE, dock) >= V2_MIN_LEFT_CLEARANCE_DP)
     }
+
+    private fun largeClearance(tiles: Int, proj: Boolean, dynamic: Boolean, edit: Boolean, width: Float): Float {
+        val metrics = largeV2Metrics(width, tiles, proj, edit)
+        val dock = estimateDockWidthDp(tiles, proj, dynamic, edit, metrics)
+        return resolveLeftGroupClearanceDp(width, dock, metrics.leftGroup)
+    }
+
+    @Test
+    fun largeBar_everyAllowedDockFitsWithPaneShown() {
+        for (tiles in 0..7) {
+            assertTrue("$tiles", largeClearance(tiles, true, false, false, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
+        }
+        assertTrue(largeClearance(8, false, false, false, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
+        assertTrue(largeClearance(7, true, false, true, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
+        // Edit mode with the shortcut removed: 8 app slots plus its [+] slot.
+        assertTrue(largeClearance(8, true, false, true, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
+    }
+
+    @Test
+    fun largeBar_upToSixAppsAlsoFitTheDynamicSlot() {
+        for (tiles in 0..6) {
+            assertTrue("$tiles", largeClearance(tiles, true, true, false, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
+        }
+    }
+
+    @Test
+    fun largeBar_tilesAreBiggerThanStandardAndIndependentOfThePane() {
+        assertEquals(72f, largeV2Metrics(contentWidthWithPane, 3, true, false).appTile, 0f)
+        assertEquals(60f, largeV2Metrics(contentWidthWithPane, 7, true, false).appTile, 0f)
+        for (tiles in 0..8) {
+            assertEquals(
+                largeV2Metrics(contentWidthWithPane, tiles, true, false),
+                largeV2Metrics(contentWidthPaneHidden, tiles, true, false)
+            )
+        }
+    }
+
+    @Test
+    fun sideClusters_matchTheirParts() {
+        for (m in listOf(V2Metrics.NORMAL, largeV2Metrics(contentWidthWithPane, 5, true, false))) {
+            assertEquals(m.sideCluster, 108f + m.leftTilesGap + m.tempWidth + m.seatGap + m.seatWidth, 0.01f)
+            assertEquals(
+                m.sideCluster,
+                m.seatWidth + m.seatGap + m.tempWidth + m.overrideGap + 44f + m.trailing,
+                0.01f
+            )
+            assertEquals(m.tempWidth, m.tempCenter + 2 * m.tempChevronWidth, 0.01f)
+        }
+    }
 }

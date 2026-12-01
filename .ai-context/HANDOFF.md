@@ -447,3 +447,24 @@ stream published as available (-> 1). Not checked: a MAPA widget on screen (-> 2
 Native frost under the TBT card over the AA/CarPlay map: `ClusterCardFrost` (+ frostSource() in both map
 hosts, projector wiring), design in tbt-host-card.md §10. Build ok, 1049 unit tests with the 11 known failures.
 Not installed; the car's session today is Android Auto, which exercises the transform path.
+CLUSTER_SHOW_NAVIGATION controla curva a curva e mapa no D3. v10: AaClusterDemandPolicy (+teste),
+AndroidAutoClusterController, TelasScreen, SharedPreferencesKeys, ThemeBridgeImpl (comentário),
+HvacPanelSuppressor (reconcile). CarPlay: worktree haval-carplay-nav-toggle. Nada commitado; sem
+carro nem validação visual. v10: assembleDebug ok; 817 testes, 1 falha pré-existente (CRLF).
+Próximo: instalar e testar no carro; juntar a parte CarPlay quando integration/carplay-v10 entrar.
+
+## Barra inferior v2 "Grande" (90 px) e timeout de popups — 01/12/2026
+
+Pref `bottomBarSize` (normal/large, padrão normal), só v2; em Configurações e no painel ⇅ da barra,
+aplicada ao vivo. Altura e overscan em `utils/BottomBarGeometry.kt`: valores salvos seguem relativos à
+barra de 60; a Grande soma 30 uma vez (depois do 3x de apps restaurados). Barra oculta mantém a faixa
+de toque de 40. Tamanhos do layout em `V2Metrics`/`largeV2Metrics`; tile do app 72→56 conforme a quantidade.
+Popups de ventilação/A-C, modos e HUDs de temperatura/volume fecham após 5 s sem toque (`PopupIdleTimeout`);
+os HUDs continuam saindo 1 s após soltar.
+Arquivos: BottomBarService, BottomBarUI, BottomBarV2Components, BottomBarState, SharedPreferencesKeys,
+BasicSettingsScreen, DisplayAppLauncher, StealthModeManager, BottomBarBootReceiver + testes.
+Riscos / conferir no carro: AA D0 em 1920x630 (toques, achatamento 12,5%), CarPlay D0 (30 px a mais sob a
+barra), Impulse Home, YouTube, ocultar/mostrar a barra; app com override redimensionado pelo Impulse pode
+guardar a faixa extra ao ocultar (comportamento que já existia com o overscan salvo).
+Comandos: :app:assembleDebug, :app:testDebugUnitTest (825, 1 falha pré-existente CRLF),
+BottomBarRenderTest no emulador (5 ok). Sem teste no carro.

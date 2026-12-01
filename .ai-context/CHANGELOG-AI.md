@@ -116,3 +116,10 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Helper announces the alternate display and altScreen, and observes its stream; loader shim instead of an
   APK patch; manual mount script with rollback. Off-process tests on the car: 0 failures. No Impulse build
   change, no Gradle run (native and docs only).
+- Mapa AA no D3 e curva a curva seguem CLUSTER_SHOW_NAVIGATION; linha movida para o card "Exibição do cluster".
+- Parte CarPlay em branch separada. v10: 817 testes, 1 falha pré-existente (CRLF). Sem teste no carro.
+
+## 2026-12-01 — Barra v2 Grande e timeout de popups
+
+- Opção de tamanho da barra v2 (60/90 px) com overscan derivado; popups fecham após 5 s sem toque.
+- Validação: assembleDebug ok; 825 testes, 1 falha pré-existente (CRLF); 5 testes no emulador com renders. Sem carro.

@@ -55,6 +55,7 @@ import br.com.redesurftank.havalshisuku.ui.components.BottomBarMenus
 import br.com.redesurftank.havalshisuku.ui.components.isAndroidAutoShownOnMainDisplay
 import br.com.redesurftank.havalshisuku.ui.components.resolveBottomBarTouchableLeftPx
 import br.com.redesurftank.havalshisuku.ui.theme.HavalShisukuTheme
+import br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
 import br.com.redesurftank.havalshisuku.utils.ShizukuUtils
 import com.beantechs.mediacenter.core_common.data.MediaInfo
 import com.google.gson.Gson
@@ -231,7 +232,6 @@ class BottomBarService : LifecycleService() {
                     // "com.beantechs.mediacenter"
                     )
 
-    private val BOTTOM_BAR_BASE_HEIGHT_DP = 60f
     private val REFERENCE_OVERSCAN = 20
     private val MAX_HOLD_CORRECTIONS = 4
     private val HOLD_SETTLE_MS = 250L
@@ -541,6 +541,11 @@ class BottomBarService : LifecycleService() {
                         SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
                         BottomBarState.BarVersion.OLD.key
                 ) ?: BottomBarState.BarVersion.OLD.key
+        BottomBarState.barSize =
+                prefs.getString(
+                        SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
+                        BottomBarState.BarSize.NORMAL.key
+                ) ?: BottomBarState.BarSize.NORMAL.key
         BottomBarState.isProjectionShortcutEnabled =
                 prefs.getBoolean(
                         SharedPreferencesKeys.BOTTOM_BAR_SHOW_PROJECTION_SHORTCUT.key,
@@ -559,6 +564,7 @@ class BottomBarService : LifecycleService() {
         observeMenuState()
         observeDashboardActivityState()
         observeVisibility()
+        observeBarHeight()
         observeMediaButtonOwnership()
         observeAutoHide()
         observeResourceOverlay()
@@ -1011,6 +1017,11 @@ class BottomBarService : LifecycleService() {
                                                     SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
                                                     BottomBarState.BarVersion.OLD.key
                                             ) ?: BottomBarState.BarVersion.OLD.key
+                                    BottomBarState.barSize =
+                                            prefs.getString(
+                                                    SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
+                                                    BottomBarState.BarSize.NORMAL.key
+                                            ) ?: BottomBarState.BarSize.NORMAL.key
                                     BottomBarState.isProjectionShortcutEnabled =
                                             prefs.getBoolean(
                                                     SharedPreferencesKeys.BOTTOM_BAR_SHOW_PROJECTION_SHORTCUT.key,
@@ -3643,10 +3654,8 @@ class BottomBarService : LifecycleService() {
         }
 
         val isRestored = lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
-        val multiplier = if (isRestored) 3.0f else 1.0f
-
         val overscanValueRaw = settings.overscan
-        val overscanValuePx = (overscanValueRaw.toFloat() * density * multiplier).toInt()
+        val overscanValuePx = effectiveOverscanPx(overscanValueRaw, isRestored)
         val yOffsetPx = (settings.yOffset * density).toInt()
 
         Log.w(
@@ -3716,6 +3725,38 @@ class BottomBarService : LifecycleService() {
                 kotlinx.coroutines.delay(1000)
                 composeView?.requestLayout()
                 menuComposeView?.requestLayout()
+            }
+        }
+    }
+
+    private fun standardBarHeightPx(): Int =
+            (BottomBarGeometry.STANDARD_HEIGHT_DP * resources.displayMetrics.density).toInt()
+
+    private fun barHeightPx(): Int =
+            (BottomBarState.barHeightDp * resources.displayMetrics.density).toInt()
+
+    private fun effectiveOverscanPx(storedDp: Int, restored: Boolean): Int =
+            (BottomBarGeometry.effectiveOverscanDp(storedDp, BottomBarState.barHeightDp, restored) *
+                            resources.displayMetrics.density)
+                    .toInt()
+
+    /** Applies a bar size (or version) change live: window, overscan and the apps fitted to the bar. */
+    private fun observeBarHeight() {
+        lifecycleScope.launch {
+            var appliedDp = BottomBarState.barHeightDp // showBottomBar already used this one
+            snapshotFlow { BottomBarState.barHeightDp }.collectLatest { heightDp ->
+                if (heightDp == appliedDp) return@collectLatest
+                appliedDp = heightDp
+                Log.w("BottomBarService", "[BAR_SIZE] height=${heightDp}dp")
+                updateBarVisibility(BottomBarState.isVisible)
+                composeView?.requestLayout()
+                menuComposeView?.requestLayout()
+                if (!BottomBarState.isVisible) return@collectLatest
+                delay(300)
+                br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
+                        .reapplyDisplay0BoundsForOverscanAsync()
+                br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
+                        .fitAndroidAutoAboveBottomBarAsync("bar_size")
             }
         }
     }
@@ -3914,13 +3955,11 @@ class BottomBarService : LifecycleService() {
 
                 val isRestored =
                         lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
-                val multiplier = if (isRestored) 3.0f else 1.0f
-
-                val overscanValuePx = (settings.overscan.toFloat() * density * multiplier).toInt()
+                val overscanValuePx = effectiveOverscanPx(settings.overscan, isRestored)
                 val yOffsetPx = (settings.yOffset * density).toInt()
 
                 withContext(Dispatchers.Main) {
-                    lp.height = (60 * density).toInt()
+                    lp.height = barHeightPx()
                     lp.y = 0
                 }
                 overscanCmd = arrayOf("wm", "overscan", "0,0,0,$overscanValuePx")
@@ -3934,9 +3973,10 @@ class BottomBarService : LifecycleService() {
                     BottomBarState.activeSliderType = null
                     BottomBarState.activeSwipeHud = null
                 }
-                // Trigger zone - keep 40dp (20dp on screen) area touchable
+                // Trigger zone - keep 40dp (20dp on screen) area touchable. Always the standard
+                // height: a large bar must not widen the strip it keeps while hidden.
                 withContext(Dispatchers.Main) {
-                    lp.height = (60 * density).toInt()
+                    lp.height = standardBarHeightPx()
                     lp.y = -(20 * density).toInt()
                 }
                 overscanCmd = arrayOf("wm", "overscan", "0,0,0,0")
@@ -4030,7 +4070,7 @@ class BottomBarService : LifecycleService() {
                         .also { it.setupForService() }
 
         val density = resources.displayMetrics.density
-        val barHeight = (BOTTOM_BAR_BASE_HEIGHT_DP * density).toInt()
+        val barHeight = barHeightPx()
 
         val layoutType =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -4155,7 +4195,7 @@ class BottomBarService : LifecycleService() {
                                     BarSettings(overscan = storedDefault, yOffset = 0)
                                 }
 
-                val overscanValuePx = (settings.overscan * density).toInt()
+                val overscanValuePx = effectiveOverscanPx(settings.overscan, restored = false)
                 val yOffsetPx = (settings.yOffset * density).toInt()
 
                 val lp = params
@@ -4242,7 +4282,7 @@ class BottomBarService : LifecycleService() {
                                     val screenHeight = displayMetrics.heightPixels
                                     val btnHeightPx = (60 * density).toInt()
                                     val btnWidthPx = (340 * density).toInt()
-                                    val barHeightPx = (60 * density).toInt()
+                                    val barHeightPx = barHeightPx()
                                     val centerX = if (BottomBarState.projectionSlotCenterX > 0f) {
                                         BottomBarState.projectionSlotCenterX.toInt()
                                     } else {
@@ -4260,11 +4300,13 @@ class BottomBarService : LifecycleService() {
                                         "TouchRegion[BAR] empty while dashboard is expanded"
                                 )
                             } else {
-                                // Bar window is 60dp tall
-                                val windowHeight = (60 * density).toInt()
+                                // Bar window: the configured height, or the standard one while hidden
+                                val windowHeight =
+                                        if (BottomBarState.isVisible) barHeightPx()
+                                        else standardBarHeightPx()
                                 val topHandleHeight = (15 * density).toInt()
                                 val hiddenTriggerHeight = (40 * density).toInt()
-                                val visibleBarTouchHeight = (80 * density).toInt()
+                                val visibleBarTouchHeight = windowHeight + (20 * density).toInt()
 
                                 Log.d(
                                         "BottomBarService",
@@ -4292,7 +4334,7 @@ class BottomBarService : LifecycleService() {
                                         )
 
                                 if (BottomBarState.isVisible) {
-                                    // Main Bar touchable area - full width, bottom 80dp
+                                    // Main Bar touchable area - full width, bar height + 20dp
                                     region.union(
                                             Rect(
                                                     left,
@@ -4675,7 +4717,7 @@ class BottomBarService : LifecycleService() {
         fun occupiedHeightPx(): Int {
             val service = instance ?: return 0
             if (!BottomBarState.isVisible) return 0
-            return (service.BOTTOM_BAR_BASE_HEIGHT_DP * service.resources.displayMetrics.density).toInt()
+            return service.barHeightPx()
         }
 
         fun requestBarRestoreAfterExternalFocus(packageName: String?, reason: String) {

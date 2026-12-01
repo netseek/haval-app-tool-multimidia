@@ -76,6 +76,25 @@ object BottomBarState {
 
     var barVersion by mutableStateOf(BarVersion.OLD.key)
 
+    /** Height of the v2 bar. Independent of [BarVersion]; the classic bar ignores it. */
+    enum class BarSize(val key: String, val label: String, val description: String) {
+        NORMAL("normal", "Normal", "Altura padrão (60 px)"),
+        LARGE("large", "Grande", "Altura 1,5x (90 px), com ícones e áreas de toque maiores")
+    }
+
+    var barSize by mutableStateOf(BarSize.NORMAL.key)
+
+    /** Current height of the bar, in dp. Snapshot state: reading it in composition tracks changes. */
+    val barHeightDp: Int
+        get() = br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.heightDp(barVersion, barSize)
+
+    /**
+     * Touch activity on the bar or on one of its popups, for the popup inactivity timeout: bumped when
+     * a finger goes down and when the last one lifts; [popupFingerDown] holds the timeout meanwhile.
+     */
+    var popupTouchTick by mutableStateOf(0)
+    var popupFingerDown by mutableStateOf(false)
+
     data class SwipeHudData(
         val type: SliderType,
         val title: String,
