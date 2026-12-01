@@ -417,3 +417,10 @@ Owner report: CarPlay grey/partial on D0 after coming back to it, and the dock s
 CarPlay is in the background. Written, not installed: the helper asks for a main-screen key frame after each
 CarPlayScreenInit (300/1000/2500 ms), and the dock follows CarPlayNavigationMonitor's session. Not checked in
 the car: the hook on libCarPlayAPI (run the jni smoke before installing), and whether the key frame cures it.
+
+### Update 2026-12-01 20:05
+
+Installed 19:55 (5c751c39): hook on CarPlayScreenInit active in CarPlay (jni smoke passed). Three reopens on D0
+asked for key frames (rc=0); the one captured (19:58) was clean, and the picture ends at y=660 (inset 41). Not
+exhaustive. Found: the update reload dropped a connected iPhone; fixed in cbf46949, not installed. Cherry-picked
+the AVM session's 4a1c7c58 (hub MAPA widget from CarPlay): reviewed, unit tests only, never on a car.
