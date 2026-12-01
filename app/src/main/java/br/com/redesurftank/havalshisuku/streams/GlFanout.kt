@@ -91,6 +91,16 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     private val mapMatrix = FloatArray(16)
     private var onMapFrame: (() -> Unit)? = null
 
+    // Map source 2: CarPlay's cluster stream (CarPlayHubMap). Subscribers only, never display 3.
+    private var cpTex = 0
+    private var cpInput: SurfaceTexture? = null
+    private var cpFrames = 0L
+    private var cpW = 0
+    private var cpH = 0
+    private val cpMatrix = FloatArray(16)
+    /** Subscribers of the map are drawn from CarPlay. */
+    private var cpActive = false
+
     @Volatile var ready = false
         private set
     private val readyLatch = CountDownLatch(1)
@@ -139,7 +149,11 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     }
 
     private fun hasFrame(stream: String) =
-        if (stream == StreamProtocol.STREAM_CAMERA) cameraTex != 0 && cameraW > 0 else mapFrames > 0
+        when {
+            stream == StreamProtocol.STREAM_CAMERA -> cameraTex != 0 && cameraW > 0
+            cpActive -> cpFrames > 0
+            else -> mapFrames > 0
+        }
 
     // ── Camera ───────────────────────────────────────────────────────────────
 
@@ -251,6 +265,64 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         }
     }
 
+    // ── CarPlay's map ────────────────────────────────────────────────────────
+
+    fun setCarPlayMap(on: Boolean) {
+        handler.post { cpActive = on }
+    }
+
+    /** The texture CarPlay's second decoder writes into. Null if GL is not up. */
+    fun createCarPlayInput(width: Int, height: Int): SurfaceTexture? {
+        val result = AtomicReference<SurfaceTexture?>()
+        val done = CountDownLatch(1)
+        handler.post {
+            try {
+                if (!ready || cpInput != null || !makeIdleCurrent()) return@post
+                cpTex = newTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
+                val st = SurfaceTexture(cpTex)
+                st.setDefaultBufferSize(width, height)
+                st.setOnFrameAvailableListener({ drainCarPlay(it) }, handler)
+                cpInput = st
+                cpFrames = 0
+                cpW = width
+                cpH = height
+                result.set(st)
+            } finally {
+                done.countDown()
+            }
+        }
+        done.await(2, TimeUnit.SECONDS)
+        return result.get()
+    }
+
+    fun releaseCarPlayInput(st: SurfaceTexture, surface: Surface) {
+        handler.post {
+            runCatching { surface.release() }
+            runCatching { st.release() }
+            if (cpInput !== st) return@post
+            cpInput = null
+            cpFrames = 0
+            if (cpTex != 0 && makeIdleCurrent()) GLES20.glDeleteTextures(1, intArrayOf(cpTex), 0)
+            cpTex = 0
+        }
+    }
+
+    private fun drainCarPlay(st: SurfaceTexture) {
+        if (st !== cpInput || !ready || !makeIdleCurrent()) return
+        try {
+            st.updateTexImage()
+            st.getTransformMatrix(cpMatrix)
+        } catch (t: RuntimeException) {
+            Log.w(TAG, "CarPlay map frame dropped", t)
+            return
+        }
+        cpFrames++
+        if (!cpActive) return
+        for (out in outputs.values.toList()) {
+            if (out.stream == StreamProtocol.STREAM_MAP) draw(out, force = false)
+        }
+    }
+
     private fun drainMap() {
         val st = mapInput ?: return
         if (!ready || !makeIdleCurrent()) return
@@ -264,6 +336,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         mapFrames++
         onMapFrame?.invoke()
         for (local in locals.values.toList()) drawLocal(local)
+        if (cpActive) return
         for (out in outputs.values.toList()) {
             if (out.stream == StreamProtocol.STREAM_MAP) draw(out, force = false)
         }
@@ -316,6 +389,11 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
             fillQuad(x0, 0f, x1, cameraH.toFloat(), cameraW.toFloat(), cameraH.toFloat(), ow, oh,
                 contain = false, flipV = false)
             drawQuad(program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+        } else if (cpActive) {
+            // The phone draws the car at the centre of its safe area; a centred crop keeps it.
+            fillQuad(0f, 0f, cpW.toFloat(), cpH.toFloat(), cpW.toFloat(), cpH.toFloat(), ow, oh,
+                contain = false, flipV = true)
+            drawQuad(programOes, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cpTex, cpMatrix)
         } else {
             // The band the phone actually draws, left of Google's guidance card, centred on the
             // vehicle (x≈785, see AaClusterVideoHost.VEHICLE_CENTER_SHIFT).

@@ -17,6 +17,7 @@ import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.models.ServiceManagerEventType
 import br.com.redesurftank.havalshisuku.navigation.CarPlayClusterStreamProtocol
+import br.com.redesurftank.havalshisuku.streams.CarPlayHubMap
 import java.io.DataInputStream
 import java.io.OutputStream
 import java.lang.ref.WeakReference
@@ -112,7 +113,9 @@ object CarPlayClusterVideoHost {
                     }
                     CarPlayClusterStreamProtocol.TYPE_FRAME -> if (header.length > 8) {
                         frames++
-                        decoder?.feed(payload, 8, header.length - 8, CarPlayClusterStreamProtocol.int64(payload, 0))
+                        val at = CarPlayClusterStreamProtocol.int64(payload, 0)
+                        CarPlayHubMap.feed(payload, 8, header.length - 8, at) // first: feed() rewrites payload
+                        decoder?.feed(payload, 8, header.length - 8, at)
                     }
                     CarPlayClusterStreamProtocol.TYPE_STOP -> {
                         event("stream_stop", "frames" to frames)
@@ -132,10 +135,11 @@ object CarPlayClusterVideoHost {
     private fun onConfig(next: CarPlayClusterStreamProtocol.Config?) {
         if (next != null && next.sameAs(config)) return
         config = next
+        CarPlayHubMap.onConfig(next)
         main.post { syncDecoder(restart = true) }
     }
 
-    private fun requestKeyFrame() {
+    fun requestKeyFrame() {
         writer.execute {
             runCatching {
                 val out: OutputStream = client?.outputStream ?: return@runCatching

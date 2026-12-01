@@ -108,30 +108,55 @@ object ImpulseStreams {
 
     fun mapDemand(): Boolean = mapSubscribers.get() > 0
 
+    private val mapDemandListeners = CopyOnWriteArrayList<() -> Unit>()
+    fun addMapDemandListener(l: () -> Unit) = mapDemandListeners.add(l)
+
+    private fun mapDemandChanged() {
+        AndroidAutoClusterController.onMapDemandChanged()
+        mapDemandListeners.forEach { runCatching { it() } }
+    }
+
     fun mapSubscriberAdded() {
-        if (mapSubscribers.incrementAndGet() == 1) AndroidAutoClusterController.onMapDemandChanged()
+        if (mapSubscribers.incrementAndGet() == 1) mapDemandChanged()
     }
 
     fun mapSubscriberRemoved() {
         if (mapSubscribers.decrementAndGet() <= 0) {
             mapSubscribers.set(0)
-            AndroidAutoClusterController.onMapDemandChanged()
+            mapDemandChanged()
         }
     }
 
     /** From the cluster controller: AA could send the map now (linked, guiding, tee on). */
     fun onMapAvailability(available: Boolean) {
-        val current = state(StreamProtocol.STREAM_MAP)
-        if (!available) setState(StreamProtocol.STREAM_MAP, StreamProtocol.STATE_UNAVAILABLE)
-        else if (current != StreamProtocol.STATE_LIVE) setState(StreamProtocol.STREAM_MAP, StreamProtocol.STATE_AVAILABLE)
+        if (!available) aaMap = StreamProtocol.STATE_UNAVAILABLE
+        else if (aaMap != StreamProtocol.STATE_LIVE) aaMap = StreamProtocol.STATE_AVAILABLE
+        publishMap()
     }
 
     /** From the cluster controller: frames are (not) flowing into the tee. */
     fun onMapStreaming(streaming: Boolean, available: Boolean) {
-        setState(StreamProtocol.STREAM_MAP, when {
+        aaMap = when {
             streaming -> StreamProtocol.STATE_LIVE
             available -> StreamProtocol.STATE_AVAILABLE
             else -> StreamProtocol.STATE_UNAVAILABLE
-        })
+        }
+        publishMap()
+    }
+
+    /** From [CarPlayHubMap]: what CarPlay can give the widgets. */
+    fun onCarPlayMap(state: Int) {
+        carPlayMap = state
+        publishMap()
+    }
+
+    @Volatile private var aaMap = StreamProtocol.STATE_UNAVAILABLE
+    @Volatile private var carPlayMap = StreamProtocol.STATE_UNAVAILABLE
+
+    /** One map stream, two sources. Only one can own navigation, so the better state is its state. */
+    @Synchronized
+    private fun publishMap() {
+        fanout.setCarPlayMap(carPlayMap > aaMap)
+        setState(StreamProtocol.STREAM_MAP, maxOf(aaMap, carPlayMap))
     }
 }

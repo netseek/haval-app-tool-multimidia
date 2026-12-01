@@ -79,6 +79,11 @@ class CarPlayClusterDecoder(
         }
     }
 
+    /** The caller dropped a frame: nothing until the next key frame can be decoded. */
+    fun skipToKey() {
+        waitKey = true
+    }
+
     private fun requestKey() {
         lastKeyRequestMs = SystemClock.elapsedRealtime()
         requestKeyFrame()
