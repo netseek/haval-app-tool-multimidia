@@ -195,3 +195,11 @@ Layout: the D3 map gets Android Auto's dark side fades and a safe area between t
 top and bottom). The main screen (D0) declares a safe area above Impulse's bottom bar (60 px) when the bar
 setting is on: the phone keeps icons and cards above it; video size and touch do not change. The main safe
 area is variant 0 of the ladder; variant 1 is the same without it. The phone's answer to it is not known yet.
+
+### Stage 4 result (car, 2026-12-01)
+
+Installed 19:23, rebooted 19:29: mounted at app start + 9 s, one host reload, helper in the new host, start
+counter cleared. iPhone connected 19:40: variant 0 accepted at once, map live 5.3 s after the session, fades
+and safe area as Android Auto's. Main screen: the phone keeps its UI above the safe line and draws black
+below it, and switches its UI from 3x to 2x (smaller text). The CarPlay app's view on D0 is 1920x700 for a
+1920x720 video (SurfaceFlinger), so the 60 px bar is 41 video lines; with 60 the picture ended at y=641.

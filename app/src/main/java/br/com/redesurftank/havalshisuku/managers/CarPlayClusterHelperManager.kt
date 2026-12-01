@@ -19,6 +19,10 @@ object CarPlayClusterHelperManager {
     private const val SCRIPT = "carplay-cluster-mount.sh"
     private val LIBRARIES = listOf("libcarplay_jni.so", "libimpulse_cp_cluster.so")
     private const val BOTTOM_BAR_DP = 60
+    /** The phone's main video, and the CarPlay app's view it is drawn into on D0 (measured 2026-12-01). */
+    private const val MAIN_VIDEO_HEIGHT = 720
+    private const val MAIN_VIEW_HEIGHT = 700
+    private const val D0_HEIGHT = 720
     /** The map's safe area on D3: between the side fades, inside the top and bottom bars. */
     internal const val SAFE_SIDE = 520
     internal const val SAFE_BAR = 62
@@ -68,7 +72,13 @@ object CarPlayClusterHelperManager {
     private fun mainSafeBottom(context: Context): Int {
         val bar = context.getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
             .getBoolean(SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR.key, false)
-        return if (bar) (BOTTOM_BAR_DP * context.resources.displayMetrics.density).toInt() else 0
+        return if (bar) videoInset((BOTTOM_BAR_DP * context.resources.displayMetrics.density).toInt()) else 0
+    }
+
+    /** Screen pixels under the bar, as video pixels: the view squeezes 720 video lines into 700. */
+    internal fun videoInset(barPx: Int): Int {
+        val visible = Math.round((D0_HEIGHT - barPx) * MAIN_VIDEO_HEIGHT / MAIN_VIEW_HEIGHT.toFloat())
+        return (MAIN_VIDEO_HEIGHT - visible).coerceIn(0, 300)
     }
 
     internal fun config(mainSafeBottom: Int): String = """

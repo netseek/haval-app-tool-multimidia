@@ -36,6 +36,12 @@ class CarPlayClusterHelperAssetsTest {
         assertTrue('\r' !in script)
     }
 
+    @Test fun barHeightBecomesVideoLines() {
+        assertEquals(41, CarPlayClusterHelperManager.videoInset(60))
+        assertEquals(0, CarPlayClusterHelperManager.videoInset(20)) // the view already ends there
+        assertEquals(0, CarPlayClusterHelperManager.videoInset(0))
+    }
+
     @Test fun configCarriesTheInsets() {
         val config = CarPlayClusterHelperManager.config(60)
         assertTrue("main_safe_bottom=60\n" in config)

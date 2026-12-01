@@ -404,3 +404,9 @@ tests 1043, the 11 known Windows-only failures. Next: stage 4 (mount at boot), d
 Off-process helper tests on the car: 0 real failures (main safe area, map safe area, ladder, crash guard). Installed
 19:23 (parked): Impulse mounted the helper itself (CPCL_MOUNTED), replaced the idle host once, hooks installed, the
 start counter cleared after 20 s. Pending: a head-unit reboot (boot mount), an iPhone session (fades, safe areas, D0).
+
+### Update 2026-12-01 19:55
+
+Boot mount proven (reboot 19:29). Map live with AA fades and safe area; main safe area accepted. Fixed in the
+tree, not installed: inset 41 instead of 60 (view 700 for 720 lines); the live config on the car was set to 41.
+Open: owner's choice on the smaller 2x CarPlay UI, drive test, AA handover, card changes.
