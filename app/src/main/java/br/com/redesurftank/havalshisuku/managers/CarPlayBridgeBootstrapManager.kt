@@ -32,7 +32,8 @@ object CarPlayBridgeBootstrapManager {
     private const val TAG = "CarPlayBridgeBoot"
     private const val ENABLED = "carplayBridgeAutomaticEnabled"
     /** "Mapa do CarPlay no cluster": on by default, like Android Auto's "Mapa no cluster" (owner, 2026-11-22). */
-    const val AUTOMATIC_DEFAULT = true
+    /** Off: the cluster map comes from the in-process helper (CarPlayClusterHelperManager). */
+    const val AUTOMATIC_DEFAULT = false
     private const val INPUT = "/data/local/tmp/impulse-carplay-input"
     private const val GATE = "persist.haval.carplay.experimental_cold_hook"
     private const val SERVICE_MD5 = "b61f0e4d63535a2ef447be559211697b"

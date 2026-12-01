@@ -28,8 +28,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * decodes it and draws it under the theme, above the native masks, like [AaClusterVideoHost] does for
  * Android Auto. Whether it is wanted is CarPlayClusterController's decision.
  *
- * The phone streams 1920x720, the panel's own size, so there is no crop or shift. The visible window is
- * the same as Android Auto's map.
+ * The phone streams 1920x720, the panel's own size, so there is no crop or shift. The visible window and
+ * the dark side fades (the map sits behind the theme's panels) are Android Auto's; the stream's safe area
+ * (CarPlayClusterHelperManager) keeps the car and the labels between them.
  */
 object CarPlayClusterVideoHost {
     private const val TAG = "CarPlayClusterVideo"
@@ -46,6 +47,7 @@ object CarPlayClusterVideoHost {
     private var aboveRef: WeakReference<View>? = null
     private var layer: AaClusterVideoHost.MapLayer? = null
     private var textureView: TextureView? = null
+    private var rightFade: View? = null
     private var surface: Surface? = null
     private var wanted = false
     private var nativeCardShown = false
@@ -209,6 +211,7 @@ object CarPlayClusterVideoHost {
         layer?.let { parent?.removeView(it) } // destroys the texture: the listener stops the decoder
         layer = null
         textureView = null
+        rightFade = null
         parentRef = null
         aboveRef = null
     }
@@ -269,6 +272,8 @@ object CarPlayClusterVideoHost {
         val clip = Rect(bounds[0], bounds[1], bounds[2], bounds[3])
         if (view.clipBounds != clip) view.clipBounds = clip
         layer?.setEdgeFade(if (nativeCardShown) clip.right else -1)
+        // On the native card the map already stops before the right panel.
+        rightFade?.visibility = if (nativeCardShown) View.GONE else View.VISIBLE
     }
 
     private fun create(parent: FrameLayout): AaClusterVideoHost.MapLayer {
@@ -282,6 +287,12 @@ object CarPlayClusterVideoHost {
             layoutParams = FrameLayout.LayoutParams(match, match)
             alpha = 0f
             addView(texture)
+            val black = 0xFF000000.toInt()
+            addView(AaClusterVideoHost.fade(parent.context, 0, AaClusterVideoHost.LEFT_FADE_WIDTH,
+                intArrayOf(black, black, 0)).apply { visibility = View.VISIBLE })
+            rightFade = AaClusterVideoHost.fade(parent.context, AaClusterVideoHost.RIGHT_FADE_LEFT,
+                AaClusterVideoHost.PANEL_WIDTH - AaClusterVideoHost.RIGHT_FADE_LEFT, intArrayOf(0, black, black))
+                .also { addView(it) }
         }
         textureView = texture
         layer = created

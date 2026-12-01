@@ -181,3 +181,17 @@ implementation; not reproduced here). The integration step must `touch -r` the s
   small dex-level edit like the gate16 experiment.
 - Regression contract (docs/carplay-cluster-regression-contract.md, Regra 30) pins the service MD5:
   every new APK needs the contract, `verify_regression_lock.py` and the bridge `SERVICE_MD5` updated.
+
+## Stage 4 (written 2026-12-01, not on the car yet): the mount at boot
+
+No early mount is needed. CarPlayPatchManager replaces the CarPlay host once per boot for its own patch;
+`CarPlayClusterHelperManager` mounts the library folder right before that, so the new host loads the helper.
+The libraries ship in `assets/carplay_cluster` (built by `scripts/carplay-cluster-helper/build.sh`, checked
+against the sources by a unit test). `carplay-cluster-mount.sh` mounts only when the five OEM libraries have
+the known sha256, and never restarts a process. Crash guard: three hosts in a row that die within 20 s with the
+helper leave it off until the next boot. It is skipped while the Frida bridge is on (default now off).
+
+Layout: the D3 map gets Android Auto's dark side fades and a safe area between them (520 px sides, 62 px
+top and bottom). The main screen (D0) declares a safe area above Impulse's bottom bar (60 px) when the bar
+setting is on: the phone keeps icons and cards above it; video size and touch do not change. The main safe
+area is variant 0 of the ladder; variant 1 is the same without it. The phone's answer to it is not known yet.

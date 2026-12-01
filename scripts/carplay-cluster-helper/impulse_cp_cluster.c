@@ -94,14 +94,17 @@ static void report(const char* fmt, ...) {
 
 static struct {
     long stage, advertise, profile, width_mm, height_mm, fps, show_ui_ms, capture_bytes;
+    long safe_left, safe_top, safe_right, safe_bottom;  // insets of the cluster map's safe area, 1920x720 px
+    long main_safe_bottom;                              // px of the main screen under Impulse's bottom bar
     int initial_url;
     char uuid[64];
     char url[128];
-} cfg = { 0, 1, 0, 292, 110, 30, 0, 0, 0, "b0c5e7d2-6f1a-4c39-8e24-91d7a3f05c68", "" };
+} cfg = { 0, 1, 0, 292, 110, 30, 0, 0, 0, 0, 0, 0, 0, 0, "b0c5e7d2-6f1a-4c39-8e24-91d7a3f05c68", "" };
 
 // What is offered to the phone, in the order tried. A refused variant is never tried again in this process.
-static const struct profile { uint32_t width, height; int view_areas; } profiles[] = {
-    { 1920, 720, 1 }, { 1920, 720, 0 }, { 1280, 720, 1 }, { 1280, 720, 0 },
+// main_areas: the main display also declares a safe area above the bottom bar.
+static const struct profile { uint32_t width, height; int view_areas, main_areas; } profiles[] = {
+    { 1920, 720, 1, 1 }, { 1920, 720, 1, 0 }, { 1920, 720, 0, 0 }, { 1280, 720, 1, 0 },
 };
 #define PROFILE_COUNT ((int)(sizeof profiles / sizeof profiles[0]))
 
@@ -120,6 +123,11 @@ static void config_line(char* line) {
     else if (!strcmp(line, "fps")) cfg.fps = number;
     else if (!strcmp(line, "show_ui_ms")) cfg.show_ui_ms = number;
     else if (!strcmp(line, "capture_bytes")) cfg.capture_bytes = number;
+    else if (!strcmp(line, "safe_left")) cfg.safe_left = number;
+    else if (!strcmp(line, "safe_top")) cfg.safe_top = number;
+    else if (!strcmp(line, "safe_right")) cfg.safe_right = number;
+    else if (!strcmp(line, "safe_bottom")) cfg.safe_bottom = number;
+    else if (!strcmp(line, "main_safe_bottom")) cfg.main_safe_bottom = number;
     else if (!strcmp(line, "initial_url")) cfg.initial_url = number != 0;
     else if (!strcmp(line, "url")) snprintf(cfg.url, sizeof cfg.url, "%s", value);
     else if (!strcmp(line, "uuid")) snprintf(cfg.uuid, sizeof cfg.uuid, "%s", value);
@@ -131,6 +139,9 @@ static int config_load(void) {
     char line[256];
     while (fgets(line, sizeof line, f)) config_line(line);
     fclose(f);
+    if (cfg.safe_left < 0 || cfg.safe_right < 0 || cfg.safe_left + cfg.safe_right > 1600 || cfg.safe_top < 0 ||
+        cfg.safe_bottom < 0 || cfg.safe_top + cfg.safe_bottom > 500 || cfg.main_safe_bottom < 0 ||
+        cfg.main_safe_bottom > 300) return 0;
     return cfg.profile >= 0 && cfg.profile < PROFILE_COUNT && cfg.width_mm > 0 && cfg.width_mm < 2000 && cfg.height_mm > 0 && cfg.height_mm < 2000 &&
         cfg.fps >= 1 && cfg.fps <= 60 && cfg.uuid[0];
 }
@@ -154,6 +165,8 @@ static struct {
     CFRef (*retain)(CFRef);
     void (*release)(CFRef);
     CFRef (*dict_get)(CFRef, CFRef);
+    int64_t (*dict_int)(CFRef, CFRef, int32_t*);
+    void (*dict_set)(void*, CFRef, CFRef);
     unsigned long (*dict_type)(void);
     const void* array_callbacks;
     int32_t (*add_alt_areas)(void**, CFRef, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t initial_area,
@@ -173,6 +186,7 @@ static struct {
 } oem;
 
 static CFRef cf_uuid, cf_url, cf_alt_screen, cf_view_areas, cf_features, cf_alt_urls;
+static CFRef cf_width, cf_height, cf_initial_area, cf_adjacent;
 
 static int oem_resolve(void* stack, void* airplay, void* core) {
     struct { void** out; void* lib; const char* name; } need[] = {
@@ -188,6 +202,8 @@ static int oem_resolve(void* stack, void* airplay, void* core) {
         { (void**)&oem.retain, core, "CFRetain" },
         { (void**)&oem.release, core, "CFRelease" },
         { (void**)&oem.dict_get, core, "CFDictionaryGetValue" },
+        { (void**)&oem.dict_int, core, "CFDictionaryGetInt64" },
+        { (void**)&oem.dict_set, core, "CFDictionarySetValue" },
         { (void**)&oem.dict_type, core, "CFDictionaryGetTypeID" },
         { (void**)&oem.array_callbacks, core, "kCFLArrayCallBacksCFLTypes" },
         { (void**)&oem.add_alt, airplay, "AirPlayInfoArrayAddAltScreenDisplay" },
@@ -263,6 +279,7 @@ static CFRef on_enabled_features(CFRef value, int32_t* err) {
     char text[200];
     cf_describe(value, text, sizeof text);
     CFRef session = *oem.session;
+    config_load();  // Impulse may have rewritten the insets since the last session
     pthread_mutex_lock(&offer_lock);
     if (offer.listed) offer_refused_locked("no main screen after the display was listed");
     int profile = offer.profile;
@@ -288,6 +305,36 @@ static CFRef on_enabled_features(CFRef value, int32_t* err) {
     return value;
 }
 
+// Gives the OEM's main display one view area whose safe area ends above the bottom bar: the phone keeps its
+// icons and cards there and still draws the map behind the bar. Video size and touch stay as they are.
+static void main_safe_area(void* main) {
+    int32_t err = 0;
+    int64_t width = oem.dict_int(main, cf_width, &err), height = oem.dict_int(main, cf_height, &err);
+    if (cfg.main_safe_bottom <= 0 || width < 320 || width > 4096 || height <= cfg.main_safe_bottom + 200 ||
+        height > 4096 || oem.dict_get(main, cf_view_areas)) {
+        report("main display %lldx%lld: safe area not set (bottom=%ld)", (long long)width, (long long)height,
+            cfg.main_safe_bottom);
+        return;
+    }
+    const struct view_area area = { (uint32_t)height, (uint32_t)width, 0, 0, 0 };
+    struct view_area safe = area;
+    safe.height -= (uint32_t)cfg.main_safe_bottom;
+    const uint32_t adjacent = 0;
+    void* built = NULL;  // the OEM builder makes the view-area entries; only those are copied over
+    int32_t rc = oem.add_alt_areas(&built, cf_uuid, 30, area.width, area.height, 1, 1, 0, 0, &adjacent, 1, &area,
+        &safe, NULL, NULL, 0, NULL);
+    CFRef source = !rc && built && oem.array_count(built) == 1 ? oem.array_get(built, 0) : NULL;
+    int copied = 0;
+    const CFRef keys[] = { cf_view_areas, cf_initial_area, cf_adjacent };
+    for (size_t i = 0; source && i < sizeof keys / sizeof keys[0]; i++) {
+        CFRef item = oem.dict_get(source, keys[i]);
+        if (item) { oem.dict_set(main, keys[i], item); copied++; }
+    }
+    if (built) oem.release(built);
+    report("main display %lldx%lld: safe height %u, rc=%d copied=%d", (long long)width, (long long)height, safe.height,
+        rc, copied);
+}
+
 static void on_displays(CFRef value) {
     if (!value || oem.type_id(value) != oem.array_type()) {
         report("displays: OEM returned %s, not touched", value ? "a non-array" : "nothing");
@@ -302,6 +349,11 @@ static void on_displays(CFRef value) {
     long before = oem.array_count(value);
     if (!add) { report("displays: count=%ld, not added (feature not enabled in this session)", before); return; }
 
+    if (profiles[profile].main_areas && before == 1) {
+        CFRef main = oem.array_get(value, 0);
+        if (main && oem.type_id(main) == oem.dict_type()) main_safe_area((void*)main);
+    }
+
     // The OEM handler builds this array on every call, so appending to it changes no shared state.
     const struct profile* p = &profiles[profile];
     void* array = (void*)value;
@@ -309,9 +361,16 @@ static void on_displays(CFRef value) {
     int32_t rc;
     if (p->view_areas) {
         const struct view_area area = { p->height, p->width, 0, 0, 0 };
+        struct view_area safe = area;
+        if (p->width == 1920 && p->height == 720) {
+            safe.x = (uint32_t)cfg.safe_left;
+            safe.y = (uint32_t)cfg.safe_top;
+            safe.width -= (uint32_t)(cfg.safe_left + cfg.safe_right);
+            safe.height -= (uint32_t)(cfg.safe_top + cfg.safe_bottom);
+        }
         const uint32_t adjacent = 0;
         rc = oem.add_alt_areas(&array, cf_uuid, (uint32_t)cfg.fps, p->width, p->height, (uint32_t)cfg.width_mm,
-            (uint32_t)cfg.height_mm, 0, 0, &adjacent, 1, &area, &area, NULL, NULL, 0, url);
+            (uint32_t)cfg.height_mm, 0, 0, &adjacent, 1, &area, &safe, NULL, NULL, 0, url);
     } else {
         rc = oem.add_alt(&array, cf_uuid, (uint32_t)cfg.fps, p->width, p->height, (uint32_t)cfg.width_mm,
             (uint32_t)cfg.height_mm, NULL, NULL, 0, url);
@@ -875,8 +934,12 @@ static void install(void) {
     cf_view_areas = oem.string_create(NULL, "viewAreas", CF_UTF8);
     cf_features = oem.string_create(NULL, "features", CF_UTF8);
     cf_alt_urls = oem.string_create(NULL, "altScreenURLs", CF_UTF8);
+    cf_width = oem.string_create(NULL, "widthPixels", CF_UTF8);
+    cf_height = oem.string_create(NULL, "heightPixels", CF_UTF8);
+    cf_initial_area = oem.string_create(NULL, "initialViewArea", CF_UTF8);
+    cf_adjacent = oem.string_create(NULL, "adjacentViewAreas", CF_UTF8);
     offer.profile = (int)cfg.profile;
-    if (!cf_uuid || !cf_alt_screen || !cf_view_areas || !cf_features || !cf_alt_urls || (cfg.url[0] && !cf_url)) { report("string creation failed"); return; }
+    if (!cf_width || !cf_height || !cf_initial_area || !cf_adjacent || !cf_uuid || !cf_alt_screen || !cf_view_areas || !cf_features || !cf_alt_urls || (cfg.url[0] && !cf_url)) { report("string creation failed"); return; }
 
     // Streams first: an advertised display must never reach the OEM decoder.
     oem_video = *table;
@@ -908,11 +971,46 @@ static void install(void) {
         cfg.height_mm, cfg.fps, cfg.uuid, cfg.url, cfg.initial_url, cfg.show_ui_ms, cfg.capture_bytes, logs);
 }
 
+// Three hosts in a row that did not live 20 s with the helper: stay out until the next boot (the mount script
+// removes the counter). The helper shares the CarPlay host's process, so a fault here would keep CarPlay down.
+#define STARTS IMPULSE_DIR "/starts"
+#define MAX_STARTS 3
+
+static void starts_write(int value) {
+    int fd = open(STARTS, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+    if (fd < 0) return;
+    char digit = (char)('0' + value);
+    ssize_t ignored = write(fd, &digit, 1);
+    (void)ignored;
+    close(fd);
+}
+
+static void* healthy_thread(void* arg) {
+    (void)arg;
+    sleep(20);
+    starts_write(0);
+    return NULL;
+}
+
+static int starts_allowed(void) {
+    char digit = '0';
+    int fd = open(STARTS, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) { if (read(fd, &digit, 1) != 1) digit = '0'; close(fd); }
+    int count = digit >= '0' && digit <= '9' ? digit - '0' : 0;
+    if (count >= MAX_STARTS) return 0;
+    starts_write(count + 1);
+    pthread_t thread;
+    if (!pthread_create(&thread, NULL, healthy_thread, NULL)) pthread_detach(thread);
+    return 1;
+}
+
 __attribute__((constructor)) static void impulse_cp_cluster_init(void) {
     if (access(FLAG, F_OK) != 0) return;  // inert: no flag, no report, no change
     mkdir(IMPULSE_DIR, 0777);
     status_fd = open(STATUS, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0666);
     int valid = config_load();
     report("loaded stage=%ld uid=%d config=%s", cfg.stage, (int)getuid(), valid ? "ok" : "invalid");
-    if (valid) install();
+    if (!valid) return;
+    if (!starts_allowed()) { report("off until the next boot: the last hosts died early"); return; }
+    install();
 }

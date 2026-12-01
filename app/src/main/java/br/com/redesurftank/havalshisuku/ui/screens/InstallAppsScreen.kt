@@ -685,6 +685,8 @@ fun InstallAppsTab() {
                                                                 .CarPlayClusterController.setMapEnabled(enabled)
                                                         // The old bridge goes off with the map, never on again from here.
                                                         if (!enabled) CarPlayBridgeBootstrapManager.setAutomaticEnabled(context, false)
+                                                        br.com.redesurftank.havalshisuku.managers
+                                                                .CarPlayClusterHelperManager.settingChanged()
                                                     }
                                                 }
                                         )

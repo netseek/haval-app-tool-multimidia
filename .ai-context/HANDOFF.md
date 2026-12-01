@@ -389,3 +389,12 @@ Installed 20:51 (parked): Impulse with CarPlayClusterVideoHost + helper stage 3 
 removes it). Live 21:03:58 with an iPhone and Apple Maps. Fixed: avcC/key-frame restart loop. In the tree but
 not on the car: a main-screen restart inside a healthy session no longer counts as a short session. Unit
 tests 1043, the 11 known Windows-only failures. Next: stage 4 (mount at boot), drive test, AA handover.
+
+## CarPlay cluster helper stage 4, map layout, D0 safe area — 2026-12-01 (integration/carplay-v10, local)
+
+- Files: CarPlayClusterHelperManager, assets/carplay_cluster (2 libs, script, SHA256SUMS), build.sh, helper
+  (safe areas, crash guard), CarPlayPatchManager hooks, CarPlayClusterVideoHost fades, bridge default off.
+- Validation: assembleDebug; 1046 unit tests, the 11 known Windows-only failures; Python guards 57/16
+  POSIX-only (same as before). NOT on the car: helper off-process tests, boot mount, fades, D0 safe area.
+- The car rebooted after 2026-11-30 21:10 (IP .155), so the manual mount is gone. The AVM session asked for
+  ~15 min of car time; only the owner frees the car.

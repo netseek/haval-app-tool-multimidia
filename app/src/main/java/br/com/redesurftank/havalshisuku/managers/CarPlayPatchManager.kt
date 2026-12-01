@@ -268,6 +268,7 @@ object CarPlayPatchManager {
     fun removeMounts(): Boolean {
         try {
             Log.i(TAG, "Removing CarPlay HVAC focus mounts...")
+            CarPlayClusterHelperManager.unmount("remove_mounts")
             sh("umount -l '$SYSTEM_APP_PATH' 2>/dev/null || true")
             sh("umount -l '$SYSTEM_SERVICE_PATH' 2>/dev/null || true")
             sh("[ -d '$SYSTEM_APP_OAT' ] && umount -l '$SYSTEM_APP_OAT' 2>/dev/null || true")
@@ -301,6 +302,8 @@ object CarPlayPatchManager {
 
         try {
             var mountChanged = false
+            // Before the host reload below, so the new host loads the cluster helper too.
+            val helperChanged = CarPlayClusterHelperManager.mountIfWanted("ensure_mounted")
             val bundledPatchInstall = ensureBundledPatchesInstalled(App.getContext())
             if (!bundledPatchInstall.success) {
                 Log.e(TAG, "Skipping CarPlay HVAC focus auto-mount because bundled patch install failed")
@@ -324,6 +327,10 @@ object CarPlayPatchManager {
 
             if (mountChanged) {
                 reloadCarPlayProcessesAfterPatchMount("AUTO_MOUNT_AFTER_BOOT")
+            } else if (helperChanged &&
+                !br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.isSessionActive()) {
+                // Impulse was updated: an idle host is replaced now, one in use at the next boot.
+                reloadCarPlayProcessesAfterPatchMount("CLUSTER_HELPER_UPDATED")
             }
         } catch (e: Exception) {
             Log.e(TAG, "CarPlay auto-mount failed", e)

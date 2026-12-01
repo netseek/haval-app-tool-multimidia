@@ -33,7 +33,7 @@ import java.lang.ref.WeakReference
 object AaClusterVideoHost {
     private const val TAG = "AaClusterVideo"
     val DEFAULT_MAP_BOUNDS = intArrayOf(0, 62, 1920, 658)
-    private const val PANEL_WIDTH = 1920
+    internal const val PANEL_WIDTH = 1920
     private const val PANEL_HEIGHT = 720
     /** Same 70% line apps on D3 clear while the native card or a warning is up. */
     private const val NATIVE_CARD_LEFT = (PANEL_WIDTH * 0.7f).toInt()
@@ -41,7 +41,7 @@ object AaClusterVideoHost {
     @Volatile private var nativeCardShown = false
 
     /** Edge fades over the map (under the theme): hide Google's guidance card and logo. */
-    private const val RIGHT_FADE_LEFT = 1400
+    internal const val RIGHT_FADE_LEFT = 1400
     /**
      * Google offsets its map focus left of its right-edge card: the vehicle sits at
      * x≈785 of the 1920 band, not 960. Shift the stream right so the vehicle is
@@ -49,7 +49,7 @@ object AaClusterVideoHost {
      * strip falls under the opaque part of the left fade.
      */
     private const val VEHICLE_CENTER_SHIFT = 175
-    private const val LEFT_FADE_WIDTH = 520
+    internal const val LEFT_FADE_WIDTH = 520
     private var rightFade: View? = null
     private var leftFade: View? = null
 
@@ -426,7 +426,7 @@ object AaClusterVideoHost {
         }
     }
 
-    private fun fade(context: Context, left: Int, width: Int, colors: IntArray) =
+    internal fun fade(context: Context, left: Int, width: Int, colors: IntArray) =
         View(context).apply {
             layoutParams = FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.MATCH_PARENT).apply {
                 leftMargin = left
