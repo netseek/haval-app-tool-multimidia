@@ -27,6 +27,7 @@ object CarPlayPatchManager {
     private const val APP_LIST_PACKAGE = "com.beantechs.applist"
     private const val SYSTEM_UI_REFRESH_OVERLAY = "com.android.systemui.theme.dark"
     private const val PROCESS_RELOAD_GRACE_MS = 500L
+    private const val HELPER_SESSION_SETTLE_MS = 15_000L
     private const val PROCESS_RESTART_TIMEOUT_MS = 3_000L
     private const val PROCESS_RESTART_POLL_MS = 100L
     private const val OEM_CLIENT_REFRESH_SETTLE_MS = 1_000L
@@ -327,14 +328,29 @@ object CarPlayPatchManager {
 
             if (mountChanged) {
                 reloadCarPlayProcessesAfterPatchMount("AUTO_MOUNT_AFTER_BOOT")
-            } else if (helperChanged &&
-                !br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.isSessionActive()) {
-                // Impulse was updated: an idle host is replaced now, one in use at the next boot.
-                reloadCarPlayProcessesAfterPatchMount("CLUSTER_HELPER_UPDATED")
+            } else if (helperChanged) {
+                reloadIdleHostForHelper()
             }
         } catch (e: Exception) {
             Log.e(TAG, "CarPlay auto-mount failed", e)
         }
+    }
+
+    /**
+     * Impulse was updated: an idle host is replaced now, one in use at the next boot. Right after its own
+     * restart Impulse does not know the session yet and dropped a connected iPhone (car 12-01 19:55), so
+     * this waits until the session has been reported.
+     */
+    private fun reloadIdleHostForHelper() {
+        Thread({
+            runCatching {
+                Thread.sleep(HELPER_SESSION_SETTLE_MS)
+                val active = br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.isSessionActive()
+                ClusterPersistentEventLogger.log("carplay_cluster_helper",
+                    mapOf("kind" to "host_update", "sessionActive" to active))
+                if (!active) reloadCarPlayProcessesAfterPatchMount("CLUSTER_HELPER_UPDATED")
+            }.onFailure { Log.e(TAG, "Helper host update failed", it) }
+        }, "carplay-helper-host-update").apply { isDaemon = true; start() }
     }
 
     private fun reloadCarPlayProcessesAfterPatchMount(reason: String) {
