@@ -424,3 +424,9 @@ Installed 19:55 (5c751c39): hook on CarPlayScreenInit active in CarPlay (jni smo
 asked for key frames (rc=0); the one captured (19:58) was clean, and the picture ends at y=660 (inset 41). Not
 exhaustive. Found: the update reload dropped a connected iPhone; fixed in cbf46949, not installed. Cherry-picked
 the AVM session's 4a1c7c58 (hub MAPA widget from CarPlay): reviewed, unit tests only, never on a car.
+
+### Update 2026-12-01 20:12
+
+Installed 20:08:50 (1eb35b30 tree: cbf46949 + hub map 643875bd). CarPlay host kept (pid 19263, session active), D3
+map live 10 s after Impulse restarted, dock shows CarPlay with Home in front, map also on card 1 graphs. Hub map
+stream published as available (-> 1). Not checked: a MAPA widget on screen (-> 2), driving, AA handover.
