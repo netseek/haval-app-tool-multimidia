@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>Comparador de cobertura de radares</title>
+    <link rel="stylesheet" href="style.css">
+    <script defer src="osm-recuts.js"></script>
+    <script defer src="comparison.js"></script>
+    <script defer src="view.js"></script>
+</head>
+<body>
+    <header>
+        <h1>Comparador de cobertura de radares</h1>
+        <p>Compare cadastros por distância. A proximidade de dois pontos requer conferência em campo.</p>
+    </header>
+    <main>
+        <section class="controls" aria-label="Opções de comparação">
+            <label>Recorte <select id="region"><option value="df">Brasília (DF)</option><option value="sp">São Paulo (município)</option></select></label>
+            <label>Referência <select id="reference"></select></label>
+            <label>Tolerância <select id="tolerance"><option value="20">20 m</option><option value="30" selected>30 m</option><option value="50">50 m</option><option value="100">100 m</option></select></label>
+            <label>Grupo <select id="group"><option value="all">Todos</option></select></label>
+        </section>
+        <details class="imports">
+            <summary>Carregar arquivos de outras bases</summary>
+            <p>Selecione CSVs do recorte atual. Para arquivos que abrangem outras regiões, carregue também o limite local em GeoJSON.</p>
+            <div class="import-fields">
+                <label>MapaRadar <input id="maparadar" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+                <label>SCDB <input id="scdb" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+                <label>Limite geográfico (opcional) <input id="boundary" type="file" accept=".geojson,.json,application/json"></label>
+            </div>
+            <button type="button" id="clear">Limpar importações deste recorte</button>
+        </details>
+        <p id="status" role="status"></p>
+        <section class="results" aria-label="Resultados">
+            <div class="map">
+                <div class="map-controls">
+                    <button id="fit" type="button">Enquadrar</button>
+                    <button id="zoom-in" type="button" aria-label="Ampliar">+</button>
+                    <button id="zoom-out" type="button" aria-label="Reduzir">−</button>
+                    <span id="legend"></span>
+                </div>
+                <canvas id="map" aria-label="Mapa de cadastros por coordenadas"></canvas>
+                <p class="map-help">Arraste para mover, role para ampliar ou selecione um ponto para ver os vizinhos.</p>
+            </div>
+            <div class="summary">
+                <h2>Cobertura</h2>
+                <dl id="counts"></dl>
+                <label>Cadastro da referência <select id="selection"><option>Selecione no mapa</option></select></label>
+                <div id="detail" aria-live="polite"></div>
+            </div>
+        </section>
+    </main>
+    <footer>Dados OSM © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a></footer>
+</body>
+</html>
