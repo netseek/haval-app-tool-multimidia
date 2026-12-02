@@ -6,6 +6,7 @@ import android.util.Log
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.experimental.CarPlayCleanMapCoordinator
 import br.com.redesurftank.havalshisuku.managers.CarPlayBridgeBootstrapManager
+import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
 import br.com.redesurftank.havalshisuku.managers.NavigationOwnership
 import br.com.redesurftank.havalshisuku.managers.NavigationSource
 import br.com.redesurftank.havalshisuku.models.BottomBarState
@@ -79,13 +80,14 @@ object CarPlayClusterController {
         settingChanged()
     }
 
-    /** "Mapa no cluster" in the CarPlay card changed. */
+    /** "Mapa no cluster" in the CarPlay card, or the cluster navigation switch in Telas, changed. */
     fun settingChanged() {
         main.post { reconcile("setting") }
     }
 
     private fun inputs() = CarPlayMapDemandPolicy.Inputs(
-        settingOn = isMapEnabled(),
+        // Both switches: CarPlay's own "Mapa no cluster" and Telas' navigation on the cluster.
+        settingOn = isMapEnabled() && AndroidAutoClusterController.navigationShownOnTheme(),
         requested = clusterRequested.get(),
         sessionActive = CarPlayNavigationMonitor.isSessionActive(),
         navigating = CarPlayNavigationMonitor.navigationActive,

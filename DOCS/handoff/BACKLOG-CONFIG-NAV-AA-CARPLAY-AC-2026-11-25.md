@@ -192,3 +192,10 @@ precisa dizer isso.
   confirmar que o app de A/C continua desativado; desligar a opção e confirmar a
   volta; entrar e sair do modo revisão; viewer com e sem licença (4a).
 - Item 2: trajeto no AA com Minimalist e com Default; CarPlay separado.
+
+## Follow-up on v10 — 2026-12-02
+
+- CarPlay's cluster map now also requires the Telas switch: `settingOn = isMapEnabled() && AndroidAutoClusterController.navigationShownOnTheme()`. The Telas switch calls `CarPlayClusterController.settingChanged()`.
+- There is now one switch, in "Exibição do cluster". The TbtCardSection header switch (a duplicate from the CarPlay merge) is gone. The card follows the pref through a SharedPreferences listener, so its layout controls enable and disable with the switch.
+- Validation: `:app:assembleDebug` passed. `:app:testDebugUnitTest` ran 1061 tests with 14 failures, all pre-existing (CarPlayBootstrapRoot, CarPlayResidentProof, CarPlaySafetyPublicationGate, SteeringWheelNativeConfigSourceContract). Not tested on the car.
+- feature/cluster-nav-toggle-carplay and its worktree haval-carplay-nav-toggle are superseded by v10.

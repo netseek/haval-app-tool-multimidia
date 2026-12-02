@@ -1136,6 +1136,7 @@ fun TelasTab() {
                                     showClusterNavigation = next
                                     prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, next) }
                                     br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.onNavigationSettingChanged()
+                                    br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController.settingChanged()
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -1338,9 +1339,9 @@ fun TelasTab() {
                     HorizontalDivider(color = ImpTokens.TrackOff)
                     Spacer(Modifier.height(16.dp))
 
-                // Card de navegação no cluster (owner, 2026-11-22): the switch is the existing
-                // CLUSTER_SHOW_NAVIGATION (every theme); position, size and style drive Impulse's
-                // own card on themes with <TurnByTurn owner="host"/>. docs/architecture/tbt-host-card.md
+                // Card de navegação no cluster (owner, 2026-11-22): position, size and style of
+                // Impulse's own card on themes with <TurnByTurn owner="host"/>. Its on/off is the
+                // switch in "Exibição do cluster" above. docs/architecture/tbt-host-card.md
                 val activeThemeFolder = remember(selectedTheme) {
                     prefs.getString(SharedPreferencesKeys.ACTIVE_CUSTOM_THEME.key, "") ?: ""
                 }

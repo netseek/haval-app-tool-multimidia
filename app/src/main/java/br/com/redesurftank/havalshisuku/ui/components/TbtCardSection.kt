@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,9 +56,10 @@ import br.com.redesurftank.havalshisuku.projectors.TbtHostCardSettings
 import kotlin.math.roundToInt
 
 /**
- * Telas: the cluster's turn-by-turn card (docs/architecture/tbt-host-card.md). The switch is the
- * existing CLUSTER_SHOW_NAVIGATION and works on every theme; position, size and style apply to
- * Impulse's own card, on themes that declare `<TurnByTurn owner="host"/>`.
+ * Telas: the cluster's turn-by-turn card (docs/architecture/tbt-host-card.md). Its on/off is the
+ * CLUSTER_SHOW_NAVIGATION switch in the "Exibição do cluster" card (owner, 2026-12-02: one switch);
+ * position, size and style here apply to Impulse's own card, on themes that declare
+ * `<TurnByTurn owner="host"/>`.
  */
 @Composable
 fun TbtCardSection(
@@ -70,43 +72,19 @@ fun TbtCardSection(
     val context = LocalContext.current
     var settings by remember { mutableStateOf(TbtHostCardSettings.read(prefs)) }
     fun reload() { settings = TbtHostCardSettings.read(prefs) }
+    // The switch lives in another card; follow it so the layout controls enable/disable with it.
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key) reload()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val owner = TbtHostCardPolicy.resolveOwner(themeTurnByTurn, isLegacySport)
     val hostDraws = owner == TbtOwner.HOST
     val layoutEnabled = enabled && settings.enabled && hostDraws
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .background(ImpTokens.TrackOff, RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled) {
-                    val next = !settings.enabled
-                    prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, next) }
-                    AndroidAutoClusterController.onNavigationSettingChanged()
-                    reload()
-                }
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Card de navegação no cluster", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "Curva a curva do Android Auto e do CarPlay. O HUD e o radar não mudam.",
-                    color = ImpTokens.TextSecondary,
-                    fontSize = 12.sp
-                )
-            }
-            Switch(
-                checked = settings.enabled,
-                enabled = enabled,
-                onCheckedChange = null,
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
-                modifier = Modifier.padding(start = 16.dp, end = 8.dp)
-            )
-        }
-
         Text(
             when (owner) {
                 TbtOwner.HOST -> "Este tema usa o card do Impulse: ajuste posição, tamanho e estilo abaixo."
