@@ -42,6 +42,7 @@ data class RadarCamera(
         get() = if (directionBasis != DirectionBasis.LEGACY) directionBasis else when (source) {
             Source.OSM -> DirectionBasis.OSM_ORIENTATION
             Source.ANTT -> DirectionBasis.ANTT_INFERRED
+            Source.MAPARADAR -> DirectionBasis.TRAFFIC
         }
 
     /** An orientation alone cannot rule out an approach from either direction. */
@@ -59,7 +60,8 @@ data class RadarCamera(
         /** OpenStreetMap `highway=speed_camera` (ODbL). */
         OSM("o"),
         /** ANTT "Dados dos Radares", federal concession highways (CC-BY). */
-        ANTT("a");
+        ANTT("a"),
+        MAPARADAR("m");
 
         companion object {
             fun fromCode(code: String): Source? = entries.firstOrNull { it.code == code }
