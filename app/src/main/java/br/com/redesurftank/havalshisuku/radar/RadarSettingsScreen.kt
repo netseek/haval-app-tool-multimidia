@@ -64,12 +64,15 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
 
     // The update runs on its own thread for up to a few minutes: refresh the figures meanwhile.
     LaunchedEffect(Unit) {
+        RadarManager.ensureDatabaseLoaded()
         while (true) {
             val prefs = RadarSettings.prefs()
             status = RadarRepository.status
             updating = RadarUpdater.running
             lastUpdate = prefs.getLong(SharedPreferencesKeys.RADAR_LAST_UPDATE_MS.key, 0L)
-            lastError = prefs.getString(SharedPreferencesKeys.RADAR_LAST_ERROR.key, "").orEmpty()
+            lastError = prefs.getString(SharedPreferencesKeys.RADAR_LAST_ERROR.key, "").orEmpty().ifBlank {
+                if (status == null && RadarManager.databaseLoadError) "Não foi possível preparar as bases de radar." else ""
+            }
             delay(1_500)
         }
     }

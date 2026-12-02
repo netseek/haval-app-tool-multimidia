@@ -89,3 +89,7 @@ Os filtros **HUD só acima do limite** e **Painel só acima do limite** são ind
 - Radar novo sem geometria usa a regra sem via até uma atualização elegível de vias (7 dias desde a cópia anterior quando as posições mudam), com o recurso ligado, rede disponível e fonte respondendo.
 - Volume real do canal de navegação no carro: a confirmar no Testar.
 - Dependência de servidores públicos do Overpass (com fallback); se todos falharem, segue com a cópia anterior.
+
+## Preparação do índice
+
+A ativação do recurso e a abertura da configuração solicitam a primeira preparação em um worker serial. As recargas do atualizador também são serializadas no repositório. Leitura de arquivos, união dos cadastros e associação a vias ficam fora do callback de GPS. O conjunto anterior fica disponível até a publicação do próximo índice.
