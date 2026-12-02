@@ -518,3 +518,12 @@ No crash. Not checked: an iPhone session on this build, the camera at full rate/
 - Commands: `gradlew :app:assembleDebug :app:testDebugUnitTest -x installCarPlayAgentDependencies --continue`. The build passed. Tests: 1061 ran, with the same 14 failures as the baseline.
 - Risks: not validated on the car. Turning the switch off while CarPlay is streaming should detach the map through reconcile("setting").
 - Next: install on the car and check AA and CarPlay with the switch on and off. Delete the superseded branch and worktree feature/cluster-nav-toggle-carplay once the owner OKs it.
+
+### Update 2026-12-02 19:40: Impulse CPU with the CarPlay map (measured, not fixed)
+
+Build 13ada156 installed 19:26. 30 s sample, CarPlay map live on D3, Impulse Home in front with camera + map
+widgets: Impulse 26.7 s of CPU in 29.8 s (about 89% of one core). Per thread: impulse-streams 18.6% (GL fan-out for
+the widgets), RenderThread 16%, main 10%, Chrome_InProcGpu 9.6% (theme WebView), Adreno driver threads 8.9%,
+impulse-cam-reader 5.2%, hwuiTask1 3.8%, CarPlayClusterLink 2%. The app's windows drew 16 frames/s.
+Lead: each map frame on the D3 TextureView redraws the projector window (RenderThread + WebView functor);
+the frost's getBitmap at 5 Hz also goes through RenderThread. Not yet separated by an A/B.
