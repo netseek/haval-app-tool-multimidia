@@ -29,10 +29,12 @@ object RadarFile {
             .append(" source=").append(contents.source.code)
             .append(" updated=").append(contents.updated).append('\n')
         for (c in contents.cameras) {
-            sb.append(String.format(Locale.US, "%.6f,%.6f,", c.lat, c.lon))
+            if (contents.source == RadarCamera.Source.MAPARADAR) sb.append(c.lat).append(',').append(c.lon).append(',')
+            else sb.append(String.format(Locale.US, "%.6f,%.6f,", c.lat, c.lon))
             c.limitKmh?.let { sb.append(it) }
             sb.append(',')
-            RadarGeo.roundBearing(c.bearing)?.let { sb.append(it) }
+            if (contents.source == RadarCamera.Source.MAPARADAR) c.bearing?.let { sb.append(it) }
+            else RadarGeo.roundBearing(c.bearing)?.let { sb.append(it) }
             if (c.directionBasis != RadarCamera.DirectionBasis.LEGACY || c.bidirectional || c.kind != null) {
                 sb.append(if (c.bidirectional) ",1," else ",0,")
                 c.kind?.let { sb.append(it) }

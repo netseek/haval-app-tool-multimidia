@@ -43,6 +43,7 @@ object RadarManager {
     private val thread = HandlerThread("Radar").apply { start() }
     private val handler = Handler(thread.looper)
     private val engine = RadarAlertEngine()
+    private var observedIndex: RadarIndex? = null
 
     @Volatile private var config: RadarConfig = RadarConfig()
     @Volatile private var carSpeedKmh: Double? = null
@@ -156,7 +157,12 @@ object RadarManager {
             speedMps = if (location.hasSpeed()) location.speed else null,
             timeMs = SystemClock.elapsedRealtime()
         )
-        handle(engine.onFix(fix, carSpeedKmh, config.engineConfig, RadarRepository.index))
+        val index = RadarRepository.index
+        if (index !== observedIndex) {
+            engine.reset()
+            observedIndex = index
+        }
+        handle(engine.onFix(fix, carSpeedKmh, config.engineConfig, index))
     }
 
     private fun handle(update: RadarAlertEngine.Update, demo: Boolean = false) {
