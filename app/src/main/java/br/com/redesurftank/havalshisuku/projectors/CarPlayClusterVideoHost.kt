@@ -66,6 +66,9 @@ object CarPlayClusterVideoHost {
 
     // ---- Helper link -------------------------------------------------------------------------
 
+    /** The map view while frames are on screen, for the card's frost (ClusterCardFrost). Main thread. */
+    internal fun frostSource(): TextureView? = textureView?.takeIf { wanted && live }
+
     /** Opens the socket the helper connects to. Safe to call more than once. */
     fun start() {
         if (!started.compareAndSet(false, true)) return

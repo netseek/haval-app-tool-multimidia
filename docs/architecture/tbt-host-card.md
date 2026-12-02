@@ -310,3 +310,14 @@ Debug build; route active, or the Telas "Mostrar no cluster" sample. For each st
 - **Q6. Native blurred backdrop over the Android Auto map.** Documented only (§6), not built.
 - **Q7. Stacking (2026-11-25).** Owner: "Always on top". The host card draws above all theme
   content, not at the theme card's old layer (`z-index:40`).
+
+## 10. Native frost over the projection maps (2026-12-02)
+
+Owner: the card was supposed to be soft frosted glass. Over the Android Auto and CarPlay maps CSS can't blur
+(§1), so `projectors/ClusterCardFrost` draws it natively, between the map and the WebView, exactly under the
+card: every 200 ms the live map view is scaled by the GPU into a 240x90 bitmap, the card's area is cropped
+(through the view's transform, for Android Auto's crop and shift) and box-blurred, and shown stretched with
+the card's corner radius. The card's tint stays on top. The card rectangle is read from the page twice a
+second with a read-only query: the first visible `.dashboard-tbt-strip` with a translucent surface (host glass
+styles, Default's own card; Minimalist's opaque card and the solid style get nothing). No bridge change. Not
+yet measured on the car.

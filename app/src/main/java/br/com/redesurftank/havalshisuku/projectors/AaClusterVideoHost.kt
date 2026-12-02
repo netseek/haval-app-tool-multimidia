@@ -248,6 +248,9 @@ object AaClusterVideoHost {
         layerViews().forEach { it.alpha = alpha }
     }
     fun isShown(): Boolean = shown
+
+    /** The map view while frames are on screen, for the card's frost (ClusterCardFrost). Main thread. */
+    internal fun frostSource(): TextureView? = textureView?.takeIf { shown && live }
     fun peekSurface(): Surface? = output?.takeIf { it.isAvailable }?.surface
     internal fun peekOutput(): ClusterSurfaceOutput? = output?.takeIf { it.isAvailable }
     internal fun surfaceGeneration(): Long = generation

@@ -441,3 +441,9 @@ stream published as available (-> 1). Not checked: a MAPA widget on screen (-> 2
   +2.5 h, then about every 75 min). None in later boots, none of which ran that long. Impulse runs about 155
   Shizuku commands per minute (ShizukuCmdStats: am stack list, dumpsys activity/audio). Lead, not proven: a
   per-command leak in Shizuku's server-side stream reader. Heap over 5 min (15-24 MB) shows GC noise, no trend.
+
+### Update 2026-12-02 13:45
+
+Native frost under the TBT card over the AA/CarPlay map: `ClusterCardFrost` (+ frostSource() in both map
+hosts, projector wiring), design in tbt-host-card.md §10. Build ok, 1049 unit tests with the 11 known failures.
+Not installed; the car's session today is Android Auto, which exercises the transform path.

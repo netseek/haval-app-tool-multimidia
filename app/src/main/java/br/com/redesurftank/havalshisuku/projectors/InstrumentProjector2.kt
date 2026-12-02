@@ -230,6 +230,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         TbtHostCard(outerContext, preferences) { event, details -> logClusterPerfEvent(event, details) }
     }
     private val tbtSampleHandler: () -> Boolean = { tbtHostCard.showSample(webView) }
+    // Frosted glass of the card over a projection map (it cannot come from CSS there).
+    private var cardFrost: ClusterCardFrost? = null
     // A debug build's external HTML has no manifest, so it keeps its own turn-by-turn card.
     @Volatile
     private var loadedExternalDebugHtml = false
@@ -1570,6 +1572,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         // cover the map, so the map needs no mask hole.
         AaClusterVideoHost.attachParent(root, above = nativeMaskContainer)
         CarPlayClusterVideoHost.attachParent(root, above = nativeMaskContainer)
+        cardFrost = ClusterCardFrost(root, { webView }) {
+            CarPlayClusterVideoHost.frostSource() ?: AaClusterVideoHost.frostSource()
+        }.also { it.start() }
         syncAaClusterMapWindow()
         if (AndroidAutoClusterController.isClusterRequested()) {
             AndroidAutoClusterController.setClusterMapEnabled(true, "projector_attach")
@@ -1615,6 +1620,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         dataChangedListener?.let { ServiceManager.getInstance().removeDataChangedListener(it) }
         dataChangedListener = null
         vehiclePropertyReader.close()
+        cardFrost?.stop()
+        cardFrost = null
         AaClusterVideoHost.detachParent()
         CarPlayClusterVideoHost.detachParent()
         if (TbtHostCard.sampleHandler === tbtSampleHandler) TbtHostCard.sampleHandler = null
