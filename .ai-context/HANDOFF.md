@@ -536,3 +536,12 @@ all off 26.2; all on again 53.3 (streams 14.2, adreno 5.9). Not controlled: YouT
 runs and Impulse Home's widgets appeared during the last ones (streams 0 -> 14%), so only frost (~1%) and the map
 view (~6-7% in RenderThread + driver) are separable. surfaceflinger jumps from ~6% to ~27% at the third run for an
 unknown reason (screen change on D0?). Rerun with Impulse Home in front for the whole series.
+
+### Update 2026-12-02 20:08: A/B rerun with Impulse Home in front (camera + map widgets)
+
+% of one core (total / streams / RenderThread / adreno): all on 54.5/13.6/6.8/5.8; frost off 44.0/11.8/3.9/4.8;
+widgets off 39.3/7.4/5.1/1.5; map off 32.9/10.7/1.5/3.2 (YouTube was in front for this run); all off 30.0/6.3/1.4/0.2;
+all on again 33.7/5.3/6.3/2.5. Same settings gave 54.5 and 33.7: the widgets' load varies a lot, so only the
+direction is reliable. Reading: widget drawing ~6-8% in impulse-streams plus ~4% driver (texture uploads stay when
+switched off, ~6%); the CarPlay map's window redraws ~5% RenderThread plus driver; frost 1-3% (its getBitmap goes
+through RenderThread). Base without the three ~30%. surfaceflinger ~30% system-wide throughout.
