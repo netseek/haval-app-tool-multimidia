@@ -60,7 +60,8 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
      * One RGBA frame waiting to be uploaded; the newest replaces an older one not yet drawn.
      * [release] hands the array back to the producer's pool once it is uploaded or dropped.
      */
-    private class Frame(val pixels: ByteArray, val width: Int, val height: Int, val release: (ByteArray) -> Unit)
+    private class Frame(val pixels: ByteArray, val width: Int, val height: Int, val bpp: Int,
+                        val release: (ByteArray) -> Unit)
 
     private val thread = HandlerThread("impulse-streams-gl").apply { start() }
     private val handler = Handler(thread.looper)
@@ -70,6 +71,9 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     private var config: EGLConfig? = null
     private var idleSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var program2d = 0
+    /** The raw camera frame is BGR, uploaded as RGB: this one swaps it back. */
+    private var program2dBgr = 0
+    private var cameraBpp = 4
     private var programOes = 0
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val identity = FloatArray(16).also { android.opengl.Matrix.setIdentityM(it, 0) }
@@ -147,8 +151,8 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
      * Called on the camera reader thread for every frame. Only the newest frame is kept: if the GL
      * thread is still busy with the previous one, this one replaces whatever was waiting.
      */
-    fun submitCameraFrame(pixels: ByteArray, width: Int, height: Int, release: (ByteArray) -> Unit) {
-        pendingCamera.getAndSet(Frame(pixels, width, height, release))?.let { it.release(it.pixels) }
+    fun submitCameraFrame(pixels: ByteArray, width: Int, height: Int, bpp: Int, release: (ByteArray) -> Unit) {
+        pendingCamera.getAndSet(Frame(pixels, width, height, bpp, release))?.let { it.release(it.pixels) }
         if (cameraDrainQueued.compareAndSet(false, true)) handler.post { drainCamera() }
     }
 
@@ -160,14 +164,17 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
             if (cameraTex == 0) cameraTex = newTexture(GLES20.GL_TEXTURE_2D)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, cameraTex)
             val pixels = ByteBuffer.wrap(frame.pixels)
-            if (frame.width != cameraW || frame.height != cameraH) {
-                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, frame.width, frame.height, 0,
-                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+            val format = if (frame.bpp == 3) GLES20.GL_RGB else GLES20.GL_RGBA
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, if (frame.bpp == 3) 1 else 4)
+            if (frame.width != cameraW || frame.height != cameraH || frame.bpp != cameraBpp) {
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, format, frame.width, frame.height, 0,
+                    format, GLES20.GL_UNSIGNED_BYTE, pixels)
                 cameraW = frame.width
                 cameraH = frame.height
+                cameraBpp = frame.bpp
             } else {
                 GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, frame.width, frame.height,
-                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+                    format, GLES20.GL_UNSIGNED_BYTE, pixels)
             }
         } finally {
             frame.release(frame.pixels)
@@ -315,7 +322,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
             val (x0, x1) = cameraRegion(out.variant)
             fillQuad(x0, 0f, x1, cameraH.toFloat(), cameraW.toFloat(), cameraH.toFloat(), ow, oh,
                 contain = false, flipV = false)
-            drawQuad(program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+            drawQuad(if (cameraBpp == 3) program2dBgr else program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
         } else {
             // The band the phone actually draws, left of Google's guidance card, centred on the
             // vehicle (x≈785, see AaClusterVideoHost.VEHICLE_CENTER_SHIFT).
@@ -346,11 +353,11 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         val tw = cameraW.toFloat()
         GLES20.glViewport(0, 0, left, oh)
         fillQuad(bx0, 0f, bx1, h, tw, h, left, oh, contain = false, flipV = false)
-        drawQuad(program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+        drawQuad(if (cameraBpp == 3) program2dBgr else program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
         val right = ow - left - gap
         GLES20.glViewport(left + gap, 0, right, oh)
         fillQuad(cx0, 0f, cx1, h, tw, h, right, oh, contain = false, flipV = false)
-        drawQuad(program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+        drawQuad(if (cameraBpp == 3) program2dBgr else program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
         GLES20.glViewport(0, 0, ow, oh)
     }
 
@@ -494,6 +501,9 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         program2d = buildProgram(vs,
             "precision mediump float; uniform sampler2D uTex; varying vec2 vUv;" +
                 "void main(){ gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }")
+        program2dBgr = buildProgram(vs,
+            "precision mediump float; uniform sampler2D uTex; varying vec2 vUv;" +
+                "void main(){ gl_FragColor = vec4(texture2D(uTex, vUv).bgr, 1.0); }")
         programOes = buildProgram(vs,
             "#extension GL_OES_EGL_image_external : require\n" +
                 "precision mediump float; uniform samplerExternalOES uTex; varying vec2 vUv;" +
