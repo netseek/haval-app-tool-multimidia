@@ -518,3 +518,48 @@ No crash. Not checked: an iPhone session on this build, the camera at full rate/
 - Commands: `gradlew :app:assembleDebug :app:testDebugUnitTest -x installCarPlayAgentDependencies --continue`. The build passed. Tests: 1061 ran, with the same 14 failures as the baseline.
 - Risks: not validated on the car. Turning the switch off while CarPlay is streaming should detach the map through reconcile("setting").
 - Next: install on the car and check AA and CarPlay with the switch on and off. Delete the superseded branch and worktree feature/cluster-nav-toggle-carplay once the owner OKs it.
+
+### Update 2026-12-02 20:05 (read-only investigation: steering keys, WARN dismiss, Shizuku OOM)
+
+- Steering volume + BACK dead after installs: ROOT CAUSE PROVEN. `com.beantechs.inputservice` writes its per-scene key
+  maps (`key_default_scene`, ...) into its own cache dir (ACache) only in `InputServiceApplication.onCreate`, and
+  re-reads them on every key (`InputController.injectKeyEvent`). `/data` is 92% full (905 MB free; `/data/local/tmp`
+  holds 2 GB of old APKs/traces), so `adb install` makes installd trim app caches: at 18:51 it emptied the cache of
+  inputservice and ~12 other apps. From then on every key is received (logcat `BeanInputService ... s1={2006,1}`,
+  2006 = METER_BACK) but maps to nothing: no volume, no BACK to Impulse (no `cluster_input_key` after the 13:47 and
+  18:52 installs). The 19:56 WARN report is this. Recovery: reboot (or restart the inputservice process).
+- Shizuku server OOM (`rikka.shizuku.Jj.run`): MECHANISM PROVEN IN CODE, not measured. Shizuku 13.6.0 r1086
+  RemoteProcessHolder (`Fl`) links a DeathRecipient to the client's long-lived IShizukuApplication binder on every
+  `newProcess` and never unlinks, so each command's holder + java.lang.Process stays reachable until Impulse dies.
+  ~160 cmds/min (am stack list, dumpsys activity/audio); heap growth limit 96 MB; Jj.run is only where the 8 KB
+  transfer buffer allocation fails. Fix belongs in Impulse: stop forking per command (binder calls via
+  ShizukuBinderWrapper for the pollers, one persistent shell or a UserService for the rest).
+- No code changed. Commands: adb/telnet reads, kill -3 of inputservice (stack dump only), apktool of the OEM
+  inputservice and Shizuku APKs in the scratchpad.
+
+### Update 2026-12-02 20:17: /data cleanup and reboot (owner approved)
+
+Deleted from /data/local/tmp only the stale test APKs (impulse-*, viewer-*, havalh6*, h6-introfix), sys.trace,
+sched.trace, v2all.log, abtest.log.1. Kept frida binaries, osm.tar, impulse_ce.tar, aa_patches, carplay_patches,
+tailscale, themes, scripts. /data 92% -> 77% (2.4 GB free). Rebooted 20:10:25; inputservice ACache rebuilt
+(18 key-map files at 20:10). After the reboot the car is on the home LAN at 192.168.1.69 (the PC left the
+SoftAP). Steering keys not yet pressed/checked on this boot.
+
+### Update 2026-12-02 20:20: bottom bar Grande at 80 px, wider normal gaps, "Configurações" shortcut
+
+- Grande (v2 large) is now 80 px, not 90. The owner chose it from emulator renders at 70/75/80/90
+  (BottomBarRenderTest#renderCandidateHeights). The large sizes still come from the 90 px design;
+  largeV2Metrics blends each size between it and the normal bar by height. Fonts round to whole sp, because
+  half sizes made Michroma's "ENVIAR" read "ENMAR". Overscan follows automatically: +20 px for Grande, AA at 1920x640.
+- Normal v2 dock gap is 12 dp (was 10). 14 would push out the dynamic slot with 7 pinned apps (new unit test).
+- In the apps popup, the "Ajustes" shortcut is now "Configurações" with the GWM logo.
+- Files: utils/BottomBarGeometry.kt, models/BottomBarState.kt, ui/components/BottomBarV2Components.kt,
+  ui/components/BottomBarUI.kt, BottomBarGeometryTest, BottomBarV2LayoutBudgetTest, androidTest BottomBarRenderTest.
+- Commands: `gradlew :app:testDebugUnitTest -x installCarPlayAgentDependencies` (bar suites all pass;
+  CarPlayBootstrapRootTest, CarPlaySafetyPublicationGateTest and SteeringWheelNativeConfigSourceContractTest fail
+  the same without this change: /bin/sh and CRLF on Windows), `gradlew :app:assembleDebug` passed, and
+  BottomBarRenderTest ran 6/6 on emulator hudtest.
+- Build note: on Windows `installCarPlayAgentDependencies` cannot start `npm` (Gradle Exec needs npm.cmd), so builds
+  need `-x installCarPlayAgentDependencies` while node_modules exists. Not fixed.
+- Risks: not checked on the car (AA at 640, CarPlay D0, hide/show). Popups keep their normal size above the taller bar.
+- Next: install on the car, check Grande + normal with 7 apps, and check AA above the bar.

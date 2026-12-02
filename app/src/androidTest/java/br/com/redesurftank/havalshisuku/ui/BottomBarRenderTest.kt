@@ -22,6 +22,7 @@ import br.com.redesurftank.havalshisuku.models.DisplayAppConfig
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import br.com.redesurftank.havalshisuku.ui.components.BottomBarContent
 import br.com.redesurftank.havalshisuku.ui.components.BottomBarMenus
+import br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
 import com.google.gson.Gson
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -106,6 +107,42 @@ class BottomBarRenderTest {
         shoot("normal_$count")
         BottomBarState.barSize = BottomBarState.BarSize.LARGE.key
         shoot("large_$count")
+    }
+
+    /** Candidate heights for the large size, side by side; the shipped one stays 90 until chosen. */
+    @Test
+    fun renderCandidateHeights() {
+        compose.mainClock.autoAdvance = false
+        apps(7)
+        BottomBarState.isMenuExpanded = false
+        BottomBarState.barSize = BottomBarState.BarSize.LARGE.key
+        try {
+            BottomBarGeometry.largeHeightDp = 70
+            content(menus = true)
+            for (h in listOf(70, 75, 80, 90)) {
+                BottomBarGeometry.largeHeightDp = h
+                // barHeightDp is not snapshot state for the override: nudge the size to recompose.
+                BottomBarState.barSize = BottomBarState.BarSize.NORMAL.key
+                compose.mainClock.advanceTimeBy(100)
+                BottomBarState.barSize = BottomBarState.BarSize.LARGE.key
+                shoot("height_${h}_7apps")
+            }
+            BottomBarState.isMenuExpanded = true
+            shoot("height_90_apps_menu")
+            BottomBarState.isMenuExpanded = false
+            BottomBarState.isAcMenuExpanded = true
+            shoot("height_90_ac_menu")
+            BottomBarState.isAcMenuExpanded = false
+            BottomBarGeometry.largeHeightDp = 75
+            BottomBarState.barSize = BottomBarState.BarSize.NORMAL.key
+            compose.mainClock.advanceTimeBy(100)
+            BottomBarState.barSize = BottomBarState.BarSize.LARGE.key
+            BottomBarState.isAcMenuExpanded = true
+            shoot("height_75_ac_menu")
+        } finally {
+            BottomBarGeometry.largeHeightDp = BottomBarGeometry.LARGE_HEIGHT_DP
+            BottomBarState.isMenuExpanded = false
+        }
     }
 
     @Test fun render4Apps() = render(4)

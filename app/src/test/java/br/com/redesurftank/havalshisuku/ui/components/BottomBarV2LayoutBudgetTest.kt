@@ -13,21 +13,21 @@ class BottomBarV2LayoutBudgetTest {
 
     @Test
     fun estimateDockWidth_defaultDock_matchesMeasuredLayout() {
-        // back + apps + projection + 7 apps + vehicle + home, 10dp gaps.
+        // back + apps + projection + 7 apps + vehicle + home, 12dp gaps (694 with the old 10dp).
         val width = estimateDockWidthDp(
             appTiles = 7,
             showProjectionTile = true,
             showDynamicSlot = false,
             editMode = false
         )
-        assertEquals(694f, width, 0.01f)
+        assertEquals(716f, width, 0.01f)
     }
 
     @Test
     fun estimateDockWidth_dynamicSlotAddsSeparatorTileAndTwoGaps() {
         val base = estimateDockWidthDp(7, true, showDynamicSlot = false, editMode = false)
         val withDynamic = estimateDockWidthDp(7, true, showDynamicSlot = true, editMode = false)
-        assertEquals(base + 5f + 50f + 20f, withDynamic, 0.01f)
+        assertEquals(base + 5f + 50f + 24f, withDynamic, 0.01f)
     }
 
     @Test
@@ -63,8 +63,8 @@ class BottomBarV2LayoutBudgetTest {
         assertTrue(resolveLeftGroupClearanceDp(Float.MAX_VALUE, dock) >= V2_MIN_LEFT_CLEARANCE_DP)
     }
 
-    private fun largeClearance(tiles: Int, proj: Boolean, dynamic: Boolean, edit: Boolean, width: Float): Float {
-        val metrics = largeV2Metrics(width, tiles, proj, edit)
+    private fun largeClearance(tiles: Int, proj: Boolean, dynamic: Boolean, edit: Boolean, width: Float, h: Int = 80): Float {
+        val metrics = largeV2Metrics(width, tiles, proj, edit, h)
         val dock = estimateDockWidthDp(tiles, proj, dynamic, edit, metrics)
         return resolveLeftGroupClearanceDp(width, dock, metrics.leftGroup)
     }
@@ -89,8 +89,9 @@ class BottomBarV2LayoutBudgetTest {
 
     @Test
     fun largeBar_tilesAreBiggerThanStandardAndIndependentOfThePane() {
-        assertEquals(72f, largeV2Metrics(contentWidthWithPane, 3, true, false).appTile, 0f)
-        assertEquals(60f, largeV2Metrics(contentWidthWithPane, 7, true, false).appTile, 0f)
+        assertEquals(72f, largeV2Metrics(contentWidthWithPane, 3, true, false, 90).appTile, 0f)
+        assertEquals(60f, largeV2Metrics(contentWidthWithPane, 7, true, false, 90).appTile, 0f)
+        assertTrue(largeV2Metrics(contentWidthWithPane, 7, true, false).appTile > V2Metrics.NORMAL.appTile)
         for (tiles in 0..8) {
             assertEquals(
                 largeV2Metrics(contentWidthWithPane, tiles, true, false),
@@ -110,5 +111,25 @@ class BottomBarV2LayoutBudgetTest {
             )
             assertEquals(m.tempWidth, m.tempCenter + 2 * m.tempChevronWidth, 0.01f)
         }
+    }
+
+    @Test
+    fun largeBar_candidateHeightsFitAndKeepTheirSums() {
+        for (h in listOf(70, 75, 80, 90)) {
+            for (tiles in 0..7) {
+                assertTrue("$h/$tiles", largeClearance(tiles, true, false, false, contentWidthWithPane, h) >= V2_MIN_LEFT_CLEARANCE_DP)
+            }
+            assertTrue("$h edit", largeClearance(8, true, false, true, contentWidthWithPane, h) >= V2_MIN_LEFT_CLEARANCE_DP)
+            val m = largeV2Metrics(contentWidthWithPane, 5, true, false, h)
+            assertEquals(m.sideCluster, m.seatWidth + m.seatGap + m.tempWidth + m.overrideGap + 44f + m.trailing, 0.01f)
+            assertEquals(m.tempWidth, m.tempCenter + 2 * m.tempChevronWidth, 0.01f)
+        }
+        assertEquals(V2Metrics.NORMAL.appTile, largeV2Metrics(contentWidthWithPane, 3, true, false, 60).appTile, 0f)
+    }
+
+    @Test
+    fun normalBar_sevenAppsStillFitTheDynamicSlot() {
+        val dock = estimateDockWidthDp(7, true, showDynamicSlot = true, editMode = false)
+        assertTrue(resolveLeftGroupClearanceDp(contentWidthWithPane, dock) >= V2_MIN_LEFT_CLEARANCE_DP)
     }
 }

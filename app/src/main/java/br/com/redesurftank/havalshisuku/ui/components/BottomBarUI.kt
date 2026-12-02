@@ -1763,7 +1763,8 @@ fun CenteredAppLauncherSection(
 				contentWidthDp = contentWidthDp,
 				appTiles = if (isDockEditMode) maxRegularApps else validDockConfigs.size,
 				showProjectionTile = isProjectionShortcutEnabled || isDockEditMode,
-				editMode = isDockEditMode
+				editMode = isDockEditMode,
+				heightDp = BottomBarState.barHeightDp
 			)
 		} else {
 			V2Metrics.NORMAL
@@ -2426,8 +2427,9 @@ private fun BoxScope.BottomBarNewContent(
         val isACEnabled = hvacPower == "1"
         val isLargeBar = BottomBarState.barSize == BottomBarState.BarSize.LARGE.key
         // Side groups only: the dock derives its own tile size from the number of apps.
-        val metrics = remember(isLargeBar) {
-                if (isLargeBar) largeV2Metrics(V2_PANE_CONTENT_WIDTH_DP, 0, false, false) else V2Metrics.NORMAL
+        val barHeightDp = BottomBarState.barHeightDp
+        val metrics = remember(isLargeBar, barHeightDp) {
+                if (isLargeBar) largeV2Metrics(V2_PANE_CONTENT_WIDTH_DP, 0, false, false, barHeightDp) else V2Metrics.NORMAL
         }
 
         // Layout is absolute, like v1: from the driver temperature on, nothing moves when the left
@@ -3927,7 +3929,7 @@ private data class FixedShortcut(
 // head-unit reboot. Package names mirror Impulse Home's PINNED_PACKAGES.
 private val APP_MENU_FIXED_SHORTCUTS = listOf(
         FixedShortcut("vehicle", "Veículo", "com.beantechs.vehiclecenter"),
-        FixedShortcut("settings", "Ajustes", "com.beantechs.settings"),
+        FixedShortcut("settings", "Configurações", "com.beantechs.settings"),
         FixedShortcut("energy", "Energia", "com.beantechs.energyassistant"),
         FixedShortcut("home", "Início GWM", "com.beantechs.launcher"),
         FixedShortcut("reboot", "Reiniciar", null)
@@ -3992,7 +3994,7 @@ private fun AppMenuFixedShortcuts(context: Context, scope: CoroutineScope) {
                         ) {
                                 Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                                         when (item.id) {
-                                                "vehicle", "home" -> Icon(
+                                                "vehicle", "settings", "home" -> Icon(
                                                         painter = painterResource(R.drawable.ic_gwm),
                                                         contentDescription = item.label,
                                                         tint = Color.Unspecified,
@@ -4000,7 +4002,6 @@ private fun AppMenuFixedShortcuts(context: Context, scope: CoroutineScope) {
                                                 )
                                                 else -> Icon(
                                                         imageVector = when (item.id) {
-                                                                "settings" -> Icons.Default.Settings
                                                                 "energy" -> Icons.Default.Bolt
                                                                 else -> Icons.Default.RestartAlt
                                                         },

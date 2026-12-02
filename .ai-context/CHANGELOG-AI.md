@@ -137,3 +137,9 @@ provided an AR override and did not exercise the controller's Navigation path.
 
 - Opção de tamanho da barra v2 (60/90 px) com overscan derivado; popups fecham após 5 s sem toque.
 - Validação: assembleDebug ok; 825 testes, 1 falha pré-existente (CRLF); 5 testes no emulador com renders. Sem carro.
+
+## 2026-12-02 — Bottom bar Grande 80 px, normal gap 12 dp, "Configurações" shortcut
+
+- Grande is now 80 px; the large metrics scale by height from the 90 px design, with fonts rounded to whole sp.
+- Normal v2 dock gap 10 -> 12 dp. The apps popup's "Ajustes" is renamed "Configurações", with the GWM logo.
+- Validation: bar unit suites pass; assembleDebug passes; BottomBarRenderTest 6/6 on the emulator. Not tested on the car.

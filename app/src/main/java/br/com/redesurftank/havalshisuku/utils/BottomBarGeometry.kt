@@ -13,7 +13,16 @@ import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
  */
 object BottomBarGeometry {
     const val STANDARD_HEIGHT_DP = 60
-    const val LARGE_HEIGHT_DP = 90
+    /** Chosen on the 2026-12-02 renders (70/75/80/90): 90 looked too big. */
+    const val LARGE_HEIGHT_DP = 80
+
+    /** Height the large-bar sizes in largeV2Metrics were drawn for; lower heights blend towards 60. */
+    const val LARGE_METRICS_REFERENCE_HEIGHT_DP = 90
+
+    /** Height used for the large size; only the offline renders change it, to compare candidates. */
+    @JvmStatic
+    @Volatile
+    var largeHeightDp: Int = LARGE_HEIGHT_DP
 
     /** Apps restored to display 0 get their overscan multiplied (20dp x 3 = the standard bar). */
     const val RESTORED_OVERSCAN_MULTIPLIER = 3
@@ -24,7 +33,7 @@ object BottomBarGeometry {
             if (barVersion == BottomBarState.BarVersion.NEW.key &&
                             barSize == BottomBarState.BarSize.LARGE.key
             ) {
-                LARGE_HEIGHT_DP
+                largeHeightDp
             } else {
                 STANDARD_HEIGHT_DP
             }
