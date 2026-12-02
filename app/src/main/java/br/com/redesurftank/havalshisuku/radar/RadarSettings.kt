@@ -32,7 +32,8 @@ data class RadarConfig(
     val nearVolume: Int = 90,
     val soundOnlyOverLimit: Boolean = false,
     val hudOnlyOverLimit: Boolean = false,
-    val themeOnlyOverLimit: Boolean = false
+    val themeOnlyOverLimit: Boolean = false,
+    val diagnosticLoggingEnabled: Boolean = false
 ) {
     val engineConfig: RadarAlertEngine.Config get() = RadarAlertEngine.Config(approachM, nearM)
 
@@ -65,7 +66,9 @@ object RadarSettings {
             approachVolume = prefs.getInt(SharedPreferencesKeys.RADAR_APPROACH_VOLUME.key, d.approachVolume).coerceIn(0, 100),
             nearSound = RadarSound.fromStored(prefs.getString(SharedPreferencesKeys.RADAR_NEAR_SOUND.key, null), d.nearSound),
             nearVolume = prefs.getInt(SharedPreferencesKeys.RADAR_NEAR_VOLUME.key, d.nearVolume).coerceIn(0, 100),
-            soundOnlyOverLimit = prefs.getBoolean(SharedPreferencesKeys.RADAR_SOUND_ONLY_OVER_LIMIT.key, d.soundOnlyOverLimit)
+            soundOnlyOverLimit = prefs.getBoolean(SharedPreferencesKeys.RADAR_SOUND_ONLY_OVER_LIMIT.key, d.soundOnlyOverLimit),
+            diagnosticLoggingEnabled = prefs.getBoolean(SharedPreferencesKeys.RADAR_DIAGNOSTIC_LOGGING_ENABLED.key,
+                d.diagnosticLoggingEnabled)
         )
     }
 
@@ -84,6 +87,7 @@ object RadarSettings {
             .putString(SharedPreferencesKeys.RADAR_NEAR_SOUND.key, config.nearSound.name)
             .putInt(SharedPreferencesKeys.RADAR_NEAR_VOLUME.key, config.nearVolume)
             .putBoolean(SharedPreferencesKeys.RADAR_SOUND_ONLY_OVER_LIMIT.key, config.soundOnlyOverLimit)
+            .putBoolean(SharedPreferencesKeys.RADAR_DIAGNOSTIC_LOGGING_ENABLED.key, config.diagnosticLoggingEnabled)
             .apply()
         RadarManager.applyConfig(config)
     }

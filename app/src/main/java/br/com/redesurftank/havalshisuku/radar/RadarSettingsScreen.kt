@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -146,6 +147,18 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
                     "Toca os avisos sonoros apenas acima do limite do radar.",
                     config.soundOnlyOverLimit
                 ) { save(config.copy(soundOnlyOverLimit = it)) }
+            }
+        }
+
+        if (ClusterPersistentEventLogger.isDiagnosticLoggingAvailable()) {
+            StyledCard {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SwitchRow(
+                        "Registrar diagnóstico de radares",
+                        "Registra passagens e decisões no log local enquanto a captura geral estiver ativa.",
+                        config.diagnosticLoggingEnabled
+                    ) { save(config.copy(diagnosticLoggingEnabled = it)) }
+                }
             }
         }
 
