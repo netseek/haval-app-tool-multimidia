@@ -527,3 +527,12 @@ the widgets), RenderThread 16%, main 10%, Chrome_InProcGpu 9.6% (theme WebView),
 impulse-cam-reader 5.2%, hwuiTask1 3.8%, CarPlayClusterLink 2%. The app's windows drew 16 frames/s.
 Lead: each map frame on the D3 TextureView redraws the projector window (RenderThread + WebView functor);
 the frost's getBitmap at 5 Hz also goes through RenderThread. Not yet separated by an A/B.
+
+### Update 2026-12-02 20:02: first A/B with the perf switches (87090b39 installed 19:56)
+
+25 s per run, CarPlay map live, % of one core (Impulse total / RenderThread / adreno / surfaceflinger):
+all on 21.6/5.9/1.5/6.3; frost off 20.9/5.1/0.8/6.7; widgets off 26.6; map off 14.9/0.9/0.1/27.4;
+all off 26.2; all on again 53.3 (streams 14.2, adreno 5.9). Not controlled: YouTube was in front for the first
+runs and Impulse Home's widgets appeared during the last ones (streams 0 -> 14%), so only frost (~1%) and the map
+view (~6-7% in RenderThread + driver) are separable. surfaceflinger jumps from ~6% to ~27% at the third run for an
+unknown reason (screen change on D0?). Rerun with Impulse Home in front for the whole series.
