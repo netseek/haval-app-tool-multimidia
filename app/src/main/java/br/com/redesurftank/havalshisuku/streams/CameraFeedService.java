@@ -35,7 +35,9 @@ import java.io.RandomAccessFile;
  */
 @android.annotation.TargetApi(26)
 public class CameraFeedService extends ICameraFeedService.Stub {
-    static final int MAGIC = 0x48364346; // "H6CF"
+    static final int MAGIC = 0x48364346; // "H6CF": half size, RGBA (builds before 2026-12-02)
+    /** "H6CR": the full frame as it came, 1760x720 BGR. The GPU swaps the channels (GlFanout). */
+    static final int MAGIC_RAW = 0x48364352;
     /** Output size: every 2nd source pixel. */
     static final int OUT_W = 880;
     static final int OUT_H = 360;
@@ -147,7 +149,6 @@ public class CameraFeedService extends ICameraFeedService.Stub {
     private void pump(OutputStream rawOut) {
         File dir = new File(DUMP_DIR);
         byte[] src = new byte[SRC_BYTES];
-        byte[] dst = new byte[OUT_W * OUT_H * 4];
         try (DataOutputStream out = new DataOutputStream(rawOut)) {
             while (running) {
                 Process p = process;
@@ -176,21 +177,12 @@ public class CameraFeedService extends ICameraFeedService.Stub {
                     in.readFully(src);
                 }
                 newest.delete();
-
-                int d = 0;
-                for (int y = 0; y < SRC_H; y += 2) {
-                    int s = y * SRC_W * 3;
-                    for (int x = 0; x < OUT_W; x++, s += 6) {
-                        dst[d++] = src[s + 2]; // R (source is BGR)
-                        dst[d++] = src[s + 1];
-                        dst[d++] = src[s];
-                        dst[d++] = (byte) 0xFF;
-                    }
-                }
-                out.writeInt(MAGIC);
-                out.writeInt(OUT_W);
-                out.writeInt(OUT_H);
-                out.write(dst);
+                // As it came: no per-pixel work here. Halving and converting it in Java was most of
+                // this process's CPU; the GPU now converts while it draws, at full resolution.
+                out.writeInt(MAGIC_RAW);
+                out.writeInt(SRC_W);
+                out.writeInt(SRC_H);
+                out.write(src);
                 out.flush();
             }
         } catch (IOException e) {

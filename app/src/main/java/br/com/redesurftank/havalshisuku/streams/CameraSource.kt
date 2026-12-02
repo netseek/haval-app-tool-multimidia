@@ -192,11 +192,16 @@ class CameraSource(
         try {
             DataInputStream(BufferedInputStream(ParcelFileDescriptor.AutoCloseInputStream(pfd), 1 shl 16)).use { input ->
                 while (reader === Thread.currentThread()) {
-                    if (input.readInt() != CameraFeedService.MAGIC) throw IOException("bad frame header")
+                    val magic = input.readInt()
+                    val bpp = when (magic) {
+                        CameraFeedService.MAGIC_RAW -> 3
+                        CameraFeedService.MAGIC -> 4 // an older feed service still running
+                        else -> throw IOException("bad frame header")
+                    }
                     val w = input.readInt()
                     val h = input.readInt()
                     if (w <= 0 || h <= 0 || w > 4096 || h > 4096) throw IOException("bad frame size")
-                    val size = w * h * 4
+                    val size = w * h * bpp
                     var buf = pool.poll()
                     if (buf != null && buf.size != size) {
                         // The frame size changed: retire the old array so a new one can take its slot.
@@ -214,7 +219,7 @@ class CameraSource(
                         continue
                     }
                     input.readFully(buf)
-                    fanout.submitCameraFrame(buf, w, h) { pool.offer(it) }
+                    fanout.submitCameraFrame(buf, w, h, bpp) { pool.offer(it) }
                     if (!announced) {
                         announced = true
                         Log.w(TAG, "camera live ${w}x$h")
