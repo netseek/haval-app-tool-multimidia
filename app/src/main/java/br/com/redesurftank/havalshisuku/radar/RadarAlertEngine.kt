@@ -58,7 +58,17 @@ class RadarAlertEngine {
 
     data class Update(val alert: Alert?, val event: Event?)
 
-    private class Target(val camera: RadarCamera, val road: CameraRoad?, var minAlong: Double, var phase: Phase, var over: Boolean, var offFixes: Int = 0)
+    private class Target(
+        val camera: RadarCamera,
+        val road: CameraRoad?,
+        var minAlong: Double,
+        var phase: Phase,
+        var over: Boolean,
+        var lastAheadHeading: Float?,
+        var offFixes: Int = 0
+    )
+
+    private data class Passage(val at: Long, val heading: Float?)
 
     /** Where a camera is for the car right now. */
     private sealed class Where {
@@ -87,13 +97,14 @@ class RadarAlertEngine {
         const val DIRECTION_MATCH_DEG = 50f
         /** The distance must drop this much between two fixes before a camera alerts ("closing in"). */
         const val CLOSING_M = 2.0
-        /** Distance growing this much past its minimum = passed (or turned back). */
+        /** Drop a target moving this much farther away than its closest approach. */
         const val PASSED_GROWTH_M = 25.0
         /** Fixes in a row off the camera's road before the target is dropped (turned off). */
         const val OFF_FIXES = 3
         /** A passed camera stays muted this long, or until this far past the approach distance. */
         const val PASSED_MUTE_MS = 10 * 60_000L
         const val PASSED_CLEAR_EXTRA_M = 500.0
+        private const val REVERSE_APPROACH_DEG = 120f
         /** Without a GPS course, a heading is derived once the car moved this far. */
         const val MOVE_FOR_HEADING_M = 15.0
         /**
@@ -107,7 +118,7 @@ class RadarAlertEngine {
     private var lastMoveLat = Double.NaN
     private var lastMoveLon = Double.NaN
     private var target: Target? = null
-    private val passed = HashMap<RadarCamera, Long>()
+    private val passed = HashMap<RadarCamera, Passage>()
     /** Cameras that qualified on the last fix, with their distance then (for "closing in"). */
     private var candidates = HashMap<RadarCamera, Double>()
 
@@ -131,19 +142,29 @@ class RadarAlertEngine {
                 is Where.Ahead -> {
                     t.offFixes = 0
                     if (w.along > t.minAlong + PASSED_GROWTH_M || w.along > config.approachM + PASSED_CLEAR_EXTRA_M) {
-                        drop(t, fix)
+                        drop()
                     } else {
+                        t.lastAheadHeading = heading
                         if (w.along < t.minAlong) t.minAlong = w.along
                         along = w.along
                     }
                 }
-                // Owner: the camera is taken as really [POSITION_EARLY_M] before the database
-                // point, so reaching that point is passing it (the old 0 m could linger past it).
-                is Where.Behind -> drop(t, fix)
+                is Where.Behind -> {
+                    // A reversal can put a camera behind the new heading while the car is
+                    // still short of the passage point in its previous approach direction.
+                    val previousHeading = t.lastAheadHeading
+                    if (previousHeading != null) {
+                        val previousPosition = where(fix, t.camera, t.road, hold = true, course = previousHeading)
+                        if (previousPosition is Where.Behind) {
+                            passed[t.camera] = Passage(fix.timeMs, previousHeading)
+                        }
+                    }
+                    drop()
+                }
                 Where.Off -> {
                     // Parked or crawling, the heading is stale: keep the target as it was.
                     if (isMoving(fix)) t.offFixes++
-                    if (t.offFixes >= OFF_FIXES) drop(t, fix) else along = t.minAlong
+                    if (t.offFixes >= OFF_FIXES) drop() else along = t.minAlong
                 }
             }
             val held = target
@@ -156,7 +177,7 @@ class RadarAlertEngine {
         if (target == null && index != null) {
             acquire(fix, config, index)?.let { (camera, road, d) ->
                 val phase = if (d <= config.nearM) Phase.NEAR else Phase.APPROACH
-                target = Target(camera, road, d, phase, over = false)
+                target = Target(camera, road, d, phase, over = false, lastAheadHeading = heading)
                 along = d
                 event = if (phase == Phase.NEAR) Event.NEAR else Event.APPROACH
             }
@@ -170,8 +191,7 @@ class RadarAlertEngine {
         return Update(Alert(t.camera, (along ?: t.minAlong).roundToInt(), limit, over, t.phase, onRoad = t.road != null), event)
     }
 
-    private fun drop(t: Target, fix: Fix) {
-        passed[t.camera] = fix.timeMs
+    private fun drop() {
         target = null
         candidates.clear()
     }
@@ -200,8 +220,8 @@ class RadarAlertEngine {
     private fun isMoving(fix: Fix): Boolean = (fix.speedMps ?: 0f) >= MIN_HEADING_SPEED_MPS
 
     /** Where [camera] is for the car; [hold] uses the looser limits of a held target. */
-    private fun where(fix: Fix, camera: RadarCamera, road: CameraRoad?, hold: Boolean): Where {
-        val h = heading ?: return Where.Off
+    private fun where(fix: Fix, camera: RadarCamera, road: CameraRoad?, hold: Boolean, course: Float? = heading): Where {
+        val h = course ?: return Where.Off
         return if (road != null) whereOnRoad(fix, h, road, hold) else whereOnLine(fix, h, camera)
     }
 
@@ -222,13 +242,15 @@ class RadarAlertEngine {
 
     /** No road known: the camera must lie (almost) on the car's heading line. */
     private fun whereOnLine(fix: Fix, h: Float, camera: RadarCamera): Where {
-        if (camera.bearing != null && RadarGeo.angleDiff(camera.bearing, h) > DIRECTION_MATCH_DEG) return Where.Off
+        val enforced = camera.enforcedBearing
+        if (enforced != null && RadarGeo.angleDiff(enforced, h) > DIRECTION_MATCH_DEG &&
+            (!camera.bidirectional || RadarGeo.angleDiff(enforced + 180f, h) > DIRECTION_MATCH_DEG)
+        ) return Where.Off
         val d = RadarGeo.distanceM(fix.lat, fix.lon, camera.lat, camera.lon)
         val rel = Math.toRadians(RadarGeo.angleDiff(RadarGeo.bearingDeg(fix.lat, fix.lon, camera.lat, camera.lon), h).toDouble())
         val forward = d * cos(rel)
-        if (forward < 0) return early(forward)
         val lateral = d * sin(rel)
-        if (lateral > LINE_M + forward * tan(Math.toRadians(LINE_SLACK_DEG))) return Where.Off
+        if (lateral > LINE_M + kotlin.math.abs(forward) * tan(Math.toRadians(LINE_SLACK_DEG))) return Where.Off
         return early(forward)
     }
 
@@ -248,7 +270,7 @@ class RadarAlertEngine {
         var best: Triple<RadarCamera, CameraRoad?, Double>? = null
         // Look far enough to see a camera whose told distance is still inside the approach setting.
         index.forEachNear(fix.lat, fix.lon, config.approachM + POSITION_EARLY_M) { i, cam, _ ->
-            if (passed.containsKey(cam)) return@forEachNear
+            if (samePassage(cam)) return@forEachNear
             val road = index.roadOf(i)
             val w = where(fix, cam, road, hold = false) as? Where.Ahead ?: return@forEachNear
             if (w.along > config.approachM) return@forEachNear
@@ -265,8 +287,16 @@ class RadarAlertEngine {
     private fun clearPassed(fix: Fix, config: Config) {
         if (passed.isEmpty()) return
         val far = config.approachM + PASSED_CLEAR_EXTRA_M
-        passed.entries.removeAll { (cam, at) ->
-            fix.timeMs - at > PASSED_MUTE_MS || RadarGeo.distanceM(fix.lat, fix.lon, cam.lat, cam.lon) > far
+        passed.entries.removeAll { (cam, passage) ->
+            fix.timeMs - passage.at > PASSED_MUTE_MS || RadarGeo.distanceM(fix.lat, fix.lon, cam.lat, cam.lon) > far
         }
+    }
+
+    private fun samePassage(camera: RadarCamera): Boolean {
+        val passage = passed[camera] ?: return false
+        val currentHeading = heading ?: return true
+        val priorHeading = passage.heading ?: return true
+        // A return still has to qualify as ahead and closing on consecutive fixes.
+        return RadarGeo.angleDiff(currentHeading, priorHeading) < REVERSE_APPROACH_DEG
     }
 }
