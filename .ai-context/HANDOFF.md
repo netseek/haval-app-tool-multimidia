@@ -545,3 +545,10 @@ all on again 33.7/5.3/6.3/2.5. Same settings gave 54.5 and 33.7: the widgets' lo
 direction is reliable. Reading: widget drawing ~6-8% in impulse-streams plus ~4% driver (texture uploads stay when
 switched off, ~6%); the CarPlay map's window redraws ~5% RenderThread plus driver; frost 1-3% (its getBitmap goes
 through RenderThread). Base without the three ~30%. surfaceflinger ~30% system-wide throughout.
+
+### Update 2026-12-02 20:35: SurfaceView build installed, NOT verified
+
+ea1c777a installed 20:30:46 (car rebooted ~20:10, IP .151; helper mounted at boot). No CarPlay session after the
+install (carplay_session stopped), so the new map path, the frost source and the CPU saving are all unchecked;
+the A/B run at 20:33 had no map and is not comparable (theme WebView GPU 20-34%, cause unknown). Next: with
+CarPlay guiding, check surf_d3 screenshot, logcat CarPlayClusterGl errors, then rerun impulse-ab.sh. Not pushed.
