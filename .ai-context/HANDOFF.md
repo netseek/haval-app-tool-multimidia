@@ -510,3 +510,11 @@ Main checkout's local v10 is behind origin: fast-forward it when no session is e
 Installed the merged v10 build (code of 5c889981) at 18:52:25, parked. The boot of 18:02 mounted the helper
 by itself (CPCL_MOUNTED, one host reload); the install found it in place (CPCL_ALREADY) and kept the host.
 No crash. Not checked: an iPhone session on this build, the camera at full rate/resolution.
+
+## Cluster navigation switch: single switch and CarPlay gate (v10) — 2026-12-02
+
+- Files: navigation/CarPlayClusterController.kt, ui/components/TbtCardSection.kt, ui/screens/TelasScreen.kt and docs/handoff/BACKLOG-CONFIG-NAV-AA-CARPLAY-AC-2026-11-25.md.
+- Behaviour: CLUSTER_SHOW_NAVIGATION (default ON, new key) now gates the AA map, the CarPlay map and the TBT card. The only switch for it is in Telas "Exibição do cluster".
+- Commands: `gradlew :app:assembleDebug :app:testDebugUnitTest -x installCarPlayAgentDependencies --continue`. The build passed. Tests: 1061 ran, with the same 14 failures as the baseline.
+- Risks: not validated on the car. Turning the switch off while CarPlay is streaming should detach the map through reconcile("setting").
+- Next: install on the car and check AA and CarPlay with the switch on and off. Delete the superseded branch and worktree feature/cluster-nav-toggle-carplay once the owner OKs it.
