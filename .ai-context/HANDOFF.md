@@ -430,3 +430,14 @@ the AVM session's 4a1c7c58 (hub MAPA widget from CarPlay): reviewed, unit tests 
 Installed 20:08:50 (1eb35b30 tree: cbf46949 + hub map 643875bd). CarPlay host kept (pid 19263, session active), D3
 map live 10 s after Impulse restarted, dock shows CarPlay with Home in front, map also on card 1 graphs. Hub map
 stream published as available (-> 1). Not checked: a MAPA widget on screen (-> 2), driving, AA handover.
+
+### Update 2026-12-02 13:20 (read-only checks)
+
+- MAPA widget with CarPlay: not testable today, the phone session is Android Auto (widget shows the OSM map).
+- TBT host card "frost": by design (ec5e0f9b, tbt-host-card.md 6.1) a static noise texture plus tint; a CSS
+  backdrop blur never reaches the native map layers under the WebView. A real frost over the map needs a native
+  blurred copy of the map under the card (proposal, not built).
+- system_server OutOfMemoryError in rikka.shizuku.Jj.run: 6 crashes, all in the boot of 12-01 05:30 (first
+  +2.5 h, then about every 75 min). None in later boots, none of which ran that long. Impulse runs about 155
+  Shizuku commands per minute (ShizukuCmdStats: am stack list, dumpsys activity/audio). Lead, not proven: a
+  per-command leak in Shizuku's server-side stream reader. Heap over 5 min (15-24 MB) shows GC noise, no trend.
