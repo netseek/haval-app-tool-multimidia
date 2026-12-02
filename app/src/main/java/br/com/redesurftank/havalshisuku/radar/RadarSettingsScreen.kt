@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import br.com.redesurftank.havalshisuku.ui.components.AppColors
 import br.com.redesurftank.havalshisuku.ui.components.ImpTokens
+import br.com.redesurftank.havalshisuku.radar.review.RadarReviewCard
 import br.com.redesurftank.havalshisuku.ui.components.StyledCard
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -165,6 +166,8 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
                 }
             }
         }
+
+        RadarReviewCard()
 
         StyledCard {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -87,3 +87,17 @@ Só alerta radar **na via em que o carro está e do qual está se aproximando** 
 - Radar novo sem geometria usa a regra sem via até uma atualização elegível de vias (7 dias desde a cópia anterior quando as posições mudam), com o recurso ligado, rede disponível e fonte respondendo.
 - Volume real do canal de navegação no carro: a confirmar no Testar.
 - Dependência de servidores públicos do Overpass (com fallback); se todos falharem, segue com a cópia anterior.
+
+## Revisão pessoal
+
+A ação **Marcar ponto para revisão** no volante registra a posição e até cinco
+segundos antes e depois do toque. Sem uma posição recente, a marcação indica
+captura incompleta. A gravação em disco ocorre fora da thread de GPS. No Impulse,
+**Exportar revisão** abre o seletor de arquivos para copiar o pacote. O
+[editor local](../../radar-review-site/README.md) permite preparar correções.
+
+Antes de mesclar as bases, a central procura o cadastro original pela identidade
+completa fornecida no lote. Correções podem desativar, reposicionar ou alterar
+o limite. O repositório prepara o novo índice antes de gravar a revisão e mantém
+uma cópia dos dados originais para exportação. A atualização de vias continua
+usando os cadastros de origem.

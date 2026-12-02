@@ -2,6 +2,10 @@ package br.com.redesurftank.havalshisuku.radar
 
 import android.content.Context
 import android.util.Log
+import br.com.redesurftank.havalshisuku.radar.review.RadarReviewFiles
+import br.com.redesurftank.havalshisuku.radar.review.ReviewCamera
+import br.com.redesurftank.havalshisuku.radar.review.ReviewCorrection
+import br.com.redesurftank.havalshisuku.radar.review.ReviewOverlay
 import java.io.File
 
 /**
@@ -41,24 +45,56 @@ object RadarRepository {
         val metadata: OtherRadarMetadata? = null
     )
 
-    private data class Prepared(val osm: List<RadarCamera>, val antt: List<RadarCamera>,
-        val index: RadarIndex, val status: Status, val roadCount: Int?)
+    private data class Prepared(
+        val osm: List<RadarCamera>,
+        val antt: List<RadarCamera>,
+        val index: RadarIndex,
+        val maintenanceCameras: List<RadarCamera>,
+        val status: Status,
+        val roadCount: Int?,
+        val rawCameras: List<RadarCamera>,
+        val review: ReviewOverlay.Result,
+        val reviewError: String
+    )
 
-    /** The sources as last loaded, for the monthly roads refresh (which needs every camera). */
-    @Volatile
-    var osmCameras: List<RadarCamera> = emptyList()
-        private set
-    @Volatile
-    var anttCameras: List<RadarCamera> = emptyList()
-        private set
+    @Volatile private var loaded: Prepared? = null
 
-    @Volatile
-    var index: RadarIndex? = null
-        private set
+    val osmCameras: List<RadarCamera> get() = loaded?.osm.orEmpty()
+    val anttCameras: List<RadarCamera> get() = loaded?.antt.orEmpty()
+    val index: RadarIndex? get() = loaded?.index
+    val maintenanceCameras: List<RadarCamera> get() = loaded?.maintenanceCameras.orEmpty()
+    val status: Status? get() = loaded?.status
+    val reviewPendingIds: Set<String> get() = loaded?.review?.pendingIds.orEmpty()
+    val reviewError: String get() = loaded?.reviewError.orEmpty()
+    val reviewCameras: List<ReviewCamera>
+        get() = loaded?.rawCameras.orEmpty().map { ReviewCamera.from(it) }
 
-    @Volatile
-    var status: Status? = null
-        private set
+    internal data class ReviewSnapshot(
+        val index: RadarIndex?,
+        private val originalsByEffectiveKey: Map<String, List<ReviewCamera>>
+    ) {
+        fun origins(camera: RadarCamera): List<ReviewCamera> = camera.observations.flatMap { observation ->
+            val original = ReviewCamera.from(observation.camera())
+            originalsByEffectiveKey[original.key] ?: listOf(original)
+        }.distinctBy { it.key }
+    }
+
+    internal fun reviewSnapshot(): ReviewSnapshot {
+        val current = loaded
+        return ReviewSnapshot(current?.index, current?.review?.originalsByEffectiveKey.orEmpty())
+    }
+
+    @Synchronized
+    internal fun applyReviewCorrections(context: Context, values: List<ReviewCorrection>, expectedToken: String) {
+        val store = RadarReviewFiles.store(context)
+        require(store.token() == expectedToken) { "As correções mudaram. Abra uma nova prévia." }
+        val next = prepare(context, reviewCorrections = values)
+        synchronized(store) {
+            require(store.token() == expectedToken) { "As correções mudaram. Abra uma nova prévia." }
+            store.replaceCorrections(values)
+            publish(next)
+        }
+    }
 
     fun fileFor(context: Context, source: RadarCamera.Source): File =
         File(File(context.filesDir, DIR), "${source.storageStem}.csv.gz")
@@ -97,13 +133,15 @@ object RadarRepository {
         context: Context,
         changedSource: RadarCamera.Source? = null,
         replacement: RadarFile.Contents? = null,
-        include: Boolean? = null
+        include: Boolean? = null,
+        reviewCorrections: List<ReviewCorrection>? = null
     ): Prepared {
         val osm = read(context, RadarCamera.Source.OSM)
         val antt = read(context, RadarCamera.Source.ANTT)
         val osmRecords = osm?.first?.cameras.orEmpty()
         val anttRecords = antt?.first?.cameras.orEmpty()
-        var merged = RadarSources.merge(osmRecords, anttRecords)
+        var maintenance = RadarSources.merge(osmRecords, anttRecords)
+        val rawCameras = (osmRecords + anttRecords).toMutableList()
         fun loadImport(source: RadarCamera.Source): ImportedStatus {
             val changed = source == changedSource
             val imported = replacement.takeIf { changed } ?: readDownloaded(context, source)
@@ -112,17 +150,19 @@ object RadarRepository {
             if (changed && include == true) check(imported != null) { "Importe um arquivo válido primeiro." }
             val metadata = if (source == RadarCamera.Source.OTHER)
                 imported?.otherMetadata ?: OtherRadarMetadata(OtherRadarMetadata.DEFAULT_NAME) else null
-            val candidate = if (imported != null && (enabled || changed && replacement != null)) {
-                runCatching {
-                    val cameras = if (metadata != null) imported.cameras.map {
-                        it.copy(sourceName = metadata.name, useDirection = metadata.useDirection)
-                    } else imported.cameras
-                    MapaRadarMerge.merge(merged, cameras)
-                }
-            } else null
+            val cameras = imported?.cameras.orEmpty().let { records ->
+                if (enabled && metadata != null) records.map {
+                    it.copy(sourceName = metadata.name, useDirection = metadata.useDirection)
+                } else records
+            }
+            val candidate = if (imported != null && (enabled || changed && replacement != null))
+                runCatching { MapaRadarMerge.merge(maintenance, cameras) } else null
             if (changed) candidate?.getOrThrow()
             val result = candidate?.getOrNull().takeIf { enabled }
-            if (result != null) merged = result.cameras
+            if (result != null) {
+                maintenance = result.cameras
+                rawCameras.addAll(cameras)
+            }
             val error = when {
                 enabled && imported == null -> "Arquivo da base indisponível."
                 enabled && candidate?.isFailure == true -> "Não foi possível mesclar a base."
@@ -132,8 +172,34 @@ object RadarRepository {
                 result != null, result?.matched ?: 0, result?.limitConflicts ?: 0, error, metadata)
         }
 
-        val maparadar = loadImport(RadarCamera.Source.MAPARADAR)
-        val other = loadImport(RadarCamera.Source.OTHER)
+        var maparadar = loadImport(RadarCamera.Source.MAPARADAR)
+        var other = loadImport(RadarCamera.Source.OTHER)
+        var reviewError = ""
+        val corrections = reviewCorrections ?: try {
+            RadarReviewFiles.store(context).corrections()
+        } catch (_: Exception) {
+            reviewError = "Correções pessoais ilegíveis. O arquivo foi preservado."
+            emptyList()
+        }
+        var review = ReviewOverlay.apply(rawCameras, corrections)
+        var merged = maintenance
+        if (review.cameras != rawCameras) {
+            try {
+                val effective = review.cameras.groupBy { it.source }
+                val publicBases = RadarSources.merge(effective[RadarCamera.Source.OSM].orEmpty(),
+                    effective[RadarCamera.Source.ANTT].orEmpty())
+                val withMapaRadar = MapaRadarMerge.merge(publicBases, effective[RadarCamera.Source.MAPARADAR].orEmpty())
+                val withOther = MapaRadarMerge.merge(withMapaRadar.cameras, effective[RadarCamera.Source.OTHER].orEmpty())
+                merged = withOther.cameras
+                maparadar = maparadar.copy(matched = withMapaRadar.matched, conflicts = withMapaRadar.limitConflicts)
+                other = other.copy(matched = withOther.matched, conflicts = withOther.limitConflicts)
+            } catch (failure: IllegalArgumentException) {
+                if (reviewCorrections != null) throw failure
+                reviewError = "As correções pessoais não puderam ser aplicadas às bases atuais."
+                val pending = corrections.filter { it.operation != "revoke" }.map { it.id }.toSet()
+                review = ReviewOverlay.Result(rawCameras, pending, emptyMap())
+            }
+        }
         val roads = readRoads(context)
         val tied = RadarRoads.tie(merged, roads?.snippets.orEmpty())
         val nextStatus = Status(
@@ -148,14 +214,12 @@ object RadarRepository {
             maparadar = maparadar,
             other = other
         )
-        return Prepared(osmRecords, anttRecords, RadarIndex(merged, tied), nextStatus, roads?.snippets?.size)
+        return Prepared(osmRecords, anttRecords, RadarIndex(merged, tied), maintenance, nextStatus,
+            roads?.snippets?.size, rawCameras, review, reviewError)
     }
 
     private fun publish(next: Prepared) {
-        osmCameras = next.osm
-        anttCameras = next.antt
-        index = next.index
-        status = next.status
+        loaded = next
         Log.w(TAG, "loaded ${next.status.total} cameras (osm=${next.status.osm} antt=${next.status.antt})")
         // Logcat rolls over within minutes on the car: keep a durable trace of what loaded.
         br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger.log(

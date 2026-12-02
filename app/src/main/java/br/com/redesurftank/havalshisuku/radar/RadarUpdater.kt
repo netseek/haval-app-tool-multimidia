@@ -149,7 +149,7 @@ object RadarUpdater {
             override fun save(contents: RadarFile.Contents) = RadarRepository.write(context, contents)
             override fun saveRoads(contents: RadarRoads.Contents) = RadarRepository.writeRoads(context, contents)
             override fun reload() = RadarRepository.load(context)
-            override val cameras get() = RadarRepository.index?.cameras.orEmpty()
+            override val cameras get() = RadarRepository.maintenanceCameras
             override val osmCameras get() = RadarRepository.osmCameras
             override val anttCameras get() = RadarRepository.anttCameras
             override val roadsUpdated get() = parseIso(RadarRepository.status?.roadsUpdated.orEmpty())

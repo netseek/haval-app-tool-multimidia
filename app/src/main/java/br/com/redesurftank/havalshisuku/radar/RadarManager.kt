@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import br.com.redesurftank.App
@@ -19,7 +20,16 @@ import br.com.redesurftank.havalshisuku.managers.AndroidAutoTelemetryKeys
 import br.com.redesurftank.havalshisuku.managers.PowerFlowMapper
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.models.CarConstants
+import br.com.redesurftank.havalshisuku.radar.review.RadarReviewFeedback
+import br.com.redesurftank.havalshisuku.radar.review.RadarReviewFiles
+import br.com.redesurftank.havalshisuku.radar.review.RadarReviewRecorder
+import br.com.redesurftank.havalshisuku.radar.review.ReviewAlert
+import br.com.redesurftank.havalshisuku.radar.review.ReviewCapture
+import br.com.redesurftank.havalshisuku.radar.review.ReviewCorrection
+import br.com.redesurftank.havalshisuku.radar.review.ReviewFix
 import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 /**
@@ -51,6 +61,18 @@ object RadarManager {
     private var started = false
     private var tracking = false
     private var lastAlert: RadarAlertEngine.Alert? = null
+    private val reviewCapture = ReviewCapture()
+    private var lastReviewAlert: ReviewAlert? = null
+    private val reviewRecorder by lazy { RadarReviewRecorder({ RadarReviewFiles.store(context) }) }
+    private val changePending = AtomicBoolean(false)
+    private val reviewWorker by lazy { Executors.newSingleThreadExecutor { Thread(it, "RadarReviewDatabase") } }
+    private val finishReviewWindow = Runnable {
+        reviewCapture.finishDue(SystemClock.elapsedRealtime()).forEach { value ->
+            reviewRecorder.update(value) { saved ->
+                if (!saved) RadarReviewFeedback.show(RadarReviewFeedback.Result.FAILED)
+            }
+        }
+    }
 
     private val context: Context get() = App.getDeviceProtectedContext()
 
@@ -89,6 +111,72 @@ object RadarManager {
 
     /** Current theme JSON, for a theme subscribing after the last change. */
     fun snapshotJson(): String = lastJson
+
+    internal data class DatabaseResult(val message: String)
+
+    internal fun applyReviewCorrections(values: List<ReviewCorrection>, expectedToken: String,
+        onDone: (DatabaseResult) -> Unit) {
+        val main = Handler(Looper.getMainLooper())
+        if (!changePending.compareAndSet(false, true)) {
+            main.post { onDone(DatabaseResult("Já existe uma correção em andamento.")) }
+            return
+        }
+        reviewWorker.execute {
+            val result = try {
+                RadarRepository.applyReviewCorrections(context, values, expectedToken)
+                handler.post { syncReviewIndex(RadarRepository.index) }
+                DatabaseResult("Correções pessoais atualizadas.")
+            } catch (failure: Exception) {
+                if (failure is IllegalArgumentException) DatabaseResult(failure.message ?: "Correções incompatíveis.")
+                else DatabaseResult("Não foi possível atualizar as correções pessoais.")
+            } finally {
+                changePending.set(false)
+            }
+            main.post { onDone(result) }
+        }
+    }
+
+    fun markForReview() {
+        val accepted = handler.post {
+            if (demoRunning || !config.enabled) {
+                RadarReviewFeedback.show(if (demoRunning) RadarReviewFeedback.Result.DEMO else RadarReviewFeedback.Result.DISABLED)
+                return@post
+            }
+            val atMs = System.currentTimeMillis()
+            val mark = reviewCapture.mark(atMs, SystemClock.elapsedRealtime(), lastReviewAlert?.copy(atMs = atMs))
+            if (mark == null) {
+                RadarReviewFeedback.show(RadarReviewFeedback.Result.FAILED)
+                return@post
+            }
+            reviewRecorder.record(mark) { saved ->
+                if (!saved) handler.post { reviewCapture.cancel(mark.id) }
+                RadarReviewFeedback.show(when {
+                    !saved -> RadarReviewFeedback.Result.FAILED
+                    mark.position == null -> RadarReviewFeedback.Result.INCOMPLETE
+                    else -> RadarReviewFeedback.Result.SAVED
+                })
+            }
+            handler.postDelayed(finishReviewWindow, ReviewCapture.WINDOW_MS)
+        }
+        if (!accepted) RadarReviewFeedback.show(RadarReviewFeedback.Result.FAILED)
+    }
+
+    private fun interruptReview(reason: String) {
+        lastReviewAlert = null
+        handler.removeCallbacks(finishReviewWindow)
+        reviewCapture.interrupt(reason).forEach { reviewRecorder.update(it) }
+    }
+
+    private fun syncReviewIndex(index: RadarIndex?) {
+        if (index === observedIndex) return
+        observedIndex = index
+        engine.reset()
+        lastReviewAlert = null
+        if (demoRunning) return
+        lastAlert = null
+        soundGate.onUpdate(null, targeted = false, shown = false)
+        publish(null)
+    }
 
     private fun apply(newConfig: RadarConfig) {
         val wasEnabled = config.enabled && tracking
@@ -138,6 +226,7 @@ object RadarManager {
     }
 
     private fun stopTracking() {
+        interruptReview("tracking_stopped")
         handler.removeCallbacks(retryTracking)
         if (!tracking) return
         (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(locationListener)
@@ -150,19 +239,36 @@ object RadarManager {
 
     private fun onLocation(location: Location) {
         if (demoRunning) return
+        val snapshot = RadarRepository.reviewSnapshot()
+        syncReviewIndex(snapshot.index)
+        val now = SystemClock.elapsedRealtime()
         val fix = RadarAlertEngine.Fix(
             lat = location.latitude,
             lon = location.longitude,
             bearing = if (location.hasBearing()) location.bearing else null,
             speedMps = if (location.hasSpeed()) location.speed else null,
-            timeMs = SystemClock.elapsedRealtime()
+            timeMs = now
         )
-        val index = RadarRepository.index
-        if (index !== observedIndex) {
-            engine.reset()
-            observedIndex = index
+        handle(engine.onFix(fix, carSpeedKmh, config.engineConfig, snapshot.index))
+        recordReviewSample(location, now, snapshot)
+    }
+
+    private fun recordReviewSample(location: Location, now: Long, snapshot: RadarRepository.ReviewSnapshot) {
+        val observed = lastAlert?.let { alert ->
+            ReviewAlert(System.currentTimeMillis(), alert.camera.lat, alert.camera.lon, alert.limitKmh,
+                snapshot.origins(alert.camera), overLimit = alert.over)
         }
-        handle(engine.onFix(fix, carSpeedKmh, config.engineConfig, index))
+        lastReviewAlert = observed
+        val measuredMs = location.elapsedRealtimeNanos / 1_000_000L
+        if (measuredMs <= 0L || measuredMs > now) return
+        val ageMs = now - measuredMs
+        val fix = ReviewFix(location.latitude, location.longitude,
+            location.time.takeIf { it > 0L } ?: (System.currentTimeMillis() - ageMs).coerceAtLeast(0L),
+            measuredMs, ageMs,
+            location.accuracy.takeIf { location.hasAccuracy() && it.isFinite() && it >= 0f },
+            location.bearing.takeIf { location.hasBearing() && it.isFinite() },
+            location.speed.takeIf { location.hasSpeed() && it.isFinite() && it >= 0f })
+        reviewCapture.onSample(fix, observed, now)
     }
 
     private fun handle(update: RadarAlertEngine.Update, demo: Boolean = false) {
@@ -241,6 +347,7 @@ object RadarManager {
     fun demo(over: Boolean) {
         handler.post {
             handler.removeCallbacks(demoTick)
+            interruptReview("simulation_started")
             demoEngine = RadarAlertEngine()
             // On a straight two-way road running north, so the road matching is exercised too.
             val cameras = listOf(RadarCamera(DEMO_LAT + 700.0 / 111_320.0, DEMO_LON, 60, null, RadarCamera.Source.OSM))
