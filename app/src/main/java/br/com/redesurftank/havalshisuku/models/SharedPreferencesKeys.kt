@@ -467,6 +467,7 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
     CLUSTER_TBT_STYLE("clusterTbtStyle", "Card de navegação: estilo (glass, solid, theme, glass_blur)"),
     CLUSTER_TBT_OPACITY("clusterTbtOpacity", "Card de navegação: opacidade do fundo no vidro (%)"),
     RADAR_ENABLED("radarEnabled", "Alerta de radar: ativo"),
+    RADAR_DIAGNOSTIC_LOGGING_ENABLED("radarDiagnosticLoggingEnabled", "Alerta de radar: registrar diagnóstico local"),
     RADAR_SHOW_HUD("radarShowHud", "Alerta de radar: mostrar no HUD"),
     RADAR_SHOW_THEME("radarShowTheme", "Alerta de radar: mostrar no tema do cluster"),
     RADAR_APPROACH_M("radarApproachM", "Alerta de radar: distância do aviso de aproximação (m)"),
