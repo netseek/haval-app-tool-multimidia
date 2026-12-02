@@ -504,3 +504,9 @@ failures before and after). The car runs the 13:47 build (frost) without 481247c
 Frost on the car (13:48, CarPlay day map): soft blur under the card confirmed by screenshot; cost not
 separable from gfxinfo (31% janky frames over 40 s for the whole app, no baseline).
 Main checkout's local v10 is behind origin: fast-forward it when no session is editing there.
+
+### Update 2026-12-02 18:55
+
+Installed the merged v10 build (code of 5c889981) at 18:52:25, parked. The boot of 18:02 mounted the helper
+by itself (CPCL_MOUNTED, one host reload); the install found it in place (CPCL_ALREADY) and kept the host.
+No crash. Not checked: an iPhone session on this build, the camera at full rate/resolution.
