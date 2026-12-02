@@ -32,9 +32,36 @@ import kotlin.math.roundToInt
 internal class ClusterCardFrost(
     private val root: FrameLayout,
     private val webView: () -> WebView?,
-    /** The live map's view, or null. */
-    private val mapSource: () -> TextureView?
+    /** The live map, or null. */
+    private val mapSource: () -> Source?
 ) {
+    /** Where the map pixels come from. Main thread. */
+    interface Source {
+        /** Size of the space [panelToSource] maps into. */
+        val width: Int
+        val height: Int
+        /** The whole map scaled into [bitmap]; false when there is nothing yet. */
+        fun copyInto(bitmap: Bitmap): Boolean
+        /** Panel pixels to this source's space, in place. */
+        fun panelToSource(rect: RectF)
+    }
+
+    /** A map drawn by a TextureView (Android Auto's): its buffer stretched to the view, under the view's transform. */
+    class TextureSource(private val view: TextureView) : Source {
+        override val width get() = view.width
+        override val height get() = view.height
+        override fun copyInto(bitmap: Bitmap): Boolean {
+            if (!view.isAvailable || !view.isShown) return false
+            view.getBitmap(bitmap)
+            return true
+        }
+        override fun panelToSource(rect: RectF) {
+            val inverse = Matrix()
+            view.getTransform(null).invert(inverse)
+            inverse.mapRect(rect)
+        }
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val view = ImageView(root.context).apply {
         scaleType = ImageView.ScaleType.FIT_XY
@@ -80,7 +107,7 @@ internal class ClusterCardFrost(
         CarPlayClusterVideoHost.applyPerfSwitch()
         if (!br.com.redesurftank.havalshisuku.diagnostics.PerfSwitches.frost()) { hide(); return }
         val page = webView()
-        val map = mapSource()?.takeIf { it.isAvailable && it.isShown }
+        val map = mapSource()
         if (page == null || map == null) { hide(); card = null; return }
         val now = SystemClock.elapsedRealtime()
         if (now - lastQueryMs >= QUERY_MS) {
@@ -122,14 +149,10 @@ internal class ClusterCardFrost(
         view.visibility = View.VISIBLE
     }
 
-    private fun render(map: TextureView, target: RectF) {
-        map.getBitmap(small)
-        // The bitmap is the map's buffer stretched to the view; the view's own transform (Android
-        // Auto's crop and shift) is not in it, so map the card back through that transform.
-        val inverse = Matrix()
-        map.getTransform(null).invert(inverse)
+    private fun render(map: Source, target: RectF) {
+        if (!map.copyInto(small) || map.width <= 0 || map.height <= 0) { hide(); return }
         val area = RectF(target)
-        inverse.mapRect(area)
+        map.panelToSource(area)
         val sx = SMALL_W / map.width.toFloat()
         val sy = SMALL_H / map.height.toFloat()
         val left = (area.left * sx).toInt().coerceIn(0, SMALL_W - 2)

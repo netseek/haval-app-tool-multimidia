@@ -1,7 +1,7 @@
 package br.com.redesurftank.havalshisuku.projectors
 
+import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.graphics.SurfaceTexture
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.os.Handler
@@ -9,8 +9,8 @@ import android.os.Looper
 import android.os.Process
 import android.util.Log
 import android.view.Gravity
-import android.view.Surface
-import android.view.TextureView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
@@ -32,10 +32,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The phone streams 1920x720, the panel's own size, so there is no crop or shift. The visible window and
  * the dark side fades (the map sits behind the theme's panels) are Android Auto's; the stream's safe area
  * (CarPlayClusterHelperManager) keeps the car and the labels between them.
+ *
+ * The map is a SurfaceView the size of that window, drawn by [CarPlayClusterRenderer] on its own thread:
+ * map frames never redraw the projector window (see the renderer). It sits where the TextureView was,
+ * above the native masks and under the theme, so the theme and the card's frost still draw over it.
+ * A SurfaceView punches through the window: where it is transparent, the car's own cluster under the
+ * masks would show. So the view exists only while frames are on screen, and the map appears and goes
+ * at once instead of fading.
  */
 object CarPlayClusterVideoHost {
     private const val TAG = "CarPlayClusterVideo"
-    private const val MAP_FADE_MS = 300L
 
     private val main = Handler(Looper.getMainLooper())
     private val started = AtomicBoolean(false)
@@ -46,10 +52,10 @@ object CarPlayClusterVideoHost {
     // Main thread.
     private var parentRef: WeakReference<FrameLayout>? = null
     private var aboveRef: WeakReference<View>? = null
-    private var layer: AaClusterVideoHost.MapLayer? = null
-    private var textureView: TextureView? = null
-    private var rightFade: View? = null
-    private var surface: Surface? = null
+    private var view: SurfaceView? = null
+    private var renderer: CarPlayClusterRenderer? = null
+    private var rendererFailed = false
+    private var clip = Rect()
     private var wanted = false
     private var nativeCardShown = false
     private var restartAllowedAtMs = 0L
@@ -66,14 +72,30 @@ object CarPlayClusterVideoHost {
 
     // ---- Helper link -------------------------------------------------------------------------
 
-    /** The map view while frames are on screen, for the card's frost (ClusterCardFrost). Main thread. */
-    internal fun frostSource(): TextureView? = textureView?.takeIf { wanted && live }
+    /** The map while frames are on screen, for the card's frost (ClusterCardFrost). Main thread. */
+    internal fun frostSource(): ClusterCardFrost.Source? {
+        val r = renderer ?: return null
+        if (!wanted || !live || view?.visibility != View.VISIBLE) return null
+        frost.renderer = r
+        return frost
+    }
 
-    /** PerfSwitches "map": hide only the view, so its frames stop redrawing the window. Main thread. */
+    private class FrostSource : ClusterCardFrost.Source {
+        var renderer: CarPlayClusterRenderer? = null
+        override val width = CarPlayClusterRenderer.PANEL_W
+        override val height = CarPlayClusterRenderer.PANEL_H
+        override fun copyInto(bitmap: android.graphics.Bitmap): Boolean = renderer?.snapshotInto(bitmap) == true
+        override fun panelToSource(rect: android.graphics.RectF) = Unit // the stream is the panel, 1:1
+    }
+    private val frost = FrostSource()
+
+    /** PerfSwitches "map": hide only the view. Main thread. */
     internal fun applyPerfSwitch() {
-        val view = textureView ?: return
+        val surfaceView = view ?: return
+        if (!wanted) return
+        if (!live) return
         val visible = if (br.com.redesurftank.havalshisuku.diagnostics.PerfSwitches.map()) View.VISIBLE else View.INVISIBLE
-        if (view.visibility != visible) view.visibility = visible
+        if (surfaceView.visibility != visible) surfaceView.visibility = visible
     }
 
     /** Opens the socket the helper connects to. Safe to call more than once. */
@@ -163,7 +185,7 @@ object CarPlayClusterVideoHost {
 
     private fun syncDecoder(restart: Boolean = false) {
         val current = decoder
-        val target = surface
+        val target = if (wanted) ensureRenderer()?.inputSurface else renderer?.inputSurface
         val setup = config
         val shouldRun = wanted && target != null && setup != null
         if (current != null && (restart || !shouldRun)) {
@@ -194,8 +216,6 @@ object CarPlayClusterVideoHost {
             onReleased = {
                 main.post {
                     releasing--
-                    retiredSurfaces.forEach { it() }
-                    retiredSurfaces.clear()
                     syncDecoder()
                 }
             }
@@ -205,10 +225,24 @@ object CarPlayClusterVideoHost {
         event("decoder_start", "width" to setup.width, "height" to setup.height)
     }
 
-    /** Decoders created and not yet released: at most one, so surfaces are never shared. */
+    /** Decoders created and not yet released: at most one, so the input is never shared. */
     private var releasing = 0
-    /** Surfaces whose view is gone, released once no decoder can still draw into them. */
-    private val retiredSurfaces = mutableListOf<() -> Unit>()
+
+    /** The GL renderer, created once and kept: the decoder's input lives as long as it does. Main thread. */
+    private fun ensureRenderer(): CarPlayClusterRenderer? {
+        renderer?.let { return it }
+        if (rendererFailed) return null
+        val created = CarPlayClusterRenderer { error -> event("renderer_error", "error" to error.take(120)) }
+        if (!created.start()) {
+            rendererFailed = true
+            created.release()
+            event("renderer_failed")
+            return null
+        }
+        renderer = created
+        applyLook()
+        return created
+    }
 
     // ---- View (main thread) ------------------------------------------------------------------
 
@@ -222,10 +256,8 @@ object CarPlayClusterVideoHost {
 
     fun detachParent() {
         val parent = parentRef?.get()
-        layer?.let { parent?.removeView(it) } // destroys the texture: the listener stops the decoder
-        layer = null
-        textureView = null
-        rightFade = null
+        view?.let { parent?.removeView(it) } // destroys the surface; the renderer lets go of it first
+        view = null
         parentRef = null
         aboveRef = null
     }
@@ -247,105 +279,82 @@ object CarPlayClusterVideoHost {
 
     private fun show() {
         val parent = parentRef?.get() ?: return
-        val view = layer ?: create(parent)
-        view.animate().cancel()
-        view.alpha = if (live) 1f else 0f
-        view.visibility = View.VISIBLE
-        applyWindow()
+        if (view == null) create(parent)
         syncDecoder()
+        syncView()
     }
 
     private fun hide() {
-        val view = layer
-        if (view == null) {
-            syncDecoder()
-            return
-        }
-        // Fade the last frame out, then stop decoding; show() cancels this if it comes back.
-        view.animate().alpha(0f).setDuration(MAP_FADE_MS).withEndAction {
-            if (!wanted) {
-                view.visibility = View.GONE
-                syncDecoder()
-            }
-        }.start()
+        syncView()
+        syncDecoder()
+    }
+
+    /** Visible only while wanted and frames are on screen: a transparent hole would show the car's cluster. */
+    private fun syncView() {
+        val surfaceView = view ?: return
+        val show = wanted && live
+        renderer?.fadeTo(if (show) 1f else 0f, 0)
+        val visible = if (show) View.VISIBLE else View.GONE
+        if (surfaceView.visibility != visible) surfaceView.visibility = visible
+        if (show) applyWindow()
     }
 
     private fun setLive(value: Boolean) {
         if (live == value) return
         live = value
         event("live", "live" to value)
-        if (wanted) layer?.animate()?.alpha(if (value) 1f else 0f)?.setDuration(MAP_FADE_MS)?.start()
+        syncView()
         runCatching {
             ServiceManager.getInstance().dispatchServiceManagerEvent(ServiceManagerEventType.CARPLAY_CLUSTER_SURFACE, value)
         }
     }
 
     private fun applyWindow() {
-        val view = textureView ?: return
+        val surfaceView = view ?: return
         val bounds = AaClusterVideoHost.mapBounds()
-        val clip = Rect(bounds[0], bounds[1], bounds[2], bounds[3])
-        if (view.clipBounds != clip) view.clipBounds = clip
-        layer?.setEdgeFade(if (nativeCardShown) clip.right else -1)
-        // On the native card the map already stops before the right panel.
-        rightFade?.visibility = if (nativeCardShown) View.GONE else View.VISIBLE
+        val next = Rect(bounds[0], bounds[1], bounds[2], bounds[3])
+        if (next != clip) {
+            clip = next
+            surfaceView.layoutParams = FrameLayout.LayoutParams(next.width(), next.height()).apply {
+                leftMargin = next.left
+                topMargin = next.top
+                gravity = Gravity.TOP or Gravity.START
+            }
+            Log.w(TAG, "map window=${bounds.joinToString(",")}")
+        }
+        applyLook()
     }
 
-    private fun create(parent: FrameLayout): AaClusterVideoHost.MapLayer {
-        val match = FrameLayout.LayoutParams.MATCH_PARENT
-        val texture = TextureView(parent.context).apply {
-            layoutParams = FrameLayout.LayoutParams(match, match, Gravity.FILL)
-            isOpaque = false
-            surfaceTextureListener = TextureListener()
+    private fun applyLook() {
+        // On the native card the map already stops before the right panel and fades out at its edge.
+        renderer?.setLook(leftFade = true, rightFade = !nativeCardShown, edge = if (nativeCardShown) clip.right else -1)
+    }
+
+    private fun create(parent: FrameLayout): SurfaceView {
+        val created = SurfaceView(parent.context).apply {
+            holder.setFormat(PixelFormat.TRANSLUCENT)
+            holder.addCallback(SurfaceCallback())
         }
-        val created = AaClusterVideoHost.MapLayer(parent.context).apply {
-            layoutParams = FrameLayout.LayoutParams(match, match)
-            alpha = 0f
-            addView(texture)
-            val black = 0xFF000000.toInt()
-            addView(AaClusterVideoHost.fade(parent.context, 0, AaClusterVideoHost.LEFT_FADE_WIDTH,
-                intArrayOf(black, black, 0)).apply { visibility = View.VISIBLE })
-            rightFade = AaClusterVideoHost.fade(parent.context, AaClusterVideoHost.RIGHT_FADE_LEFT,
-                AaClusterVideoHost.PANEL_WIDTH - AaClusterVideoHost.RIGHT_FADE_LEFT, intArrayOf(0, black, black))
-                .also { addView(it) }
-        }
-        textureView = texture
-        layer = created
+        view = created
+        clip = Rect()
         val above = aboveRef?.get()?.let { parent.indexOfChild(it) } ?: -1
-        parent.addView(created, above + 1)
+        created.visibility = View.GONE
+        parent.addView(created, above + 1, FrameLayout.LayoutParams(1, 1))
+        applyWindow()
         return created
     }
 
-    private class TextureListener : TextureView.SurfaceTextureListener {
-        private var mine: Surface? = null
+    private class SurfaceCallback : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
-        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-            val created = Surface(texture)
-            mine = created
-            surface = created
-            syncDecoder(restart = decoder != null)
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+            ensureRenderer()?.setOutput(holder.surface, Rect(clip))
+            syncDecoder()
         }
 
-        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
-
-        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-            val retiring = mine
-            mine = null
-            if (surface === retiring) surface = null
-            val release = {
-                retiring?.release()
-                texture.release()
-            }
-            if (releasing == 0) {
-                release()
-            } else {
-                // A decoder may still be drawing: keep the texture until it is released.
-                retiredSurfaces.add(release)
-                syncDecoder()
-            }
-            return false
+        override fun surfaceDestroyed(holder: SurfaceHolder) {
+            renderer?.setOutput(null, Rect(clip))
         }
-
-        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
     }
 
     private fun event(kind: String, vararg values: Pair<String, Any>) {
