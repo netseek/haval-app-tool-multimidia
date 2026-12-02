@@ -15,6 +15,7 @@ internal class RadarRefresh(
 ) {
     companion object {
         const val DAY_MS = 24 * 60 * 60_000L
+        const val BASE_CHECK_INTERVAL_MS = 15 * DAY_MS
         const val REVALIDATE_MS = 7 * DAY_MS
 
         fun due(now: Long, last: Long, interval: Long): Boolean =
@@ -72,10 +73,10 @@ internal class RadarRefresh(
     }
 
     private fun osmDue(state: State) = !cache.hasSource(RadarCamera.Source.OSM) ||
-        due(clock(), state.osmSuccess, DAY_MS)
+        due(clock(), state.osmSuccess, BASE_CHECK_INTERVAL_MS)
 
     private fun anttDue(state: State) = !cache.hasSource(RadarCamera.Source.ANTT) ||
-        due(clock(), state.anttChecked, DAY_MS) || due(clock(), state.anttDownloaded, REVALIDATE_MS)
+        due(clock(), state.anttChecked, BASE_CHECK_INTERVAL_MS)
 
     private fun roadsDue(state: State): Boolean {
         if (cache.roadsUpdated <= 0L) return true
