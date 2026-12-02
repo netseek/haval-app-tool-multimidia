@@ -138,14 +138,20 @@ object AndroidAutoClusterController {
     fun isNavigationActive(): Boolean = navigationActive.get()
 
     /**
-     * The map shows only while the theme asked for it, AA is linked, Maps is guiding and no app
-     * is on D1/D3. The map is drawn inside D3's Presentation, above anything on D1/D3, so it
+     * The map shows only while the user's setting is on ([navigationShownOnTheme]), the theme
+     * asked for it, AA is linked, Maps is guiding and no app is on D1/D3. The map is drawn inside D3's Presentation, above anything on D1/D3, so it
      * would otherwise cover the app. It also yields while another source owns navigation
      * ([NavigationOwnership]: the first to share guidance wins).
      */
-    private fun wantsOutput(): Boolean =
-        clusterRequested.get() && isSessionActive() && navigationActive.get() &&
-            !secondaryAppActive.get() && NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
+    private fun wantsOutput(): Boolean = AaClusterDemandPolicy.wanted(
+        AaClusterDemandPolicy.Inputs(
+            settingOn = navigationShownOnTheme(),
+            requested = clusterRequested.get(),
+            sessionActive = isSessionActive(),
+            navigating = navigationActive.get(),
+            secondaryAppActive = secondaryAppActive.get()
+        )
+    ) && NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
 
     fun isSurfaceAttached(): Boolean = surfaceAttached.get()
 
@@ -206,7 +212,10 @@ object AndroidAutoClusterController {
 
     fun snapshotDirectionsJson(): String = NavigationOwnership.lastDirectionsJson()
 
-    /** Whether the cluster theme gets the turn-by-turn ([SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION]). */
+    /**
+     * The user's setting for navigation on the cluster ([SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION]):
+     * the theme's turn-by-turn and the map on D3, together.
+     */
     fun navigationShownOnTheme(): Boolean =
         br.com.redesurftank.App.getDeviceProtectedContext()
             .getSharedPreferences("haval_prefs", android.content.Context.MODE_PRIVATE)
@@ -215,8 +224,14 @@ object AndroidAutoClusterController {
     /** "No navigation", as a theme sees it while [navigationShownOnTheme] is off. */
     val INACTIVE_DIRECTIONS_JSON: String by lazy { AndroidAutoNavigationTelemetry.inactive().toJson() }
 
-    /** Re-sends the current directions, so the theme follows a change of [navigationShownOnTheme] at once. */
-    fun republishDirections() {
+    /** The user's setting changed: the turn-by-turn and the map on D3 follow at once, mid-route too. */
+    fun onNavigationSettingChanged() {
+        republishDirections()
+        demandEpoch.incrementAndGet()
+        attachIfSessionAllows("user_setting")
+    }
+
+    private fun republishDirections() {
         ServiceManager.getInstance().dispatchTelemetryOnly(AndroidAutoTelemetryKeys.DIRECTIONS, snapshotDirectionsJson())
     }
 

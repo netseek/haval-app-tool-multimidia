@@ -83,7 +83,7 @@ fun TbtCardSection(
                 .clickable(enabled = enabled) {
                     val next = !settings.enabled
                     prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, next) }
-                    AndroidAutoClusterController.republishDirections()
+                    AndroidAutoClusterController.onNavigationSettingChanged()
                     reload()
                 }
                 .padding(horizontal = 20.dp),

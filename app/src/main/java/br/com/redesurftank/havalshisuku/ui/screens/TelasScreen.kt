@@ -1123,6 +1123,46 @@ fun TelasTab() {
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        // Navigation on the cluster (owner, 2026-11-30): the theme's turn-by-turn and
+                        // the map on D3, together. The radar and the HUD are unaffected.
+                        var showClusterNavigation by remember {
+                            mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, true))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = allClusterFunctionsEnabled) {
+                                    val next = !showClusterNavigation
+                                    showClusterNavigation = next
+                                    prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key, next) }
+                                    br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.onNavigationSettingChanged()
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.description,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Mapa e curva a curva no painel. O HUD e o radar não mudam.",
+                                    color = ImpTokens.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Switch(
+                                checked = showClusterNavigation,
+                                enabled = allClusterFunctionsEnabled,
+                                onCheckedChange = null,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
+                                modifier = Modifier.padding(start = 16.dp)
+                            )
+                        }
+                        HorizontalDivider(color = ImpTokens.Container)
+
                         Column {
                             Text(
                                 "Exibição do cluster",

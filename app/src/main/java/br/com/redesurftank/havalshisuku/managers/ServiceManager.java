@@ -2391,8 +2391,8 @@ public class ServiceManager {
             return;
         }
 
-        // While the viewer holds the climate lease the OEM app is ALREADY disabled and must stay
-        // that way. Without this, the resume below would run `pm enable` 300 ms after the first
+        // While a climate lease is held (viewer, or the user's "hide the A/C screen" option) the OEM
+        // app is ALREADY disabled and must stay that way. Without this, the resume below would run `pm enable` 300 ms after the first
         // climate write from a theme and hand the car's popup back mid-hand-off.
         boolean shouldSuspend = isHvacCommand && !HvacPanelSuppressor.INSTANCE.isHeld();
         if (shouldSuspend) {
@@ -2502,8 +2502,14 @@ public class ServiceManager {
         }
 
         resumeHvacRunnable = () -> {
-            Log.w(TAG, "Resuming HVAC app after inactivity");
-            ShizukuUtils.runCommandAndGetOutput(new String[]{"pm", "enable", HVAC_PACKAGE_NAME});
+            // A lease taken while this was pending (the user's "hide the A/C screen" option, or the
+            // viewer) owns the OEM app now: re-enabling here would hand the popup back.
+            if (HvacPanelSuppressor.INSTANCE.isHeld()) {
+                Log.w(TAG, "Skipping HVAC resume: suppression lease is held");
+            } else {
+                Log.w(TAG, "Resuming HVAC app after inactivity");
+                ShizukuUtils.runCommandAndGetOutput(new String[]{"pm", "enable", HVAC_PACKAGE_NAME});
+            }
             isHvacSuspended = false;
             resumeHvacRunnable = null;
         };

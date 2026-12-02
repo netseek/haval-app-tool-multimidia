@@ -113,6 +113,8 @@ object StealthModeManager {
             SharedPreferencesKeys.DISABLE_MONITORING,
             SharedPreferencesKeys.DISABLE_AVAS,
             SharedPreferencesKeys.DISABLE_AVM_CAR_STOPPED,
+            // false: o reconcile do HvacPanelSuppressor no start do servico devolve o app de A/C
+            SharedPreferencesKeys.HIDE_HVAC_SCREEN,
             // --- Debloat: false faz o boot reinstalar (pm install-existing) os apps do OEM ---
             SharedPreferencesKeys.DISABLE_NATIVE_NAVIGATION,
             SharedPreferencesKeys.DISABLE_NATIVE_VOICE,
@@ -132,7 +134,6 @@ object StealthModeManager {
             SharedPreferencesKeys.CLUSTER_V2_TRIP_INFO,
             SharedPreferencesKeys.TRIP_CONSISTENCY_CLUSTER_ACTIVE,
             SharedPreferencesKeys.TRIP_CONSISTENCY_CLUSTER_SCORE,
-            SharedPreferencesKeys.AUTO_MOVE_PROJECTION_TO_CLUSTER,
             // --- Patches montados no Android Auto / CarPlay (CarPlay tem default TRUE) ---
             SharedPreferencesKeys.AA_PATCH_AUTO_MOUNT,
             SharedPreferencesKeys.CARPLAY_PATCH_AUTO_MOUNT,
@@ -820,6 +821,8 @@ object StealthModeManager {
             step("release_datatrack") { MobileDataManager.applyDatatrackState() }
             // Reinstala (pm install-existing) os apps do OEM que o debloat tinha removido.
             step("restore_native_apps") { ServiceManager.getInstance().ensureDebloatedSystemApps() }
+            // HIDE_HVAC_SCREEN ja esta false: devolve o app de A/C do carro antes da revisao.
+            step("restore_hvac_app") { HvacPanelSuppressor.reconcile("stealth_enter") }
         }
 
         step("log") {
@@ -904,6 +907,7 @@ object StealthModeManager {
             step("reapply_mobile_data") { MobileDataManager.recomputeAndApply(appContext) }
             step("reapply_datatrack") { MobileDataManager.applyDatatrackState() }
             step("reapply_debloat") { ServiceManager.getInstance().ensureDebloatedSystemApps() }
+            step("reapply_hvac_screen") { HvacPanelSuppressor.reconcile("stealth_exit") }
         }
 
         step("log") {
