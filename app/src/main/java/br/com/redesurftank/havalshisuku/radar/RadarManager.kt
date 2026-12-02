@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 /**
  * Radar alert runtime: GPS fixes from the head unit's own receiver (1 Hz, with speed and
  * course) go through [RadarAlertEngine]; the result is published on [KEY] for the cluster
- * themes, handed to the HUD overlay and turned into sounds. Everything runs on one thread.
+ * themes, handed to the HUD overlay and turned into sounds. Database preparation has its own worker.
  *
  * Started by ServiceManager once the car services are up; switched on and off from the
  * settings ([applyConfig]). Off by default: nothing listens to the GPS until the owner enables it.
@@ -43,6 +43,11 @@ object RadarManager {
     private val thread = HandlerThread("Radar").apply { start() }
     private val handler = Handler(thread.looper)
     private val engine = RadarAlertEngine()
+    private val databaseWorker = RadarDatabaseWorker()
+    private var databaseLoadPending = false
+    private var updateAfterLoad = false
+    @Volatile var databaseLoadError = false
+        private set
 
     @Volatile private var config: RadarConfig = RadarConfig()
     @Volatile private var carSpeedKmh: Double? = null
@@ -76,7 +81,6 @@ object RadarManager {
         handler.post {
             if (started) return@post
             started = true
-            RadarRepository.load(context)
             apply(RadarSettings.load())
         }
     }
@@ -84,6 +88,36 @@ object RadarManager {
     /** Settings changed (already saved). Any thread. */
     fun applyConfig(newConfig: RadarConfig) {
         handler.post { apply(newConfig) }
+    }
+
+    /** The settings screen can request counts while the feature is disabled. */
+    fun ensureDatabaseLoaded() {
+        handler.post { ensureDatabase() }
+    }
+
+    private fun ensureDatabase() {
+        if (RadarRepository.index != null) {
+            startPendingUpdate()
+            return
+        }
+        if (databaseLoadPending) return
+        databaseLoadPending = true
+        databaseLoadError = false
+        databaseWorker.submit({ RadarRepository.loadIfNeeded(context) }) { completion ->
+            handler.post {
+                databaseLoadPending = false
+                databaseLoadError = completion.failure != null && RadarRepository.index == null
+                if (databaseLoadError) Log.w(TAG, "initial radar preparation failed", completion.failure)
+                // Allow downloads to recover the database if neither cached nor bundled data opened.
+                startPendingUpdate()
+            }
+        }
+    }
+
+    private fun startPendingUpdate() {
+        if (!updateAfterLoad) return
+        updateAfterLoad = false
+        if (config.enabled) RadarUpdater.maybeUpdate(force = false)
     }
 
     /** Current theme JSON, for a theme subscribing after the last change. */
@@ -95,7 +129,8 @@ object RadarManager {
         HudOverlayController.setRadarHudWanted(newConfig.enabled && newConfig.showOnHud)
         if (newConfig.enabled && !wasEnabled) {
             startTracking()
-            RadarUpdater.maybeUpdate(force = false)
+            updateAfterLoad = true
+            ensureDatabase()
         } else if (!newConfig.enabled && wasEnabled) {
             stopTracking()
         }
