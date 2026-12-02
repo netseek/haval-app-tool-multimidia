@@ -493,3 +493,14 @@ barra), Impulse Home, YouTube, ocultar/mostrar a barra; app com override redimen
 guardar a faixa extra ao ocultar (comportamento que já existia com o overscan salvo).
 Comandos: :app:assembleDebug, :app:testDebugUnitTest (825, 1 falha pré-existente CRLF),
 BottomBarRenderTest no emulador (5 ok). Sem teste no carro.
+
+### Update 2026-12-02 14:20: merged into v10 and pushed
+
+origin feature/new-screen-enhancements-v10 = 5c889981 (fast-forward from 9bd2a061): local v10 up to e119ed2d plus
+this branch. Conflicts: v10's single cluster navigation switch (new key) kept, host TBT settings kept; AA map
+= v10 demand policy && navigation owner; stream hub keeps the CarPlay source; GlFanout camera BGR + CarPlay
+branch. 1061 unit tests with the 11 known failures; CarPlay guards unchanged by the merge (127 run, same
+failures before and after). The car runs the 13:47 build (frost) without 481247c5/e119ed2d/the bar option.
+Frost on the car (13:48, CarPlay day map): soft blur under the card confirmed by screenshot; cost not
+separable from gfxinfo (31% janky frames over 40 s for the whole app, no baseline).
+Main checkout's local v10 is behind origin: fast-forward it when no session is editing there.
