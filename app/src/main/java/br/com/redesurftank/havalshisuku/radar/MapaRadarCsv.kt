@@ -7,7 +7,7 @@ import java.io.Reader
 import java.nio.charset.CodingErrorAction
 import java.util.Locale
 
-/** MapaRadar/iGO export: X,Y,TYPE,SPEED,DirType,Direction. No downloads or Android APIs. */
+/** Canonical owner-imported CSV: X,Y,TYPE,SPEED,DirType,Direction. No Android/network APIs. */
 object MapaRadarCsv {
     const val MAX_BYTES = 8 * 1024 * 1024
     const val MAX_ROWS = 100_000
@@ -27,7 +27,9 @@ object MapaRadarCsv {
     class InvalidFile(message: String) : IOException(message)
 
     /** Bounds the bytes before decoding, including files supplied by a document provider. */
-    fun parse(input: InputStream, checkCancelled: () -> Unit = {}): Result {
+    fun parse(input: InputStream, source: RadarCamera.Source = RadarCamera.Source.MAPARADAR,
+        checkCancelled: () -> Unit = {}): Result {
+        require(source.isImported) { "Escolha uma fonte importada." }
         val limited = object : FilterInputStream(input) {
             private var count = 0L
             private fun count(n: Int): Int {
@@ -40,10 +42,12 @@ object MapaRadarCsv {
         }
         val decoder = Charsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
-        return java.io.InputStreamReader(limited, decoder).buffered().use { parse(it, checkCancelled) }
+        return java.io.InputStreamReader(limited, decoder).buffered().use { parse(it, source, checkCancelled) }
     }
 
-    internal fun parse(reader: Reader, checkCancelled: () -> Unit = {}): Result {
+    internal fun parse(reader: Reader, source: RadarCamera.Source = RadarCamera.Source.MAPARADAR,
+        checkCancelled: () -> Unit = {}): Result {
+        require(source.isImported) { "Escolha uma fonte importada." }
         var lineNumber = 0
         fun line(): String? {
             val text = StringBuilder()
@@ -85,8 +89,9 @@ object MapaRadarCsv {
             }
             val camera = RadarCamera(lat, lon, limit,
                 if (directionType == 0) null else if (heading == 360f) 0f else heading!!,
-                RadarCamera.Source.MAPARADAR, bidirectional = directionType == 2, kind = type,
-                directionBasis = RadarCamera.DirectionBasis.TRAFFIC)
+                source, bidirectional = directionType == 2, kind = type,
+                directionBasis = if (source == RadarCamera.Source.OTHER) RadarCamera.DirectionBasis.LEGACY
+                    else RadarCamera.DirectionBasis.TRAFFIC)
             if (type == 1) fixed++ else redLight++
             if (!cameras.add(camera)) duplicates++
         }

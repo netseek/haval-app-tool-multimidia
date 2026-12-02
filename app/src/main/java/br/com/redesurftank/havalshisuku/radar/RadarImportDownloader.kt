@@ -34,14 +34,14 @@ internal class RadarImportDownloader(
     class Failure(val code: String, message: String) : IOException(message)
 
     /** Cancellation closes an active socket rather than waiting for the read timeout. */
-    suspend fun download(url: String): MapaRadarCsv.Result =
+    suspend fun download(url: String, source: RadarCamera.Source): MapaRadarCsv.Result =
         withTimeout(TOTAL_TIMEOUT_MS) {
             coroutineScope {
                 val active = AtomicReference<HttpURLConnection?>()
                 suspendCancellableCoroutine { continuation ->
                     val worker = launch(Dispatchers.IO) {
                         try {
-                            val parsed = read(url, checkCancelled = { ensureActive() }, onConnection = {
+                            val parsed = read(url, source, checkCancelled = { ensureActive() }, onConnection = {
                                 active.set(it)
                                 if (it != null) ensureActive()
                             })
@@ -61,8 +61,9 @@ internal class RadarImportDownloader(
         }
 
     /** Injectable transport permits deterministic tests without contacting any host. */
-    internal fun read(url: String, checkCancelled: () -> Unit = {},
+    internal fun read(url: String, source: RadarCamera.Source, checkCancelled: () -> Unit = {},
         onConnection: (HttpURLConnection?) -> Unit = {}): MapaRadarCsv.Result {
+        require(source.isImported) { "Escolha uma fonte importada." }
         var next = checkedUrl(url)
         val deadline = clock() + TOTAL_TIMEOUT_MS
         var redirects = 0
@@ -123,7 +124,7 @@ internal class RadarImportDownloader(
                     }
                 }
                 val decoded = if (encoding.equals("gzip", true)) GZIPInputStream(wire) else wire
-                val result = decoded.use { input -> MapaRadarCsv.parse(input) { remaining() } }
+                val result = decoded.use { input -> MapaRadarCsv.parse(input, source) { remaining() } }
                 if (connection.contentLengthLong >= 0 && bytes != connection.contentLengthLong)
                     throw Failure("incomplete_response", "Download incompleto; a base atual foi mantida.")
                 return result

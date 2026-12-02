@@ -14,7 +14,7 @@ internal object RadarMerge {
         if (a.kind != null && b.kind != null && a.kind != b.kind) return false
         val x = a.enforcedBearing ?: return true
         val y = b.enforcedBearing ?: return true
-        val axis = a.bidirectional || b.bidirectional
+        val axis = a.effectiveBidirectional || b.effectiveBidirectional
         return RadarGeo.angleDiff(x, y) <= angle || (axis && RadarGeo.angleDiff(x + 180f, y) <= angle)
     }
 

@@ -244,7 +244,7 @@ class RadarAlertEngine {
     private fun whereOnLine(fix: Fix, h: Float, camera: RadarCamera): Where {
         val enforced = camera.enforcedBearing
         if (enforced != null && RadarGeo.angleDiff(enforced, h) > DIRECTION_MATCH_DEG &&
-            (!camera.bidirectional || RadarGeo.angleDiff(enforced + 180f, h) > DIRECTION_MATCH_DEG)
+            (!camera.effectiveBidirectional || RadarGeo.angleDiff(enforced + 180f, h) > DIRECTION_MATCH_DEG)
         ) return Where.Off
         val d = RadarGeo.distanceM(fix.lat, fix.lon, camera.lat, camera.lon)
         val rel = Math.toRadians(RadarGeo.angleDiff(RadarGeo.bearingDeg(fix.lat, fix.lon, camera.lat, camera.lon), h).toDouble())

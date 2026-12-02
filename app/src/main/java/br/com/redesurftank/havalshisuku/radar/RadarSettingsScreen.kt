@@ -206,7 +206,8 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
                 )
             }
         }
-        MapaRadarImportCard(status) { status = RadarRepository.status }
+        RadarCustomImportCard(RadarCamera.Source.MAPARADAR, status) { status = RadarRepository.status }
+        RadarCustomImportCard(RadarCamera.Source.OTHER, status) { status = RadarRepository.status }
 
     }
 }

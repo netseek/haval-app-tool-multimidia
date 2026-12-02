@@ -325,12 +325,12 @@ object RadarRoads {
             for (sn in grid.near(c.lat, c.lon)) {
                 val p = sn.project(c.lat, c.lon)
                 if (p.beyondM > TIE_END_SLACK_M || p.perpM > MATCH_M) continue
-                val axisDelta = c.bearing?.let {
+                val axisDelta = c.roadHintBearing?.let {
                     minOf(RadarGeo.angleDiff(it, p.dirDeg), RadarGeo.angleDiff(it, p.dirDeg + 180f))
                 }
                 val axisMismatch = axisDelta != null && axisDelta > DIRECTION_MATCH_DEG
                 if (enforced != null && axisMismatch) continue
-                if (enforced != null && !c.bidirectional && sn.oneway != 0) {
+                if (enforced != null && !c.effectiveBidirectional && sn.oneway != 0) {
                     val travel = p.dirDeg + if (sn.oneway < 0) 180f else 0f
                     if (RadarGeo.angleDiff(enforced, travel) > DIRECTION_MATCH_DEG) continue
                 }
@@ -345,7 +345,7 @@ object RadarRoads {
             val p = bestProj!!
             val allowed = when {
                 sn.oneway != 0 -> sn.oneway
-                c.bidirectional -> 0
+                c.effectiveBidirectional -> 0
                 enforced != null && RadarGeo.angleDiff(enforced, p.dirDeg) <= DIRECTION_MATCH_DEG -> 1
                 enforced != null && RadarGeo.angleDiff(enforced, p.dirDeg + 180f) <= DIRECTION_MATCH_DEG -> -1
                 else -> 0

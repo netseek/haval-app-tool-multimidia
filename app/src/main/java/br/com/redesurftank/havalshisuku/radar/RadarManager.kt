@@ -176,7 +176,9 @@ object RadarManager {
                 "radar_alert",
                 mapOf(
                     "event" to event.name, "m" to alert?.distanceM, "limit" to alert?.limitKmh, "over" to alert?.over,
-                    "src" to alert?.camera?.source?.code, "tbtFirst" to tbtFirst, "road" to alert?.onRoad,
+                    "src" to alert?.camera?.source?.code,
+                    "other_source" to alert?.camera?.observations?.firstOrNull { it.source == RadarCamera.Source.OTHER }?.sourceName,
+                    "tbtFirst" to tbtFirst, "road" to alert?.onRoad,
                     // The camera's own (public) position, to look up a wrong alert afterwards.
                     "cam" to alert?.camera?.let { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lon) }
                 )

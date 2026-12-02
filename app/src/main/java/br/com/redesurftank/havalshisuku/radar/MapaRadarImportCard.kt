@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun MapaRadarImportCard(status: RadarRepository.Status?, onChanged: () -> Unit) {
+internal fun RadarCustomImportCard(source: RadarCamera.Source, status: RadarRepository.Status?, onChanged: () -> Unit) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -44,7 +44,14 @@ internal fun MapaRadarImportCard(status: RadarRepository.Status?, onChanged: () 
     var showUrl by remember { mutableStateOf(false) }
     var url by remember { mutableStateOf("") }
     val downloader = remember { RadarImportDownloader() }
-    val source = RadarCamera.Source.MAPARADAR
+    val other = source == RadarCamera.Source.OTHER
+    val data = status?.imported(source) ?: RadarRepository.ImportedStatus()
+    var name by remember(data.metadata) { mutableStateOf(data.metadata?.name ?: OtherRadarMetadata.DEFAULT_NAME) }
+    var useDirection by remember(data.metadata) { mutableStateOf(data.metadata?.useDirection == true) }
+    val validMetadata = !other || OtherRadarMetadata.isValidName(name.trim())
+    val label = if (other) "Outros" else "MapaRadar"
+
+    fun metadata() = if (other) OtherRadarMetadata.create(name, useDirection) else null
 
     fun execute(success: String = "", operation: suspend () -> Unit) {
         busy = true
@@ -74,15 +81,31 @@ internal fun MapaRadarImportCard(status: RadarRepository.Status?, onChanged: () 
             pending = withContext(Dispatchers.IO) {
                 val worker = coroutineContext
                 val input = resolver.openInputStream(uri) ?: throw IOException("Arquivo indisponível.")
-                input.use { MapaRadarCsv.parse(it) { worker.ensureActive() } }
+                input.use { MapaRadarCsv.parse(it, source) { worker.ensureActive() } }
             }
         }
     }
 
-    val data = status?.maparadar ?: RadarRepository.ImportedStatus()
     StyledCard {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("MapaRadar", color = AppColors.TextPrimary)
+            Text(label, color = AppColors.TextPrimary)
+            if (other) {
+                OutlinedTextField(value = name, onValueChange = { name = it.take(OtherRadarMetadata.MAX_NAME_LENGTH) },
+                    enabled = !busy, singleLine = true, isError = !validMetadata, label = { Text("Nome da base") })
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Switch(checked = useDirection, onCheckedChange = { useDirection = it }, enabled = !busy)
+                    Text("Usar direção quando o arquivo informar o sentido de circulação fiscalizado",
+                        color = AppColors.TextSecondary)
+                }
+                if (data.count > 0) TextButton(enabled = !busy && validMetadata && metadata() != data.metadata, onClick = {
+                    val settings = metadata() ?: return@TextButton
+                    execute("Nome e direção salvos.") {
+                        withContext(Dispatchers.IO) {
+                            RadarRepository.updateOtherMetadata(App.getDeviceProtectedContext(), settings)
+                        }
+                    }
+                }) { Text("Salvar nome e direção") }
+            }
             Text("Importe um CSV/TXT no formato iGO/speedcam.", color = AppColors.TextSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(enabled = !busy, onClick = {
@@ -96,10 +119,10 @@ internal fun MapaRadarImportCard(status: RadarRepository.Status?, onChanged: () 
                 Switch(checked = data.requested, enabled = !busy && (data.count > 0 || data.requested),
                     onCheckedChange = { include -> execute("Preferência salva.") {
                         withContext(Dispatchers.IO) {
-                            RadarRepository.changeMaparadar(App.getDeviceProtectedContext(), null, include)
+                            RadarRepository.changeImported(App.getDeviceProtectedContext(), source, null, include)
                         }
                     } })
-                Text("Incluir MapaRadar nos alertas", color = AppColors.TextPrimary)
+                Text("Incluir ${if (other) data.metadata?.name ?: label else label} nos alertas", color = AppColors.TextPrimary)
             }
             if (data.count > 0) Text("${data.count} registros importados em ${data.updated.take(10)}.", color = AppColors.TextSecondary)
             if (data.active) Text("${data.matched} mesclados · ${data.conflicts} limites divergentes (mantido o existente).",
@@ -110,27 +133,28 @@ internal fun MapaRadarImportCard(status: RadarRepository.Status?, onChanged: () 
     }
 
     if (showUrl) AlertDialog(onDismissRequest = { showUrl = false; url = "" },
-        title = { Text("Importar MapaRadar por URL") },
+        title = { Text("Importar base $label por URL") },
         text = { OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("URL HTTPS direta") },
             singleLine = true) },
         confirmButton = { TextButton(enabled = url.isNotBlank(), onClick = {
             val address = url
             showUrl = false
             url = ""
-            execute { pending = downloader.download(address) }
+            execute { pending = downloader.download(address, source) }
         }) { Text("Validar arquivo") } },
         dismissButton = { TextButton(onClick = { showUrl = false; url = "" }) { Text("Cancelar") } })
 
     pending?.let { parsed ->
         AlertDialog(onDismissRequest = { pending = null },
-            title = { Text("Importar base MapaRadar?") },
-            text = { Text("${parsed.cameras.size} registros únicos. Substitui o arquivo MapaRadar atual.") },
-            confirmButton = { TextButton(onClick = {
+            title = { Text("Importar base $label?") },
+            text = { Text("${parsed.cameras.size} registros únicos. Substitui o arquivo da base $label.") },
+            confirmButton = { TextButton(enabled = validMetadata, onClick = {
+                val settings = metadata()
                 pending = null
-                execute("Base MapaRadar salva.") {
+                execute("Base $label salva.") {
                     withContext(Dispatchers.IO) {
-                        val contents = RadarFile.Contents(source, Instant.now().toString(), parsed.cameras)
-                        RadarRepository.changeMaparadar(App.getDeviceProtectedContext(), contents, null)
+                        val contents = RadarFile.Contents(source, Instant.now().toString(), parsed.cameras, settings)
+                        RadarRepository.changeImported(App.getDeviceProtectedContext(), source, contents, null)
                     }
                 }
             }) { Text("Importar") } },
