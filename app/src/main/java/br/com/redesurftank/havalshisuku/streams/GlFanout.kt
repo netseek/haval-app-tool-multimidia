@@ -373,6 +373,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
 
     /** One subscriber output, one frame. */
     private fun draw(out: Output, force: Boolean) {
+        if (!br.com.redesurftank.havalshisuku.diagnostics.PerfSwitches.widgets()) return
         val now = SystemClock.uptimeMillis()
         // A quarter of slack: frames do not arrive on the exact interval, and a strict test drops
         // every one that is a millisecond early - at a cap equal to the source rate (30 on 30)

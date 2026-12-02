@@ -77,6 +77,8 @@ internal class ClusterCardFrost(
     }
 
     private fun frame() {
+        CarPlayClusterVideoHost.applyPerfSwitch()
+        if (!br.com.redesurftank.havalshisuku.diagnostics.PerfSwitches.frost()) { hide(); return }
         val page = webView()
         val map = mapSource()?.takeIf { it.isAvailable && it.isShown }
         if (page == null || map == null) { hide(); card = null; return }

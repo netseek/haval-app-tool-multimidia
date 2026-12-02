@@ -69,6 +69,13 @@ object CarPlayClusterVideoHost {
     /** The map view while frames are on screen, for the card's frost (ClusterCardFrost). Main thread. */
     internal fun frostSource(): TextureView? = textureView?.takeIf { wanted && live }
 
+    /** PerfSwitches "map": hide only the view, so its frames stop redrawing the window. Main thread. */
+    internal fun applyPerfSwitch() {
+        val view = textureView ?: return
+        val visible = if (br.com.redesurftank.havalshisuku.diagnostics.PerfSwitches.map()) View.VISIBLE else View.INVISIBLE
+        if (view.visibility != visible) view.visibility = visible
+    }
+
     /** Opens the socket the helper connects to. Safe to call more than once. */
     fun start() {
         if (!started.compareAndSet(false, true)) return
