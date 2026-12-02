@@ -43,7 +43,7 @@ class CameraSource(
     @Volatile private var stream: ParcelFileDescriptor? = null
     private var wanted = false
     /** qcarcam keeps every Nth frame of its 30: 1 for viewers above 15 fps, else 2. */
-    private var wantEvery = DUMP_EVERY
+    private var wantEvery = FULL_RATE
     /** The rate the open stream was started with; a change reopens it. */
     private var openEvery = 0
     /** An open is queued or running on [ctl]; do not queue another. */
@@ -63,7 +63,12 @@ class CameraSource(
      */
     fun start(fps: Int = -1) {
         wanted = true
-        if (fps >= 0) wantEvery = if (fps > 15) 1 else DUMP_EVERY
+        // Always the source's full rate (owner, 2026-12-02): each output takes what it needs
+        // (GlFanout caps it), so a viewer coming or going never reopens qcarcam. Following the
+        // fastest viewer did, and every reopen froze the pictures and the recording for 0.6-1.7 s
+        // (4 times in 11 minutes of driving, 2026-12-02). Cost: the 30 fps camera path (~26 % of a
+        // core instead of ~14 %) whenever anything watches, the recording included.
+        wantEvery = FULL_RATE
         main.removeCallbacks(stopNow)
         main.removeCallbacks(unbindNow)
         if (!available()) {
@@ -249,6 +254,7 @@ class CameraSource(
         private const val TAG = "ImpulseCamera"
         /** Every 2nd frame: 15 fps from the source's 30. The default; see [start] for 30. */
         private const val DUMP_EVERY = 2
+        private const val FULL_RATE = 1
         private const val POOL_SIZE = 3
         private const val STOP_GRACE_MS = 5000L
         private const val UNBIND_IDLE_MS = 60_000L
