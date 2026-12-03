@@ -711,3 +711,9 @@ the frosted card. Helper mounted (CPCL_ALREADY), starts=0. Boot trace, bar and s
 - Gotcha: a built theme served from a folder that also holds its theme.xml and images stayed blank in a
   plain browser; served alone it works. A preview artifact, not a theme bug.
 - Minimalist 1.0.13 still needs publishing to the bobaoapae/preview catalog (netseek cannot push there).
+
+### Update 2026-12-03 — Shizuku persistent shell (plan section 2, step 1)
+- New `utils/ShizukuPersistentShell.kt` + `utils/ShizukuPersistentShellTest.kt` (11 tests); hook in `ShizukuUtils.runCommandAndGetOutputImpl`; `PerfSwitches.shizukuShell()` (debug kill switch `debug.impulse.shizuku_shell 0`). Details in the plan doc.
+- Tests: full suite in the main checkout, 1084, 14 failed = the known Windows-only four classes. The main checkout's "Unresolved reference" test-compile error went away after deleting `app/build/kotlin`.
+- Not on the car yet. Car checks: ShizukuCmdStats rate unchanged, `shizuku_shell_*` events in cluster-diagnostics (expect 2 starts per Impulse start), shizuku_server heap flat over 2+ h, kill shizuku_server mid-run → shells respawn (events show stopped/started), and AA/CarPlay top-app detection still correct.
+- Boot trace: on the car since 13:07 (bar session installed v10 3adf87ef). Owner's cold-boot test still pending.

@@ -1,6 +1,6 @@
 # Plan: boot-time BACK detection and Shizuku process leak (2026-12-02)
 
-Status: section 1 step 1 (discovery trace) implemented 2026-12-03, uncommitted, not yet run on the car; the rest is plan only. Evidence: `.ai-context/HANDOFF.md`, update 2026-12-02 20:05.
+Status: section 1 step 1 (discovery trace) is on the car since 2026-12-03 13:07 (v10 3adf87ef), cold-boot test pending; section 2 step 1 (persistent shell) implemented 2026-12-03, not yet on the car; the rest is plan only. Evidence: `.ai-context/HANDOFF.md`, update 2026-12-02 20:05.
 
 ## 1. Warnings dismissed before Impulse is live
 
@@ -66,6 +66,14 @@ Risk: BACK also closes menus; only presses while a warning is on top count, whic
    (grep "no match") stay the same. `runCommandOnBackground`, `runCommandAndWaitForString` and
    `CarPlayBootstrapRoot` keep `newProcess` (long-lived or streaming, rare).
    Effect: holders go from ~160/min to ~1 per shell restart, so the leak is gone; still 3 forks per `am` call.
+   *Implemented 2026-12-03, not yet run on the car:* `utils/ShizukuPersistentShell.kt` (ShellFraming = eligibility,
+   quoting, framing; PersistentShell = one shell; ShizukuPersistentShell = 2 shells, 20 s timeout, 30 s spawn backoff,
+   switches itself off after 40 spawns) and a hook at the top of `ShizukuUtils.runCommandAndGetOutputImpl`. Only
+   read-only queries use it (heads `am stack list`, `dumpsys`, `getprop`, `pidof`, `settings get`, `cat`, `ls`, `ps`,
+   `wm size|density`; `sh -c` scripts must be one pipeline into grep/head/tail/sed/awk/cut/wc/sort/uniq/tr, optional
+   `|| true`, only `2>&1`/`2>/dev/null`); everything else keeps `newProcess`. Stdout only, trimmed, as before; stderr goes
+   to a shared tail logged on a non-zero exit. Debug kill switch: `adb shell setprop debug.impulse.shizuku_shell 0`.
+   Durable events: `shizuku_shell_started|stopped|spawn_failed|disabled|output_truncated`.
 2. **Binder reads for the hot pollers (medium, optional, after 1 has run on the car).** `getStackList` from
    `IActivityManager.getAllStackInfos()` through `ShizukuBinderWrapper`, joined with `StackInfo.toString()`
    (what `am stack list` prints on Android 9), so the existing parsers and tests stay. A confirmar on the car:
