@@ -717,3 +717,21 @@ the frosted card. Helper mounted (CPCL_ALREADY), starts=0. Boot trace, bar and s
 - Tests: full suite in the main checkout, 1084, 14 failed = the known Windows-only four classes. The main checkout's "Unresolved reference" test-compile error went away after deleting `app/build/kotlin`.
 - Not on the car yet. Car checks: ShizukuCmdStats rate unchanged, `shizuku_shell_*` events in cluster-diagnostics (expect 2 starts per Impulse start), shizuku_server heap flat over 2+ h, kill shizuku_server mid-run → shells respawn (events show stopped/started), and AA/CarPlay top-app detection still correct.
 - Boot trace: on the car since 13:07 (bar session installed v10 3adf87ef). Owner's cold-boot test still pending.
+
+
+### Update 2026-12-03 13:35: WARN / PRESS label in every theme (bar session)
+
+Commit f47edc0a, pushed to v10. Every theme with the red WARN label now alternates 2 s "WARN" with 3 s "PRESS" + a back-arrow icon, as Minimalist 1.0.13 does. It is one setTimeout chain, stopped when `warningActive` clears and in cleanup.
+- **v1.0 Default 1.4.53:** bundled in the APK, so `res/raw/app.html` and `assets/Default/theme.xml` changed.
+- **Legacy themes:** Basic 1.0.9, BasicLight 1.0.9 and Default 1.1.7, rebuilt from `source/noncontract/*` and copied by hand into `Themes/Basic/index.html`, `Themes/BasicLight/app_light.html` and `Themes/Default/{app,index}.html`. The noncontract `inline.js` copy to `source/app/...` always fails (stale path); that is harmless.
+- **Skipped:** SportRed/SportRedLite have no source and are SHA-pinned by `validate_sport_themes.sh`; ApexGT has no WARN label.
+
+Validation:
+- `node --check` passes on every built module.
+- In the browser, all four themes show WARN at 0.5 s, PRESS at 2.5 s and WARN at 5.5 s, and turning the warning off hides the label and clears `show-press`.
+- BasicLight never runs its inline module in a plain browser (neither the HEAD build nor the new one), so it was tested by re-importing the module. Not a regression.
+
+Not done:
+- **No new APK is on the car.** The working tree holds another session's uncommitted projector refactor (ClusterMapRenderer rename), so no APK was built from it. The car's active Minimalist is already 1.0.13 with WARN / PRESS.
+- **Catalog:** Minimalist 1.0.13 and the legacy themes still need publishing to the bobaoapae/preview catalog.
+- **Correction:** the 13:07 block above says "car runs v10 531112e9"; the bar install at 13:07 was 3adf87ef.
