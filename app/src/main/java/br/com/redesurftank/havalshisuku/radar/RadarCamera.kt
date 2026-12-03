@@ -7,8 +7,9 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * One fixed speed camera. [bearing] is the direction of travel it enforces (degrees, 0 = north,
- * clockwise); null when unknown or when it enforces both ways, so only the car's heading decides.
+ * One fixed speed camera. [bearing] retains the source azimuth (degrees, 0 = north,
+ * clockwise); [directionBasis] determines whether it denotes enforced travel or an unverified
+ * orientation. Use [enforcedBearing] for travel gates. [bidirectional] permits both senses.
  * [limitKmh] is null when the source has no usable limit.
  */
 data class RadarCamera(
@@ -16,15 +17,60 @@ data class RadarCamera(
     val lon: Double,
     val limitKmh: Int?,
     val bearing: Float?,
-    val source: Source
+    val source: Source,
+    /** MapaRadar DirType=2: bearing and its opposite, not every possible direction. */
+    val bidirectional: Boolean = false,
+    /** MapaRadar categories 1/2; null when the source doesn't distinguish the category. */
+    val kind: Int? = null,
+    /** Legacy caches do not identify whether an azimuth described traffic or camera orientation. */
+    val directionBasis: DirectionBasis = DirectionBasis.LEGACY,
+    /** Original observations are retained in memory; per-source caches are never merged. */
+    val origins: List<Observation> = emptyList(),
+    /** A snapshot label, independent of the stable source code and storage location. */
+    val sourceName: String? = null,
+    /** Other CSV directions are unused until their traffic convention is explicitly confirmed. */
+    val useDirection: Boolean = source != Source.OTHER
 ) {
-    enum class Source(val code: String) {
+    enum class DirectionBasis { LEGACY, TRAFFIC, ANTT_INFERRED, OSM_ORIENTATION, OSM_WAY_ORIENTATION, UNKNOWN }
+
+    data class Observation(val lat: Double, val lon: Double, val limitKmh: Int?, val bearing: Float?,
+        val source: Source, val bidirectional: Boolean, val kind: Int?, val directionBasis: DirectionBasis,
+        val sourceName: String? = null, val useDirection: Boolean = source != Source.OTHER) {
+        fun camera() = RadarCamera(lat, lon, limitKmh, bearing, source, bidirectional, kind, directionBasis,
+            sourceName = sourceName, useDirection = useDirection)
+    }
+
+    val effectiveDirectionBasis: DirectionBasis get() = if (source == Source.OTHER && !useDirection)
+        DirectionBasis.UNKNOWN else if (directionBasis != DirectionBasis.LEGACY) directionBasis else when (source) {
+        Source.OSM -> DirectionBasis.OSM_ORIENTATION
+        Source.ANTT -> DirectionBasis.ANTT_INFERRED
+        Source.MAPARADAR, Source.OTHER -> DirectionBasis.TRAFFIC
+    }
+    /** Only normalized traffic directions may veto the direction of an alert. */
+    val enforcedBearing: Float? get() = bearing.takeIf {
+        effectiveDirectionBasis == DirectionBasis.TRAFFIC || effectiveDirectionBasis == DirectionBasis.ANTT_INFERRED
+    }
+    val effectiveBidirectional: Boolean get() = bidirectional && (source != Source.OTHER || useDirection)
+    val roadHintBearing: Float? get() = bearing.takeUnless { source == Source.OTHER && !useDirection }
+    val observations: List<Observation> get() = origins.ifEmpty {
+        listOf(Observation(lat, lon, limitKmh, bearing, source, bidirectional, kind, directionBasis, sourceName, useDirection))
+    }
+
+    enum class Source(val code: String, val storageStem: String) {
         /** OpenStreetMap `highway=speed_camera` (ODbL). */
-        OSM("o"),
+        OSM("o", "osm"),
         /** ANTT "Dados dos Radares", federal concession highways (CC-BY). */
-        ANTT("a");
+        ANTT("a", "antt"),
+        /** Owner-imported MapaRadar CSV; never bundled or downloaded by the updater. */
+        MAPARADAR("m", "maparadar"),
+        /** Named owner-imported CSV. Code/storage retain the former SCDB slot for compatibility. */
+        OTHER("s", "scdb");
+
+        val isImported: Boolean get() = this == MAPARADAR || this == OTHER
 
         companion object {
+            /** Source compatibility only; new production code uses OTHER. */
+            val SCDB: Source get() = OTHER
             fun fromCode(code: String): Source? = entries.firstOrNull { it.code == code }
         }
     }

@@ -43,6 +43,7 @@ object RadarManager {
     private val thread = HandlerThread("Radar").apply { start() }
     private val handler = Handler(thread.looper)
     private val engine = RadarAlertEngine()
+    private var observedIndex: RadarIndex? = null
 
     @Volatile private var config: RadarConfig = RadarConfig()
     @Volatile private var carSpeedKmh: Double? = null
@@ -156,7 +157,12 @@ object RadarManager {
             speedMps = if (location.hasSpeed()) location.speed else null,
             timeMs = SystemClock.elapsedRealtime()
         )
-        handle(engine.onFix(fix, carSpeedKmh, config.engineConfig, RadarRepository.index))
+        val index = RadarRepository.index
+        if (index !== observedIndex) {
+            engine.reset()
+            observedIndex = index
+        }
+        handle(engine.onFix(fix, carSpeedKmh, config.engineConfig, index))
     }
 
     private fun handle(update: RadarAlertEngine.Update, demo: Boolean = false) {
@@ -170,7 +176,9 @@ object RadarManager {
                 "radar_alert",
                 mapOf(
                     "event" to event.name, "m" to alert?.distanceM, "limit" to alert?.limitKmh, "over" to alert?.over,
-                    "src" to alert?.camera?.source?.code, "tbtFirst" to tbtFirst, "road" to alert?.onRoad,
+                    "src" to alert?.camera?.source?.code,
+                    "other_source" to alert?.camera?.observations?.firstOrNull { it.source == RadarCamera.Source.OTHER }?.sourceName,
+                    "tbtFirst" to tbtFirst, "road" to alert?.onRoad,
                     // The camera's own (public) position, to look up a wrong alert afterwards.
                     "cam" to alert?.camera?.let { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lon) }
                 )
