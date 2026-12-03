@@ -1573,7 +1573,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         AaClusterVideoHost.attachParent(root, above = nativeMaskContainer)
         CarPlayClusterVideoHost.attachParent(root, above = nativeMaskContainer)
         cardFrost = ClusterCardFrost(root, { webView }) {
-            CarPlayClusterVideoHost.frostSource() ?: AaClusterVideoHost.frostSource()
+            CarPlayClusterVideoHost.frostSource()
+                ?: AaClusterVideoHost.frostSource()?.let { ClusterCardFrost.TextureSource(it) }
         }.also { it.start() }
         syncAaClusterMapWindow()
         if (AndroidAutoClusterController.isClusterRequested()) {

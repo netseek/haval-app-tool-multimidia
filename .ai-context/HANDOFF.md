@@ -564,6 +564,51 @@ SoftAP). Steering keys not yet pressed/checked on this boot.
 - Risks: not checked on the car (AA at 640, CarPlay D0, hide/show). Popups keep their normal size above the taller bar.
 - Next: install on the car, check Grande + normal with 7 apps, and check AA above the bar.
 
+### Update 2026-12-02 19:40: Impulse CPU with the CarPlay map (measured, not fixed)
+
+Build 13ada156 installed 19:26. 30 s sample, CarPlay map live on D3, Impulse Home in front with camera + map
+widgets: Impulse 26.7 s of CPU in 29.8 s (about 89% of one core). Per thread: impulse-streams 18.6% (GL fan-out for
+the widgets), RenderThread 16%, main 10%, Chrome_InProcGpu 9.6% (theme WebView), Adreno driver threads 8.9%,
+impulse-cam-reader 5.2%, hwuiTask1 3.8%, CarPlayClusterLink 2%. The app's windows drew 16 frames/s.
+Lead: each map frame on the D3 TextureView redraws the projector window (RenderThread + WebView functor);
+the frost's getBitmap at 5 Hz also goes through RenderThread. Not yet separated by an A/B.
+
+### Update 2026-12-02 20:02: first A/B with the perf switches (87090b39 installed 19:56)
+
+25 s per run, CarPlay map live, % of one core (Impulse total / RenderThread / adreno / surfaceflinger):
+all on 21.6/5.9/1.5/6.3; frost off 20.9/5.1/0.8/6.7; widgets off 26.6; map off 14.9/0.9/0.1/27.4;
+all off 26.2; all on again 53.3 (streams 14.2, adreno 5.9). Not controlled: YouTube was in front for the first
+runs and Impulse Home's widgets appeared during the last ones (streams 0 -> 14%), so only frost (~1%) and the map
+view (~6-7% in RenderThread + driver) are separable. surfaceflinger jumps from ~6% to ~27% at the third run for an
+unknown reason (screen change on D0?). Rerun with Impulse Home in front for the whole series.
+
+### Update 2026-12-02 20:08: A/B rerun with Impulse Home in front (camera + map widgets)
+
+% of one core (total / streams / RenderThread / adreno): all on 54.5/13.6/6.8/5.8; frost off 44.0/11.8/3.9/4.8;
+widgets off 39.3/7.4/5.1/1.5; map off 32.9/10.7/1.5/3.2 (YouTube was in front for this run); all off 30.0/6.3/1.4/0.2;
+all on again 33.7/5.3/6.3/2.5. Same settings gave 54.5 and 33.7: the widgets' load varies a lot, so only the
+direction is reliable. Reading: widget drawing ~6-8% in impulse-streams plus ~4% driver (texture uploads stay when
+switched off, ~6%); the CarPlay map's window redraws ~5% RenderThread plus driver; frost 1-3% (its getBitmap goes
+through RenderThread). Base without the three ~30%. surfaceflinger ~30% system-wide throughout.
+
+### Update 2026-12-02 20:35: SurfaceView build installed, NOT verified
+
+ea1c777a installed 20:30:46 (car rebooted ~20:10, IP .151; helper mounted at boot). No CarPlay session after the
+install (carplay_session stopped), so the new map path, the frost source and the CPU saving are all unchecked;
+the A/B run at 20:33 had no map and is not comparable (theme WebView GPU 20-34%, cause unknown). Next: with
+CarPlay guiding, check surf_d3 screenshot, logcat CarPlayClusterGl errors, then rerun impulse-ab.sh. Not pushed.
+
+### Update 2026-12-03 07:25: SurfaceView map VERIFIED on the car, CPU A/B
+
+ea1c777a (installed 2026-12-02 20:30) with CarPlay guiding: map live on D3 at 07:20:47 ("map window=0,0,1920,720"),
+SurfaceFlinger lists the new SurfaceView, no CarPlayClusterGl errors, screenshot shows fades, theme on top and the
+frosted card. A/B 25 s per run (`smoke/ab.rt`), YouTube/Home in front, no widgets active, % of one core
+(Impulse total / RenderThread): all on 18.2/2.0; frost off 13.2/0.9; widgets off 18.1; map off 12.8/0.7;
+all off 13.1; all on again 19.3/2.6. RenderThread with the map fell from ~5.9 (TextureView) to ~2.0. The map itself
+now costs little; most of the remaining ~5% is the frost (readback + ImageView invalidate at 5 Hz).
+All debug.impulse.* switches set back to 1. Pushed to origin v10 after merging edad9788.
+Next (optional): cheaper frost (lower rate, or capture only when the map frame changed); same SurfaceView path for AA.
+
 ### Update 2026-12-03 07:40: Grande 75 px, adaptive dock gap, swipe DOWN closes an app, bigger app icons (installed)
 
 - Grande (v2 large) is now 75 px (BottomBarGeometry.LARGE_HEIGHT_DP; it blends from the 90 px design).
