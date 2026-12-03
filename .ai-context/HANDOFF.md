@@ -608,6 +608,23 @@ all off 13.1; all on again 19.3/2.6. RenderThread with the map fell from ~5.9 (T
 now costs little; most of the remaining ~5% is the frost (readback + ImageView invalidate at 5 Hz).
 All debug.impulse.* switches set back to 1. Pushed to origin v10 after merging edad9788.
 Next (optional): cheaper frost (lower rate, or capture only when the map frame changed); same SurfaceView path for AA.
+### Update 2026-12-02 20:35: plan written (no code)
+`docs/handoff/PLAN-BOOT-BACK-AND-SHIZUKU-2026-12-02.md`: pre-start BACK detection (needs one cold-boot trace to find
+a warning-onset source first), Shizuku persistent-shell transport then binder reads for the 3 hot pollers, and an
+inputservice cache watchdog. Measured on the new boot: 159 Shizuku cmds/min, ~100% from 3 DisplayAppLauncher helpers.
+
+### Update 2026-12-03 07:20 — warn delay report (boot 06:32)
+- inputservice ACache intact (files rewritten 07:15), /data cleanup holds → not the cache-trim failure.
+- cluster-events-20261203: tirepress card 06:32:23 → first BACK reaching Impulse 06:35:22, cleared at once; belt card 07:00:13 → first BACK 07:00:44, cleared at once. No warning/BACK events 07:07–07:14.
+- logcat had rolled (starts 07:13:51), so we cannot see whether earlier BACK presses reached the OEM inputservice. Next step: durable key trace (plan doc step 1) or pull logcat within 2 min of a repro.
+- Side finding: `webview_watchdog_reload card=3 screen=aircon` every ~15 s all boot (162 since 06:32) — the theme heartbeat stalls on the aircon screen. Not investigated.
+
+### Update 2026-12-03 — boot key trace (plan section 1, step 1) implemented
+- New `app/src/main/java/.../diagnostics/BootPrestartTrace.kt` + `app/src/test/.../diagnostics/BootPrestartTraceTest.kt`.
+- `ServiceManager.java`: new `onInputListenerRegistered(mode)` after both registrations → durable `input_listener_registered` + `BootPrestartTrace.captureOnceAsync`. Only change in that file.
+- One Shizuku command per boot (`sh -c "logcat -d -b all -v epoch | grep -iE …"`), only if uptime < 5 min. No behaviour change.
+- Build: `:app:assembleDebug -x installCarPlayAgentDependencies` OK in the shared checkout (the npm Exec task cannot start `npm` from Gradle on this Windows box: pre-existing). Unit tests could not compile in the shared checkout because a parallel session's in-progress UI work leaves `DriveModeBadgeTest`/`FanDragStepTest` unresolved; a clean-worktree test run then failed with "disk full" on the PC (C: 3.9 GB free), worktree removed. BootPrestartTraceTest has NOT run yet.
+- Not committed, not installed on the car. Car test (owner): cold boot with a visible warning, press BACK before Impulse is up and again 3+ s later; then pull cluster-events and grep `boot_prestart|input_listener_registered`.
 
 ### Update 2026-12-03 07:40: Grande 75 px, adaptive dock gap, swipe DOWN closes an app, bigger app icons (installed)
 
@@ -656,3 +673,8 @@ Next (optional): cheaper frost (lower rate, or capture only when the map frame c
   without: composing the map surface, outside Impulse.
 - Risks: blur look differs slightly from the CPU box blur (not compared side by side by the owner).
 
+### Update 2026-12-03 07:55 — install of the boot trace was overwritten
+- 07:48 installed this checkout's APK (built 07:28, contains BootPrestartTrace). Verified on the car: `input_listener_registered mode=explicit` at 07:48:26.
+- 07:52 the CarPlay session installed `haval-carplay-test` (integration/carplay-v10 @01767cae, APK 187402504 B, built 07:49) over it. That APK has NO boot trace (`grep -c boot_prestart_trace base.apk` = 0): my 3 files are still uncommitted here, and the other session committed its own work on v10 (489fc88e, e42f5342), which was merged into integration.
+- Installed build is `status=speed`; inputservice ACache intact; /data 83%.
+- To get the trace onto the car it has to be committed on v10 and merged into integration/carplay-v10 (the car build source), then built and installed from there.
