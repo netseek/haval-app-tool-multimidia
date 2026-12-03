@@ -210,6 +210,23 @@ function getProjectionKeepSlugs() {
 // bottomBarVisibility with either a stored value or the theme.xml default, and after
 // that the two are indistinguishable. An empty getPreference means the user has never
 // saved the new setting, which is the only case where the old pair still speaks for them.
+// theme.xml combo "Nenhum, Carro, Texto, 4x4" -> class slug. Unknown values fall
+// back to the car drawing, the style every install had before the combo existed.
+const TRACTION_STYLES = { nenhum: 'none', carro: 'car', texto: 'text', '4x4': '4x4' };
+
+function getTractionStyle() {
+    const raw = get('tractionIconStyle');
+    return (typeof raw === 'string' && TRACTION_STYLES[raw.trim().toLowerCase()]) || 'car';
+}
+
+// tractionIconStyle replaced the show_traction_icon on/off switch. Someone who had
+// switched it off keeps it off, unless they have already picked a style.
+function migrateLegacyTractionSetting() {
+    if (bridge.getPreference('tractionIconStyle', '') !== '') return;
+    const legacy = bridge.getPreference('showTractionIcon', '');
+    if (legacy === 'false' || legacy === '0') setState('tractionIconStyle', 'Nenhum');
+}
+
 function migrateLegacyBarSettings() {
     if (bridge.getPreference('bottomBarVisibility', '') !== '') return;
 
@@ -375,6 +392,8 @@ function render() {
             !c.startsWith('keep-') &&
             c !== 'hide-regen-icon' &&
             c !== 'hide-rpm-icon' &&
+            c !== 'hide-traction-icon' &&
+            !c.startsWith('traction-style-') &&
             c !== 'nav-mask-reduced' &&
             c !== 'nav-mask-clean' &&
             c !== 'nav-mask-default' &&
@@ -439,8 +458,11 @@ function render() {
         if (get('showRpmIcon') === false) {
             classes.push('hide-rpm-icon');
         }
-        if (get('showTractionIcon') === false) {
+        const tractionStyle = getTractionStyle();
+        if (tractionStyle === 'none') {
             classes.push('hide-traction-icon');
+        } else {
+            classes.push('traction-style-' + tractionStyle);
         }
         const isProjActive = isProjectionMapDisplayActive();
         const appInDashVal = get('appInDash');
@@ -626,7 +648,7 @@ subscribe('clusterEnabled', render);
 subscribe('mapInDash', render);
 subscribe('showRegenIcon', render);
 subscribe('showRpmIcon', render);
-subscribe('showTractionIcon', render);
+subscribe('tractionIconStyle', render);
 render();
 
 
@@ -1197,12 +1219,13 @@ async function initMinimalistBridge() {
     bindSetting('projectionKeepVisible', 'Gauges, Hora, Marcha, HEV, Regen');
     bindSetting('showRegenIcon', true);
     bindSetting('showRpmIcon', true);
-    bindSetting('showTractionIcon', true);
+    bindSetting('tractionIconStyle', 'Carro');
     bindSetting('navigationDisplayMode', 'Clean');
     bindSetting('appDisplayMode', 'Reduzido');
     bindSetting('display', 'Normal');
 
     migrateLegacyBarSettings();
+    migrateLegacyTractionSetting();
     render();
 
     subscribe('carPlayInDash', render);

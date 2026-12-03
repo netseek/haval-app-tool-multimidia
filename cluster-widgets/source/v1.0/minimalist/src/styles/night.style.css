@@ -5495,9 +5495,50 @@ body.native-mock-enabled .dev-background,
   display: none !important;
 }
 
-/* showTractionIcon = false */
+/* tractionIconStyle = Nenhum */
 .hide-traction-icon .dashboard-power-flow {
   display: none !important;
+}
+
+/* tractionIconStyle = Texto / 4x4: same slot, the drawing swapped for a label.
+   Labels are never removed from the flow, only hidden, so a style change never
+   shifts anything around them. */
+.pf-text,
+.pf-4x4 {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-family-primary, Khand, sans-serif);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--pf-active-color);
+  transition: color 0.25s linear, opacity 0.25s linear;
+}
+
+.pf-text.regen {
+  color: var(--pf-regen-color);
+}
+
+.traction-style-text .power-flow-svg,
+.traction-style-4x4 .power-flow-svg {
+  display: none;
+}
+
+.traction-style-text .pf-text {
+  display: flex;
+}
+
+.traction-style-4x4 .pf-4x4 {
+  display: flex;
+  opacity: 0;
+}
+
+.traction-style-4x4 .pf-4x4.on {
+  opacity: 1;
 }
 
 /* ---------------------------------------------------------------------------
@@ -5515,8 +5556,8 @@ body.native-mock-enabled .dev-background,
    Fed by `haval.power.flow`, the derived flow the native PowerFlowTracker
    publishes for every app on the head unit.
 
-   Hidden by the `showTractionIcon` theme config (default on), which follows the
-   same flag-class pattern as the regen and RPM indicators.
+   The `tractionIconStyle` theme config (default Carro) picks the drawing, a
+   FWD/RWD/AWD/REG label, a 4x4-only label, or nothing.
    --------------------------------------------------------------------------- */
 .dashboard-power-flow {
   position: absolute;

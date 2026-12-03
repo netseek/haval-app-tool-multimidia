@@ -760,6 +760,10 @@ fun TelasTab() {
                                                 merged.add(
                                                         remote.copy(
                                                                 version = local.version,
+                                                                // Settings belong to the installed copy:
+                                                                // its app.html reads them, and the catalog
+                                                                // may be a different version.
+                                                                configurations = local.configurations,
                                                                 isLocal = true,
                                                                 isDownloaded = true,
                                                                 hasUpdate = hasUpdate
@@ -828,14 +832,26 @@ fun TelasTab() {
                             }
                         }
 
+                        // The selected theme always leads the row (stable sort keeps the
+                        // rest in catalog order), so the list doesn't reshuffle under the
+                        // user when the downloadable catalog finishes loading.
+                        val orderedThemes =
+                                remember(allThemes, selectedTheme) {
+                                    allThemes.sortedByDescending { it.name == selectedTheme }
+                                }
+                        val themeRowScroll = rememberScrollState()
+                        LaunchedEffect(selectedTheme) { themeRowScroll.animateScrollTo(0) }
                         Row(
                                 modifier =
                                         Modifier.fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState())
+                                                .horizontalScroll(themeRowScroll)
                                                 .padding(vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            allThemes.forEach { theme ->
+                            orderedThemes.forEach { theme ->
+                              // Keyed by theme: a card's remembered state (e.g. its open
+                              // config dialog) must follow the theme, not the list slot.
+                              key(theme.folderName.ifBlank { theme.name }) {
                                 val isDefaultDownloaded =
                                         localThemes.any { it.folderName == "Default" }
                                 CompactThemeCard(
@@ -922,6 +938,7 @@ fun TelasTab() {
                                             }
                                         }
                                 )
+                              }
                             }
                         }
                         Spacer(Modifier.height(16.dp))
@@ -4989,6 +5006,81 @@ private fun normalizeHexColor(raw: String?, fallback: String): String {
  * that do not know this type simply fall through to the theme's <default>.
  */
 @OptIn(ExperimentalLayoutApi::class)
+/**
+ * A combo drawn as picture buttons: the theme's preview (animated WebP/GIF plays)
+ * above the option label, selected one outlined in the accent colour.
+ */
+@Composable
+private fun ThemeImageOptionTiles(
+    options: List<String>,
+    images: List<java.io.File>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        options.forEachIndexed { index, option ->
+            val isSelected = selected == option
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF13151A))
+                    .border(
+                        width = 2.dp,
+                        color = if (isSelected) Color(0xFF4A9EFF) else Color(0xFF2C3139),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelect(option) }
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ThemePreviewImage(
+                    file = images[index],
+                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                )
+                Text(
+                    text = option,
+                    color = if (isSelected) Color.White else Color(0xFFB0B8C4),
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Decodes with the platform ImageDecoder (API 28+, the app's minSdk), so animated
+ * WebP/GIF play without an extra image library. Decoding runs off the main thread
+ * and the animation stops when the tile leaves composition.
+ */
+@Composable
+private fun ThemePreviewImage(file: java.io.File, modifier: Modifier = Modifier) {
+    val drawable by produceState<android.graphics.drawable.Drawable?>(null, file) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(file))
+            }.onFailure { Log.w("TelasTab", "Preview decode failed: ${file.name}", it) }.getOrNull()
+        }
+    }
+    DisposableEffect(drawable) {
+        val animated = drawable as? android.graphics.drawable.AnimatedImageDrawable
+        animated?.start()
+        onDispose { animated?.stop() }
+    }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx ->
+            android.widget.ImageView(ctx).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+        },
+        update = { view -> if (view.drawable !== drawable) view.setImageDrawable(drawable) },
+        modifier = modifier
+    )
+}
+
 @Composable
 private fun ThemeMultiConfigControl(
     options: List<String>,
@@ -5543,8 +5635,26 @@ fun ThemeSettingsDialog(
                                         var selectedOption by remember {
                                             mutableStateOf(prefs.getString(scopedKey, config.defaultValue) ?: config.options.firstOrNull() ?: "")
                                         }
+                                        // Picture buttons only when every option's preview is
+                                        // installed; one missing file keeps the text pills.
+                                        val optionImageFiles = remember(theme.folderName, config.options, config.optionImages) {
+                                            if (config.optionImages.size != config.options.size) null
+                                            else config.optionImages.map {
+                                                ThemeManager.getInstance(context).getInstalledThemeFile(theme.folderName, it)
+                                            }.takeIf { files -> files.all { it != null } }?.filterNotNull()
+                                        }
 
-                                        Row(
+                                        if (optionImageFiles != null) {
+                                            ThemeImageOptionTiles(
+                                                options = config.options,
+                                                images = optionImageFiles,
+                                                selected = selectedOption,
+                                                onSelect = { option ->
+                                                    selectedOption = option
+                                                    prefs.edit().putString(scopedKey, option).apply()
+                                                }
+                                            )
+                                        } else Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .background(Color(0xFF13151A), RoundedCornerShape(50.dp))

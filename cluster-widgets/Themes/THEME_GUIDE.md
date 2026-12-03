@@ -162,6 +162,7 @@ under the `stateVariable` name.
 | `<default>` | Always a string. For `color`, must be `#RRGGBB`. |
 | `<stateVariable>` | The name your JS reads. Scoped per theme internally, so two themes may reuse a name safely. |
 | `<group>` | **Optional.** Tab this setting appears under. |
+| `<optionImages>` | **Optional, `combo` only.** Comma-separated file names, one per option in `<options>` order. |
 
 **Groups / tabs.** `<group>` only organises the dialog — it carries no runtime meaning and
 never reaches your JavaScript.
@@ -173,8 +174,22 @@ never reaches your JavaScript.
   before groups existed look exactly as they always did.
 * Names are matched verbatim: `Cores` and `cores` would become two separate tabs.
 
-Both `<group>` and the `color` type are additive extensions of the `v1.0` contract; older
-app builds ignore them and fall back to the declared `<default>`.
+**Picture buttons.** With `<optionImages>`, the dialog draws a combo as picture buttons: the
+image above the option label.
+
+* **Files:** they sit in the theme folder next to `theme.xml`. The package is flat, so no
+  sub-folders.
+* **Formats:** PNG, WebP and GIF. Animated WebP/GIF play in a loop. Keep them small; Minimalist's
+  traction previews are 240x96 and under 20 KB each.
+* **Fallback:** if the counts differ or any file is missing, the dialog keeps the text pills.
+* **Values:** the stored value is still the option text, so your JavaScript is unchanged.
+
+Minimalist's `traction_icon_style` is the reference. Its previews come from
+`source/v1.0/minimalist/scripts/make-traction-previews.py`.
+
+`<group>`, `<optionImages>` and the `color` type are additive extensions of the `v1.0`
+contract. Older app builds ignore them: they show plain pills, or fall back to the declared
+`<default>`.
 
 ---
 
