@@ -63,7 +63,7 @@ class BottomBarV2LayoutBudgetTest {
         assertTrue(resolveLeftGroupClearanceDp(Float.MAX_VALUE, dock) >= V2_MIN_LEFT_CLEARANCE_DP)
     }
 
-    private fun largeClearance(tiles: Int, proj: Boolean, dynamic: Boolean, edit: Boolean, width: Float, h: Int = 75): Float {
+    private fun largeClearance(tiles: Int, proj: Boolean, dynamic: Boolean, edit: Boolean, width: Float, h: Int = 70): Float {
         val metrics = largeV2Metrics(width, tiles, proj, edit, h)
         val dock = estimateDockWidthDp(tiles, proj, dynamic, edit, metrics)
         return resolveLeftGroupClearanceDp(width, dock, metrics.leftGroup)
@@ -122,6 +122,7 @@ class BottomBarV2LayoutBudgetTest {
             assertTrue("$h edit", largeClearance(8, true, false, true, contentWidthWithPane, h) >= V2_MIN_LEFT_CLEARANCE_DP)
             val m = largeV2Metrics(contentWidthWithPane, 5, true, false, h)
             assertEquals(m.sideCluster, m.seatWidth + m.seatGap + m.tempWidth + m.overrideGap + 44f + m.trailing, 0.01f)
+            assertEquals(m.sideCluster, 108f + m.leftTilesGap + m.tempWidth + m.seatGap + m.seatWidth, 0.01f)
             assertEquals(m.tempWidth, m.tempCenter + 2 * m.tempChevronWidth, 0.01f)
         }
         assertEquals(V2Metrics.NORMAL.appTile, largeV2Metrics(contentWidthWithPane, 3, true, false, 60).appTile, 0f)
@@ -143,11 +144,31 @@ class BottomBarV2LayoutBudgetTest {
             assertTrue("$tiles", m.gap <= previous)
             previous = m.gap
         }
-        assertEquals(22f, normalV2Metrics(contentWidthWithPane, 3, true, false).gap, 0f)
+        assertEquals(16f, normalV2Metrics(contentWidthWithPane, 3, true, false).gap, 0f)
         assertEquals(12f, normalV2Metrics(contentWidthWithPane, 7, true, false).gap, 0f)
         // The wide gap only applies to the standard bar: the large one keeps its own.
         assertEquals(10f, largeV2Metrics(contentWidthWithPane, 3, true, false, 75).gap, 0f)
         val edit = normalV2Metrics(contentWidthWithPane, 7, true, true)
         assertTrue(resolveLeftGroupClearanceDp(contentWidthWithPane, estimateDockWidthDp(7, true, false, true, edit), edit.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP)
+    }
+
+    @Test
+    fun largeBar_sideGroupsMoveInwardOnlyIntoFreeRoom() {
+        for (h in listOf(70, 75, 80, 90)) {
+            for ((tiles, proj, edit) in listOf(
+                Triple(0, true, false), Triple(4, true, false), Triple(7, true, false),
+                Triple(8, false, false), Triple(7, true, true), Triple(8, true, true)
+            )) {
+                val inward = largeSideInwardDp(contentWidthWithPane, tiles, proj, edit, h)
+                assertTrue(inward in 0f..LARGE_SIDE_INWARD_MAX_DP)
+                val plain = largeV2Metrics(contentWidthWithPane, tiles, proj, edit, h)
+                val moved = largeV2Metrics(contentWidthWithPane, tiles, proj, edit, h, inward)
+                assertEquals("$h/$tiles tile kept", plain.appTile, moved.appTile, 0f)
+                val dock = estimateDockWidthDp(tiles, proj, false, edit, moved)
+                assertTrue("$h/$tiles/$edit", resolveLeftGroupClearanceDp(contentWidthWithPane, dock, moved.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP)
+                assertEquals(moved.sideCluster, moved.seatWidth + moved.seatGap + moved.tempWidth + moved.overrideGap + 44f + moved.trailing, 0.01f)
+            }
+        }
+        assertEquals(LARGE_SIDE_INWARD_MAX_DP, largeSideInwardDp(contentWidthWithPane, 4, true, false, 70), 0f)
     }
 }

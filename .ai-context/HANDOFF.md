@@ -635,3 +635,20 @@ Next (optional): cheaper frost (lower rate, or capture only when the map frame c
 - Commands: built in an isolated worktree that had only these hunks, with `gradlew :app:assembleDebug :app:testDebugUnitTest -x installCarPlayAgentDependencies --continue`. The build passed. 1067 tests ran with the same 14 pre-existing failures.
 - Risks: not tested on the car. The chosen app can cover AA/CarPlay on the main screen when the map starts. An older build reads "impulse_home" as Impulse Drive. The main checkout is shared with other sessions, so stage hunks only. The C: drive ran out of space during one build.
 - Next: on the car, test swipe up with Impulse Home installed and uninstalled, and the service start for AA and CarPlay on a trip.
+
+### Update 2026-12-03 13:10: Grande 70 px with the side groups moved in, narrower standard gap, WARN label alternates
+
+- Grande (v2 large) is 70 px. Temperature and seat move inwards by up to 40 dp (largeSideInwardDp), taking only
+  the room the current dock leaves. With 4 apps that is the full 40; a full dock gets little or none, so the move
+  never costs a tile size or the dynamic slot. The dock computes it and publishes BottomBarState.largeSideInwardDp;
+  the side groups glide to it (250 ms). Fan and volume sit halfway between centred and against the dock
+  (fanVolumeTowardDock 0.5). Large-bar dock gap unchanged, as the owner asked.
+- The standard v2 dock gap is now 12-16 dp (22 was too wide on the car).
+- Minimalist 1.0.13: while a warning is up, the WARN label alternates 2 s "WARN" / 3 s "PRESS" + a back arrow
+  (own inline SVG, not the Flaticon art). One setTimeout chain, stopped when the warning clears and in cleanup.
+- Checks: bar unit tests pass (15 layout, 4 geometry); BottomBarRenderTest 6/6 on the emulator; Minimalist built
+  (node --check ok). In the browser, window.control('warningActive', true) showed WARN at 0 s, PRESS at 2 s,
+  WARN at 5 s, PRESS at 7.5 s; turning it off hides the label and clears the timer.
+- Gotcha: a built theme served from a folder that also holds its theme.xml and images stayed blank in a
+  plain browser; served alone it works. A preview artifact, not a theme bug.
+- Minimalist 1.0.13 still needs publishing to the bobaoapae/preview catalog (netseek cannot push there).

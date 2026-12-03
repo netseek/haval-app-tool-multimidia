@@ -148,3 +148,9 @@ provided an AR override and did not exercise the controller's Navigation path.
 
 - Grande 75 px; standard dock gap 12-22 dp depending on room; app glyphs +4 dp; swipe DOWN on a tile closes the app.
 - Validation: bar unit tests pass, assembleDebug passes, installed on the car (07:39). Gestures not yet tried by hand.
+
+## 2026-12-03 — Bottom bar Grande 70 px with side groups moved in; Minimalist 1.0.13 WARN/PRESS label
+
+- Grande 70 px; temp/seat move inwards by up to 40 dp when the dock leaves room; fan/volume nearer the dock.
+- Standard dock gap 12-16 dp. Minimalist WARN label alternates 2 s WARN / 3 s PRESS + back arrow.
+- Validation: bar unit tests, emulator renders, the theme label timing checked in a browser.

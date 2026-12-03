@@ -369,14 +369,38 @@ export function createDashboardInfo() {
     };
     initRegenBottom(getState('regenMode'));
 
-    // Warning Label (Red label below right circle)
+    // Warning Label (Red label below right circle). While a warning is up it alternates:
+    // "WARN" for 2 s, then "PRESS" + a back arrow for 3 s (BACK on the wheel dismisses it).
+    const warnText = span({ className: 'warn-text', children: ['WARN'] });
+    const warnPress = span({ className: 'warn-press', children: ['PRESS'] });
+    warnPress.insertAdjacentHTML(
+        'beforeend',
+        '<svg class="warn-back-icon" viewBox="0 0 24 24" aria-hidden="true">' +
+            '<path d="M9 15 4 10l5-5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3"/></svg>'
+    );
     const warningLabel = div({
         className: 'dashboard-warning-label',
-        children: ['WARN']
+        children: [warnText, warnPress]
     });
     if (!getState('warningActive')) {
         warningLabel.style.display = 'none';
     }
+    // One timer at a time, only while the label shows; no interval keeps ticking when it is hidden.
+    let warnPhaseTimer = null;
+    const stopWarnCycle = () => {
+        if (warnPhaseTimer !== null) clearTimeout(warnPhaseTimer);
+        warnPhaseTimer = null;
+        warningLabel.classList.remove('show-press');
+    };
+    const runWarnPhase = (press) => {
+        warningLabel.classList.toggle('show-press', press);
+        warnPhaseTimer = setTimeout(() => runWarnPhase(!press), press ? 3000 : 2000);
+    };
+    const startWarnCycle = () => {
+        stopWarnCycle();
+        runWarnPhase(false);
+    };
+    if (getState('warningActive')) startWarnCycle();
 
     // Alert Indicators Wrapper
     const alertIndicatorsContainer = div({ className: 'alert-indicators-container' });
@@ -558,6 +582,8 @@ export function createDashboardInfo() {
         subscribe('warningActive', val => {
             logger.log('[DashboardInfo Light] warningActive changed to:', val);
             warningLabel.style.display = val ? 'block' : 'none';
+            if (val) startWarnCycle();
+            else stopWarnCycle();
             updateCardTitle();
             // Unconditional console: production logger is DEBUG-gated; host routes this
             // into cluster-diagnostics (event=webview_console) for warn-dismiss latency.
@@ -632,6 +658,7 @@ export function createDashboardInfo() {
 
     const cleanup = () => {
         clearInterval(clockInterval);
+        stopWarnCycle();
         subscriptions.forEach(unsubscribe => unsubscribe());
         if (odometerCleanup) odometerCleanup();
         if (powerFlowCleanup) powerFlowCleanup();

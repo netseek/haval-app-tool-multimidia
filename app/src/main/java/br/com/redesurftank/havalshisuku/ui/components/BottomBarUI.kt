@@ -1758,6 +1758,20 @@ fun CenteredAppLauncherSection(
 		)
 		validPackages.mapNotNull { pkg -> filtered.firstOrNull { it.packageName == pkg } }
 	}
+	// Large bar: the side groups move inwards by whatever room this dock leaves (read by BottomBarContent).
+	val largeInward =
+		if (isLargeBar) {
+			largeSideInwardDp(
+				contentWidthDp = contentWidthDp,
+				appTiles = if (isDockEditMode) maxRegularApps else validDockConfigs.size,
+				showProjectionTile = isProjectionShortcutEnabled || isDockEditMode,
+				editMode = isDockEditMode,
+				heightDp = BottomBarState.barHeightDp
+			)
+		} else {
+			0f
+		}
+	SideEffect { BottomBarState.largeSideInwardDp = largeInward }
 	val metrics =
 		if (isLargeBar) {
 			largeV2Metrics(
@@ -1765,7 +1779,8 @@ fun CenteredAppLauncherSection(
 				appTiles = if (isDockEditMode) maxRegularApps else validDockConfigs.size,
 				showProjectionTile = isProjectionShortcutEnabled || isDockEditMode,
 				editMode = isDockEditMode,
-				heightDp = BottomBarState.barHeightDp
+				heightDp = BottomBarState.barHeightDp,
+				inwardDp = largeInward
 			)
 		} else {
 			normalV2Metrics(
@@ -2434,9 +2449,18 @@ private fun BoxScope.BottomBarNewContent(
         val isLargeBar = BottomBarState.barSize == BottomBarState.BarSize.LARGE.key
         // Side groups only: the dock derives its own tile size from the number of apps.
         val barHeightDp = BottomBarState.barHeightDp
-        val metrics = remember(isLargeBar, barHeightDp) {
-                if (isLargeBar) largeV2Metrics(V2_PANE_CONTENT_WIDTH_DP, 0, false, false, barHeightDp) else V2Metrics.NORMAL
-        }
+        // The dock decides how far the large bar's side groups move inwards; they glide to it.
+        val inward by animateFloatAsState(
+                targetValue = if (isLargeBar) BottomBarState.largeSideInwardDp else 0f,
+                animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+                label = "largeSideInward"
+        )
+        val metrics =
+                if (isLargeBar) {
+                        largeV2Metrics(V2_PANE_CONTENT_WIDTH_DP, 0, false, false, barHeightDp, inward)
+                } else {
+                        V2Metrics.NORMAL
+                }
 
         // Layout is absolute, like v1: from the driver temperature on, nothing moves when the left
         // navigation pane shows or hides. The strip the pane covers ([leftGapDp]) belongs to the left
@@ -2516,8 +2540,11 @@ private fun BoxScope.BottomBarNewContent(
                         )
                 }
 
-                // 2. Fan, centred between the left cluster and the dock
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                // 2. Fan, between the left cluster and the dock (centred; nearer the dock on the large bar)
+                Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = androidx.compose.ui.BiasAlignment(metrics.fanVolumeTowardDock, 0f)
+                ) {
                         FanControlSection(
                                 metrics = metrics,
                                 speed = fanSpeed,
@@ -2556,8 +2583,11 @@ private fun BoxScope.BottomBarNewContent(
                         context = barContext
                 )
 
-                // 4. Volume, centred between the dock and the right cluster
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                // 4. Volume, between the dock and the right cluster (centred; nearer the dock on the large bar)
+                Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = androidx.compose.ui.BiasAlignment(-metrics.fanVolumeTowardDock, 0f)
+                ) {
                         VolumeControlSection(
                                 label = "Volume",
                                 metrics = metrics,

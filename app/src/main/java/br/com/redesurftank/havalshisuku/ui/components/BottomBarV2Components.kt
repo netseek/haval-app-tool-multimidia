@@ -158,7 +158,12 @@ internal data class V2Metrics(
         val transferFont: Float = 8f,
         val transferWideFont: Float = 10f,
         /** Glyphs (nav icons, fan, seat, volume, chevrons, underline). */
-        val iconScale: Float = 1f
+        val iconScale: Float = 1f,
+        /**
+         * Where fan and volume sit in the free space between their side cluster and the dock: 0 is
+         * centred, 1 is against the dock. The large bar pulls them inwards.
+         */
+        val fanVolumeTowardDock: Float = 0f
 ) {
         val navTile: Float get() = appTile - 4f
         val appInner: Float get() = appTile - 6f
@@ -174,8 +179,37 @@ internal data class V2Metrics(
 /** Tile sizes tried for the large bar, biggest first; the smallest fits even a full dock in edit mode. */
 private val LARGE_APP_TILES = floatArrayOf(72f, 68f, 64f, 60f, 56f)
 
+/** Large bar: the most (dp) temperature and seat move towards the centre; see [largeSideInwardDp]. */
+internal const val LARGE_SIDE_INWARD_MAX_DP = 40f
+
+/** Large bar: fan and volume sit halfway between centred and against the dock. */
+private const val LARGE_FAN_VOLUME_TOWARD_DOCK = 0.5f
+
+/**
+ * How far (dp, 0..[LARGE_SIDE_INWARD_MAX_DP], whole even dp) the large bar can move temperature and
+ * seat inwards for this dock: only the room left once the dock (tiles chosen without the shift, plus
+ * the dynamic slot when it fits) keeps [V2_MIN_LEFT_CLEARANCE_DP]. A short dock gets the full shift,
+ * a full one little or none, so the shift never costs a tile size or the dynamic slot.
+ */
+internal fun largeSideInwardDp(
+        contentWidthDp: Float,
+        appTiles: Int,
+        showProjectionTile: Boolean,
+        editMode: Boolean,
+        heightDp: Int = BottomBarGeometry.LARGE_HEIGHT_DP
+): Float {
+        val width = minOf(contentWidthDp, V2_PANE_CONTENT_WIDTH_DP)
+        val m = largeV2Metrics(width, appTiles, showProjectionTile, editMode, heightDp)
+        fun slack(dynamic: Boolean) = resolveLeftGroupClearanceDp(
+                width, estimateDockWidthDp(appTiles, showProjectionTile, dynamic, editMode, m), m.leftGroup
+        ) - V2_MIN_LEFT_CLEARANCE_DP
+        val room = if (!editMode && slack(true) >= 0f) slack(true) else slack(false)
+        val even = (room.coerceIn(0f, LARGE_SIDE_INWARD_MAX_DP) / 2f).toInt() * 2f
+        return even
+}
+
 /** Gaps tried for the standard dock, widest first: wider dead space between icons means fewer wrong taps. */
-private val NORMAL_DOCK_GAPS = floatArrayOf(22f, 20f, 18f, 16f, 14f)
+private val NORMAL_DOCK_GAPS = floatArrayOf(16f, 14f) // 22 was too wide on the car (2026-12-03)
 
 /**
  * Standard bar sizes: the widest dock gap that fits next to the side groups, keeping room for the
@@ -205,14 +239,16 @@ internal const val V2_PANE_CONTENT_WIDTH_DP = 1768f
 
 /**
  * Large bar sizes; the dock tile is the biggest one that fits next to the side groups. The sizes below
- * are the ones for a 90dp bar; the shipped 75dp [heightDp] blends each of them back towards [V2Metrics.NORMAL].
+ * are the ones for a 90dp bar; the shipped 70dp [heightDp] blends each of them back towards [V2Metrics.NORMAL].
  */
 internal fun largeV2Metrics(
         contentWidthDp: Float,
         appTiles: Int,
         showProjectionTile: Boolean,
         editMode: Boolean,
-        heightDp: Int = BottomBarGeometry.LARGE_HEIGHT_DP
+        heightDp: Int = BottomBarGeometry.LARGE_HEIGHT_DP,
+        /** Extra room (dp) before the temperature on both sides; from [largeSideInwardDp]. */
+        inwardDp: Float = 0f
 ): V2Metrics {
         val full = largeV2MetricsAt90()
         val t = ((heightDp - BottomBarGeometry.STANDARD_HEIGHT_DP).toFloat() /
@@ -228,11 +264,14 @@ internal fun largeV2Metrics(
         val overrideGap = mix(n.overrideGap, full.overrideGap)
         val chevron = mix(n.tempChevronWidth, full.tempChevronWidth)
         val tempWidth = mix(n.tempWidth, full.tempWidth)
-        val sideCluster = 108f + leftTilesGap + tempWidth + seatGap + seatWidth
+        // Temperature and seat move inwards by this much (wider gap after Enviar/Trazer on the left,
+        // before the override button on the right), for a more even spread.
+        val inward = inwardDp
+        val sideCluster = 108f + leftTilesGap + inward + tempWidth + seatGap + seatWidth
         val base = V2Metrics(
                 sideCluster = sideCluster,
                 fanSlot = mix(n.fanSlot, full.fanSlot),
-                leftTilesGap = leftTilesGap,
+                leftTilesGap = leftTilesGap + inward,
                 seatGap = seatGap,
                 overrideGap = overrideGap,
                 trailing = sideCluster - (seatWidth + seatGap + tempWidth + overrideGap + 44f),
@@ -249,7 +288,8 @@ internal fun largeV2Metrics(
                 transferHeight = mix(n.transferHeight, full.transferHeight),
                 transferFont = font(n.transferFont, full.transferFont),
                 transferWideFont = font(n.transferWideFont, full.transferWideFont),
-                iconScale = n.iconScale + (full.iconScale - n.iconScale) * t
+                iconScale = n.iconScale + (full.iconScale - n.iconScale) * t,
+                fanVolumeTowardDock = LARGE_FAN_VOLUME_TOWARD_DOCK
         )
         val width = minOf(contentWidthDp, V2_PANE_CONTENT_WIDTH_DP)
         // Prefer sizes that leave room for the dynamic slot, so opening an unpinned app never resizes
