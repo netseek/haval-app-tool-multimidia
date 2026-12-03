@@ -3968,7 +3968,7 @@ private val APP_MENU_FIXED_SHORTCUTS = listOf(
         FixedShortcut("settings", "Configurações", "com.beantechs.settings"),
         FixedShortcut("energy", "Energia", "com.beantechs.energyassistant"),
         FixedShortcut("home", "Início GWM", "com.beantechs.launcher"),
-        FixedShortcut("reboot", "Reiniciar", null)
+        FixedShortcut("reboot", "Reboot", null)
 )
 
 @Composable
