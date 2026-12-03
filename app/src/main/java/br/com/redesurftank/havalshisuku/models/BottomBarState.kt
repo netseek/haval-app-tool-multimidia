@@ -122,10 +122,13 @@ object BottomBarState {
     /** Height of the v2 bar. Independent of [BarVersion]; the classic bar ignores it. */
     enum class BarSize(val key: String, val label: String, val description: String) {
         NORMAL("normal", "Normal", "Altura padrão (60 px)"),
-        LARGE("large", "Grande", "Altura 75 px, com ícones e áreas de toque maiores")
+        LARGE("large", "Grande", "Altura 70 px, com ícones e áreas de toque maiores")
     }
 
     var barSize by mutableStateOf(BarSize.NORMAL.key)
+
+    /** Large bar: how far the side groups move inwards for the current dock (set by the dock). */
+    var largeSideInwardDp by mutableStateOf(0f)
 
     /** Current height of the bar, in dp. Snapshot state: reading it in composition tracks changes. */
     val barHeightDp: Int
