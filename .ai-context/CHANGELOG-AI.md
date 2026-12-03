@@ -160,3 +160,5 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Ported the Minimalist 1.0.13 WARN/PRESS alternation to v1.0 Default (1.4.53) and the legacy Basic (1.0.9), BasicLight (1.0.9) and Default (1.1.7) themes.
 - Validation: `npm run build` for each theme, `node --check` on each built module, browser timing check in all four (WARN at 0.5 s, PRESS at 2.5 s, WARN at 5.5 s, off clears it).
 - No APK build or install: another session's uncommitted changes are in the working tree.
+
+- 2026-12-03 13:45: reverted the legacy non-contract theme changes (deed9688), as the owner asked; only v1.0 Default and Minimalist carry WARN / PRESS.
