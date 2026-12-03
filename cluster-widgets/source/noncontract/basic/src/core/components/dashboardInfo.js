@@ -269,13 +269,31 @@ export function createDashboardInfo() {
     bottomEvMode.appendChild(bottomEvLabel);
 
     // Warning Label (Red label below right circle)
+    // WARN alternates with "PRESS" + back icon (2 s / 3 s) while the warning is active.
+    const warnText = span({ className: 'warn-text', children: ['WARN'] });
+    const warnPress = span({ className: 'warn-press', children: ['PRESS'] });
+    warnPress.insertAdjacentHTML('beforeend',
+        '<svg class="warn-back-icon" viewBox="0 0 24 24" aria-hidden="true">' +
+        '<path d="M9 15 4 10l5-5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3"/></svg>');
     const warningLabel = div({
         className: 'dashboard-warning-label',
-        children: ['WARN']
+        children: [warnText, warnPress]
     });
     if (!getState('warningActive')) {
         warningLabel.style.display = 'none';
     }
+    let warnPhaseTimer = null;
+    const stopWarnCycle = () => {
+        if (warnPhaseTimer !== null) clearTimeout(warnPhaseTimer);
+        warnPhaseTimer = null;
+        warningLabel.classList.remove('show-press');
+    };
+    const runWarnPhase = (press) => {
+        warningLabel.classList.toggle('show-press', press);
+        warnPhaseTimer = setTimeout(() => runWarnPhase(!press), press ? 3000 : 2000);
+    };
+    const startWarnCycle = () => { stopWarnCycle(); runWarnPhase(false); };
+    if (getState('warningActive')) startWarnCycle();
 
     // Alert Indicators Wrapper
     const alertIndicatorsContainer = div({ className: 'alert-indicators-container' });
@@ -421,6 +439,7 @@ export function createDashboardInfo() {
         subscribe('warningActive', val => {
             logger.log('[DashboardInfo Light] warningActive changed to:', val);
             warningLabel.style.display = val ? 'block' : 'none';
+            if (val) startWarnCycle(); else stopWarnCycle();
         }),
         subscribe('bsdLeft', val => bsdLeftIndicator.style.display = val ? 'block' : 'none'),
         subscribe('bsdRight', val => bsdRightIndicator.style.display = val ? 'block' : 'none'),
@@ -435,6 +454,7 @@ export function createDashboardInfo() {
 
     const cleanup = () => {
         clearInterval(clockInterval);
+        stopWarnCycle();
         subscriptions.forEach(unsubscribe => unsubscribe());
         if (sportSpeedometer?.cleanup) sportSpeedometer.cleanup();
         if (odometerCleanup) odometerCleanup();
