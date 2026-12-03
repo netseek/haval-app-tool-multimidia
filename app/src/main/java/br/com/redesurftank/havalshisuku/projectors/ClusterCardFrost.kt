@@ -28,6 +28,9 @@ import kotlin.math.roundToInt
  * Cost, measured per tick: one GPU scale of the map into a 240x90 bitmap and a box blur of a ~70x20 px crop,
  * at [FRAME_MS]; the card rectangle is read from the page twice a second. Nothing runs without a live map
  * and a visible translucent card. Main thread only.
+ *
+ * A source that can draw the frost itself ([Source.drawFrost], CarPlay's GL renderer) only gets the card
+ * rectangle: no copy, no blur here and no view, so the projector window is not redrawn for it.
  */
 internal class ClusterCardFrost(
     private val root: FrameLayout,
@@ -44,6 +47,8 @@ internal class ClusterCardFrost(
         fun copyInto(bitmap: Bitmap): Boolean
         /** Panel pixels to this source's space, in place. */
         fun panelToSource(rect: RectF)
+        /** Draws the frost itself at [rect] (panel pixels), or stops when null; false when it cannot. */
+        fun drawFrost(rect: RectF?, radius: Float): Boolean = false
     }
 
     /** A map drawn by a TextureView (Android Auto's): its buffer stretched to the view, under the view's transform. */
@@ -78,6 +83,8 @@ internal class ClusterCardFrost(
     private var running = false
     private var lastQueryMs = 0L
     private var failures = 0
+    /** The source drawing the frost itself, if any. */
+    private var selfDrawing: Source? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -115,8 +122,19 @@ internal class ClusterCardFrost(
             page.evaluateJavascript(CARD_QUERY) { value -> card = parseCard(value, page) }
         }
         val target = card ?: run { hide(); return }
+        if (selfDrawing != null && selfDrawing !== map) stopSelfDrawing()
+        if (map.drawFrost(target, radius)) {
+            selfDrawing = map
+            hideView()
+            return
+        }
         place(page, target)
         render(map, target)
+    }
+
+    private fun stopSelfDrawing() {
+        selfDrawing?.drawFrost(null, 0f)
+        selfDrawing = null
     }
 
     /** Directly under the WebView, so the theme, the card and its tint stay on top. */
@@ -175,6 +193,11 @@ internal class ClusterCardFrost(
     }
 
     private fun hide() {
+        stopSelfDrawing()
+        hideView()
+    }
+
+    private fun hideView() {
         if (view.visibility != View.GONE) view.visibility = View.GONE
     }
 
