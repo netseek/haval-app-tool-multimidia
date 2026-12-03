@@ -30,8 +30,9 @@ data class RadarConfig(
     val approachVolume: Int = 70,
     val nearSound: RadarSound = RadarSound.DOUBLE_BEEP,
     val nearVolume: Int = 90,
-    /** Sounds only while the car is over the camera's limit; the visual alert always shows. */
-    val soundOnlyOverLimit: Boolean = false
+    val soundOnlyOverLimit: Boolean = false,
+    val hudOnlyOverLimit: Boolean = false,
+    val themeOnlyOverLimit: Boolean = false
 ) {
     val engineConfig: RadarAlertEngine.Config get() = RadarAlertEngine.Config(approachM, nearM)
 
@@ -56,6 +57,8 @@ object RadarSettings {
             enabled = prefs.getBoolean(SharedPreferencesKeys.RADAR_ENABLED.key, d.enabled),
             showOnHud = prefs.getBoolean(SharedPreferencesKeys.RADAR_SHOW_HUD.key, d.showOnHud),
             showOnTheme = prefs.getBoolean(SharedPreferencesKeys.RADAR_SHOW_THEME.key, d.showOnTheme),
+            hudOnlyOverLimit = prefs.getBoolean(SharedPreferencesKeys.RADAR_HUD_ONLY_OVER_LIMIT.key, d.hudOnlyOverLimit),
+            themeOnlyOverLimit = prefs.getBoolean(SharedPreferencesKeys.RADAR_THEME_ONLY_OVER_LIMIT.key, d.themeOnlyOverLimit),
             approachM = approach,
             nearM = near,
             approachSound = RadarSound.fromStored(prefs.getString(SharedPreferencesKeys.RADAR_APPROACH_SOUND.key, null), d.approachSound),
@@ -72,6 +75,8 @@ object RadarSettings {
             .putBoolean(SharedPreferencesKeys.RADAR_ENABLED.key, config.enabled)
             .putBoolean(SharedPreferencesKeys.RADAR_SHOW_HUD.key, config.showOnHud)
             .putBoolean(SharedPreferencesKeys.RADAR_SHOW_THEME.key, config.showOnTheme)
+            .putBoolean(SharedPreferencesKeys.RADAR_HUD_ONLY_OVER_LIMIT.key, config.hudOnlyOverLimit)
+            .putBoolean(SharedPreferencesKeys.RADAR_THEME_ONLY_OVER_LIMIT.key, config.themeOnlyOverLimit)
             .putInt(SharedPreferencesKeys.RADAR_APPROACH_M.key, config.approachM)
             .putInt(SharedPreferencesKeys.RADAR_NEAR_M.key, config.nearM)
             .putString(SharedPreferencesKeys.RADAR_APPROACH_SOUND.key, config.approachSound.name)

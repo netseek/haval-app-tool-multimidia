@@ -91,16 +91,21 @@ object RadarManager {
 
     private fun apply(newConfig: RadarConfig) {
         val wasEnabled = config.enabled && tracking
+        val previewAlert = lastAlert.takeIf { demoRunning }
         config = newConfig
-        HudOverlayController.setRadarHudWanted(newConfig.enabled && newConfig.showOnHud)
+        HudOverlayController.setRadarHudWanted(demoRunning || (newConfig.enabled && newConfig.showOnHud))
         if (newConfig.enabled && !wasEnabled) {
             startTracking()
             RadarUpdater.maybeUpdate(force = false)
         } else if (!newConfig.enabled && wasEnabled) {
             stopTracking()
         }
-        // Re-publish so a toggled HUD / theme output takes effect at once.
-        publish(if (newConfig.enabled) lastAlert else null)
+        if (demoRunning) lastAlert = previewAlert
+        publish(
+            if (newConfig.enabled || demoRunning) lastAlert else null,
+            showHud = demoRunning || newConfig.showOnHud,
+            showTheme = demoRunning || newConfig.showOnTheme
+        )
     }
 
     /** No location permission yet: [startTracking] again (it was given up on, owner 2026-11-24). */
@@ -162,7 +167,7 @@ object RadarManager {
     private fun handle(update: RadarAlertEngine.Update, demo: Boolean = false) {
         val alert = update.alert
         // A maneuver before the camera keeps the TBT slot on the HUD and the theme; the camera's
-        // sound waits until it is shown (RadarSoundGate).
+        // sound waits until TBT yields (RadarSoundGate). Display filters do not gate sounds.
         val tbtFirst = alert != null && RadarPriority.tbtFirst(nav, alert.distanceM)
         val shown = if (tbtFirst) null else alert
         update.event?.let { event ->
@@ -178,7 +183,7 @@ object RadarManager {
         }
         soundGate.onUpdate(update.event, targeted = alert != null, shown = shown != null)?.let { playFor(it, alert) }
         lastAlert = shown
-        // The demo shows on both outputs, even with the feature off, so it can be tried first.
+        // The demo enables both destinations and honours their display filters.
         if (demo) publish(shown, showHud = true, showTheme = true) else publish(shown)
     }
 
@@ -198,10 +203,11 @@ object RadarManager {
         showHud: Boolean = config.showOnHud,
         showTheme: Boolean = config.showOnTheme
     ) {
+        val outputs = RadarDisplayPolicy.select(alert, config, showHud, showTheme)
         HudOverlayController.onRadar(
-            if (alert != null && showHud) HudOverlayModel.Radar(alert.distanceM, alert.limitKmh, alert.over) else null
+            outputs.hud?.let { HudOverlayModel.Radar(it.distanceM, it.limitKmh, it.over) }
         )
-        val json = if (alert != null && showTheme) toJson(alert) else INACTIVE_JSON
+        val json = outputs.theme?.let(::toJson) ?: INACTIVE_JSON
         if (json == lastJson) return
         lastJson = json
         ServiceManager.getInstance().dispatchTelemetryOnly(KEY, json)

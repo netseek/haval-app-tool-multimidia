@@ -74,9 +74,11 @@ Só alerta radar **na via em que o carro está e do qual está se aproximando** 
 - **Tema** (`app.navigation.radar`, contrato v1.0 aditivo; ver `themes-contract-v1.md`): o card compartilhado (`shared/tbt/tbtCard.js`, `setRadar`) mostra a placa R-19 no lugar da seta, "Radar · 60 km/h" e a distância; borda vermelha quando acima. Default 1.4.46 e Minimalist 1.0.6.
 - **Som** (`RadarSoundPlayer`): tons gerados (Bipe, Bipe duplo, Sino, Alerta, ou sem som) com volume por evento, `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE` + foco transitório "may duck". A central não tem motor TTS (`TTS_SERVICE` vazio), por isso não há voz.
 
+Os filtros **HUD só acima do limite** e **Painel só acima do limite** são independentes e começam desligados. Cada filtro usa o indicador de excesso do motor de alertas. A opção **Som só acima do limite** controla apenas o áudio.
+
 ## Teste e diagnóstico
 
-- Configurar → **Simular a 50/72 km/h**: passa por um radar de 60 a 700 m em ~50 s (HUD, tema e sons), mesmo com o recurso desligado.
+- Configurar → **Simular a 50/72 km/h**: passa por um radar de 60 km/h a 700 m em cerca de 50 s. Mesmo com o recurso desligado, a simulação habilita a saída para o HUD e o painel e aplica seus filtros de excesso, a prioridade de navegação e as opções de som.
 - Debug: `adb shell am start --display 4096 -f 0x10010000 -n br.com.redesurftank.havalshisuku/.hud.HudOverlayActivity --es radarDemo over` (ou `on`).
 - Logs: tag `Radar` (Log.w), mas o logcat do carro gira em minutos. Rastros duráveis em cluster-diagnostics: `radar_loaded` (total, com via), `radar_update` (inclui `osm_state`, `antt_state`, `roads_state`, contagens OSM/ANTT e radares ligados a vias), `radar_alert` (evento, distância, `road`, `tbtFirst` e `cam` = posição pública do radar, para conferir um alerta errado depois; a posição do carro não é gravada), `radar_no_location_permission`.
 
