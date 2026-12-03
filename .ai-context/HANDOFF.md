@@ -686,3 +686,11 @@ inputservice cache watchdog. Measured on the new boot: 159 Shizuku cmds/min, ~10
 - Main checkout: test compile fails on DriveModeBadgeTest/FanDragStepTest "Unresolved reference" although the built classes contain the functions. Not resolved; try deleting app/build/kotlin.
 - The car still runs the 07:52 CarPlay build (no boot trace). Next: build v10 and install, then the owner's cold-boot test with a warning showing.
 - Rules sent to the CarPlay and bar sessions: add only own files, small commits, `git pull --rebase` before push, build/install from v10.
+
+### Update 2026-12-03 13:07: car runs v10 531112e9 (CarPlay session)
+
+Installed the main checkout's debug APK (v10 531112e9: bar + settings + GPU card frost + boot trace) at ~13:05 via
+`adb install -r -t` after the script read gear 3 / speed 0, then `cmd package compile -m speed -f`. Impulse
+started 13:05:58; CarPlay session active 13:06:02, cluster map live 13:06:05; the D3 capture shows the map with
+the frosted card. Helper mounted (CPCL_ALREADY), starts=0. Boot trace, bar and settings not checked by this session.
+
