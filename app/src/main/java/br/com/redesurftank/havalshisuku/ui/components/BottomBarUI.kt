@@ -1767,7 +1767,12 @@ fun CenteredAppLauncherSection(
 				heightDp = BottomBarState.barHeightDp
 			)
 		} else {
-			V2Metrics.NORMAL
+			normalV2Metrics(
+				contentWidthDp = contentWidthDp,
+				appTiles = if (isDockEditMode) maxRegularApps else validDockConfigs.size,
+				showProjectionTile = isProjectionShortcutEnabled || isDockEditMode,
+				editMode = isDockEditMode
+			)
 		}
 	val slotStepPx = with(density) { (metrics.appTile + metrics.gap - 2f).dp.toPx() }
 
@@ -2075,7 +2080,7 @@ fun CenteredAppLauncherSection(
 			Box(
 				modifier = Modifier
 					.zIndex(if (isBeingDragged) 10f else 1f)
-					.dockSwipeUpToClose(enabled = canCloseApp) {
+					.dockSwipeDownToClose(enabled = canCloseApp) {
 						scope.launch {
 							br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.closeFromDock(context, pkg)
 						}
@@ -2248,7 +2253,7 @@ fun CenteredAppLauncherSection(
 			Box(
 				modifier = Modifier
 					.dockAppear()
-					.dockSwipeUpToClose(enabled = !isDockEditMode) {
+					.dockSwipeDownToClose(enabled = !isDockEditMode) {
 						scope.launch {
 							br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.closeFromDock(context, activePkg)
 						}

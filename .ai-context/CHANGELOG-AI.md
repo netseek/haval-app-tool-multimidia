@@ -143,3 +143,8 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Grande is now 80 px; the large metrics scale by height from the 90 px design, with fonts rounded to whole sp.
 - Normal v2 dock gap 10 -> 12 dp. The apps popup's "Ajustes" is renamed "Configurações", with the GWM logo.
 - Validation: bar unit suites pass; assembleDebug passes; BottomBarRenderTest 6/6 on the emulator. Not tested on the car.
+
+## 2026-12-03 — Bottom bar: Grande 75 px, adaptive gap, swipe down closes, bigger icons
+
+- Grande 75 px; standard dock gap 12-22 dp depending on room; app glyphs +4 dp; swipe DOWN on a tile closes the app.
+- Validation: bar unit tests pass, assembleDebug passes, installed on the car (07:39). Gestures not yet tried by hand.

@@ -63,7 +63,7 @@ class BottomBarV2LayoutBudgetTest {
         assertTrue(resolveLeftGroupClearanceDp(Float.MAX_VALUE, dock) >= V2_MIN_LEFT_CLEARANCE_DP)
     }
 
-    private fun largeClearance(tiles: Int, proj: Boolean, dynamic: Boolean, edit: Boolean, width: Float, h: Int = 80): Float {
+    private fun largeClearance(tiles: Int, proj: Boolean, dynamic: Boolean, edit: Boolean, width: Float, h: Int = 75): Float {
         val metrics = largeV2Metrics(width, tiles, proj, edit, h)
         val dock = estimateDockWidthDp(tiles, proj, dynamic, edit, metrics)
         return resolveLeftGroupClearanceDp(width, dock, metrics.leftGroup)
@@ -131,5 +131,23 @@ class BottomBarV2LayoutBudgetTest {
     fun normalBar_sevenAppsStillFitTheDynamicSlot() {
         val dock = estimateDockWidthDp(7, true, showDynamicSlot = true, editMode = false)
         assertTrue(resolveLeftGroupClearanceDp(contentWidthWithPane, dock) >= V2_MIN_LEFT_CLEARANCE_DP)
+    }
+
+    @Test
+    fun normalBar_gapWidensWithRoomAndAlwaysFitsTheDynamicSlot() {
+        var previous = Float.MAX_VALUE
+        for (tiles in 0..7) {
+            val m = normalV2Metrics(contentWidthWithPane, tiles, true, false)
+            val dock = estimateDockWidthDp(tiles, true, true, false, m)
+            assertTrue("$tiles", resolveLeftGroupClearanceDp(contentWidthWithPane, dock, m.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP)
+            assertTrue("$tiles", m.gap <= previous)
+            previous = m.gap
+        }
+        assertEquals(22f, normalV2Metrics(contentWidthWithPane, 3, true, false).gap, 0f)
+        assertEquals(12f, normalV2Metrics(contentWidthWithPane, 7, true, false).gap, 0f)
+        // The wide gap only applies to the standard bar: the large one keeps its own.
+        assertEquals(10f, largeV2Metrics(contentWidthWithPane, 3, true, false, 75).gap, 0f)
+        val edit = normalV2Metrics(contentWidthWithPane, 7, true, true)
+        assertTrue(resolveLeftGroupClearanceDp(contentWidthWithPane, estimateDockWidthDp(7, true, false, true, edit), edit.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP)
     }
 }

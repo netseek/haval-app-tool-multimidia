@@ -563,3 +563,20 @@ SoftAP). Steering keys not yet pressed/checked on this boot.
   need `-x installCarPlayAgentDependencies` while node_modules exists. Not fixed.
 - Risks: not checked on the car (AA at 640, CarPlay D0, hide/show). Popups keep their normal size above the taller bar.
 - Next: install on the car, check Grande + normal with 7 apps, and check AA above the bar.
+
+### Update 2026-12-03 07:40: Grande 75 px, adaptive dock gap, swipe DOWN closes an app, bigger app icons (installed)
+
+- Grande (v2 large) is now 75 px (BottomBarGeometry.LARGE_HEIGHT_DP; it blends from the 90 px design).
+  AA above it should be 1920x645.
+- The standard v2 dock gap adapts (normalV2Metrics): 22 dp with few apps, narrowing to 12 dp with a full
+  dock (7 apps + projection), always leaving room for the dynamic slot. The large bar keeps its own gap.
+- App glyphs are 4 dp bigger (appTile - 10) inside unchanged tiles, so the dock width does not change.
+- Closing an app is now a swipe DOWN on its tile (dockSwipeDownToClose), so a swipe up that starts on a tile
+  reaches the bar's swipe-up action. Swiping down elsewhere on the bar still hides it.
+- Built in a separate worktree (../haval-bar-build, HEAD + only these hunks), because Config Reorg had
+  uncommitted work in the same files. Committed with git apply --cached; that work was left unstaged.
+- Commands: `gradlew :app:testDebugUnitTest --tests "*BottomBar*" :app:assembleDebug -x installCarPlayAgentDependencies`
+  passed. Installed on the car 07:39 (push + pm install -r -t), then `cmd package compile -m speed -f`.
+  The car screenshot shows the bar up. Gestures and Grande are not yet tried by hand.
+- Disk: C: hit 0 MB free mid-build. Stopping the hudtest emulator freed ~3.8 GB; 2.5 GB free after the build.
+- Next: owner tries swipe-down close, the gap, and Grande 75 on the car.

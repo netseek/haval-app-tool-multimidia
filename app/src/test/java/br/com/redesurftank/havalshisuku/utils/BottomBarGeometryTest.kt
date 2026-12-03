@@ -7,7 +7,7 @@ class BottomBarGeometryTest {
 
     @Test
     fun height_largeOnlyAppliesToTheModernBar() {
-        assertEquals(80, BottomBarGeometry.heightDp("new", "large"))
+        assertEquals(75, BottomBarGeometry.heightDp("new", "large"))
         assertEquals(60, BottomBarGeometry.heightDp("new", "normal"))
         assertEquals(60, BottomBarGeometry.heightDp("old", "large"))
         assertEquals(60, BottomBarGeometry.heightDp(null, null))

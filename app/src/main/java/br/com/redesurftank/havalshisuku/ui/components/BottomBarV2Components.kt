@@ -142,8 +142,8 @@ internal data class V2Metrics(
         val trailing: Float = 82f,
         /** Dock: touch tile of an app, and the space between tiles. */
         val appTile: Float = 50f,
-        // 12 (was 10): more space between neighbouring icons, so a tap lands on the one aimed at. 14
-        // would push the dynamic slot out with 7 pinned apps (clearance test).
+        // 12 (was 10) is the narrowest gap of the standard bar; [normalV2Metrics] widens it when the
+        // dock has room. The large bar blends from this value, so widening the standard dock leaves it alone.
         val gap: Float = 12f,
         val tempWidth: Float = 172f,
         val tempCenter: Float = 96f,
@@ -162,7 +162,8 @@ internal data class V2Metrics(
 ) {
         val navTile: Float get() = appTile - 4f
         val appInner: Float get() = appTile - 6f
-        val appIcon: Float get() = appTile - 14f
+        /** App glyph: 4dp bigger than before (tile - 14) inside the same tile, so the dock width is unchanged. */
+        val appIcon: Float get() = appTile - 10f
         val leftGroup: Float get() = sideCluster + fanSlot
 
         companion object {
@@ -173,12 +174,38 @@ internal data class V2Metrics(
 /** Tile sizes tried for the large bar, biggest first; the smallest fits even a full dock in edit mode. */
 private val LARGE_APP_TILES = floatArrayOf(72f, 68f, 64f, 60f, 56f)
 
+/** Gaps tried for the standard dock, widest first: wider dead space between icons means fewer wrong taps. */
+private val NORMAL_DOCK_GAPS = floatArrayOf(22f, 20f, 18f, 16f, 14f)
+
+/**
+ * Standard bar sizes: the widest dock gap that fits next to the side groups, keeping room for the
+ * dynamic slot so opening an unpinned app never moves the icons. A full dock (7 apps + projection)
+ * stays at the base 12dp, the widest that still fits that slot.
+ */
+internal fun normalV2Metrics(
+        contentWidthDp: Float,
+        appTiles: Int,
+        showProjectionTile: Boolean,
+        editMode: Boolean
+): V2Metrics {
+        val base = V2Metrics.NORMAL
+        val width = minOf(contentWidthDp, V2_PANE_CONTENT_WIDTH_DP)
+        for (gap in NORMAL_DOCK_GAPS) {
+                val candidate = base.copy(gap = gap)
+                val dock = estimateDockWidthDp(appTiles, showProjectionTile, !editMode, editMode, candidate)
+                if (resolveLeftGroupClearanceDp(width, dock, candidate.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP) {
+                        return candidate
+                }
+        }
+        return base
+}
+
 /** Content width with the left navigation pane shown; caps the tile choice so it never depends on the pane. */
 internal const val V2_PANE_CONTENT_WIDTH_DP = 1768f
 
 /**
  * Large bar sizes; the dock tile is the biggest one that fits next to the side groups. The sizes below
- * are the ones for a 90dp bar; the shipped 80dp [heightDp] blends each of them back towards [V2Metrics.NORMAL].
+ * are the ones for a 90dp bar; the shipped 75dp [heightDp] blends each of them back towards [V2Metrics.NORMAL].
  */
 internal fun largeV2Metrics(
         contentWidthDp: Float,
@@ -424,17 +451,18 @@ internal fun DockAppIndicator(
 }
 
 /**
- * Swipe up on a tile to close its app: no press-and-hold needed, a quick flick or a long drag both
- * count. The tile follows the finger, and on release it slides up and fades, [onClose] runs, and the
- * tile fades back in; a short swipe springs back.
+ * Swipe down on a tile to close its app: no press-and-hold needed, a quick flick or a long drag both
+ * count. The tile follows the finger, and on release it slides down and fades, [onClose] runs, and the
+ * tile fades back in; a short swipe springs back. It used to be a swipe up, which competed with the
+ * bar's own swipe-up action (dashboard / Impulse Home) started from a tile.
  *
- * The gesture is read on the Initial pass and the vertical moves are consumed once it is clearly an
- * upward swipe, so neither the tile's own click handler nor the bar's swipe-up action (dashboard /
- * Impulse Home) also reacts to it. The pointer handler sits outside the graphicsLayer on purpose:
+ * The gesture is read on the Initial pass and the vertical moves are consumed once it is clearly a
+ * downward swipe, so neither the tile's own click handler nor the bar's swipe-down (hide) also reacts
+ * to it; an upward swipe from a tile is left to the bar. The pointer handler sits outside the graphicsLayer on purpose:
  * inside it, the moving layer would feed back into the drag deltas.
  */
 @Composable
-internal fun Modifier.dockSwipeUpToClose(enabled: Boolean, onClose: () -> Unit): Modifier {
+internal fun Modifier.dockSwipeDownToClose(enabled: Boolean, onClose: () -> Unit): Modifier {
         val offset = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
         val density = LocalDensity.current
@@ -459,21 +487,23 @@ internal fun Modifier.dockSwipeUpToClose(enabled: Boolean, onClose: () -> Unit):
                                 val dx = change.position.x - down.position.x
                                 dy = change.position.y - down.position.y
                                 tracker.addPosition(change.uptimeMillis, change.position)
-                                if (!dragging && dy < -slop && abs(dy) > abs(dx)) dragging = true
+                                if (!dragging && dy > slop && abs(dy) > abs(dx)) dragging = true
                                 if (dragging) {
                                         change.consume()
-                                        val target = dy.coerceIn(-travelPx, 0f)
+                                        val target = dy.coerceIn(0f, travelPx)
                                         scope.launch { offset.snapTo(target) }
                                 }
                         }
                         if (!dragging) return@awaitEachGesture
                         val velocityY = tracker.calculateVelocity().y
-                        val close = dy <= -closeDistancePx ||
-                                (dy <= -flickMinDistancePx && velocityY <= -flickVelocityPx)
+                        // The tile sits ~25dp above the screen edge, so the finger has little room: a
+                        // flick counts from 8dp.
+                        val close = dy >= closeDistancePx ||
+                                (dy >= flickMinDistancePx && velocityY >= flickVelocityPx)
                         android.util.Log.w("DockSwipe", "release dy=$dy velocityY=$velocityY close=$close")
                         scope.launch {
                                 if (close) {
-                                        offset.animateTo(-travelPx, tween(140, easing = FastOutSlowInEasing))
+                                        offset.animateTo(travelPx, tween(140, easing = FastOutSlowInEasing))
                                         currentOnClose()
                                         offset.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
                                 } else {
@@ -484,7 +514,7 @@ internal fun Modifier.dockSwipeUpToClose(enabled: Boolean, onClose: () -> Unit):
         }
         return gesture.graphicsLayer {
                 translationY = offset.value
-                alpha = 1f - (-offset.value / travelPx).coerceIn(0f, 1f)
+                alpha = 1f - (offset.value / travelPx).coerceIn(0f, 1f)
         }
 }
 
