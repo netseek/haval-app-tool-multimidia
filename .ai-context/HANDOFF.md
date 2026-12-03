@@ -635,3 +635,24 @@ Next (optional): cheaper frost (lower rate, or capture only when the map frame c
 - Commands: built in an isolated worktree that had only these hunks, with `gradlew :app:assembleDebug :app:testDebugUnitTest -x installCarPlayAgentDependencies --continue`. The build passed. 1067 tests ran with the same 14 pre-existing failures.
 - Risks: not tested on the car. The chosen app can cover AA/CarPlay on the main screen when the map starts. An older build reads "impulse_home" as Impulse Drive. The main checkout is shared with other sessions, so stage hunks only. The C: drive ran out of space during one build.
 - Next: on the car, test swipe up with Impulse Home installed and uninstalled, and the service start for AA and CarPlay on a trip.
+
+### Update 2026-12-03 07:55: CarPlay card frost drawn by the GL renderer (5a883220, merged as 01767cae)
+
+- Change: with CarPlay's map, ClusterCardFrost no longer reads a 240x90 copy back and redraws its ImageView at 5 Hz.
+  It hands the card rectangle to CarPlayClusterRenderer.setFrost (Source.drawFrost); the renderer draws each new
+  frame small into its texture and, inside the card's rounded rectangle, shows a 9-tap blur of it in the same
+  pass. Android Auto (TextureView) keeps the ImageView path. Files: projectors/CarPlayClusterRenderer.kt,
+  ClusterCardFrost.kt, CarPlayClusterVideoHost.kt.
+- Commands: `gradlew :app:assembleDebug :app:testDebugUnitTest -x installCarPlayAgentDependencies --continue`:
+  build passed; 1063 tests, the same 14 Windows failures (CarPlayBootstrapRootTest, CarPlayResidentProofTest,
+  CarPlaySafetyPublicationGateTest, SteeringWheelNativeConfigSourceContractTest).
+- Car: installed 07:52:10 (parked check in the script), merged with the bar session's 6cda29d4/5dc3ffcc so its
+  bar changes stay. Map live 07:52:24. Frost proven by screenshots with debug.impulse.frost 0/1: the difference
+  follows the map's edges and stops at the card's rounded border.
+- A/B (Impulse's own app in front on D0, so the base is high: ~43%): total all_on 46.3 / widgets_off 43.3 /
+  map_off 43.8 / all_off 43.2 / all_on_again 49.3; RenderThread 9.9 / 8.9 / 10.4 / 10.2 / 11.3. The frost and the
+  map no longer show in RenderThread (before: frost off took RenderThread 2.0 -> 0.9 and total -5). The frost_off
+  run (72%, streams 9.4) had widgets streaming and is not comparable. surfaceflinger ~17% with the map vs ~10%
+  without: composing the map surface, outside Impulse.
+- Risks: blur look differs slightly from the CPU box blur (not compared side by side by the owner).
+
