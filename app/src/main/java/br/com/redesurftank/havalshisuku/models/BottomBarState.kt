@@ -79,7 +79,7 @@ object BottomBarState {
     /** Height of the v2 bar. Independent of [BarVersion]; the classic bar ignores it. */
     enum class BarSize(val key: String, val label: String, val description: String) {
         NORMAL("normal", "Normal", "Altura padrão (60 px)"),
-        LARGE("large", "Grande", "Altura 1,5x (90 px), com ícones e áreas de toque maiores")
+        LARGE("large", "Grande", "Altura 80 px, com ícones e áreas de toque maiores")
     }
 
     var barSize by mutableStateOf(BarSize.NORMAL.key)

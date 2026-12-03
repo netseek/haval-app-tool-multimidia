@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import br.com.redesurftank.havalshisuku.models.BottomBarState
+import br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
 import br.com.redesurftank.havalshisuku.ui.theme.Michroma
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -141,7 +142,9 @@ internal data class V2Metrics(
         val trailing: Float = 82f,
         /** Dock: touch tile of an app, and the space between tiles. */
         val appTile: Float = 50f,
-        val gap: Float = 10f,
+        // 12 (was 10): more space between neighbouring icons, so a tap lands on the one aimed at. 14
+        // would push the dynamic slot out with 7 pinned apps (clearance test).
+        val gap: Float = 12f,
         val tempWidth: Float = 172f,
         val tempCenter: Float = 96f,
         val tempChevronWidth: Float = 38f,
@@ -173,13 +176,72 @@ private val LARGE_APP_TILES = floatArrayOf(72f, 68f, 64f, 60f, 56f)
 /** Content width with the left navigation pane shown; caps the tile choice so it never depends on the pane. */
 internal const val V2_PANE_CONTENT_WIDTH_DP = 1768f
 
-/** Large bar sizes; the dock tile is the biggest one that fits next to the side groups. */
+/**
+ * Large bar sizes; the dock tile is the biggest one that fits next to the side groups. The sizes below
+ * are the ones for a 90dp bar; the shipped 80dp [heightDp] blends each of them back towards [V2Metrics.NORMAL].
+ */
 internal fun largeV2Metrics(
         contentWidthDp: Float,
         appTiles: Int,
         showProjectionTile: Boolean,
-        editMode: Boolean
+        editMode: Boolean,
+        heightDp: Int = BottomBarGeometry.LARGE_HEIGHT_DP
 ): V2Metrics {
+        val full = largeV2MetricsAt90()
+        val t = ((heightDp - BottomBarGeometry.STANDARD_HEIGHT_DP).toFloat() /
+                (BottomBarGeometry.LARGE_METRICS_REFERENCE_HEIGHT_DP - BottomBarGeometry.STANDARD_HEIGHT_DP)).coerceIn(0f, 1f)
+        val n = V2Metrics.NORMAL
+        fun mix(a: Float, b: Float) = Math.round((a + (b - a) * t) * 2f) / 2f
+        // Text sizes stay whole sp: half sizes make Michroma's glyphs run together ("ENVIAR" -> "ENMAR").
+        fun font(a: Float, b: Float) = Math.round(a + (b - a) * t).toFloat()
+        // Widths that are sums of others are derived, so rounding never breaks the side-cluster sums.
+        val leftTilesGap = mix(n.leftTilesGap, full.leftTilesGap)
+        val seatGap = mix(n.seatGap, full.seatGap)
+        val seatWidth = mix(n.seatWidth, full.seatWidth)
+        val overrideGap = mix(n.overrideGap, full.overrideGap)
+        val chevron = mix(n.tempChevronWidth, full.tempChevronWidth)
+        val tempWidth = mix(n.tempWidth, full.tempWidth)
+        val sideCluster = 108f + leftTilesGap + tempWidth + seatGap + seatWidth
+        val base = V2Metrics(
+                sideCluster = sideCluster,
+                fanSlot = mix(n.fanSlot, full.fanSlot),
+                leftTilesGap = leftTilesGap,
+                seatGap = seatGap,
+                overrideGap = overrideGap,
+                trailing = sideCluster - (seatWidth + seatGap + tempWidth + overrideGap + 44f),
+                appTile = mix(n.appTile, LARGE_APP_TILES.last()),
+                gap = mix(n.gap, full.gap),
+                tempWidth = tempWidth,
+                tempCenter = tempWidth - 2 * chevron,
+                tempChevronWidth = chevron,
+                tempFont = font(n.tempFont, full.tempFont),
+                tempUnitFont = font(n.tempUnitFont, full.tempUnitFont),
+                seatWidth = seatWidth,
+                volumeWidth = mix(n.volumeWidth, full.volumeWidth),
+                controlHeight = mix(n.controlHeight, full.controlHeight),
+                transferHeight = mix(n.transferHeight, full.transferHeight),
+                transferFont = font(n.transferFont, full.transferFont),
+                transferWideFont = font(n.transferWideFont, full.transferWideFont),
+                iconScale = n.iconScale + (full.iconScale - n.iconScale) * t
+        )
+        val width = minOf(contentWidthDp, V2_PANE_CONTENT_WIDTH_DP)
+        // Prefer sizes that leave room for the dynamic slot, so opening an unpinned app never resizes
+        // the tiles; a full dock gives that slot up (it is skipped when it does not fit).
+        for (reserveDynamicSlot in if (editMode) listOf(false) else listOf(true, false)) {
+                for (fullTile in LARGE_APP_TILES) {
+                        val candidate = base.copy(appTile = mix(n.appTile, fullTile))
+                        val dock = estimateDockWidthDp(
+                                appTiles, showProjectionTile, reserveDynamicSlot, editMode, candidate
+                        )
+                        if (resolveLeftGroupClearanceDp(width, dock, candidate.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP) {
+                                return candidate
+                        }
+                }
+        }
+        return base
+}
+
+private fun largeV2MetricsAt90(): V2Metrics {
         val base = V2Metrics(
                 sideCluster = 368f,
                 fanSlot = 96f,
@@ -202,20 +264,6 @@ internal fun largeV2Metrics(
                 transferWideFont = 12f,
                 iconScale = 1.35f
         )
-        val width = minOf(contentWidthDp, V2_PANE_CONTENT_WIDTH_DP)
-        // Prefer sizes that leave room for the dynamic slot, so opening an unpinned app never resizes
-        // the tiles; a full dock gives that slot up (it is skipped when it does not fit).
-        for (reserveDynamicSlot in if (editMode) listOf(false) else listOf(true, false)) {
-                for (tile in LARGE_APP_TILES) {
-                        val candidate = base.copy(appTile = tile)
-                        val dock = estimateDockWidthDp(
-                                appTiles, showProjectionTile, reserveDynamicSlot, editMode, candidate
-                        )
-                        if (resolveLeftGroupClearanceDp(width, dock, candidate.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP) {
-                                return candidate
-                        }
-                }
-        }
         return base
 }
 
