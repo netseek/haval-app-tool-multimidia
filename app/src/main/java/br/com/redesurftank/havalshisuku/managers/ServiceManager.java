@@ -581,6 +581,21 @@ public class ServiceManager {
         }
     }
 
+    /**
+     * Durable marker for the moment steering keys start reaching Impulse; presses before it are
+     * only visible in the boot prestart trace (discovery, see PLAN-BOOT-BACK-AND-SHIZUKU-2026-12-02).
+     */
+    private void onInputListenerRegistered(String mode) {
+        logPersistentClusterEvent(
+                "input_listener_registered",
+                persistentEventDetails(
+                        "mode", mode,
+                        "uptimeMs", SystemClock.elapsedRealtime()
+                )
+        );
+        br.com.redesurftank.havalshisuku.diagnostics.BootPrestartTrace.captureOnceAsync("input_listener_registered");
+    }
+
     private void logPersistentClusterEvent(String event, String detail) {
         ClusterPersistentEventLogger.logText(event, detail);
     }
@@ -1135,6 +1150,7 @@ public class ServiceManager {
                                                     "InputService listener registered keyCodes="
                                                             + Arrays.toString(INPUT_LISTENER_KEY_CODES)
                                             );
+                                            onInputListenerRegistered("explicit");
                                         } catch (Exception e) {
                                             Log.e(
                                                     TAG,
@@ -1147,6 +1163,7 @@ public class ServiceManager {
                                                         inputListener
                                                 );
                                                 Log.w(TAG, "InputService wildcard listener registered");
+                                                onInputListenerRegistered("wildcard_fallback");
                                             } catch (Exception fallbackError) {
                                                 Log.e(TAG, "InputService wildcard listener registration failed", fallbackError);
                                             }

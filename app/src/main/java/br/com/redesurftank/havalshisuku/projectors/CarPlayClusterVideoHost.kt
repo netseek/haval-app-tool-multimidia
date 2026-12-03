@@ -86,6 +86,11 @@ object CarPlayClusterVideoHost {
         override val height = CarPlayClusterRenderer.PANEL_H
         override fun copyInto(bitmap: android.graphics.Bitmap): Boolean = renderer?.snapshotInto(bitmap) == true
         override fun panelToSource(rect: android.graphics.RectF) = Unit // the stream is the panel, 1:1
+        override fun drawFrost(rect: android.graphics.RectF?, radius: Float): Boolean {
+            val r = renderer ?: return false
+            r.setFrost(rect, radius)
+            return true
+        }
     }
     private val frost = FrostSource()
 

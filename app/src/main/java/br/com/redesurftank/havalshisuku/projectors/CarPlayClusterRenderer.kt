@@ -2,6 +2,7 @@ package br.com.redesurftank.havalshisuku.projectors
 
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -32,7 +33,12 @@ import java.util.concurrent.TimeUnit
  * it are untouched.
  *
  * The decoder writes into [inputSurface] for the renderer's whole life, whether or not the view exists.
- * Small copies of the frame for the card's frost come from here too ([snapshotInto]).
+ *
+ * The turn-by-turn card's frost is drawn here too ([setFrost]): each new map frame is also drawn at 1/8 size
+ * into a small texture, and inside the card's rounded rectangle the shader shows a blur of it instead of the
+ * map. No pixels leave the GPU and the projector window is never redrawn for it (the frost used to read the
+ * small frame back and redraw an ImageView 5 times a second, about 5 % of a core; measured 2026-12-03).
+ * [snapshotInto] still reads the small frame back, for callers that want the pixels.
  */
 internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
     private val thread = HandlerThread("CarPlayClusterGl").apply { start() }
@@ -72,6 +78,12 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
     private val snapshotLock = Any()
     private var snapshotReady = false
     private var snapshotPending = false
+    /** The small texture holds the current frame. GL thread. */
+    private var smallFresh = false
+
+    // Card frost, panel pixels; null when off. GL thread.
+    private var frostRect: RectF? = null
+    private var frostRadius = 0f
 
     private val animate = object : Runnable {
         override fun run() {
@@ -136,6 +148,19 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
         }
     }
     private var fadeMs = 300L
+
+    /** Frosts the card at [rect] (panel pixels, corner [radius]) or stops when null. Any thread. */
+    fun setFrost(rect: RectF?, radius: Float) {
+        val next = rect?.let { RectF(it) }
+        gl.post {
+            if (next == frostRect && radius == frostRadius) return@post
+            val wasOff = frostRect == null
+            frostRect = next
+            frostRadius = radius
+            if (next != null && wasOff && !smallFresh) runCatching { renderSmall() }
+            draw()
+        }
+    }
 
     /**
      * Copies the latest small frame (SNAPSHOT_W x SNAPSHOT_H) into [bitmap] and asks for a fresh one.
@@ -253,10 +278,12 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
             st.updateTexImage()
             st.getTransformMatrix(matrix)
             hasFrame = true
+            smallFresh = false
         } catch (failure: RuntimeException) {
             Log.w(TAG, "frame dropped", failure)
             return
         }
+        if (frostRect != null) runCatching { renderSmall() }
         draw()
     }
 
@@ -287,15 +314,25 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
         GLES20.glViewport(0, 0, outputWidth, outputHeight)
         GLES20.glClearColor(0f, 0f, 0f, 0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        drawQuad(output, flip = false, leftFade, rightFade, edge, alpha)
+        drawQuad(output, flip = false, leftFade, rightFade, edge, alpha, frostRect)
         if (!EGL14.eglSwapBuffers(display, window)) onError("swap: 0x${Integer.toHexString(EGL14.eglGetError())}")
     }
 
-    private fun snapshot() {
+    /** The current frame at 1/8 size into the small texture, panel top row first. Leaves the idle surface current. */
+    private fun renderSmall() {
         if (!hasFrame || !EGL14.eglMakeCurrent(display, idle, idle, context)) return
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, snapshotFbo)
         GLES20.glViewport(0, 0, SNAPSHOT_W, SNAPSHOT_H)
-        drawQuad(Rect(0, 0, PANEL_W, PANEL_H), flip = true, left = false, right = false, edgeX = -1, a = 1f)
+        drawQuad(Rect(0, 0, PANEL_W, PANEL_H), flip = true, left = false, right = false, edgeX = -1, a = 1f, frost = null)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        smallFresh = true
+    }
+
+    private fun snapshot() {
+        if (!hasFrame) return
+        if (!smallFresh) renderSmall()
+        if (!smallFresh || !EGL14.eglMakeCurrent(display, idle, idle, context)) return
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, snapshotFbo)
         synchronized(snapshotLock) {
             snapshotPixels.rewind()
             GLES20.glReadPixels(0, 0, SNAPSHOT_W, SNAPSHOT_H, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, snapshotPixels)
@@ -308,7 +345,7 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
      * One quad over the viewport showing [rect] of the panel. [flip] writes the panel's top row first, so
      * a glReadPixels of the result is top-down like a Bitmap.
      */
-    private fun drawQuad(rect: Rect, flip: Boolean, left: Boolean, right: Boolean, edgeX: Int, a: Float) {
+    private fun drawQuad(rect: Rect, flip: Boolean, left: Boolean, right: Boolean, edgeX: Int, a: Float, frost: RectF?) {
         GLES20.glUseProgram(program)
         val top = if (flip) -1f else 1f
         val bottom = -top
@@ -336,8 +373,21 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uSampler"), 0)
+        // The small texture is the target of the small pass, so it is bound only for the window pass.
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrost"), if (frost != null) 1f else 0f)
+        if (frost != null) {
+            GLES20.glUniform4f(GLES20.glGetUniformLocation(program, "uFrostRect"), frost.left, frost.top, frost.right, frost.bottom)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrostRadius"), frostRadius)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, snapshotTex)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uSmall"), 1)
+        }
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        if (frost != null) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        }
         GLES20.glDisableVertexAttribArray(position)
         GLES20.glDisableVertexAttribArray(panel)
     }
@@ -349,25 +399,39 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
             uniform mat4 uTex;
             varying vec2 vTex;
             varying float vX;
+            varying float vY;
             void main() {
                 gl_Position = vec4(aPos, 0.0, 1.0);
                 vTex = (uTex * vec4(aPanel.x / ${PANEL_W}.0, 1.0 - aPanel.y / ${PANEL_H}.0, 0.0, 1.0)).xy;
                 vX = aPanel.x;
+                vY = aPanel.y;
             }
         """.trimIndent()
         // Android Auto's look (AaClusterVideoHost): black from the left edge to 260 px fading out at 520, black
         // from 1660 px fading in from 1400; at the native card the map fades to transparent over its last
-        // CARD_EDGE_FADE_WIDTH px. Output premultiplied.
+        // CARD_EDGE_FADE_WIDTH px. Inside the card's rounded rectangle (uFrost) it shows the small frame blurred
+        // over about +-2 of its pixels, like ClusterCardFrost's two box passes, fully opaque: the card's own
+        // translucent fill is drawn over it by the theme. Output premultiplied.
         val fragment = """
             #extension GL_OES_EGL_image_external : require
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
             precision mediump float;
+            #endif
             uniform samplerExternalOES uSampler;
+            uniform sampler2D uSmall;
             uniform float uAlpha;
             uniform float uLeft;
             uniform float uRight;
             uniform float uEdge;
+            uniform float uFrost;
+            uniform vec4 uFrostRect;
+            uniform float uFrostRadius;
             varying vec2 vTex;
             varying float vX;
+            varying float vY;
+            vec3 small(vec2 uv) { return texture2D(uSmall, uv).rgb; }
             void main() {
                 vec3 rgb = texture2D(uSampler, vTex).rgb;
                 float black = 0.0;
@@ -376,6 +440,23 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
                 rgb = mix(rgb, vec3(0.0), black);
                 float a = uAlpha;
                 if (uEdge >= 0.0) a *= clamp((uEdge - vX) / ${AaClusterVideoHost.CARD_EDGE_FADE_WIDTH}.0, 0.0, 1.0);
+                if (uFrost > 0.5) {
+                    vec2 p = vec2(vX, vY);
+                    vec2 c = (uFrostRect.xy + uFrostRect.zw) * 0.5;
+                    vec2 q = abs(p - c) - (uFrostRect.zw - uFrostRect.xy) * 0.5 + vec2(uFrostRadius);
+                    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uFrostRadius;
+                    float inside = clamp(0.5 - d, 0.0, 1.0);
+                    if (inside > 0.0) {
+                        vec2 uv = p / vec2(${PANEL_W}.0, ${PANEL_H}.0);
+                        vec2 o = vec2(1.25 / ${SNAPSHOT_W}.0, 1.25 / ${SNAPSHOT_H}.0);
+                        vec3 f = small(uv) * 4.0
+                            + (small(uv + vec2(o.x, 0.0)) + small(uv - vec2(o.x, 0.0))
+                             + small(uv + vec2(0.0, o.y)) + small(uv - vec2(0.0, o.y))) * 2.0
+                            + small(uv + o) + small(uv - o) + small(uv + vec2(o.x, -o.y)) + small(uv + vec2(-o.x, o.y));
+                        rgb = mix(rgb, f / 16.0, inside);
+                        a = mix(a, uAlpha, inside);
+                    }
+                }
                 gl_FragColor = vec4(rgb * a, a);
             }
         """.trimIndent()
