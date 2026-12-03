@@ -206,6 +206,8 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
                 )
             }
         }
+        MapaRadarImportCard(status) { status = RadarRepository.status }
+
     }
 }
 

@@ -14,8 +14,9 @@ import java.util.zip.GZIPOutputStream
  * # impulse-radar v1 source=osm updated=2026-10-18T01:38:51Z
  * -22.929078,-43.092103,60,210
  * ```
- * Columns: lat, lon, limit km/h (empty = unknown), enforced travel bearing (empty = unknown or
- * both ways). Lines starting with `#` are comments; the first carries the metadata.
+ * Columns: lat, lon, limit km/h and source azimuth (empty = unknown). Optional columns
+ * store bidirectionality (0/1), category and direction basis. Legacy four-column caches
+ * remain readable. Lines starting with `#` are comments; the first carries the metadata.
  */
 object RadarFile {
     const val VERSION = "v1"
@@ -28,10 +29,17 @@ object RadarFile {
             .append(" source=").append(contents.source.code)
             .append(" updated=").append(contents.updated).append('\n')
         for (c in contents.cameras) {
-            sb.append(String.format(Locale.US, "%.6f,%.6f,", c.lat, c.lon))
+            if (contents.source == RadarCamera.Source.MAPARADAR) sb.append(c.lat).append(',').append(c.lon).append(',')
+            else sb.append(String.format(Locale.US, "%.6f,%.6f,", c.lat, c.lon))
             c.limitKmh?.let { sb.append(it) }
             sb.append(',')
-            RadarGeo.roundBearing(c.bearing)?.let { sb.append(it) }
+            if (contents.source == RadarCamera.Source.MAPARADAR) c.bearing?.let { sb.append(it) }
+            else RadarGeo.roundBearing(c.bearing)?.let { sb.append(it) }
+            if (c.directionBasis != RadarCamera.DirectionBasis.LEGACY || c.bidirectional || c.kind != null) {
+                sb.append(if (c.bidirectional) ",1," else ",0,")
+                c.kind?.let { sb.append(it) }
+                sb.append(',').append(c.directionBasis.name)
+            }
             sb.append('\n')
         }
         val out = ByteArrayOutputStream()
@@ -70,7 +78,11 @@ object RadarFile {
             val lat = p[0].toDoubleOrNull() ?: continue
             val lon = p[1].toDoubleOrNull() ?: continue
             if (lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
-            cameras.add(RadarCamera(lat, lon, p[2].toIntOrNull(), p[3].toFloatOrNull(), source))
+            val basis = p.getOrNull(6)?.let { rawBasis ->
+                RadarCamera.DirectionBasis.entries.firstOrNull { it.name == rawBasis }
+            } ?: RadarCamera.DirectionBasis.LEGACY
+            cameras.add(RadarCamera(lat, lon, p[2].toIntOrNull(), p[3].toFloatOrNull()?.takeIf { it.isFinite() }, source,
+                bidirectional = p.getOrNull(4) == "1", kind = p.getOrNull(5)?.toIntOrNull(), directionBasis = basis))
         }
         return Contents(source, meta["updated"].orEmpty(), cameras)
     }

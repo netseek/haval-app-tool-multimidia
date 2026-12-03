@@ -23,8 +23,22 @@ object RadarRepository {
         val fromApk: Boolean,
         /** Cameras tied to their OSM road (the rest use the straight-line fallback). */
         val withRoad: Int = 0,
-        val roadsUpdated: String = ""
+        val roadsUpdated: String = "",
+        val maparadar: ImportedStatus = ImportedStatus()
     )
+
+    data class ImportedStatus(
+        val count: Int = 0,
+        val updated: String = "",
+        val requested: Boolean = false,
+        val active: Boolean = false,
+        val matched: Int = 0,
+        val conflicts: Int = 0,
+        val error: String = ""
+    )
+
+    private data class Prepared(val osm: List<RadarCamera>, val antt: List<RadarCamera>,
+        val index: RadarIndex, val status: Status, val roadCount: Int?)
 
     /** The sources as last loaded, for the monthly roads refresh (which needs every camera). */
     @Volatile
@@ -52,16 +66,41 @@ object RadarRepository {
     private const val ROADS_ASSET = "$DIR/roads.csv.gzip"
 
     /** Reads both sources and swaps the index in. Blocking; call off the main thread. */
-    fun load(context: Context) {
+    @Synchronized fun load(context: Context) = publish(prepare(context))
+
+    private fun marker(context: Context) = File(File(context.filesDir, DIR), "maparadar-enabled.txt")
+
+    @Synchronized
+    internal fun changeMaparadar(context: Context, contents: RadarFile.Contents?, include: Boolean?) {
+        val prepared = prepare(context, contents, include, strictImport = true)
+        if (contents != null) write(context, contents)
+        if (include != null) writeAtomically(marker(context), if (include) byteArrayOf(1) else byteArrayOf(0))
+        publish(prepared)
+    }
+
+    private fun prepare(
+        context: Context,
+        replacement: RadarFile.Contents? = null,
+        include: Boolean? = null,
+        strictImport: Boolean = false
+    ): Prepared {
         val osm = read(context, RadarCamera.Source.OSM)
         val antt = read(context, RadarCamera.Source.ANTT)
-        osmCameras = osm?.first?.cameras.orEmpty()
-        anttCameras = antt?.first?.cameras.orEmpty()
-        val merged = RadarSources.merge(osmCameras, anttCameras)
+        val osmRecords = osm?.first?.cameras.orEmpty()
+        val anttRecords = antt?.first?.cameras.orEmpty()
+        val base = RadarSources.merge(osmRecords, anttRecords)
+        val imported = replacement ?: readDownloaded(context, RadarCamera.Source.MAPARADAR)
+        val enabled = include ?: runCatching { marker(context).inputStream().use { it.read() == 1 } }.getOrDefault(false)
+        if (include == true) check(imported != null) { "Importe um arquivo MapaRadar válido primeiro." }
+        val candidate = if (imported != null && (enabled || replacement != null)) {
+            runCatching { MapaRadarMerge.merge(base, imported.cameras) }
+        } else null
+        if (strictImport) candidate?.getOrThrow()
+        val result = candidate?.getOrNull().takeIf { enabled }
+        val merged = result?.cameras ?: base
         val roads = readRoads(context)
         val tied = RadarRoads.tie(merged, roads?.snippets.orEmpty())
-        index = RadarIndex(merged, tied)
-        status = Status(
+        val nextStatus = Status(
             total = merged.size,
             osm = osm?.first?.cameras?.size ?: 0,
             antt = antt?.first?.cameras?.size ?: 0,
@@ -69,13 +108,29 @@ object RadarRepository {
             anttUpdated = antt?.first?.updated.orEmpty(),
             fromApk = osm?.second != false && antt?.second != false,
             withRoad = tied.count { it != null },
-            roadsUpdated = roads?.updated.orEmpty()
+            roadsUpdated = roads?.updated.orEmpty(),
+            maparadar = ImportedStatus(imported?.cameras?.size ?: 0, imported?.updated.orEmpty(),
+                enabled, result != null, result?.matched ?: 0, result?.limitConflicts ?: 0,
+                when {
+                    enabled && imported == null -> "Cache MapaRadar indisponível."
+                    enabled && candidate?.isFailure == true -> "Não foi possível mesclar o MapaRadar."
+                    else -> ""
+                })
         )
-        Log.w(TAG, "loaded ${merged.size} cameras (osm=${status?.osm} antt=${status?.antt} apk=${status?.fromApk} road=${status?.withRoad} roads=${roads?.snippets?.size})")
+        return Prepared(osmRecords, anttRecords, RadarIndex(merged, tied), nextStatus, roads?.snippets?.size)
+    }
+
+    private fun publish(next: Prepared) {
+        osmCameras = next.osm
+        anttCameras = next.antt
+        index = next.index
+        status = next.status
+        Log.w(TAG, "loaded ${next.status.total} cameras (osm=${next.status.osm} antt=${next.status.antt})")
         // Logcat rolls over within minutes on the car: keep a durable trace of what loaded.
         br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger.log(
             "radar_loaded",
-            mapOf("total" to merged.size, "road" to status?.withRoad, "roads" to roads?.snippets?.size, "apk" to status?.fromApk)
+            mapOf("total" to next.status.total, "road" to next.status.withRoad,
+                "roads" to next.roadCount, "apk" to next.status.fromApk)
         )
     }
 
@@ -103,7 +158,11 @@ object RadarRepository {
 
     private fun readDownloaded(context: Context, source: RadarCamera.Source): RadarFile.Contents? = runCatching {
         val contents = fileFor(context, source).inputStream().use { RadarFile.decode(it) }
-        val minimum = if (source == RadarCamera.Source.OSM) RadarSources.MIN_OSM_CAMERAS else RadarSources.MIN_ANTT_CAMERAS
+        val minimum = when (source) {
+            RadarCamera.Source.OSM -> RadarSources.MIN_OSM_CAMERAS
+            RadarCamera.Source.ANTT -> RadarSources.MIN_ANTT_CAMERAS
+            RadarCamera.Source.MAPARADAR -> 1
+        }
         contents?.takeIf { it.source == source && it.cameras.size >= minimum }
     }.getOrNull()
 
