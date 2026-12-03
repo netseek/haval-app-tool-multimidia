@@ -223,6 +223,11 @@ object HudOverlayController {
         }
     }
 
+    /** Acknowledgement only on an already-adopted non-focusable window; never open a host. */
+    fun showReviewNotice(message: String) {
+        main.post { overlay?.showReviewNotice(message) }
+    }
+
     // ---- car data ----
 
     private fun seedFromCache() {
@@ -814,6 +819,7 @@ object HudOverlayController {
         overlay = null
         overlayWm = null
         if (v != null && wm != null) {
+            v.clearReviewNotice()
             v.show(null)
             // The HUD latches its last frame, so let the empty one land before the window goes.
             v.postOnAnimation {

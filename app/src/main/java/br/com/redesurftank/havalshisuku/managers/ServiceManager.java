@@ -1590,6 +1590,9 @@ public class ServiceManager {
             return;
         }
         switch (action) {
+            case MARK_RADAR_REVIEW:
+                br.com.redesurftank.havalshisuku.radar.RadarManager.INSTANCE.markForReview();
+                break;
             case CHANGE_POWER_MODE:
                 int carEvPowerMode = Integer.parseInt(getUpdatedData(CarConstants.CAR_EV_SETTING_POWER_MODEL_CONFIG.getValue()));
                 Log.w(TAG, "Current EV Power Mode: " + carEvPowerMode);

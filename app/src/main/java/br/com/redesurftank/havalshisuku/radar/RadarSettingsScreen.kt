@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import br.com.redesurftank.havalshisuku.ui.components.AppColors
 import br.com.redesurftank.havalshisuku.ui.components.ImpTokens
+import br.com.redesurftank.havalshisuku.radar.review.RadarReviewCard
 import br.com.redesurftank.havalshisuku.ui.components.StyledCard
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -166,6 +167,8 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
             }
         }
 
+        RadarReviewCard()
+
         StyledCard {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle("Base de radares")
@@ -206,6 +209,9 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
                 )
             }
         }
+        RadarCustomImportCard(RadarCamera.Source.MAPARADAR, status) { status = RadarRepository.status }
+        RadarCustomImportCard(RadarCamera.Source.OTHER, status) { status = RadarRepository.status }
+
     }
 }
 

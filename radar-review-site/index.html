@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src https://tile.openstreetmap.org data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Revisão pessoal de radares · Impulse</title>
+  <meta name="description" content="Revise marcações do Impulse e prepare correções pessoais de radares. Seus arquivos são processados no navegador.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="core.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <button id="toggle-sidebar" class="icon-button" type="button" aria-label="Abrir revisão" aria-expanded="false" aria-controls="sidebar">☰</button>
+    <div class="heading"><h1>Revisão de radares</h1><span>Arquivos locais · sem conta</span></div>
+    <nav aria-label="Arquivos">
+      <label class="button primary file-button">Importar registros<input id="file-input" type="file" multiple accept=".json,.log,.txt,application/json,text/plain"></label>
+      <button id="save-project" type="button" disabled>Salvar projeto</button>
+      <button id="export-corrections" type="button" disabled>Exportar correções</button>
+    </nav>
+  </header>
+  <main>
+    <aside id="sidebar" aria-label="Revisão pessoal">
+      <div class="side-heading"><span id="package-summary">Nenhum pacote aberto</span><button id="close-sidebar" class="icon-button" type="button" aria-label="Fechar revisão">×</button></div>
+      <section id="diagnostics-section" aria-labelledby="radar-heading">
+        <h2 id="radar-heading">Radares dos trajetos</h2>
+        <label class="field">Buscar radar<input id="radar-search" type="search" placeholder="Base, coordenadas ou limite"></label>
+        <button id="clear-radar-search" type="button">Limpar pesquisa</button>
+        <div class="coordinate-fields">
+          <label class="field">Data<input id="radar-date" type="date"></label>
+          <label class="field">Registros<select id="radar-kind"><option value="all">Todos</option><option value="alert">Alertas</option><option value="passage">Passagens</option><option value="overspeed">Excesso de velocidade</option></select></label>
+        </div>
+        <div class="button-row"><button id="load-diagnostics" type="button">Enquadrar resultados</button><button id="show-corrections" type="button">Ver fila e correções</button></div>
+        <p id="diagnostic-count" class="help" aria-live="polite"></p>
+        <details id="overspeed-events" hidden>
+          <summary id="overspeed-summary">Eventos de excesso de velocidade</summary>
+          <p class="help">Os registros abaixo têm horário, mas não identificam o radar. Por isso não geram pontos no mapa.</p>
+          <ul id="overspeed-list" class="help"></ul>
+        </details>
+        <div id="diagnostic-detail" class="detail radar-inspector" aria-live="polite">Selecione um radar no mapa para ver o cadastro.</div>
+      </section>
+      <div class="tabs" role="tablist" aria-label="Conteúdo da revisão">
+        <button id="tab-observations" type="button" role="tab" aria-selected="false" aria-controls="observations-panel">Marcações <span id="observation-count">0</span></button>
+        <button id="tab-corrections" type="button" role="tab" aria-selected="true" aria-controls="corrections-panel">Correções <span id="correction-count">0</span></button>
+      </div>
+      <section id="observations-panel" role="tabpanel" aria-labelledby="tab-observations" hidden>
+        <label class="field compact">Marcação<select id="observation-select" disabled><option>Abra um pacote para começar</option></select></label>
+        <div id="observation-detail" class="detail muted">O registro do volante conserva a posição e o contexto disponíveis. Ele ainda não altera os alertas.</div>
+        <div class="button-row"><button id="focus-observation" type="button" disabled>Localizar</button><button id="discard-observation" class="text-danger" type="button" disabled>Descartar marcação</button></div>
+      </section>
+      <section id="corrections-panel" role="tabpanel" aria-labelledby="tab-corrections">
+        <details open id="queue-section">
+          <summary>Fila atual <span id="queue-count">0</span></summary>
+          <div id="queue-list" class="correction-list"></div>
+        </details>
+        <details open id="central-section">
+          <summary>Aplicadas na central · último registro <span id="central-count">0</span></summary>
+          <p id="central-source" class="help"></p>
+          <label class="button file-button">Importar revisão da central<input id="central-input" type="file" accept=".json,application/json"></label>
+          <div id="central-list" class="correction-list"></div>
+        </details>
+        <details id="unverified-section">
+          <summary>Outras correções locais <span id="unverified-count">0</span></summary>
+          <div id="correction-list" class="correction-list"></div>
+        </details>
+      </section>
+      <section class="editor" aria-labelledby="editor-title">
+        <div class="section-heading"><h2 id="editor-title">Preparar correção</h2><button id="clear-draft" type="button">Limpar seleção</button></div>
+        <p class="help">Selecione um ou mais cadastros para desativar. Para mover ou alterar o limite, selecione um cadastro por vez.</p>
+        <h3>Radares selecionados <span id="selected-count">0</span></h3>
+        <div id="selected-targets" class="target-list"><p class="muted">Nenhum registro confirmado.</p></div>
+        <details id="candidates-section"><summary id="candidate-summary">Sugestões e registros próximos</summary><div id="candidates" class="target-list"></div></details>
+        <label class="field">Ação<select id="operation"><option value="disable">Desativar alertas deste equipamento</option><option value="relocate">Corrigir posição e, opcionalmente, velocidade</option><option value="speed">Corrigir velocidade deste equipamento</option></select></label>
+        <fieldset id="position-fields" hidden><legend>Nova posição · arraste a cruz no mapa</legend><div class="coordinate-fields"><label class="field">Latitude<input id="latitude" type="number" min="-90" max="90" step="0.0000001" inputmode="decimal"></label><label class="field">Longitude<input id="longitude" type="number" min="-180" max="180" step="0.0000001" inputmode="decimal"></label></div><button id="use-observation-position" type="button" disabled>Usar posição da marcação</button></fieldset>
+        <label id="speed-fields" class="field" hidden>Novo limite (km/h)<input id="new-limit" type="number" min="1" max="300" step="1" inputmode="numeric"><span class="help">Opcional ao corrigir a posição.</span></label>
+        <label class="field">Nota pessoal <span class="muted">opcional</span><textarea id="note" rows="2" maxlength="1000" placeholder="Ex.: equipamento removido; posição conferida no local"></textarea></label>
+        <button id="confirm-correction" class="primary full-width" type="button" disabled>Adicionar à fila</button>
+        <p id="editor-error" class="error" role="alert"></p>
+        <div id="editor-conflicts" class="correction-list"></div>
+      </section>
+      <footer class="privacy-note">O arquivo fica neste navegador. Salve o projeto antes de fechar. As imagens do mapa vêm do OpenStreetMap e revelam a região visualizada ao provedor.</footer>
+    </aside>
+    <button id="sidebar-backdrop" type="button" aria-label="Fechar revisão" hidden></button>
+    <section id="map" aria-label="Mapa de marcações e radares" tabindex="0">
+      <div id="tiles" aria-hidden="true"></div>
+      <canvas id="map-canvas" aria-label="Mapa interativo de radares"></canvas>
+      <div id="welcome" class="welcome"><span class="eyebrow">Do volante para a revisão</span><h2>Confira o ponto.<br>Corrija o alerta.</h2><p>Abra o pacote exportado pelo Impulse. Selecione o equipamento e prepare uma desativação, uma mudança de posição ou um novo limite.</p><button id="load-example" type="button">Explorar exemplo fictício</button><p class="small muted">Nenhum arquivo é enviado a um servidor.</p></div>
+      <div class="map-controls" aria-label="Controles do mapa"><button id="zoom-in" type="button" aria-label="Aproximar mapa">+</button><button id="zoom-out" type="button" aria-label="Afastar mapa">−</button><button id="fit-map" type="button" aria-label="Enquadrar marcações">⌖</button></div>
+      <div class="map-options"><label>Mapa <select id="map-source"><option value="local">Sem mapa-base</option><option value="osm">Mapa OSM online</option></select></label><label id="map-opacity-control" hidden>Opacidade <input id="map-opacity" type="range" min="0" max="100" value="65" aria-label="Opacidade do mapa OSM"><output id="map-opacity-value">65%</output></label><label><input id="show-paths" type="checkbox" checked> Percursos</label><label><input id="show-observations" type="checkbox" checked> Marcações</label></div>
+      <div class="measure-panel"><button id="measure-toggle" type="button" aria-pressed="false">Medir distância</button><span id="measure-result" aria-live="polite"></span><button id="measure-clear" type="button" hidden>Limpar</button></div>
+      <div id="legend" class="legend" aria-label="Bases de radares"></div>
+      <div class="attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><span id="scale"></span></div>
+      <p id="map-hint" class="map-hint">Arraste para mover · roda do mouse ou +/− para ampliar</p>
+      <div id="map-tooltip" class="map-tooltip" role="status" hidden></div>
+    </section>
+  </main>
+  <div id="status" class="status" role="status" aria-live="polite">Abra um pacote JSON ou explore o exemplo fictício.</div>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">Confirmar correção pessoal</h2><div id="confirm-description"></div><p class="help">As bases originais serão preservadas. Esta decisão será aplicada somente depois de importar o arquivo na central.</p><div class="button-row dialog-actions"><button id="dialog-cancel" type="button">Voltar</button><button id="dialog-confirm" class="primary" type="button">Confirmar decisão</button></div></dialog>
+</body>
+</html>

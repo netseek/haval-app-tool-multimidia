@@ -2,6 +2,9 @@ package br.com.redesurftank.havalshisuku.hud
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.view.View
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.navigation.CarPlayExperimentalHud
@@ -14,6 +17,30 @@ class HudOverlayView(context: Context) : View(context) {
     private val renderer = HudOverlayRenderer()
     private var frame: HudOverlayModel.Frame? = null
     private var lastCarPlayFrameDiagnostic: String? = null
+    private var reviewNotice: String? = null
+    private val noticePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 14f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textAlign = Paint.Align.CENTER
+    }
+    private val clearNotice = Runnable {
+        reviewNotice = null
+        invalidate()
+    }
+
+    /** Uses the free strip above TBT in the active HUD. */
+    fun showReviewNotice(message: String) {
+        removeCallbacks(clearNotice)
+        reviewNotice = message.take(22)
+        invalidate()
+        postDelayed(clearNotice, 2_000L)
+    }
+
+    fun clearReviewNotice() {
+        removeCallbacks(clearNotice)
+        clearNotice.run()
+    }
 
     /** Null clears the overlay. Redraws only when the frame actually changed. */
     fun show(next: HudOverlayModel.Frame?) {
@@ -24,6 +51,12 @@ class HudOverlayView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         renderer.draw(canvas, frame)
+        reviewNotice?.let { message ->
+            val saved = canvas.save()
+            canvas.clipRect(HudOverlayModel.BOX_LEFT, 40f, HudOverlayModel.BOX_RIGHT, HudOverlayModel.TBT_TOP)
+            canvas.drawText(message, HudOverlayModel.BOX_CENTER_X, 54f, noticePaint)
+            canvas.restoreToCount(saved)
+        }
         traceCarPlayFrame()
         // Chevrons animate: keep redrawing (~30 fps) only while they are up; the
         // "carregando mapa" bar sweeps slowly while nothing has arrived yet.
@@ -55,6 +88,11 @@ class HudOverlayView(context: Context) : View(context) {
             lastCarPlayFrameDiagnostic = signature
             ClusterPersistentEventLogger.log("carplay_hud_frame", details)
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        clearReviewNotice()
+        super.onDetachedFromWindow()
     }
 
     private companion object {

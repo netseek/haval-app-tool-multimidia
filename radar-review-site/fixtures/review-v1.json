@@ -1,0 +1,263 @@
+{
+  "schema": "impulse.radar.review",
+  "version": 1,
+  "exportedAtMs": 1794312000000,
+  "observations": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "createdAtMs": 1794312000000,
+      "triggerElapsedMs": 100000,
+      "position": {
+        "lat": -15.8002,
+        "lon": -47.893,
+        "atMs": 1794312000000,
+        "elapsedMs": 100000,
+        "ageMs": 20,
+        "accuracyM": 6,
+        "bearing": 90,
+        "speedMps": 18
+      },
+      "samples": [
+        {
+          "lat": -15.8002,
+          "lon": -47.894,
+          "atMs": 1794311995000,
+          "elapsedMs": 95000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.8938,
+          "atMs": 1794311996000,
+          "elapsedMs": 96000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.8936,
+          "atMs": 1794311997000,
+          "elapsedMs": 97000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.8934,
+          "atMs": 1794311998000,
+          "elapsedMs": 98000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.8932,
+          "atMs": 1794311999000,
+          "elapsedMs": 99000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.893,
+          "atMs": 1794312000000,
+          "elapsedMs": 100000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.8928,
+          "atMs": 1794312001000,
+          "elapsedMs": 101000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.8926,
+          "atMs": 1794312002000,
+          "elapsedMs": 102000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.892399999999995,
+          "atMs": 1794312003000,
+          "elapsedMs": 103000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.892199999999995,
+          "atMs": 1794312004000,
+          "elapsedMs": 104000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        },
+        {
+          "lat": -15.8002,
+          "lon": -47.891999999999996,
+          "atMs": 1794312005000,
+          "elapsedMs": 105000,
+          "ageMs": 20,
+          "accuracyM": 6,
+          "bearing": 90,
+          "speedMps": 18
+        }
+      ],
+      "alerts": [
+        {
+          "atMs": 1794312000000,
+          "lat": -15.8002,
+          "lon": -47.893,
+          "limitKmh": 60,
+          "origins": [
+            {
+              "key": "o|-158002000|-478930000|60|1|2000|0|TRAFFIC",
+              "lat": -15.8002,
+              "lon": -47.893,
+              "source": "o",
+              "limitKmh": 60,
+              "bearing": 20.005,
+              "bidirectional": false,
+              "kind": 1,
+              "directionBasis": "TRAFFIC",
+              "sourceName": null,
+              "useDirection": true
+            },
+            {
+              "key": "m|-158002300|-478930300|60|1|9000|0|TRAFFIC",
+              "lat": -15.80023,
+              "lon": -47.89303,
+              "source": "m",
+              "limitKmh": 60,
+              "bearing": 90,
+              "bidirectional": false,
+              "kind": 1,
+              "directionBasis": "TRAFFIC",
+              "sourceName": null,
+              "useDirection": true
+            },
+            {
+              "key": "s|-158001800|-478929800|60|1|9000|0|TRAFFIC",
+              "lat": -15.80018,
+              "lon": -47.89298,
+              "source": "s",
+              "limitKmh": 60,
+              "bearing": 90,
+              "bidirectional": false,
+              "kind": 1,
+              "directionBasis": "TRAFFIC",
+              "sourceName": "Exemplo pessoal",
+              "useDirection": true
+            }
+          ]
+        }
+      ],
+      "state": "complete",
+      "issue": null
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "createdAtMs": 1794312060000,
+      "triggerElapsedMs": 160000,
+      "position": null,
+      "samples": [],
+      "alerts": [],
+      "state": "incomplete",
+      "issue": "gps_unavailable"
+    }
+  ],
+  "cameras": [
+    {
+      "key": "o|-158002000|-478930000|60|1|2000|0|TRAFFIC",
+      "lat": -15.8002,
+      "lon": -47.893,
+      "source": "o",
+      "limitKmh": 60,
+      "bearing": 20.005,
+      "bidirectional": false,
+      "kind": 1,
+      "directionBasis": "TRAFFIC",
+      "sourceName": null,
+      "useDirection": true
+    },
+    {
+      "key": "m|-158002300|-478930300|60|1|9000|0|TRAFFIC",
+      "lat": -15.80023,
+      "lon": -47.89303,
+      "source": "m",
+      "limitKmh": 60,
+      "bearing": 90,
+      "bidirectional": false,
+      "kind": 1,
+      "directionBasis": "TRAFFIC",
+      "sourceName": null,
+      "useDirection": true
+    },
+    {
+      "key": "a|-158030000|-478990000|80|1|18000|0|TRAFFIC",
+      "lat": -15.803,
+      "lon": -47.899,
+      "source": "a",
+      "limitKmh": 80,
+      "bearing": 180,
+      "bidirectional": false,
+      "kind": 1,
+      "directionBasis": "TRAFFIC",
+      "sourceName": null,
+      "useDirection": true
+    },
+    {
+      "key": "s|-158001800|-478929800|60|1|9000|0|TRAFFIC",
+      "lat": -15.80018,
+      "lon": -47.89298,
+      "source": "s",
+      "limitKmh": 60,
+      "bearing": 90,
+      "bidirectional": false,
+      "kind": 1,
+      "directionBasis": "TRAFFIC",
+      "sourceName": "Exemplo pessoal",
+      "useDirection": true
+    },
+    {
+      "key": "m|-158007000|-478948000|60|2|27000|0|TRAFFIC",
+      "lat": -15.8007,
+      "lon": -47.8948,
+      "source": "m",
+      "limitKmh": 60,
+      "bearing": 270,
+      "bidirectional": false,
+      "kind": 2,
+      "directionBasis": "TRAFFIC",
+      "sourceName": null,
+      "useDirection": true
+    }
+  ],
+  "corrections": []
+}
