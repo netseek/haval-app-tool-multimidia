@@ -678,3 +678,11 @@ inputservice cache watchdog. Measured on the new boot: 159 Shizuku cmds/min, ~10
 - 07:52 the CarPlay session installed `haval-carplay-test` (integration/carplay-v10 @01767cae, APK 187402504 B, built 07:49) over it. That APK has NO boot trace (`grep -c boot_prestart_trace base.apk` = 0): my 3 files are still uncommitted here, and the other session committed its own work on v10 (489fc88e, e42f5342), which was merged into integration.
 - Installed build is `status=speed`; inputservice ACache intact; /data 83%.
 - To get the trace onto the car it has to be committed on v10 and merged into integration/carplay-v10 (the car build source), then built and installed from there.
+
+### Update 2026-12-03 — one branch for all sessions (owner's decision)
+- All sessions work in the main checkout on `feature/new-screen-enhancements-v10`; `integration/carplay-v10` (haval-carplay-test) and `bar-work` (haval-bar-build) are retired. Backups: `backup/v10-local-20261203`, `backup/integration-carplay-v10-20261203`, `backup/bar-work-20261203`.
+- origin v10 = `35d5c014`: origin 6628165c + CarPlay frost (3683e308, c3f59c3d) + boot trace (35d5c014). The local duplicate e42f5342 (same code as 6628165c) was dropped. App code identical to the integration tip.
+- Tests (run in haval-carplay-test, same app code): 1072, 14 failed = the known Windows-only CarPlayBootstrapRoot/ResidentProof/SafetyPublicationGate/SteeringWheelNativeConfigSourceContract; BootPrestartTraceTest 4/4.
+- Main checkout: test compile fails on DriveModeBadgeTest/FanDragStepTest "Unresolved reference" although the built classes contain the functions. Not resolved; try deleting app/build/kotlin.
+- The car still runs the 07:52 CarPlay build (no boot trace). Next: build v10 and install, then the owner's cold-boot test with a warning showing.
+- Rules sent to the CarPlay and bar sessions: add only own files, small commits, `git pull --rebase` before push, build/install from v10.
