@@ -41,7 +41,8 @@ import br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
 import br.com.redesurftank.havalshisuku.models.SteeringWheelClimateCommandType
 import br.com.redesurftank.havalshisuku.models.SteeringWheelCustomActionType
 import br.com.redesurftank.havalshisuku.ui.components.AppColors
-import br.com.redesurftank.havalshisuku.ui.components.ServiceChoiceButtons
+import br.com.redesurftank.havalshisuku.ui.components.BottomBarConfigDialog
+import br.com.redesurftank.havalshisuku.ui.components.BottomBarConfigSummary
 import br.com.redesurftank.havalshisuku.ui.components.SettingItem
 import br.com.redesurftank.havalshisuku.ui.components.GroupedSettingsLayout
 import br.com.redesurftank.havalshisuku.ui.components.SettingsGroups
@@ -865,6 +866,7 @@ fun BasicSettingsTab() {
                 )
         }
         var showSwipeUpAppPicker by remember { mutableStateOf(false) }
+        var showBottomBarConfig by remember { mutableStateOf(false) }
         var showStartPicker by remember { mutableStateOf(false) }
         var showEndPicker by remember { mutableStateOf(false) }
         var enableSpeedAdjustment by remember {
@@ -2342,380 +2344,71 @@ fun BasicSettingsTab() {
                                 customContent =
                                         if (enablePersistentBottomBar) {
                                                 {
-                                                        Column(
-                                                                modifier =
-                                                                        Modifier.padding(top = 8.dp)
-                                                        ) {
-                                                                HorizontalDivider(
-                                                                        color = Color(0xFF1D2430),
-                                                                        thickness = 1.dp
+                                                        // Barra inferior (owner, 2026-12-03): o card mostra a barra
+                                                        // atual desenhada e o botao "Configurar barra"; as opcoes, cada
+                                                        // uma com desenho, ficam no popup BottomBarConfigDialog.
+                                                        Column(modifier = Modifier.padding(top = 8.dp)) {
+                                                                HorizontalDivider(color = Color(0xFF1D2430), thickness = 1.dp)
+                                                                Spacer(modifier = Modifier.height(12.dp))
+                                                                BottomBarConfigSummary(
+                                                                        version = bottomBarVersion,
+                                                                        size = bottomBarSize,
+                                                                        autoHide = autoHideEnabled,
+                                                                        hideNavPane = hideLeftNavPane,
+                                                                        swipeUp = BottomBarState.SwipeUpAction.effective(swipeUpAction, swipeUpPackage),
+                                                                        onConfigure = { showBottomBarConfig = true }
                                                                 )
-                                                                Spacer(
-                                                                        modifier =
-                                                                                Modifier.height(
-                                                                                        12.dp
-                                                                                )
-                                                                )
-
-                                                                // Auto-hide row
-                                                                Row(
-                                                                        modifier =
-                                                                                Modifier.fillMaxWidth(),
-                                                                        horizontalArrangement =
-                                                                                Arrangement
-                                                                                        .SpaceBetween,
-                                                                        verticalAlignment =
-                                                                                Alignment
-                                                                                        .CenterVertically
-                                                                ) {
-                                                                        Column(
-                                                                                modifier =
-                                                                                        Modifier.weight(
-                                                                                                1f
-                                                                                        )
-                                                                        ) {
-                                                                                Text(
-                                                                                        "Auto-ocultar barra",
-                                                                                        color =
-                                                                                                Color.White,
-                                                                                        fontSize =
-                                                                                                16.sp
-                                                                                )
-                                                                                Text(
-                                                                                        "Esconde após 30s de inatividade",
-                                                                                        color =
-                                                                                                Color.Gray,
-                                                                                        fontSize =
-                                                                                                12.sp
-                                                                                )
-                                                                        }
-                                                                        Switch(
-                                                                                checked =
-                                                                                        autoHideEnabled,
-                                                                                onCheckedChange = {
-                                                                                        autoHideEnabled =
-                                                                                                it
-                                                                                        prefs.edit()
-                                                                                                .putBoolean(
-                                                                                                        SharedPreferencesKeys
-                                                                                                                .BOTTOM_BAR_AUTO_HIDE
-                                                                                                                .key,
-                                                                                                        it
-                                                                                                )
-                                                                                                .apply()
-                                                                                        BottomBarState
-                                                                                                .autoHideEnabled =
-                                                                                                it
-                                                                                },
-                                                                                modifier =
-                                                                                        Modifier.scale(
-                                                                                                0.9f
-                                                                                        ),
-                                                                                colors =
-                                                                                        SwitchDefaults
-                                                                                                .colors(
-                                                                                                        checkedThumbColor =
-                                                                                                                br.com
-                                                                                                                        .redesurftank
-                                                                                                                        .havalshisuku
-                                                                                                                        .ui
-                                                                                                                        .components
-                                                                                                                        .AppColors
-                                                                                                                        .TextPrimary,
-                                                                                                        checkedTrackColor =
-                                                                                                                br.com
-                                                                                                                        .redesurftank
-                                                                                                                        .havalshisuku
-                                                                                                                        .ui
-                                                                                                                        .components
-                                                                                                                        .AppColors
-                                                                                                                        .Primary,
-                                                                                                        uncheckedThumbColor =
-                                                                                                                br.com
-                                                                                                                        .redesurftank
-                                                                                                                        .havalshisuku
-                                                                                                                        .ui
-                                                                                                                        .components
-                                                                                                                        .AppColors
-                                                                                                                        .TextSecondary,
-                                                                                                        uncheckedTrackColor =
-                                                                                                                br.com
-                                                                                                                        .redesurftank
-                                                                                                                        .havalshisuku
-                                                                                                                        .ui
-                                                                                                                        .components
-                                                                                                                        .AppColors
-                                                                                                                        .ButtonSecondary,
-                                                                                                        uncheckedBorderColor =
-                                                                                                                Color.Transparent,
-                                                                                                        checkedBorderColor =
-                                                                                                                Color.Transparent
-                                                                                                )
-                                                                        )
-                                                                }
-
-                                                                Spacer(
-                                                                        modifier =
-                                                                                Modifier.height(
-                                                                                        12.dp
-                                                                                )
-                                                                )
-
-                                                                Row(
-                                                                        modifier =
-                                                                                Modifier.fillMaxWidth(),
-                                                                        horizontalArrangement =
-                                                                                Arrangement
-                                                                                        .SpaceBetween,
-                                                                        verticalAlignment =
-                                                                                Alignment
-                                                                                        .CenterVertically
-                                                                ) {
-                                                                        Column(
-                                                                                modifier =
-                                                                                        Modifier.weight(
-                                                                                                1f
-                                                                                        )
-                                                                        ) {
-                                                                                Text(
-                                                                                        "Ocultar painel lateral",
-                                                                                        color =
-                                                                                                Color.White,
-                                                                                        fontSize =
-                                                                                                16.sp
-                                                                                )
-                                                                                Text(
-                                                                                        "O painel fica oculto e libera os 128px da esquerda para a barra. Deslize da borda esquerda para trazê-lo de volta; ele se esconde de novo após 5s.\n\nAtenção: o botão home nativo fica nesse painel, então ele sai junto. Para usá-lo, deslize o painel de volta — ou configure o deslizar para cima da barra como \"Ir para a Home Haval\".",
-                                                                                        color =
-                                                                                                Color.Gray,
-                                                                                        fontSize =
-                                                                                                12.sp
-                                                                                )
-                                                                        }
-                                                                        Switch(
-                                                                                checked =
-                                                                                        hideLeftNavPane,
-                                                                                onCheckedChange = {
-                                                                                        hideLeftNavPane =
-                                                                                                it
-                                                                                        prefs.edit()
-                                                                                                .putBoolean(
-                                                                                                        SharedPreferencesKeys
-                                                                                                                .HIDE_LEFT_NAV_PANE
-                                                                                                                .key,
-                                                                                                        it
-                                                                                                )
-                                                                                                .apply()
-                                                                                        BottomBarState
-                                                                                                .leftNavPaneHidden =
-                                                                                                it
-                                                                                        applyLeftNavPaneVisibility(
-                                                                                                it
-                                                                                        )
-                                                                                },
-                                                                                modifier =
-                                                                                        Modifier.scale(
-                                                                                                0.9f
-                                                                                        ),
-                                                                                colors =
-                                                                                        SwitchDefaults
-                                                                                                .colors(
-                                                                                                        checkedThumbColor =
-                                                                                                                AppColors
-                                                                                                                        .TextPrimary,
-                                                                                                        checkedTrackColor =
-                                                                                                                AppColors
-                                                                                                                        .Primary,
-                                                                                                        uncheckedThumbColor =
-                                                                                                                AppColors
-                                                                                                                        .TextSecondary,
-                                                                                                        uncheckedTrackColor =
-                                                                                                                AppColors
-                                                                                                                        .ButtonSecondary,
-                                                                                                        uncheckedBorderColor =
-                                                                                                                Color.Transparent,
-                                                                                                        checkedBorderColor =
-                                                                                                                Color.Transparent
-                                                                                                )
-                                                                        )
-                                                                }
-
-                                                                Spacer(
-                                                                        modifier =
-                                                                                Modifier.height(
-                                                                                        12.dp
-                                                                                )
-                                                                )
-
-                                                                // Bottom bar version selection
-                                                                Text(
-                                                                        "Versão da barra inferior",
-                                                                        color = Color.White,
-                                                                        fontSize = 16.sp
-                                                                )
-                                                                Spacer(
-                                                                        modifier =
-                                                                                Modifier.height(
-                                                                                        4.dp
-                                                                                )
-                                                                )
-                                                                Text(
-                                                                        "Escolha entre o layout original ou a nova experiência com doca de aplicativos e menu de climatização Haval H6 3D",
-                                                                        color = Color.Gray,
-                                                                        fontSize = 12.sp
-                                                                )
-                                                                Spacer(
-                                                                        modifier =
-                                                                                Modifier.height(
-                                                                                        6.dp
-                                                                                )
-                                                                )
-                                                                BottomBarState.BarVersion.entries.forEach { option ->
-                                                                        val selected = bottomBarVersion == option.key
-                                                                        Row(
-                                                                                modifier =
-                                                                                        Modifier.fillMaxWidth()
-                                                                                                .clickable {
-                                                                                                        bottomBarVersion = option.key
-                                                                                                        prefs.edit()
-                                                                                                                .putString(
-                                                                                                                        SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
-                                                                                                                        option.key
-                                                                                                                )
-                                                                                                                .apply()
-                                                                                                        BottomBarState.barVersion = option.key
-                                                                                                }
-                                                                                                .padding(vertical = 6.dp),
-                                                                                verticalAlignment = Alignment.CenterVertically
-                                                                        ) {
-                                                                                RadioButton(
-                                                                                        selected = selected,
-                                                                                        onClick = null,
-                                                                                        colors =
-                                                                                                RadioButtonDefaults.colors(
-                                                                                                        selectedColor = AppColors.Primary,
-                                                                                                        unselectedColor = AppColors.TextSecondary
-                                                                                                )
-                                                                                )
-                                                                                Spacer(modifier = Modifier.width(8.dp))
-                                                                                Column {
-                                                                                        Text(
-                                                                                                text = option.label,
-                                                                                                color = Color.White,
-                                                                                                fontSize = 14.sp
-                                                                                        )
-                                                                                        Text(
-                                                                                                text = option.description,
-                                                                                                color = Color.Gray,
-                                                                                                fontSize = 12.sp
-                                                                                        )
-                                                                                }
-                                                                        }
-                                                                }
-
-                                                                Spacer(
-                                                                        modifier =
-                                                                                Modifier.height(
-                                                                                        12.dp
-                                                                                )
-                                                                )
-
-                                                                if (bottomBarVersion == BottomBarState.BarVersion.NEW.key) {
-                                                                        Text(
-                                                                                "Tamanho da barra",
-                                                                                color = Color.White,
-                                                                                fontSize = 14.sp
-                                                                        )
-                                                                        BottomBarState.BarSize.entries.forEach { option ->
-                                                                                val selected = bottomBarSize == option.key
-                                                                                Row(
-                                                                                        modifier =
-                                                                                                Modifier.fillMaxWidth()
-                                                                                                        .clickable {
-                                                                                                                bottomBarSize = option.key
-                                                                                                                prefs.edit()
-                                                                                                                        .putString(
-                                                                                                                                SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
-                                                                                                                                option.key
-                                                                                                                        )
-                                                                                                                        .apply()
-                                                                                                                BottomBarState.barSize = option.key
-                                                                                                        }
-                                                                                                        .padding(vertical = 6.dp),
-                                                                                        verticalAlignment = Alignment.CenterVertically
-                                                                                ) {
-                                                                                        RadioButton(
-                                                                                                selected = selected,
-                                                                                                onClick = null,
-                                                                                                colors =
-                                                                                                        RadioButtonDefaults.colors(
-                                                                                                                selectedColor = AppColors.Primary,
-                                                                                                                unselectedColor = AppColors.TextSecondary
-                                                                                                        )
-                                                                                        )
-                                                                                        Spacer(modifier = Modifier.width(8.dp))
-                                                                                        Column {
-                                                                                                Text(text = option.label, color = Color.White, fontSize = 14.sp)
-                                                                                                Text(text = option.description, color = Color.Gray, fontSize = 12.sp)
-                                                                                        }
-                                                                                }
-                                                                        }
-                                                                        Spacer(modifier = Modifier.height(12.dp))
-                                                                }
-
-                                                                // Swipe-up action
-                                                                Text(
-                                                                        "Ao deslizar a barra para cima",
-                                                                        color = Color.White,
-                                                                        fontSize = 16.sp
-                                                                )
-                                                                Spacer(
-                                                                        modifier =
-                                                                                Modifier.height(
-                                                                                        6.dp
-                                                                                )
-                                                                )
-                                                                ServiceChoiceButtons(
-                                                                        selected = BottomBarState.SwipeUpAction.effective(swipeUpAction, swipeUpPackage),
-                                                                        customPackage = swipeUpPackage,
-                                                                        onSelect = { option ->
+                                                        }
+                                                        if (showBottomBarConfig) {
+                                                                BottomBarConfigDialog(
+                                                                        version = bottomBarVersion,
+                                                                        size = bottomBarSize,
+                                                                        autoHide = autoHideEnabled,
+                                                                        hideNavPane = hideLeftNavPane,
+                                                                        swipeUpAction = swipeUpAction,
+                                                                        swipeUpPackage = swipeUpPackage,
+                                                                        onVersionChange = { key ->
+                                                                                bottomBarVersion = key
+                                                                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_VERSION.key, key).apply()
+                                                                                BottomBarState.barVersion = key
+                                                                        },
+                                                                        onSizeChange = { key ->
+                                                                                bottomBarSize = key
+                                                                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_SIZE.key, key).apply()
+                                                                                BottomBarState.barSize = key
+                                                                        },
+                                                                        onAutoHideChange = {
+                                                                                autoHideEnabled = it
+                                                                                prefs.edit().putBoolean(SharedPreferencesKeys.BOTTOM_BAR_AUTO_HIDE.key, it).apply()
+                                                                                BottomBarState.autoHideEnabled = it
+                                                                        },
+                                                                        onHideNavPaneChange = {
+                                                                                hideLeftNavPane = it
+                                                                                prefs.edit().putBoolean(SharedPreferencesKeys.HIDE_LEFT_NAV_PANE.key, it).apply()
+                                                                                BottomBarState.leftNavPaneHidden = it
+                                                                                applyLeftNavPaneVisibility(it)
+                                                                        },
+                                                                        onSwipeUpChange = { option ->
                                                                                 swipeUpAction = option.key
-                                                                                prefs.edit()
-                                                                                        .putString(SharedPreferencesKeys.BOTTOM_BAR_SWIPE_UP_ACTION.key, option.key)
-                                                                                        .apply()
+                                                                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_SWIPE_UP_ACTION.key, option.key).apply()
                                                                                 BottomBarState.swipeUpAction = option.key
                                                                                 if (option == BottomBarState.SwipeUpAction.CUSTOM_APP) {
                                                                                         showSwipeUpAppPicker = true
                                                                                 }
+                                                                        },
+                                                                        onDismiss = { showBottomBarConfig = false }
+                                                                )
+                                                        }
+                                                        if (showSwipeUpAppPicker) {
+                                                                AppPickerDialog(
+                                                                        onDismiss = { showSwipeUpAppPicker = false },
+                                                                        onAppSelected = { app ->
+                                                                                swipeUpPackage = app.packageName
+                                                                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_SWIPE_UP_PACKAGE.key, app.packageName).apply()
+                                                                                BottomBarState.swipeUpPackage = app.packageName
+                                                                                showSwipeUpAppPicker = false
                                                                         }
                                                                 )
-
-                                                                if (showSwipeUpAppPicker) {
-                                                                        AppPickerDialog(
-                                                                                onDismiss = {
-                                                                                        showSwipeUpAppPicker =
-                                                                                                false
-                                                                                },
-                                                                                onAppSelected = {
-                                                                                        app ->
-                                                                                        swipeUpPackage =
-                                                                                                app.packageName
-                                                                                        prefs.edit()
-                                                                                                .putString(
-                                                                                                        SharedPreferencesKeys
-                                                                                                                .BOTTOM_BAR_SWIPE_UP_PACKAGE
-                                                                                                                .key,
-                                                                                                        app.packageName
-                                                                                                )
-                                                                                                .apply()
-                                                                                        BottomBarState
-                                                                                                .swipeUpPackage =
-                                                                                                app.packageName
-                                                                                        showSwipeUpAppPicker =
-                                                                                                false
-                                                                                }
-                                                                        )
-                                                                }
                                                         }
                                                 }
                                         } else null

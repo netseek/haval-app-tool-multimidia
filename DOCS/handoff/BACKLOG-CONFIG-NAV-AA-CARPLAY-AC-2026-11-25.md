@@ -207,3 +207,17 @@ precisa dizer isso.
 - Trigger (owner: "Both"): the AA/CarPlay app moved to D3, as before, and the AA/CarPlay cluster map starting, once per trip and source (ClusterServiceStartLatch, released when that source's navigation or session ends).
 - Validation: built in an isolated worktree with only these hunks. `:app:assembleDebug` passed. 1067 tests ran with the same 14 pre-existing failures, and ServiceChoiceTest passed. Not tested on the car.
 - Downgrade note: an older build reads "impulse_home" as Impulse Drive.
+
+## Bar config popup — 2026-12-03
+
+- Configurações > "Habilitar barra inferior de rápido acesso": while the bar is on, the card shows the current bar and a "Configurar barra" button. The inline options (auto-hide, left pane, version, size, swipe up) moved into BottomBarConfigDialog. The prefs and BottomBarState writes are the same as before, and every change applies at once.
+- The previews are the real bar: res/drawable-nodpi/bar_preview_{classic,modern,modern_large}.webp (about 30 KB in total) are BottomBarContent cropped to the bar. To regenerate them on the hudtest emulator, run androidTest `BottomBarConfigRenderTest#renderRealBarsForPreviews` (wm size 1920x720, density 160), then copy `files/hud-renders/bar_preview_*.webp`. Do this whenever the bar's look changes. The size cards read their heights from BottomBarGeometry.
+- Renders: docs/handoff/bar-renders/ui/bar_config_*.png.
+- Validation: built in an isolated worktree. assembleDebug and assembleDebugAndroidTest passed. 1084 unit tests ran; the 14 failures all come from the 4 known classes. Not tested on the car.
+
+## Bar tweaks — 2026-12-03 (owner)
+
+- Closing an app from the dock is a swipe UP on its tile again, which reverts that part of 489fc88e. Known trade-off: a swipe up that starts on a tile closes the app instead of running the bar's swipe-up action.
+- Normal size: the dock gap is 2dp smaller at every dock length (NORMAL_DOCK_GAP_TRIM_DP), so 14/12, and 10 for a full dock. V2Metrics.NORMAL keeps 12, because Grande blends from it.
+- Grande: the temperature is 2sp bigger (LARGE_TEMP_FONT_BOOST_SP) and the seat ventilation glyph 15% bigger (LARGE_SEAT_ICON_SCALE), in the same slots, so the layout and the side groups' inward shift don't change.
+- Renders: docs/handoff/bar-renders/ui/bar_tweaks_before_after.png. The popup's bar_preview_*.webp were recaptured after the change.

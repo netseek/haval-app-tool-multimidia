@@ -790,3 +790,10 @@ Not done:
   RenderThread. No AA TextureView baseline was measured (CarPlay's was ~5 % RenderThread).
 - Risks: the AA map now appears/disappears without the 300 ms fade; not checked while driving or across a card
   change mid-route; non-tee mode untouched and untested here.
+
+## Bar config popup and bar tweaks — 2026-12-03
+
+- Files: ui/components/BottomBarConfigDialog.kt (new), ui/screens/BasicSettingsScreen.kt (the bar card's inline options moved into the popup), res/drawable-nodpi/bar_preview_*.webp (the real bar, cropped), androidTest ui/BottomBarConfigRenderTest.kt, ui/components/BottomBarV2Components.kt and BottomBarUI.kt (swipe up to close again, Normal gap -2dp, Grande temp +2sp and seat glyph x1.15), test BottomBarV2LayoutBudgetTest.
+- Commands: built in throwaway worktrees with assembleDebug and assembleDebugAndroidTest. Full unit run: 1084 tests, only the 4 known failing classes, after the gap test was updated. Renders were made on the hudtest emulator (BottomBarConfigRenderTest, BottomBarRenderTest#render7Apps), and the emulator was stopped afterwards.
+- Risks: not tested on the car. A swipe up that starts on a dock tile closes the app again instead of running the bar's swipe-up action. When the bar's look changes, regenerate the popup's bar pictures with BottomBarConfigRenderTest#renderRealBarsForPreviews.
+- Next: owner checks on the car. The owner's message had an empty item 3, so ask what it was.
