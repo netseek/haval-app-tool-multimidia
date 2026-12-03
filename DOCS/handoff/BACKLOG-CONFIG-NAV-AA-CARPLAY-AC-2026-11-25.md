@@ -199,3 +199,11 @@ precisa dizer isso.
 - There is now one switch, in "Exibição do cluster". The TbtCardSection header switch (a duplicate from the CarPlay merge) is gone. The card follows the pref through a SharedPreferences listener, so its layout controls enable and disable with the switch.
 - Validation: `:app:assembleDebug` passed. `:app:testDebugUnitTest` ran 1061 tests with 14 failures, all pre-existing (CarPlayBootstrapRoot, CarPlayResidentProof, CarPlaySafetyPublicationGate, SteeringWheelNativeConfigSourceContract). Not tested on the car.
 - feature/cluster-nav-toggle-carplay and its worktree haval-carplay-nav-toggle are superseded by v10.
+
+## Service on the main screen — 2026-12-03
+
+- "Ao deslizar a barra para cima" now uses horizontal selector buttons (ServiceChoiceButtons). Impulse Home comes first while `com.havalh6.viewer` is installed. Old "specific app + com.havalh6.viewer" choices, which the Impulse Home setup dialog writes, show as Impulse Home. If Impulse Home is chosen but not installed, the swipe opens Impulse Drive.
+- "Abrir Impulse Drive na projeção do cluster" is now "Iniciar serviço na projeção no cluster". It moved to Telas, below the AA/CarPlay switch. Its on/off is still CLUSTER_PROJECTION_OPENS_DASHBOARD, so existing values and stealth mode still apply. The service comes from CLUSTER_PROJECTION_START_ACTION/_PACKAGE (default Impulse Drive) and uses the same options as the swipe.
+- Trigger (owner: "Both"): the AA/CarPlay app moved to D3, as before, and the AA/CarPlay cluster map starting, once per trip and source (ClusterServiceStartLatch, released when that source's navigation or session ends).
+- Validation: built in an isolated worktree with only these hunks. `:app:assembleDebug` passed. 1067 tests ran with the same 14 pre-existing failures, and ServiceChoiceTest passed. Not tested on the car.
+- Downgrade note: an older build reads "impulse_home" as Impulse Drive.

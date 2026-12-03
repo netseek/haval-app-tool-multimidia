@@ -41,6 +41,7 @@ import br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
 import br.com.redesurftank.havalshisuku.models.SteeringWheelClimateCommandType
 import br.com.redesurftank.havalshisuku.models.SteeringWheelCustomActionType
 import br.com.redesurftank.havalshisuku.ui.components.AppColors
+import br.com.redesurftank.havalshisuku.ui.components.ServiceChoiceButtons
 import br.com.redesurftank.havalshisuku.ui.components.SettingItem
 import br.com.redesurftank.havalshisuku.ui.components.GroupedSettingsLayout
 import br.com.redesurftank.havalshisuku.ui.components.SettingsGroups
@@ -864,14 +865,6 @@ fun BasicSettingsTab() {
                 )
         }
         var showSwipeUpAppPicker by remember { mutableStateOf(false) }
-        var clusterProjectionOpensDashboard by remember {
-                mutableStateOf(
-                        prefs.getBoolean(
-                                SharedPreferencesKeys.CLUSTER_PROJECTION_OPENS_DASHBOARD.key,
-                                false
-                        )
-                )
-        }
         var showStartPicker by remember { mutableStateOf(false) }
         var showEndPicker by remember { mutableStateOf(false) }
         var enableSpeedAdjustment by remember {
@@ -2682,98 +2675,20 @@ fun BasicSettingsTab() {
                                                                                         6.dp
                                                                                 )
                                                                 )
-                                                                BottomBarState.SwipeUpAction.entries
-                                                                        .forEach { option ->
-                                                                                val selected =
-                                                                                        swipeUpAction ==
-                                                                                                option.key
-                                                                                Row(
-                                                                                        modifier =
-                                                                                                Modifier.fillMaxWidth()
-                                                                                                        .clickable {
-                                                                                                                swipeUpAction =
-                                                                                                                        option.key
-                                                                                                                prefs.edit()
-                                                                                                                        .putString(
-                                                                                                                                SharedPreferencesKeys
-                                                                                                                                        .BOTTOM_BAR_SWIPE_UP_ACTION
-                                                                                                                                        .key,
-                                                                                                                                option.key
-                                                                                                                        )
-                                                                                                                        .apply()
-                                                                                                                BottomBarState
-                                                                                                                        .swipeUpAction =
-                                                                                                                        option.key
-                                                                                                                if (option ==
-                                                                                                                                BottomBarState
-                                                                                                                                        .SwipeUpAction
-                                                                                                                                        .CUSTOM_APP
-                                                                                                                ) {
-                                                                                                                        showSwipeUpAppPicker =
-                                                                                                                                true
-                                                                                                                }
-                                                                                                        }
-                                                                                                        .padding(
-                                                                                                                vertical =
-                                                                                                                        6.dp
-                                                                                                        ),
-                                                                                        verticalAlignment =
-                                                                                                Alignment
-                                                                                                        .CenterVertically
-                                                                                ) {
-                                                                                        RadioButton(
-                                                                                                selected =
-                                                                                                        selected,
-                                                                                                onClick =
-                                                                                                        null,
-                                                                                                colors =
-                                                                                                        RadioButtonDefaults
-                                                                                                                .colors(
-                                                                                                                        selectedColor =
-                                                                                                                                AppColors
-                                                                                                                                        .Primary,
-                                                                                                                        unselectedColor =
-                                                                                                                                AppColors
-                                                                                                                                        .TextSecondary
-                                                                                                                )
-                                                                                        )
-                                                                                        Spacer(
-                                                                                                modifier =
-                                                                                                        Modifier.width(
-                                                                                                                8.dp
-                                                                                                        )
-                                                                                        )
-                                                                                        Column {
-                                                                                                Text(
-                                                                                                        option.label,
-                                                                                                        color =
-                                                                                                                Color.White,
-                                                                                                        fontSize =
-                                                                                                                14.sp
-                                                                                                )
-                                                                                                if (option ==
-                                                                                                                BottomBarState
-                                                                                                                        .SwipeUpAction
-                                                                                                                        .CUSTOM_APP &&
-                                                                                                                selected
-                                                                                                ) {
-                                                                                                        Text(
-                                                                                                                if (swipeUpPackage
-                                                                                                                                .isBlank()
-                                                                                                                )
-                                                                                                                        "Toque para escolher um app"
-                                                                                                                else
-                                                                                                                        swipeUpPackage,
-                                                                                                                color =
-                                                                                                                        AppColors
-                                                                                                                                .Primary,
-                                                                                                                fontSize =
-                                                                                                                        12.sp
-                                                                                                        )
-                                                                                                }
-                                                                                        }
+                                                                ServiceChoiceButtons(
+                                                                        selected = BottomBarState.SwipeUpAction.effective(swipeUpAction, swipeUpPackage),
+                                                                        customPackage = swipeUpPackage,
+                                                                        onSelect = { option ->
+                                                                                swipeUpAction = option.key
+                                                                                prefs.edit()
+                                                                                        .putString(SharedPreferencesKeys.BOTTOM_BAR_SWIPE_UP_ACTION.key, option.key)
+                                                                                        .apply()
+                                                                                BottomBarState.swipeUpAction = option.key
+                                                                                if (option == BottomBarState.SwipeUpAction.CUSTOM_APP) {
+                                                                                        showSwipeUpAppPicker = true
                                                                                 }
                                                                         }
+                                                                )
 
                                                                 if (showSwipeUpAppPicker) {
                                                                         AppPickerDialog(
@@ -2805,25 +2720,8 @@ fun BasicSettingsTab() {
                                                 }
                                         } else null
                         ),
-                        // "Mover navegação para o cluster ao iniciar" saiu (owner, 2026-11-27): o
-                        // auto-start nunca mais move AA/CarPlay para o D3. Este sub-switch, que
-                        // morava dentro dela, virou um item proprio.
-                        SettingItem(
-                                title = "Abrir Impulse Drive na projeção do cluster",
-                                description = "Ao iniciar Android Auto ou CarPlay no cluster",
-                                checked = clusterProjectionOpensDashboard,
-                                onCheckedChange = { checked ->
-                                        clusterProjectionOpensDashboard = checked
-                                        prefs.edit()
-                                                .putBoolean(
-                                                        SharedPreferencesKeys
-                                                                .CLUSTER_PROJECTION_OPENS_DASHBOARD
-                                                                .key,
-                                                        checked
-                                                )
-                                                .apply()
-                                }
-                        ),
+                        // "Abrir Impulse Drive na projeção do cluster" virou "Iniciar serviço na
+                        // projeção no cluster" e mudou para a aba Telas (owner, 2026-12-03).
                         SettingItem(
                                 title = "Desativar AVAS",
                                 group = SettingsGroups.SAFETY,

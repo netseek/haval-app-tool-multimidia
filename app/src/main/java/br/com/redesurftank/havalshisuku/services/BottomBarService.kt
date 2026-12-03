@@ -265,14 +265,37 @@ class BottomBarService : LifecycleService() {
     private val holdPending = java.util.WeakHashMap<android.view.View, Boolean>()
 
     /**
-     * Whether starting a projection on the cluster (display 1/3) should bring the Impulse Drive
-     * dashboard up on the main display. Read live rather than cached, so toggling it in settings takes
-     * effect without restarting the service.
+     * Whether starting a projection on the cluster (display 1/3) should bring a service up on the
+     * main display ("Iniciar serviço na projeção no cluster"; which one is
+     * CLUSTER_PROJECTION_START_ACTION). Read live rather than cached, so toggling it in settings
+     * takes effect without restarting the service.
      */
     private fun isClusterProjectionDashboardEnabled(): Boolean =
             br.com.redesurftank.App.getDeviceProtectedContext()
                     .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
                     .getBoolean(SharedPreferencesKeys.CLUSTER_PROJECTION_OPENS_DASHBOARD.key, false)
+
+    /**
+     * Package "Iniciar serviço na projeção no cluster" starts, or null for the Impulse Drive
+     * dashboard (the default, and the only behaviour before the choice existed).
+     */
+    private fun clusterProjectionStartPackage(): String? {
+        val prefs = br.com.redesurftank.App.getDeviceProtectedContext()
+                .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+        val customPackage = prefs.getString(SharedPreferencesKeys.CLUSTER_PROJECTION_START_PACKAGE.key, "")
+        val action = BottomBarState.SwipeUpAction.effective(
+                prefs.getString(
+                        SharedPreferencesKeys.CLUSTER_PROJECTION_START_ACTION.key,
+                        BottomBarState.SwipeUpAction.DASHBOARD.key
+                ),
+                customPackage
+        )
+        return BottomBarState.SwipeUpAction.packageFor(
+                action,
+                customPackage,
+                BottomBarState.SwipeUpAction.isImpulseHomeInstalled(packageManager)
+        )
+    }
 
     private var leftNavPaneRehideJob: Job? = null
 
@@ -3865,6 +3888,25 @@ class BottomBarService : LifecycleService() {
             )
             return
         }
+        val packageToLaunch = clusterProjectionStartPackage()
+        if (packageToLaunch != null) {
+            dashboardProjectionRestoreJob?.cancel()
+            dashboardProjectionRestoreJob =
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        delay(PROJECTION_D3_DASHBOARD_RESTORE_DELAY_MS)
+                        Log.w(
+                                "BottomBarService",
+                                "[$reason] Starting $packageToLaunch on the main display after projection on the cluster"
+                        )
+                        BottomBarState.isDashboardExpanded = false
+                        BottomBarState.selectedPackage = packageToLaunch
+                        br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.launchAnyAppDetached(
+                                this@BottomBarService,
+                                packageToLaunch
+                        )
+                    }
+            return
+        }
         if (!shouldAutoOpenDashboardAfterProjectionHandoffForTest(
                         isVisible = BottomBarState.isVisible,
                         isDashboardExpanded = BottomBarState.isDashboardExpanded
@@ -4726,6 +4768,16 @@ class BottomBarService : LifecycleService() {
         }
 
         fun requestDashboardRestoreAfterProjectionHandoff(reason: String) {
+            instance?.restoreDashboardAfterProjectionHandoff(reason)
+        }
+
+        /**
+         * The AA or CarPlay map started streaming on the cluster. Same action as the app being
+         * moved to D3, but once per trip and source ([ClusterServiceStartLatch]): the map can
+         * hide and show again within a trip.
+         */
+        fun requestServiceStartForClusterMap(source: String, reason: String) {
+            if (!br.com.redesurftank.havalshisuku.managers.ClusterServiceStartLatch.claim(source)) return
             instance?.restoreDashboardAfterProjectionHandoff(reason)
         }
 

@@ -627,3 +627,11 @@ Next (optional): cheaper frost (lower rate, or capture only when the map frame c
 - Correction 07:45: the 07:39 install was cut from edad9788 and lacked ea1c777a (CarPlay SurfaceView). Merged
   origin v10 (6cda29d4) and reinstalled from it at 07:45:34 + compile -m speed.
 - Next: owner tries swipe-down close, the gap, and Grande 75 on the car.
+
+## Service on the main screen: swipe-up buttons and the cluster projection service — 2026-12-03
+
+- Files: models/BottomBarState.kt (SwipeUpAction only), models/SharedPreferencesKeys.kt, services/BottomBarService.kt, ui/components/BottomBarUI.kt (performSwipeUpAction only), ui/components/ServiceChoiceButtons.kt (new), managers/ClusterServiceStartLatch.kt (new), managers/AndroidAutoClusterController.kt, navigation/CarPlayClusterController.kt, ui/screens/BasicSettingsScreen.kt and ui/screens/TelasScreen.kt. Test: models/ServiceChoiceTest.kt.
+- Behaviour: the swipe-up options are now selector buttons, with Impulse Home first while it is installed. "Iniciar serviço na projeção no cluster" is in Telas, below the AA/CarPlay switch, and uses the same options (CLUSTER_PROJECTION_START_ACTION/_PACKAGE). It fires when the app is moved to D3, and once per trip when the AA/CarPlay cluster map starts.
+- Commands: built in an isolated worktree that had only these hunks, with `gradlew :app:assembleDebug :app:testDebugUnitTest -x installCarPlayAgentDependencies --continue`. The build passed. 1067 tests ran with the same 14 pre-existing failures.
+- Risks: not tested on the car. The chosen app can cover AA/CarPlay on the main screen when the map starts. An older build reads "impulse_home" as Impulse Drive. The main checkout is shared with other sessions, so stage hunks only. The C: drive ran out of space during one build.
+- Next: on the car, test swipe up with Impulse Home installed and uninstalled, and the service start for AA and CarPlay on a trip.

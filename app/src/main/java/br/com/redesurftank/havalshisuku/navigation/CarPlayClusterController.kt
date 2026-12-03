@@ -7,6 +7,7 @@ import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.experimental.CarPlayCleanMapCoordinator
 import br.com.redesurftank.havalshisuku.managers.CarPlayBridgeBootstrapManager
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
+import br.com.redesurftank.havalshisuku.managers.ClusterServiceStartLatch
 import br.com.redesurftank.havalshisuku.managers.NavigationOwnership
 import br.com.redesurftank.havalshisuku.managers.NavigationSource
 import br.com.redesurftank.havalshisuku.models.BottomBarState
@@ -100,6 +101,9 @@ object CarPlayClusterController {
         if (sessionWasActive && !sessionActive) clusterRequested.set(false) // a new link starts over
         sessionWasActive = sessionActive
         val current = inputs()
+        if (!current.sessionActive || !current.navigating) {
+            ClusterServiceStartLatch.release(ClusterServiceStartLatch.CARPLAY) // the trip is over
+        }
         when (CarPlayMapDemandPolicy.decide(current, shown)) {
             Action.SHOW -> {
                 main.removeCallbacks(hideAfterDebounce)
@@ -125,6 +129,12 @@ object CarPlayClusterController {
         Log.w(TAG, "CarPlay map wanted=$wanted source=$source")
         ClusterPersistentEventLogger.log("carplay_cluster_map_wanted", mapOf("wanted" to wanted, "source" to source))
         CarPlayClusterVideoHost.setWanted(wanted)
+        if (wanted) {
+            // "Iniciar serviço na projeção no cluster": once per trip.
+            br.com.redesurftank.havalshisuku.services.BottomBarService.requestServiceStartForClusterMap(
+                ClusterServiceStartLatch.CARPLAY, "CARPLAY_CLUSTER_MAP_SHOWN"
+            )
+        }
         CarPlayCleanMapCoordinator.setPersistentDemand(
             wanted && CarPlayBridgeBootstrapManager.isAutomaticEnabled(), source)
     }

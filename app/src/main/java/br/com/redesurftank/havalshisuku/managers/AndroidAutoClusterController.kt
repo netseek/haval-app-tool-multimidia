@@ -240,6 +240,7 @@ object AndroidAutoClusterController {
     private val navigationEndedRunnable = Runnable {
         if (navigationActive.getAndSet(false)) {
             Log.w(TAG, "CLUSTER navigation ended; hiding map")
+            ClusterServiceStartLatch.release(ClusterServiceStartLatch.ANDROID_AUTO)
             attachIfSessionAllows("navigation_ended")
         }
     }
@@ -289,6 +290,7 @@ object AndroidAutoClusterController {
         if (clusterRequested.getAndSet(false)) demandEpoch.incrementAndGet()
         mainHandler.removeCallbacks(navigationEndedRunnable)
         navigationActive.set(false)
+        ClusterServiceStartLatch.release(ClusterServiceStartLatch.ANDROID_AUTO)
         lastNavigationActiveAtMs.set(0L)
         sessionStopSuppressed.set(false)
         detachSurface("session_stopped")
@@ -324,6 +326,11 @@ object AndroidAutoClusterController {
                 Log.w(TAG, "CLUSTER awaits Presentation ($source)")
                 // The tee input does not need the Presentation; without the tee there is nothing yet.
                 if (!teeActive()) return
+            } else {
+                // "Iniciar serviço na projeção no cluster": once per trip.
+                br.com.redesurftank.havalshisuku.services.BottomBarService.requestServiceStartForClusterMap(
+                    ClusterServiceStartLatch.ANDROID_AUTO, "AA_CLUSTER_MAP_SHOWN"
+                )
             }
         }
         AaClusterVideoHost.ensureTeeOutput()

@@ -63,6 +63,7 @@ import br.com.redesurftank.havalshisuku.models.ThemeMetadata
 import br.com.redesurftank.havalshisuku.models.ThemeConfig
 import br.com.redesurftank.havalshisuku.ui.components.HsvColorPicker
 import br.com.redesurftank.havalshisuku.ui.components.ImpTokens
+import br.com.redesurftank.havalshisuku.ui.components.ServiceChoiceButtons
 import br.com.redesurftank.havalshisuku.ui.components.StyledCard
 import br.com.redesurftank.havalshisuku.ui.components.StyledTextField
 import coil.compose.AsyncImage
@@ -1160,6 +1161,80 @@ fun TelasTab() {
                                 onCheckedChange = null,
                                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
                                 modifier = Modifier.padding(start = 16.dp)
+                            )
+                        }
+                        HorizontalDivider(color = ImpTokens.Container)
+
+                        // "Iniciar serviço na projeção no cluster" (owner, 2026-12-03; was "Abrir
+                        // Impulse Drive na projeção do cluster" in Configurações). Fires when AA or
+                        // CarPlay goes to the cluster, and once per trip when its map starts there.
+                        var clusterServiceOn by remember {
+                            mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CLUSTER_PROJECTION_OPENS_DASHBOARD.key, false))
+                        }
+                        var clusterServiceAction by remember {
+                            mutableStateOf(
+                                prefs.getString(
+                                    SharedPreferencesKeys.CLUSTER_PROJECTION_START_ACTION.key,
+                                    BottomBarState.SwipeUpAction.DASHBOARD.key
+                                ) ?: BottomBarState.SwipeUpAction.DASHBOARD.key
+                            )
+                        }
+                        var clusterServicePackage by remember {
+                            mutableStateOf(prefs.getString(SharedPreferencesKeys.CLUSTER_PROJECTION_START_PACKAGE.key, "") ?: "")
+                        }
+                        var showClusterServicePicker by remember { mutableStateOf(false) }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = allClusterFunctionsEnabled) {
+                                    val next = !clusterServiceOn
+                                    clusterServiceOn = next
+                                    prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_PROJECTION_OPENS_DASHBOARD.key, next) }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    SharedPreferencesKeys.CLUSTER_PROJECTION_OPENS_DASHBOARD.description,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Quando o AA ou o CarPlay aparece no cluster, abre na tela central:",
+                                    color = ImpTokens.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Switch(
+                                checked = clusterServiceOn,
+                                enabled = allClusterFunctionsEnabled,
+                                onCheckedChange = null,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
+                                modifier = Modifier.padding(start = 16.dp)
+                            )
+                        }
+                        if (clusterServiceOn) {
+                            ServiceChoiceButtons(
+                                selected = BottomBarState.SwipeUpAction.effective(clusterServiceAction, clusterServicePackage),
+                                customPackage = clusterServicePackage,
+                                enabled = allClusterFunctionsEnabled,
+                                onSelect = { option ->
+                                    clusterServiceAction = option.key
+                                    prefs.edit { putString(SharedPreferencesKeys.CLUSTER_PROJECTION_START_ACTION.key, option.key) }
+                                    if (option == BottomBarState.SwipeUpAction.CUSTOM_APP) showClusterServicePicker = true
+                                }
+                            )
+                        }
+                        if (showClusterServicePicker) {
+                            AppPickerDialog(
+                                onDismiss = { showClusterServicePicker = false },
+                                onAppSelected = { app ->
+                                    clusterServicePackage = app.packageName
+                                    prefs.edit { putString(SharedPreferencesKeys.CLUSTER_PROJECTION_START_PACKAGE.key, app.packageName) }
+                                    showClusterServicePicker = false
+                                }
                             )
                         }
                         HorizontalDivider(color = ImpTokens.Container)

@@ -369,9 +369,19 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
     ),
     BOTTOM_BAR_VERSION("bottomBarVersion", "Versão da barra inferior (old/new)"),
     BOTTOM_BAR_SIZE("bottomBarSize", "Tamanho da barra inferior v2 (normal/large)"),
+    // On/off of "Iniciar serviço na projeção no cluster" (boolean, so stealth mode turns it off).
+    // Which service: CLUSTER_PROJECTION_START_ACTION, a BottomBarState.SwipeUpAction key.
     CLUSTER_PROJECTION_OPENS_DASHBOARD(
             "clusterProjectionOpensDashboard",
-            "Abrir o Impulse Drive quando a projeção inicia no cluster"
+            "Iniciar serviço na projeção no cluster"
+    ),
+    CLUSTER_PROJECTION_START_ACTION(
+            "clusterProjectionStartAction",
+            "Serviço aberto quando a projeção inicia no cluster"
+    ),
+    CLUSTER_PROJECTION_START_PACKAGE(
+            "clusterProjectionStartPackage",
+            "Pacote do app aberto quando a projeção inicia no cluster"
     ),
     BOTTOM_BAR_OVERRIDES("bottomBarOverrides", "Overrides de aplicativos salvos (JSON)"),
     BOTTOM_BAR_SHOW_PROJECTION_SHORTCUT(

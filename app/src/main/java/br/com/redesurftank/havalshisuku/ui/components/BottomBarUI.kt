@@ -373,7 +373,11 @@ private fun String?.toComposeColor(): Color {
  * which was the only behaviour before this became configurable.
  */
 private fun performSwipeUpAction(context: Context) {
-        val action = BottomBarState.SwipeUpAction.fromKey(BottomBarState.swipeUpAction)
+        val action =
+                BottomBarState.SwipeUpAction.effective(
+                        BottomBarState.swipeUpAction,
+                        BottomBarState.swipeUpPackage
+                )
 
         // Any action first collapses whatever the bar had open.
         BottomBarState.isVisible = true
@@ -382,19 +386,16 @@ private fun performSwipeUpAction(context: Context) {
         BottomBarState.isOverrideMenuExpanded = false
 
         val packageToLaunch =
-                when (action) {
-                        BottomBarState.SwipeUpAction.DASHBOARD -> null
-                        BottomBarState.SwipeUpAction.HAVAL_HOME ->
-                                BottomBarState.SwipeUpAction.HAVAL_HOME_PACKAGE
-                        BottomBarState.SwipeUpAction.APP_LAUNCHER ->
-                                BottomBarState.SwipeUpAction.APP_LAUNCHER_PACKAGE
-                        BottomBarState.SwipeUpAction.CUSTOM_APP ->
-                                BottomBarState.swipeUpPackage.takeIf { it.isNotBlank() }
-                }
+                BottomBarState.SwipeUpAction.packageFor(
+                        action,
+                        BottomBarState.swipeUpPackage,
+                        BottomBarState.SwipeUpAction.isImpulseHomeInstalled(context.packageManager)
+                )
 
         if (packageToLaunch == null) {
-                // Either the dashboard was chosen, or "specific app" was chosen without ever picking
-                // one - fall back to the dashboard rather than swallowing the gesture.
+                // The dashboard was chosen, "specific app" was chosen without ever picking one, or
+                // Impulse Home is no longer installed - fall back to the dashboard rather than
+                // swallowing the gesture.
                 BottomBarState.isDashboardExpanded = true
                 return
         }

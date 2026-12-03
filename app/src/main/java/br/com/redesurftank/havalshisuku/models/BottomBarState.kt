@@ -50,11 +50,17 @@ object BottomBarState {
     /** Package opened when [swipeUpAction] is [SwipeUpAction.CUSTOM_APP]. */
     var swipeUpPackage by mutableStateOf("")
 
+    /**
+     * A service Impulse can bring up on the main display: on a swipe up on the bar, and when a
+     * projection starts on the cluster (CLUSTER_PROJECTION_START_ACTION). Declaration order is the
+     * order of the selector buttons; Impulse Home comes first and only shows while it is installed.
+     */
     enum class SwipeUpAction(val key: String, val label: String) {
-        DASHBOARD("dashboard", "Abrir Impulse Drive"),
-        HAVAL_HOME("haval_home", "Ir para a Home Haval"),
-        APP_LAUNCHER("app_launcher", "Ir para a lista de apps Haval"),
-        CUSTOM_APP("custom_app", "Abrir um app específico");
+        IMPULSE_HOME("impulse_home", "Impulse Home"),
+        DASHBOARD("dashboard", "Impulse Drive"),
+        HAVAL_HOME("haval_home", "Home Haval"),
+        APP_LAUNCHER("app_launcher", "Lista de apps Haval"),
+        CUSTOM_APP("custom_app", "App específico");
 
         companion object {
             fun fromKey(key: String?): SwipeUpAction =
@@ -62,6 +68,43 @@ object BottomBarState {
 
             const val HAVAL_HOME_PACKAGE = "com.beantechs.mediacenter"
             const val APP_LAUNCHER_PACKAGE = "com.beantechs.applist"
+            /** Same package as InstallAppsScreen's IMPULSE_HOME_PACKAGE. */
+            const val IMPULSE_HOME_PACKAGE = "com.havalh6.viewer"
+
+            /**
+             * The choice as the user sees it. Before Impulse Home had its own option, its setup
+             * dialog stored "specific app" + its package; that reads as Impulse Home now.
+             */
+            fun effective(key: String?, customPackage: String?): SwipeUpAction {
+                val action = fromKey(key)
+                return if (action == CUSTOM_APP && customPackage == IMPULSE_HOME_PACKAGE) IMPULSE_HOME else action
+            }
+
+            /**
+             * Package to launch, or null for the Impulse Drive dashboard. Impulse Home that is no
+             * longer installed, and "specific app" without one picked, fall back to the dashboard
+             * rather than swallowing the request.
+             */
+            fun packageFor(action: SwipeUpAction, customPackage: String?, impulseHomeInstalled: Boolean): String? =
+                    when (action) {
+                        IMPULSE_HOME -> IMPULSE_HOME_PACKAGE.takeIf { impulseHomeInstalled }
+                        DASHBOARD -> null
+                        HAVAL_HOME -> HAVAL_HOME_PACKAGE
+                        APP_LAUNCHER -> APP_LAUNCHER_PACKAGE
+                        CUSTOM_APP -> customPackage?.takeIf { it.isNotBlank() }
+                    }
+
+            /** Buttons to offer: Impulse Home only while installed (or while it is the choice). */
+            fun options(impulseHomeInstalled: Boolean, current: SwipeUpAction): List<SwipeUpAction> =
+                    entries.filter { it != IMPULSE_HOME || impulseHomeInstalled || current == IMPULSE_HOME }
+
+            fun isImpulseHomeInstalled(pm: android.content.pm.PackageManager): Boolean =
+                    try {
+                        pm.getPackageInfo(IMPULSE_HOME_PACKAGE, 0)
+                        true
+                    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+                        false
+                    }
         }
     }
 
