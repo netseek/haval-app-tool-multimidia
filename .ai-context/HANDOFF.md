@@ -624,4 +624,6 @@ Next (optional): cheaper frost (lower rate, or capture only when the map frame c
   passed. Installed on the car 07:39 (push + pm install -r -t), then `cmd package compile -m speed -f`.
   The car screenshot shows the bar up. Gestures and Grande are not yet tried by hand.
 - Disk: C: hit 0 MB free mid-build. Stopping the hudtest emulator freed ~3.8 GB; 2.5 GB free after the build.
+- Correction 07:45: the 07:39 install was cut from edad9788 and lacked ea1c777a (CarPlay SurfaceView). Merged
+  origin v10 (6cda29d4) and reinstalled from it at 07:45:34 + compile -m speed.
 - Next: owner tries swipe-down close, the gap, and Grande 75 on the car.
