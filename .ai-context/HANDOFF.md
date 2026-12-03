@@ -769,3 +769,24 @@ Validation:
 Not done:
 - **APK not installed:** the working tree still holds another session's uncommitted projector refactor, so the picture buttons and Telas fixes are not on the car.
 - **Not seen on the car:** on the current APK the setting shows as text pills.
+
+### Update 2026-12-03 13:55: Android Auto's cluster map in its own SurfaceView, GPU card frost (CarPlay session)
+
+- Change: CarPlayClusterRenderer is now the neutral projectors/ClusterMapRenderer (thread name and a source
+  rectangle as parameters; CarPlay passes "CarPlayClusterGl" and the panel, so it draws as before). In tee mode
+  AaClusterVideoHost shows the map in a SurfaceView the size of mapBounds(): the GPU tee draws into a renderer's
+  input (fanout.addLocalMapOutput), the shader does the left/right fades, the native-card edge fade, the 175 px
+  shift + crop (streamRect) and the card frost. Without the tee, or if GL fails, the old TextureView path runs
+  unchanged. No map fades (a transparent SurfaceView shows the car's cluster). debug.impulse.map/frost work for AA.
+- Commands: `gradlew :app:assembleDebug :app:testDebugUnitTest -x installCarPlayAgentDependencies --continue`:
+  build passed, 1084 tests, the same 14 Windows failures. The car APK was built in a clean worktree (v10
+  8095b9ca + these files) so other sessions' uncommitted theme edits stayed off the car.
+- Car: installed 13:37:33 (parked check), parked reboot 13:43:43. CarPlay map + frost still work after the
+  rename (live 13:37:43). AA: log `CLUSTER map view=surface`; Android phone guiding at 13:49, D3 capture shows
+  the map centred on the vehicle, left fade and the fade into the native card. Frost: with debug.impulse.frost
+  1 vs 0 the edge energy in the card margins drops (8.98 -> 6.84) while the map below the card is unchanged.
+- A/B (Impulse Home in front, its widgets streaming in the first four runs, so totals are noisy):
+  RenderThread all_on 1.3 / frost_off 1.1 / map_off 1.1 / all_off 1.3: the AA map and frost no longer cost
+  RenderThread. No AA TextureView baseline was measured (CarPlay's was ~5 % RenderThread).
+- Risks: the AA map now appears/disappears without the 300 ms fade; not checked while driving or across a card
+  change mid-route; non-tee mode untouched and untested here.

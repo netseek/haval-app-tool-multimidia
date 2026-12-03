@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * the dark side fades (the map sits behind the theme's panels) are Android Auto's; the stream's safe area
  * (CarPlayClusterHelperManager) keeps the car and the labels between them.
  *
- * The map is a SurfaceView the size of that window, drawn by [CarPlayClusterRenderer] on its own thread:
+ * The map is a SurfaceView the size of that window, drawn by [ClusterMapRenderer] on its own thread:
  * map frames never redraw the projector window (see the renderer). It sits where the TextureView was,
  * above the native masks and under the theme, so the theme and the card's frost still draw over it.
  * A SurfaceView punches through the window: where it is transparent, the car's own cluster under the
@@ -53,7 +53,7 @@ object CarPlayClusterVideoHost {
     private var parentRef: WeakReference<FrameLayout>? = null
     private var aboveRef: WeakReference<View>? = null
     private var view: SurfaceView? = null
-    private var renderer: CarPlayClusterRenderer? = null
+    private var renderer: ClusterMapRenderer? = null
     private var rendererFailed = false
     private var clip = Rect()
     private var wanted = false
@@ -81,9 +81,9 @@ object CarPlayClusterVideoHost {
     }
 
     private class FrostSource : ClusterCardFrost.Source {
-        var renderer: CarPlayClusterRenderer? = null
-        override val width = CarPlayClusterRenderer.PANEL_W
-        override val height = CarPlayClusterRenderer.PANEL_H
+        var renderer: ClusterMapRenderer? = null
+        override val width = ClusterMapRenderer.PANEL_W
+        override val height = ClusterMapRenderer.PANEL_H
         override fun copyInto(bitmap: android.graphics.Bitmap): Boolean = renderer?.snapshotInto(bitmap) == true
         override fun panelToSource(rect: android.graphics.RectF) = Unit // the stream is the panel, 1:1
         override fun drawFrost(rect: android.graphics.RectF?, radius: Float): Boolean {
@@ -234,10 +234,10 @@ object CarPlayClusterVideoHost {
     private var releasing = 0
 
     /** The GL renderer, created once and kept: the decoder's input lives as long as it does. Main thread. */
-    private fun ensureRenderer(): CarPlayClusterRenderer? {
+    private fun ensureRenderer(): ClusterMapRenderer? {
         renderer?.let { return it }
         if (rendererFailed) return null
-        val created = CarPlayClusterRenderer { error -> event("renderer_error", "error" to error.take(120)) }
+        val created = ClusterMapRenderer("CarPlayClusterGl") { error -> event("renderer_error", "error" to error.take(120)) }
         if (!created.start()) {
             rendererFailed = true
             created.release()

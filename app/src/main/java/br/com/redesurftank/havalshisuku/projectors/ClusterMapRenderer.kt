@@ -23,7 +23,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Draws the phone's cluster map into the SurfaceView of [CarPlayClusterVideoHost] on its own GL thread.
+ * Draws a projection's cluster map into a SurfaceView on its own GL thread: CarPlay's
+ * ([CarPlayClusterVideoHost], its decoder writes into [inputSurface]) and Android Auto's in tee mode
+ * ([AaClusterVideoHost], the GPU tee draws into [inputTexture]). Each host has its own instance.
  *
  * Why: drawn through a TextureView, every map frame redrew the whole projector window (RenderThread plus
  * the GPU driver, about 5 % of a core with the map on; measured on the car 2026-12-02). A SurfaceView is
@@ -40,8 +42,12 @@ import java.util.concurrent.TimeUnit
  * small frame back and redraw an ImageView 5 times a second, about 5 % of a core; measured 2026-12-03).
  * [snapshotInto] still reads the small frame back, for callers that want the pixels.
  */
-internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
-    private val thread = HandlerThread("CarPlayClusterGl").apply { start() }
+internal class ClusterMapRenderer(
+    /** Thread name and log tag. */
+    private val name: String,
+    private val onError: (String) -> Unit
+) {
+    private val thread = HandlerThread(name).apply { start() }
     private val gl = Handler(thread.looper)
 
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
@@ -54,12 +60,16 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
     private var input: SurfaceTexture? = null
     @Volatile var inputSurface: Surface? = null
         private set
+    /** The input itself, for a producer that makes its own Surface (Android Auto's GPU tee). */
+    val inputTexture: SurfaceTexture? get() = input
     private val matrix = FloatArray(16)
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(4 * 4 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var hasFrame = false
 
     // GL thread.
     private var output = Rect()
+    /** Where the whole input frame lands on the panel (CarPlay: the panel itself). */
+    private var source = RectF(0f, 0f, PANEL_W.toFloat(), PANEL_H.toFloat())
     private var outputWidth = 0
     private var outputHeight = 0
     private var leftFade = true
@@ -98,7 +108,7 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
         val done = CountDownLatch(1)
         var ok = false
         gl.post {
-            ok = runCatching { setup() }.onFailure { Log.e(TAG, "GL setup failed", it) }.getOrDefault(false)
+            ok = runCatching { setup() }.onFailure { Log.e(name, "GL setup failed", it) }.getOrDefault(false)
             done.countDown()
         }
         done.await(3, TimeUnit.SECONDS)
@@ -110,13 +120,24 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
         val done = CountDownLatch(1)
         gl.post {
             runCatching { applyOutput(surface, rect) }.onFailure {
-                Log.e(TAG, "output failed", it)
+                Log.e(name, "output failed", it)
                 onError("output: $it")
             }
             done.countDown()
         }
         // A destroyed surface must not be used after the view's callback returns.
         done.await(1, TimeUnit.SECONDS)
+    }
+
+    /** The panel rectangle the whole input frame covers (crop and shift). Any thread. */
+    fun setSource(rect: RectF) {
+        val next = RectF(rect)
+        gl.post {
+            if (next == source) return@post
+            source = next
+            smallFresh = false
+            draw()
+        }
     }
 
     fun setLook(leftFade: Boolean, rightFade: Boolean, edge: Int) {
@@ -280,7 +301,7 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
             hasFrame = true
             smallFresh = false
         } catch (failure: RuntimeException) {
-            Log.w(TAG, "frame dropped", failure)
+            Log.w(name, "frame dropped", failure)
             return
         }
         if (frostRect != null) runCatching { renderSmall() }
@@ -366,6 +387,7 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
         GLES20.glVertexAttribPointer(panel, 2, GLES20.GL_FLOAT, false, 16, quad)
         GLES20.glEnableVertexAttribArray(panel)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "uTex"), 1, false, matrix, 0)
+        GLES20.glUniform4f(GLES20.glGetUniformLocation(program, "uSrc"), source.left, source.top, source.width(), source.height())
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uAlpha"), a)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uLeft"), if (left) 1f else 0f)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uRight"), if (right) 1f else 0f)
@@ -397,12 +419,13 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
             attribute vec2 aPos;
             attribute vec2 aPanel;
             uniform mat4 uTex;
+            uniform vec4 uSrc;
             varying vec2 vTex;
             varying float vX;
             varying float vY;
             void main() {
                 gl_Position = vec4(aPos, 0.0, 1.0);
-                vTex = (uTex * vec4(aPanel.x / ${PANEL_W}.0, 1.0 - aPanel.y / ${PANEL_H}.0, 0.0, 1.0)).xy;
+                vTex = (uTex * vec4((aPanel.x - uSrc.x) / uSrc.z, 1.0 - (aPanel.y - uSrc.y) / uSrc.w, 0.0, 1.0)).xy;
                 vX = aPanel.x;
                 vY = aPanel.y;
             }
@@ -467,7 +490,7 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
             val ok = IntArray(1)
             GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0)
             if (ok[0] == 0) {
-                Log.e(TAG, "shader: ${GLES20.glGetShaderInfoLog(s)}")
+                Log.e(name, "shader: ${GLES20.glGetShaderInfoLog(s)}")
                 GLES20.glDeleteShader(s)
                 return 0
             }
@@ -485,15 +508,26 @@ internal class CarPlayClusterRenderer(private val onError: (String) -> Unit) {
         GLES20.glDeleteShader(vs)
         GLES20.glDeleteShader(fs)
         if (ok[0] == 0) {
-            Log.e(TAG, "link: ${GLES20.glGetProgramInfoLog(p)}")
+            Log.e(name, "link: ${GLES20.glGetProgramInfoLog(p)}")
             GLES20.glDeleteProgram(p)
             return 0
         }
         return p
     }
 
+    /** The card's frost for [ClusterCardFrost], drawn here ([setFrost]). Main thread. */
+    class FrostSource(private val renderer: ClusterMapRenderer) : ClusterCardFrost.Source {
+        override val width = PANEL_W
+        override val height = PANEL_H
+        override fun copyInto(bitmap: Bitmap): Boolean = renderer.snapshotInto(bitmap)
+        override fun panelToSource(rect: RectF) = Unit // the small frame is the panel, 1:1
+        override fun drawFrost(rect: RectF?, radius: Float): Boolean {
+            renderer.setFrost(rect, radius)
+            return true
+        }
+    }
+
     companion object {
-        private const val TAG = "CarPlayClusterGl"
         const val PANEL_W = 1920
         const val PANEL_H = 720
         /** Same size as ClusterCardFrost's downscaled copy. */
