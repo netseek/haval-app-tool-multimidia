@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,12 +65,15 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
 
     // The update runs on its own thread for up to a few minutes: refresh the figures meanwhile.
     LaunchedEffect(Unit) {
+        RadarManager.ensureDatabaseLoaded()
         while (true) {
             val prefs = RadarSettings.prefs()
             status = RadarRepository.status
             updating = RadarUpdater.running
             lastUpdate = prefs.getLong(SharedPreferencesKeys.RADAR_LAST_UPDATE_MS.key, 0L)
-            lastError = prefs.getString(SharedPreferencesKeys.RADAR_LAST_ERROR.key, "").orEmpty()
+            lastError = prefs.getString(SharedPreferencesKeys.RADAR_LAST_ERROR.key, "").orEmpty().ifBlank {
+                if (status == null && RadarManager.databaseLoadError) "Não foi possível preparar as bases de radar." else ""
+            }
             delay(1_500)
         }
     }
@@ -148,6 +152,18 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
                     "A placa aparece sempre; o som toca só se estiver acima da velocidade do radar.",
                     config.soundOnlyOverLimit
                 ) { save(config.copy(soundOnlyOverLimit = it)) }
+            }
+        }
+
+        if (ClusterPersistentEventLogger.isDiagnosticLoggingAvailable()) {
+            StyledCard {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SwitchRow(
+                        "Registrar diagnóstico de radares",
+                        "Registra passagens e decisões no log local enquanto a captura geral estiver ativa.",
+                        config.diagnosticLoggingEnabled
+                    ) { save(config.copy(diagnosticLoggingEnabled = it)) }
+                }
             }
         }
 
