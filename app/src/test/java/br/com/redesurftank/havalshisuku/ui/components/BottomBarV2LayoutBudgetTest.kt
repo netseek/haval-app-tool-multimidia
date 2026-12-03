@@ -144,8 +144,8 @@ class BottomBarV2LayoutBudgetTest {
             assertTrue("$tiles", m.gap <= previous)
             previous = m.gap
         }
-        assertEquals(16f, normalV2Metrics(contentWidthWithPane, 3, true, false).gap, 0f)
-        assertEquals(12f, normalV2Metrics(contentWidthWithPane, 7, true, false).gap, 0f)
+        assertEquals(14f, normalV2Metrics(contentWidthWithPane, 3, true, false).gap, 0f)
+        assertEquals(10f, normalV2Metrics(contentWidthWithPane, 7, true, false).gap, 0f)
         // The wide gap only applies to the standard bar: the large one keeps its own.
         assertEquals(10f, largeV2Metrics(contentWidthWithPane, 3, true, false, 75).gap, 0f)
         val edit = normalV2Metrics(contentWidthWithPane, 7, true, true)

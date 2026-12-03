@@ -151,6 +151,8 @@ internal data class V2Metrics(
         val tempFont: Float = 23f,
         val tempUnitFont: Float = 14f,
         val seatWidth: Float = 44f,
+        /** Seat ventilation glyph, on top of [iconScale]; the large bar draws it a little bigger. */
+        val seatIconScale: Float = 1f,
         val volumeWidth: Float = 64f,
         /** Height of the temperature / fan / volume / seat controls, and of the Enviar/Trazer tiles. */
         val controlHeight: Float = 44f,
@@ -182,6 +184,12 @@ private val LARGE_APP_TILES = floatArrayOf(72f, 68f, 64f, 60f, 56f)
 /** Large bar: the most (dp) temperature and seat move towards the centre; see [largeSideInwardDp]. */
 internal const val LARGE_SIDE_INWARD_MAX_DP = 40f
 
+/** Large bar: the temperature digits, this many sp over the blended size (owner, 2026-12-03). */
+internal const val LARGE_TEMP_FONT_BOOST_SP = 2f
+
+/** Large bar: the seat ventilation glyph, this much bigger inside its unchanged slot (owner, 2026-12-03). */
+internal const val LARGE_SEAT_ICON_SCALE = 1.15f
+
 /** Large bar: fan and volume sit halfway between centred and against the dock. */
 private const val LARGE_FAN_VOLUME_TOWARD_DOCK = 0.5f
 
@@ -212,9 +220,17 @@ internal fun largeSideInwardDp(
 private val NORMAL_DOCK_GAPS = floatArrayOf(16f, 14f) // 22 was too wide on the car (2026-12-03)
 
 /**
+ * Taken off whichever gap [normalV2Metrics] picks (owner, 2026-12-03: "slightly reduce the gap"), so
+ * every dock length is 2dp tighter: 14/12, and 10 for a full dock. Subtracted after the fit, because
+ * picking from a list 2dp lower would just choose the next wider entry and change nothing.
+ */
+private const val NORMAL_DOCK_GAP_TRIM_DP = 2f
+
+/**
  * Standard bar sizes: the widest dock gap that fits next to the side groups, keeping room for the
  * dynamic slot so opening an unpinned app never moves the icons. A full dock (7 apps + projection)
- * stays at the base 12dp, the widest that still fits that slot.
+ * stays at the base 12dp, the widest that still fits that slot. Each pick then loses
+ * [NORMAL_DOCK_GAP_TRIM_DP]; [V2Metrics.NORMAL]'s own 12dp stays, because the large bar blends from it.
  */
 internal fun normalV2Metrics(
         contentWidthDp: Float,
@@ -228,10 +244,10 @@ internal fun normalV2Metrics(
                 val candidate = base.copy(gap = gap)
                 val dock = estimateDockWidthDp(appTiles, showProjectionTile, !editMode, editMode, candidate)
                 if (resolveLeftGroupClearanceDp(width, dock, candidate.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP) {
-                        return candidate
+                        return candidate.copy(gap = gap - NORMAL_DOCK_GAP_TRIM_DP)
                 }
         }
-        return base
+        return base.copy(gap = base.gap - NORMAL_DOCK_GAP_TRIM_DP)
 }
 
 /** Content width with the left navigation pane shown; caps the tile choice so it never depends on the pane. */
@@ -280,9 +296,11 @@ internal fun largeV2Metrics(
                 tempWidth = tempWidth,
                 tempCenter = tempWidth - 2 * chevron,
                 tempChevronWidth = chevron,
-                tempFont = font(n.tempFont, full.tempFont),
+                // A little bigger than the blend (owner, 2026-12-03); whole sp, see [font].
+                tempFont = font(n.tempFont, full.tempFont) + LARGE_TEMP_FONT_BOOST_SP,
                 tempUnitFont = font(n.tempUnitFont, full.tempUnitFont),
                 seatWidth = seatWidth,
+                seatIconScale = LARGE_SEAT_ICON_SCALE,
                 volumeWidth = mix(n.volumeWidth, full.volumeWidth),
                 controlHeight = mix(n.controlHeight, full.controlHeight),
                 transferHeight = mix(n.transferHeight, full.transferHeight),
@@ -491,18 +509,17 @@ internal fun DockAppIndicator(
 }
 
 /**
- * Swipe down on a tile to close its app: no press-and-hold needed, a quick flick or a long drag both
- * count. The tile follows the finger, and on release it slides down and fades, [onClose] runs, and the
- * tile fades back in; a short swipe springs back. It used to be a swipe up, which competed with the
- * bar's own swipe-up action (dashboard / Impulse Home) started from a tile.
+ * Swipe up on a tile to close its app: no press-and-hold needed, a quick flick or a long drag both
+ * count. The tile follows the finger, and on release it slides up and fades, [onClose] runs, and the
+ * tile fades back in; a short swipe springs back.
  *
- * The gesture is read on the Initial pass and the vertical moves are consumed once it is clearly a
- * downward swipe, so neither the tile's own click handler nor the bar's swipe-down (hide) also reacts
- * to it; an upward swipe from a tile is left to the bar. The pointer handler sits outside the graphicsLayer on purpose:
+ * The gesture is read on the Initial pass and the vertical moves are consumed once it is clearly an
+ * upward swipe, so neither the tile's own click handler nor the bar's swipe-up action (dashboard /
+ * Impulse Home) also reacts to it. The pointer handler sits outside the graphicsLayer on purpose:
  * inside it, the moving layer would feed back into the drag deltas.
  */
 @Composable
-internal fun Modifier.dockSwipeDownToClose(enabled: Boolean, onClose: () -> Unit): Modifier {
+internal fun Modifier.dockSwipeUpToClose(enabled: Boolean, onClose: () -> Unit): Modifier {
         val offset = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
         val density = LocalDensity.current
@@ -527,23 +544,21 @@ internal fun Modifier.dockSwipeDownToClose(enabled: Boolean, onClose: () -> Unit
                                 val dx = change.position.x - down.position.x
                                 dy = change.position.y - down.position.y
                                 tracker.addPosition(change.uptimeMillis, change.position)
-                                if (!dragging && dy > slop && abs(dy) > abs(dx)) dragging = true
+                                if (!dragging && dy < -slop && abs(dy) > abs(dx)) dragging = true
                                 if (dragging) {
                                         change.consume()
-                                        val target = dy.coerceIn(0f, travelPx)
+                                        val target = dy.coerceIn(-travelPx, 0f)
                                         scope.launch { offset.snapTo(target) }
                                 }
                         }
                         if (!dragging) return@awaitEachGesture
                         val velocityY = tracker.calculateVelocity().y
-                        // The tile sits ~25dp above the screen edge, so the finger has little room: a
-                        // flick counts from 8dp.
-                        val close = dy >= closeDistancePx ||
-                                (dy >= flickMinDistancePx && velocityY >= flickVelocityPx)
+                        val close = dy <= -closeDistancePx ||
+                                (dy <= -flickMinDistancePx && velocityY <= -flickVelocityPx)
                         android.util.Log.w("DockSwipe", "release dy=$dy velocityY=$velocityY close=$close")
                         scope.launch {
                                 if (close) {
-                                        offset.animateTo(travelPx, tween(140, easing = FastOutSlowInEasing))
+                                        offset.animateTo(-travelPx, tween(140, easing = FastOutSlowInEasing))
                                         currentOnClose()
                                         offset.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
                                 } else {
@@ -554,7 +569,7 @@ internal fun Modifier.dockSwipeDownToClose(enabled: Boolean, onClose: () -> Unit
         }
         return gesture.graphicsLayer {
                 translationY = offset.value
-                alpha = 1f - (offset.value / travelPx).coerceIn(0f, 1f)
+                alpha = 1f - (-offset.value / travelPx).coerceIn(0f, 1f)
         }
 }
 
