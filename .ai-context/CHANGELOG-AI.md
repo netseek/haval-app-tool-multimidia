@@ -162,3 +162,9 @@ provided an AR override and did not exercise the controller's Navigation path.
 - No APK build or install: another session's uncommitted changes are in the working tree.
 
 - 2026-12-03 13:45: reverted the legacy non-contract theme changes (deed9688), as the owner asked; only v1.0 Default and Minimalist carry WARN / PRESS.
+
+## 2026-12-03 — Telas theme list + Minimalist traction styles
+
+- Telas: theme cards keyed by theme (config dialog no longer switches theme when the catalog loads); installed themes keep their own settings; selected theme first.
+- Minimalist 1.0.14: traction_icon_style Nenhum/Carro/Texto/4x4 with animated picture buttons (new optional theme.xml `<optionImages>`).
+- Validation: assembleDebug, `*Theme*` unit tests, dev-preview style/label checks. APK not installed (another session's uncommitted work in the tree).

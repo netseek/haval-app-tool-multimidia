@@ -739,3 +739,33 @@ Not done:
 ### Update 2026-12-03 13:45: legacy themes reverted (bar session)
 
 The owner said the non-contract themes don't need WARN / PRESS. deed9688 restores Basic, BasicLight and the legacy Default (sources and `Themes/`) to their state before f47edc0a; v1.0 Default 1.4.53 keeps it. ApexGT (v1.0, 1.0.21) has no warning label at all: it never subscribes to `warningActive`, so adding one would be a new feature, not a port.
+
+### Update 2026-12-03 14:00: Telas theme list fixes + Minimalist traction styles (bar session)
+
+Commit f87cfae7, pushed to v10.
+
+Telas:
+- **Config dialog:** cards are keyed by theme, so an open config dialog no longer jumps to another theme when the downloadable catalog loads.
+- **Settings list:** an installed theme now uses its own settings list, not the catalog copy's (which could be a different version).
+- **Order:** the selected theme always leads the row.
+
+Minimalist 1.0.14:
+- **New setting:** `traction_icon_style` (Nenhum / Carro / Texto / 4x4) replaces `show_traction_icon`.
+  - Texto shows FWD, RWD or AWD while driving, and REG while only recovering energy.
+  - 4x4 shows only while both axles drive.
+  - A stored "off" maps to Nenhum.
+- **Fix:** `hide-traction-icon` was never cleared once set.
+
+Contract extension, documented in THEME_GUIDE:
+- **Tag:** optional `<optionImages>` on a combo. The dialog draws picture buttons, and animated WebP plays via ImageDecoder.
+- **Older apps:** they ignore the tag.
+- **Previews:** made by `scripts/make-traction-previews.py`, copied into `Themes/` by inline.js.
+
+Validation:
+- `assembleDebug` and the `*Theme*` unit tests pass.
+- In the dev preview, every style switches, and the labels read AWD (with 4x4 on), FWD, RWD, REG, then blank.
+- 1.0.14 is pushed to the car's theme folder.
+
+Not done:
+- **APK not installed:** the working tree still holds another session's uncommitted projector refactor, so the picture buttons and Telas fixes are not on the car.
+- **Not seen on the car:** on the current APK the setting shows as text pills.
