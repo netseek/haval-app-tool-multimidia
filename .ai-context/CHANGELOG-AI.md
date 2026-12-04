@@ -205,3 +205,14 @@ provided an AR override and did not exercise the controller's Navigation path.
 - "Padrão do tema" removed; card placement no longer comes from the theme (ApexGT 130 → 80).
 - New "Permitir que o tema use o próprio card" (default on, pref stored inverted).
 - Validation: assembleDebug, assembleDebugAndroidTest, TbtHostCardPolicyTest and ServiceChoiceTest passed in an isolated worktree; emulator render checked. Not tested on the car.
+
+## 2026-12-04 — Tanque pronto para abastecer como INFO no mecanismo de aviso
+
+- Medido no carro (2 vezes): o botão da tampa adiciona `Msg_IP_Notification_Important_063` em `car.ipk_setting.alarm_his_info_list`; a lista é histórico (063 fica até reiniciar a central), então só a entrada nova dispara.
+- Decisão do dono: usar o mecanismo de aviso (o popup do próprio carro aparece), mas com etiqueta branca INFO alternando com PRESS ⟲. O primeiro rascunho (popup desenhado pelo host) foi descartado antes de qualquer commit.
+- Host: `RefuelReadyAlert.kt` + `InstrumentProjector2` (`refuelInfoActive` por 8 s ou até BACK, entra em `recomputeWarningState`; novo valor `warningKind` empurrado antes de `warningActive` e no snapshot). Aditivo ao contrato v1.0.
+- Temas: Default 1.4.54 e Minimalist 1.0.16 com `.dashboard-warning-label.info` (branco) e texto INFO; título do Minimalist vira "Informação". `npm run build` dos dois ok.
+- Testes (worktree descartável, HEAD f5fb318a + só esta mudança): `RefuelReadyAlertTest` 5/5, `ClusterWarningPolicyTest` 18/18. Suite completa: 1145 testes, 14 falhas fora desta mudança (13 precisam de `sh`, ausente no Windows; 1 hash de `ServiceManager.java`). `assembleDebug` ok com `-x installCarPlayAgentDependencies` após `npm ci` manual.
+- Preview Default (1235) e Minimalist (1234) a 1920×720: INFO branco ↔ PRESS, volta a WARN vermelho com `warningKind='warn'`; sem erros de console.
+- Instalado no carro 18:41 (APK de v10 91ba4278 + esta mudança; `app.html` do Minimalist 1.0.16 copiado para `files/themes/minimalist/`). Não validado ainda com o botão da tampa. Minimalist 1.0.16 ainda não publicado no catálogo.
+- Doc: `docs/architecture/refuel-ready-alert.md`, `themes-contract-v1.md`.

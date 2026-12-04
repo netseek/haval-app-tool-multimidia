@@ -1739,6 +1739,17 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 lastTracedAlarmList = value
             }
 
+            // Fuel-door button: the car adds the refuel id to its warning list (measured
+            // 2026-12-04). Raise the warning state as INFO only when the id is newly added; the
+            // list keeps it for the rest of the trip. See RefuelReadyAlert.
+            if (key == CarConstants.CAR_IPK_SETTING_ALARM_HIS_INFO_LIST.value) {
+                val previousList = lastAlarmListForRefuel
+                lastAlarmListForRefuel = value
+                if (RefuelReadyAlert.isNewlyAdded(previousList, value)) {
+                    ensureUi { startRefuelInfo() }
+                }
+            }
+
             // The car re-shows its standing warnings at every power-on, soft ones included, so
             // acknowledgements made before it switched off must not carry over.
             // See ClusterWarningPolicy.isPowerOn.
@@ -2315,6 +2326,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         updates["projectionPreparingD3"] = projectionPreparingD3.toString()
         updates["aaClusterInDash"] = isAaClusterInDash().toString()
         updates["carPlayClusterInDash"] = isCarPlayClusterInDash().toString()
+        updates["warningKind"] = warningKind
         updates["warningActive"] = isWarningActive.toString()
         updates["warningDismissed"] = isWarningDismissed.toString()
         // cardId is deliberately NOT in this map: batchEvaluateJs would emit it as
@@ -2585,7 +2597,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         // Retried here because theme load can come before the car connection has any values.
         restoreDismissalsIfDue()
         refreshWarningCardTopAnchor()
-        val active = unacknowledgedBadgeWarnings().isNotEmpty()
+        val hasCanWarning = unacknowledgedBadgeWarnings().isNotEmpty()
+        val active = hasCanWarning || refuelInfoActive
+        // Only while something is up: a clear keeps the last label through its hold-off.
+        if (active) warningKind = RefuelReadyAlert.warningKind(hasCanWarning, refuelInfoActive)
 
         if (active) {
             cancelPendingWarningClear()
@@ -2613,7 +2628,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             warningClearRunnable = null
             // Re-check rather than trusting the decision made when this was queued: a warning
             // may have arrived, or been acknowledged, during the hold-off.
-            if (unacknowledgedBadgeWarnings().isEmpty()) {
+            if (unacknowledgedBadgeWarnings().isEmpty() && !refuelInfoActive) {
                 applyWarningState(false, "$reason+holdoff")
             }
         }
@@ -2733,8 +2748,11 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         // "false", which is truthy in JS and would pin the badge on — see the note beside
         // keysToSubscribe in the themes' main.js.
         val wv = webView
+        // warningKind first, so the label is already right when warningActive shows it. Themes
+        // without it ignore the key and keep their red WARN (additive, contract v1.0).
         val js =
-                "control('warningActive', $isWarningActive); control('warningDismissed', $isWarningDismissed);"
+                "control('warningKind', '$warningKind'); " +
+                        "control('warningActive', $isWarningActive); control('warningDismissed', $isWarningDismissed);"
         val loaded = wv != null && webViewsLoaded.getOrDefault(wv, false)
         ClusterPersistentEventLogger.log(
                 "cluster_warning_theme_push",
@@ -2949,6 +2967,28 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     /** Last alarm-list value traced, so the car re-emitting an unchanged list logs nothing. */
     @Volatile private var lastTracedAlarmList: String? = null
+    @Volatile private var lastAlarmListForRefuel: String? = null
+    /** The refuel INFO holds the warning state up (RefuelReadyAlert). Main thread. */
+    private var refuelInfoActive = false
+    /** What the theme's label shows: RefuelReadyAlert.KIND_WARN or KIND_INFO. */
+    private var warningKind = RefuelReadyAlert.KIND_WARN
+    private val refuelInfoExpired = Runnable { stopRefuelInfo("REFUEL_INFO_EXPIRED", immediate = false) }
+
+    private fun startRefuelInfo() {
+        refuelInfoActive = true
+        handler.removeCallbacks(refuelInfoExpired)
+        handler.postDelayed(refuelInfoExpired, RefuelReadyAlert.INFO_MS)
+        logClusterPerfEvent("refuel_ready_info", mapOf("action" to "show"))
+        recomputeWarningState("REFUEL_INFO")
+    }
+
+    private fun stopRefuelInfo(reason: String, immediate: Boolean) {
+        if (!refuelInfoActive) return
+        refuelInfoActive = false
+        handler.removeCallbacks(refuelInfoExpired)
+        logClusterPerfEvent("refuel_ready_info", mapOf("action" to "hide", "reason" to reason))
+        recomputeWarningState(reason, immediate)
+    }
 
     /**
      * The car's alarm list for a trace line. Live, not a first-read snapshot: the key is in
@@ -4125,6 +4165,11 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         ensureUi {
             refreshWarningCardTopAnchor()
             val showing = unacknowledgedBadgeWarnings()
+            if (showing.isEmpty() && refuelInfoActive) {
+                // BACK closes the refuel INFO at once, like the car's own popup.
+                stopRefuelInfo("BACK", immediate = true)
+                return@ensureUi
+            }
             if (showing.isEmpty()) {
                 Log.d(TAG, "dismissWarnings: nothing un-acknowledged to dismiss")
                 return@ensureUi
@@ -4219,8 +4264,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     externalDebugPage = loadedExternalDebugHtml
             )
 
+    // Fixed to false while card customization is parked (TbtHostCardSettings.read).
     private fun hostReplacesThemeTurnByTurn(): Boolean =
-            preferences.getBoolean(SharedPreferencesKeys.CLUSTER_TBT_HOST_REPLACES_THEME_CARD.key, false)
+            TbtHostCardSettings.read(preferences).hostReplacesThemeCard
 
     override fun turnByTurnHostJson(): String =
             TbtHostCardPolicy.hostStateJson(

@@ -1076,3 +1076,33 @@ speed-compiled; staged AA Service md5 2a057066; Minimalist loaded.
 Risk: if the car does restart the cooldown in some case we haven't seen, Impulse now hides a card the
 car still shows (the opposite error). Next: on the next multi-warning boot, check
 `dismiss_warning revealedByDismiss=true` lines against what the car showed, and `pressLagMs`.
+
+## Refuel-ready INFO — 2026-12-04
+
+Owner: the stock "ready to refuel" popup was hidden under Impulse themes. The fuel-door button
+adds `Msg_IP_Notification_Important_063` to `car.ipk_setting.alarm_his_info_list` (a history list;
+063 stays until the head unit restarts). Owner chose: trigger on 063 newly added, raise the normal
+warning state so the car's popup shows, label it white INFO / PRESS instead of red WARN.
+
+Files: `projectors/RefuelReadyAlert.kt` (new), `projectors/InstrumentProjector2.kt` (refuel info
+state, recompute, `warningKind` push/snapshot, BACK), `test/.../RefuelReadyAlertTest.kt` (new),
+Default 1.4.54 + Minimalist 1.0.16 sources and builds, `docs/architecture/refuel-ready-alert.md`,
+`themes-contract-v1.md` (new additive key `warningKind`).
+
+Commands: on the car, read-only `dumpsys car_service` diffs and `logcat -d`; builds in a throwaway
+worktree with only these hunks (`-x installCarPlayAgentDependencies` after manual `npm ci`);
+`npm run build` in both themes. Tests: refuel 5/5, warning policy 18/18; full suite has 14
+failures unrelated to this change (Windows `sh`, `ServiceManager` hash).
+
+Risks: another session is editing the warning-card BACK lockout in the same file
+(InstrumentProjector2); hunks are disjoint but review both together. 8 s INFO duration and the
+pass-through showing the refuel popup are unverified on the car. Second press in one trip shows
+nothing.
+
+Installed on the car 2026-12-04 18:41 (HAVAL_SEEK, push + `pm install -r -t`, AOT `speed`): APK
+built from v10 `91ba4278` + these changes only. Minimalist `app.html` 1.0.16 copied into
+`files/themes/minimalist/` (car `theme.xml` left at 1.0.15; backup `app.html.bak-1.0.15`). The running
+cluster page still holds the old Minimalist until it reloads (next head-unit start or a theme switch).
+
+Next steps: press the fuel-door button, confirm popup + white INFO + BACK; publish Minimalist 1.0.16 to
+the catalogue branch; commit these hunks to v10 when the owner says so.

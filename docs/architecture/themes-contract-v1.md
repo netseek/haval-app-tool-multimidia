@@ -213,6 +213,12 @@ These are additive. Existing themes that never subscribe or call the new method 
 | `aaClusterInDash` | boolean via `control()` | CLUSTER Surface under the theme WebView. Treat like `projectionMirrorInDash` for masks. Do **not** rewrite persisted `display`. |
 | `setAaClusterMapEnabled(boolean)` | — | Theme request to attach/tear down D3 CLUSTER Surface. MAIN stays on D0. |
 
+## Additive warning label kind (v1.0)
+
+| Key | Type | Meaning |
+|---|---|---|
+| `warningKind` | `"warn"` \| `"info"` (via `control()`) | What the warning label should say while `warningActive` is true (added 2026-12-04). `"info"` = a notice the host raised through the warning mechanism, today only the fuel door being ready (`docs/architecture/refuel-ready-alert.md`); the car's popup shows through exactly as for a warning. Pushed just before `warningActive` and in the page-load snapshot. Default 1.4.54 and Minimalist 1.0.16 render a white `INFO` / `PRESS` label for it. Absent from older hosts and ignored by older themes, which keep the red `WARN`: additive, no contract version change. |
+
 ## Additive CarPlay CLUSTER keys (v1.0)
 
 The CarPlay twins of the Android Auto keys above (added 2026-11-22). They are additive: themes that never subscribe or call the method keep working, so no contract `v2.0`. Same request flow as Android Auto: ask on `session=active`, the host answers with the `InDash` flag once the map draws.

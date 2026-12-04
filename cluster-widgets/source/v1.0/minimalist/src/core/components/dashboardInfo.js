@@ -53,7 +53,7 @@ export function createDashboardInfo() {
     const cardTitle = div({ className: 'dashboard-card-title' });
     const updateCardTitle = () => {
         if (getState('warningActive')) {
-            cardTitle.textContent = 'Alerta';
+            cardTitle.textContent = getState('warningKind') === 'info' ? 'Informação' : 'Alerta';
             cardTitle.style.display = 'flex';
             return;
         }
@@ -413,6 +413,15 @@ export function createDashboardInfo() {
         runWarnPhase(false);
     };
     if (getState('warningActive')) startWarnCycle();
+    // The host sends warningKind 'info' for notices such as the fuel door being ready:
+    // same label and BACK behaviour, but white and reading INFO instead of the red WARN.
+    const applyWarnKind = () => {
+        const info = getState('warningKind') === 'info';
+        warningLabel.classList.toggle('info', info);
+        warnText.textContent = info ? 'INFO' : 'WARN';
+        updateCardTitle();
+    };
+    applyWarnKind();
 
     // Alert Indicators Wrapper
     const alertIndicatorsContainer = div({ className: 'alert-indicators-container' });
@@ -604,6 +613,7 @@ export function createDashboardInfo() {
                 `[warn-diag] WARN label redraw active=${!!val} display=${warningLabel.style.display} t=${Date.now()}`
             );
         }),
+        subscribe('warningKind', applyWarnKind),
         subscribe('bsdLeft', val => bsdLeftIndicator.style.display = val ? 'block' : 'none'),
         subscribe('bsdRight', val => bsdRightIndicator.style.display = val ? 'block' : 'none'),
         subscribe('tripAnalysisActive', val => tripAnalysisIndicator.style.display = val ? 'flex' : 'none'),

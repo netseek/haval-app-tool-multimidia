@@ -79,6 +79,8 @@ var stateManager = new StateManager({
     enableRevisionWarning: false,
     enableOdometer: false,
     warningActive: false,
+    // 'warn' (red WARN) or 'info' (white INFO, e.g. fuel door ready). Host-owned, additive.
+    warningKind: 'warn',
     bsdLeft: false,
     bsdRight: false,
     tripAnalysisActive: false,

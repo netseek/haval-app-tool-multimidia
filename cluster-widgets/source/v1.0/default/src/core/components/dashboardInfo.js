@@ -338,6 +338,14 @@ export function createDashboardInfo() {
     };
     const startWarnCycle = () => { stopWarnCycle(); runWarnPhase(false); };
     if (getState('warningActive')) startWarnCycle();
+    // The host sends warningKind 'info' for notices such as the fuel door being ready:
+    // same label and BACK behaviour, but white and reading INFO instead of the red WARN.
+    const applyWarnKind = () => {
+        const info = getState('warningKind') === 'info';
+        warningLabel.classList.toggle('info', info);
+        warnText.textContent = info ? 'INFO' : 'WARN';
+    };
+    applyWarnKind();
 
     // Alert Indicators Wrapper
     const alertIndicatorsContainer = div({ className: 'alert-indicators-container' });
@@ -501,6 +509,7 @@ export function createDashboardInfo() {
             warningLabel.style.display = isWarnActive ? 'block' : 'none';
             if (isWarnActive) startWarnCycle(); else stopWarnCycle();
         }),
+        subscribe('warningKind', applyWarnKind),
         subscribe('bsdLeft', val => bsdLeftIndicator.style.display = val ? 'block' : 'none'),
         subscribe('bsdRight', val => bsdRightIndicator.style.display = val ? 'block' : 'none'),
         subscribe('tripAnalysisActive', val => tripAnalysisIndicator.style.display = val ? 'flex' : 'none'),
