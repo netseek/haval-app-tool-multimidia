@@ -1142,19 +1142,11 @@ fun TelasTab() {
                             .padding(16.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // The theme decides who draws the turn-by-turn card (Personalizar below).
-                        val activeThemeFolder = remember(selectedTheme) {
-                            prefs.getString(SharedPreferencesKeys.ACTIVE_CUSTOM_THEME.key, "") ?: ""
-                        }
-                        val activeTurnByTurn = remember(activeThemeFolder) {
-                            val themeManager = ThemeManager.getInstance(context)
-                            if (activeThemeFolder.isBlank() || activeThemeFolder.equals("Default", ignoreCase = true)) {
-                                themeManager.getEmbeddedDefaultTheme().turnByTurn
-                            } else {
-                                themeManager.getThemeMetadata(activeThemeFolder)?.turnByTurn
-                            }
-                        }
-                        var showTbtCustomize by remember { mutableStateOf(false) }
+                        // TODO(owner, 2026-12-04): turn-by-turn card customization (position, size,
+                        // style, theme override) is parked: the Personalizar popup
+                        // (TbtCardCustomizeDialog) did not visibly change the card on the car. Until
+                        // it is reworked the card uses the fixed glass + frost defaults
+                        // (TbtHostCardSettings.read). See docs/architecture/tbt-host-card.md §12.
                         // Navigation on the cluster (owner, 2026-11-30): the theme's turn-by-turn and
                         // the map on D3, together. The radar and the HUD are unaffected.
                         var showClusterNavigation by remember {
@@ -1186,39 +1178,12 @@ fun TelasTab() {
                                     fontSize = 12.sp
                                 )
                             }
-                            // Personalizar (owner, 2026-12-04): the turn-by-turn card's popup, with a
-                            // live preview over a map. It replaces the inline section below the cards.
-                            if (showClusterNavigation) {
-                                Row(
-                                    modifier = Modifier
-                                        .padding(start = 12.dp)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(ImpTokens.Accent)
-                                        .clickable(enabled = allClusterFunctionsEnabled) { showTbtCustomize = true }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(Icons.Default.Tune, contentDescription = null, tint = ImpTokens.OnAccent, modifier = Modifier.size(18.dp))
-                                    Text("Personalizar", color = ImpTokens.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
                             Switch(
                                 checked = showClusterNavigation,
                                 enabled = allClusterFunctionsEnabled,
                                 onCheckedChange = null,
                                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = ImpTokens.Accent),
                                 modifier = Modifier.padding(start = 16.dp)
-                            )
-                        }
-                        if (showTbtCustomize) {
-                            br.com.redesurftank.havalshisuku.ui.components.TbtCardCustomizeDialog(
-                                prefs = prefs,
-                                themeTurnByTurn = activeTurnByTurn,
-                                isLegacySport = activeThemeFolder.equals("SportRed", ignoreCase = true) ||
-                                    activeThemeFolder.equals("SportRedLite", ignoreCase = true),
-                                enabled = allClusterFunctionsEnabled,
-                                onDismiss = { showTbtCustomize = false }
                             )
                         }
                         HorizontalDivider(color = ImpTokens.Container)
@@ -1467,9 +1432,6 @@ fun TelasTab() {
                     Spacer(Modifier.height(16.dp))
                     HorizontalDivider(color = ImpTokens.TrackOff)
                     Spacer(Modifier.height(16.dp))
-
-                // The turn-by-turn card's settings moved into Personalizar, on the
-                // "Mostrar mapa no cluster durante navegação" row (owner, 2026-12-04).
 
                 // Odômetro e Aviso de Revisão
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

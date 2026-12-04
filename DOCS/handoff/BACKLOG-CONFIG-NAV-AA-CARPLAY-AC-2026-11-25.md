@@ -244,3 +244,8 @@ precisa dizer isso.
 - Renders: DOCS/handoff/bar-renders/ui/telas_1_rows.png, telas_2_tbt_customize.png (androidTest TbtCustomizeRenderTest).
 - Validation: isolated worktree, assembleDebug + assembleDebugAndroidTest passed, emulator renders checked. Not tested on the car.
 - Follow-up the same day (owner): "Padrão do tema" is removed (Topo is the default, a stored "theme" reads as Topo), and the card is configured apart from the theme. ApexGT's card moves from y=130 to 80, like the others. New switch in the popup, "Permitir que o tema use o próprio card" (on by default; pref CLUSTER_TBT_HOST_REPLACES_THEME_CARD, stored inverted). Off: the Impulse card is injected into themes that draw their own, and those themes read the directions as inactive, so they hide theirs. The controls are editable whatever the active theme. Contract and bridge are unchanged. Details: docs/architecture/tbt-host-card.md §11.
+
+## TODO — TBT card customization parked (2026-12-04, owner)
+
+- On the car the Personalizar choices (size, style, etc.) barely changed the card. The button is removed. The card is pinned to the defaults: Topo, 100 %, dark glass 70 % with the frost grain, the native frost over the maps, and themes keep their own card. Stored values are ignored, not deleted.
+- To do later: find out why the values didn't reach or show on the car, rework the popup, and bring the button back. Code is kept (TbtCardCustomizeDialog, TbtHostCardSettings.readCustomized). See docs/architecture/tbt-host-card.md §12.

@@ -68,6 +68,9 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
+ * TODO(owner, 2026-12-04): not shown anywhere for now. The Personalizar button is removed and the
+ * card uses fixed defaults (TbtHostCardSettings.read); kept for the future rework.
+ *
  * Telas > "Mostrar mapa no cluster durante navegação" > Personalizar (owner, 2026-12-04): the
  * cluster's turn-by-turn card (docs/architecture/tbt-host-card.md). Its on/off is the
  * CLUSTER_SHOW_NAVIGATION switch; position, size and style here apply to Impulse's own card and

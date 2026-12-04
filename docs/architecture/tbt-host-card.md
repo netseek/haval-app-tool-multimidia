@@ -347,3 +347,19 @@ theme to override the card with their own (default true)".
   list.
 - No new bridge method, telemetry key or manifest attribute: contract v1.0 and bridge 1.0.3 are
   unchanged.
+
+## 12. Customization parked — TODO (2026-12-04)
+
+Owner, after trying it on the car: "this config is not working.. I change the values and it doesnt
+change much on the car (neither size, color etc)". The Personalizar button is removed from Telas.
+The card always uses the defaults: Topo (960, 80), 100 %, `glass` at 70 % with the frost grain
+(§6.1) and the native frost over the projection maps (§10). Themes keep their own card
+(`hostReplacesThemeCard = false`).
+
+- `TbtHostCardSettings.read` returns those defaults (only the navigation switch is read). Values
+  stored while the popup existed are ignored, not deleted. `readCustomized` keeps the old reader.
+- `TbtCardCustomizeDialog`, the `CLUSTER_TBT_*` keys and §11's owner logic stay in the code for
+  the rework.
+- TODO: find out why the choices didn't show on the car (configure() not reaching the cluster
+  page, the frost/theme CSS overriding the host styles, or the card being redrawn by a theme), then
+  bring back the button (return `readCustomized` from `read`).
