@@ -907,3 +907,14 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
 - Commands: assembleDebug + assembleDebugAndroidTest + testDebugUnitTest --tests *ServiceChoiceTest* (isolated worktree, -x installCarPlayAgentDependencies, because npm ci fails offline; node_modules copied from the main checkout); emulator hudtest renders.
 - Risks: not tested on the car. Animated previews use infinite transitions, but only while the popup is open.
 - Next: the bottom-bar session hoists the dialog for its "Configurar barra" link. Details in DOCS/handoff/BACKLOG-CONFIG-NAV-AA-CARPLAY-AC-2026-11-25.md.
+
+### Update 2026-12-04 12:40 — BACK on a revealed card: car does NOT restart its cooldown (evidence, no code)
+- Boot 12:31: Impulse cards seat belt (top) + tirepress; car list 001+007. BACK 12:31:25.9 (handled +0.44 s, main busy in
+  getStackList) dismissed belt; BACK 12:31:27.5 ignored by Impulse (tirepress top 1.51 s < 2970) but the car cleared its
+  second popup -> owner saw car clear, Impulse WARN left. Same shape as 2026-12-03 23:41. Only 2 BACKs reached Impulse
+  (listener at 19.1 s; prestart trace saw no key lines).
+- Root: `ClusterWarningPolicy.dismissLockoutOnsetMs` = max(keyOnset, cardTopSince), added in d1908502 (Sep 16, no measurement)
+  for "door closes by itself, buried belt revealed". Proposed (awaiting owner OK): revealed-by-BACK -> key onset only;
+  revealed by the top card clearing itself -> keep re-arm; measure against the press time (cluster_input_key) not handling time.
+- Install of c00c58cf: still not on the car. Retry at ~12:35 failed (`device offline`, car likely switched off). Reboot cleared
+  the vmdl tmp dirs; /data/local/tmp/impulse.apk (176 MB, 07:44, owner unknown) still there.
