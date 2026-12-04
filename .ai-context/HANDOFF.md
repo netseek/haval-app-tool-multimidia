@@ -941,3 +941,17 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   min of the set, so saved prefs keep working; card ids never reach the theme); and when the door key rises 0->active while
   that card is dismissed, re-open the card (only the door key: the belt lamp blinks ~1 Hz and must not reopen it).
   This supersedes the "belt re-armed by door" candidate in the 12:45 note (re-show is right, a separate card is not).
+
+### Update 2026-12-04 13:05 — door + belt one card (implemented)
+- `ClusterWarningPolicy.warningCardGroups`: `car.ipk_light.door_warning` joined the belt group (card id stays
+  `car.basic.seat_belt_warning`). New `reopensDismissedCard(key, prev, new)`: only the door going inactive->active.
+- `InstrumentProjector2` telemetry handler: reads the previous value before `trackWarningOnset`; a door opening while the card
+  is dismissed un-dismisses it, persists, logs durable `cluster_warning_card_reopened` (warningCard, key, value), and runs
+  `cardsToRearm` as for a newly rising card.
+- Tests: ClusterWarningPolicyTest 18/18 (new doorAndBeltAreOneCard, onlyADoorOpeningReopensTheDismissedCard; the re-arm
+  tests use the oil card as the preempting card now). Build green.
+- Car checks: belt+door showing -> one BACK (>= 2.97 s from door opening) clears both; close door -> belt-only card stays;
+  belt dismissed + door opens -> card back (one `cluster_warning_card_reopened`), one BACK clears it; door closes while
+  dismissed -> nothing comes back.
+- Behaviour change to watch: a door opening over a STANDING (not dismissed) belt card no longer re-arms other dismissed cards
+  (it is no longer a "new card"); only a reopen or a newly standing card does.

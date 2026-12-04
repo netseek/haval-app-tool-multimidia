@@ -73,12 +73,19 @@ internal object ClusterWarningPolicy {
      * card rather than needing a press per CAN key.
      *
      * A key not listed here is its own card.
+     *
+     * Door and belt are one card on the car (owner test 2026-12-04 12:42): both show in the
+     * same badge, one BACK closes both, closing the door leaves it a belt-only card, and with
+     * the belt dismissed an opening door brings back door+belt as one badge. As two cards they
+     * stacked and needed a press (and a lockout) each. The card id stays the belt key (the
+     * smallest in the set), so saved acknowledgements keep matching.
      */
     private val warningCardGroups: List<Set<String>> =
             listOf(
                     setOf(
                             CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value,
-                            CarConstants.CAR_IPK_LIGHT_SEAT_BELT_WARNING_INDICATOR.value
+                            CarConstants.CAR_IPK_LIGHT_SEAT_BELT_WARNING_INDICATOR.value,
+                            CarConstants.CAR_IPK_LIGHT_DOOR_WARNING.value
                     ),
                     setOf(
                             CarConstants.CAR_BASIC_TPMS_WARNING.value,
@@ -108,6 +115,22 @@ internal object ClusterWarningPolicy {
      * fault, undoing the driver's dismissal seconds after they made it.
      */
     fun cardIdFor(key: String): String = cardKeysFor(key).minOrNull() ?: key
+
+    /**
+     * Keys whose own rise reopens their card even while the card's condition already stands.
+     *
+     * A door opening re-shows the dismissed door+belt card on the car (2026-12-04), although
+     * the belt behind it never cleared. Only the door: the belt lamp blinks ~1 Hz while driving
+     * and the belt vector repaints its seats, and neither is a new warning.
+     */
+    private val keysThatReopenTheirCard: Set<String> =
+            setOf(CarConstants.CAR_IPK_LIGHT_DOOR_WARNING.value)
+
+    /** True when [key] going from [previousValue] to [newValue] reopens its dismissed card. */
+    fun reopensDismissedCard(key: String, previousValue: String?, newValue: String?): Boolean =
+            key in keysThatReopenTheirCard &&
+                    !isWarningValueActive(previousValue) &&
+                    isWarningValueActive(newValue)
 
     /**
      * Acknowledged cards to re-arm because [raisedCard] has just come up over them.

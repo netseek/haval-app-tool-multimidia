@@ -1971,8 +1971,29 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             )
                         }
                     }
+                    val previousValue = currentWarningValue(key)
                     trackWarningOnset(key, currentValue)
                     val cardStanding = isCardConditionStanding(cardId)
+
+                    // A door opening reopens the door+belt card the driver closed, as the car
+                    // does, even though the belt behind it still stands.
+                    // See ClusterWarningPolicy.reopensDismissedCard.
+                    val reopened =
+                            cardId in dismissedCards &&
+                                    ClusterWarningPolicy.reopensDismissedCard(
+                                            key,
+                                            previousValue,
+                                            currentValue
+                                    )
+                    if (reopened) {
+                        dismissedCards.remove(cardId)
+                        dismissedCardSnapshots.remove(cardId)
+                        persistDismissals()
+                        logClusterPerfEvent(
+                                "warning_card_reopened",
+                                mapOf("warningCard" to cardId, "key" to key, "value" to currentValue)
+                        )
+                    }
 
                     // An acknowledgement lapses only when the condition behind the card
                     // actually goes away — not when the car rewrites the value while it
@@ -1990,7 +2011,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     // A different card newly rising is another matter: the car brings the
                     // standing cards it preempted back once it closes. See
                     // ClusterWarningPolicy.cardsToRearm.
-                    if (!cardWasStanding && cardStanding) {
+                    if ((!cardWasStanding && cardStanding) || reopened) {
                         val rearmed =
                                 ClusterWarningPolicy.cardsToRearm(
                                         cardId,

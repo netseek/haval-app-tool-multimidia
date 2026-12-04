@@ -114,17 +114,40 @@ class ClusterWarningPolicyTest {
                 ClusterWarningPolicy.cardIdFor(tirepress),
                 ClusterWarningPolicy.cardIdFor(CarConstants.CAR_IPK_LIGHT_TPMS_WARNING.value)
         )
-        assertEquals(setOf(door), ClusterWarningPolicy.cardKeysFor(door))
+        val fuelLow = CarConstants.CAR_IPK_LIGHT_FUEL_LOW.value
+        assertEquals(setOf(fuelLow), ClusterWarningPolicy.cardKeysFor(fuelLow))
+    }
+
+    @Test
+    fun doorAndBeltAreOneCard() {
+        // 2026-12-04 12:42: door and belt share one badge on the car; one BACK closes both.
+        assertEquals(ClusterWarningPolicy.cardIdFor(belt), ClusterWarningPolicy.cardIdFor(door))
+        assertTrue(door in ClusterWarningPolicy.cardKeysFor(belt))
+        // The id stays the belt key, so acknowledgements saved before the merge still match.
+        assertEquals(belt, ClusterWarningPolicy.cardIdFor(door))
+    }
+
+    @Test
+    fun onlyADoorOpeningReopensTheDismissedCard() {
+        assertTrue(ClusterWarningPolicy.reopensDismissedCard(door, "0", "1"))
+        assertTrue(ClusterWarningPolicy.reopensDismissedCard(door, null, "1"))
+        // The door re-emitting while open, or closing, is not a new opening.
+        assertFalse(ClusterWarningPolicy.reopensDismissedCard(door, "1", "1"))
+        assertFalse(ClusterWarningPolicy.reopensDismissedCard(door, "1", "0"))
+        // The belt lamp blinks and the belt vector repaints its seats: neither reopens it.
+        val beltLamp = CarConstants.CAR_IPK_LIGHT_SEAT_BELT_WARNING_INDICATOR.value
+        assertFalse(ClusterWarningPolicy.reopensDismissedCard(beltLamp, "0", "1"))
+        assertFalse(ClusterWarningPolicy.reopensDismissedCard(belt, "{0,0,0,0,0}", "{1,0,0,0,0}"))
+        assertFalse(ClusterWarningPolicy.reopensDismissedCard(belt, "{1,0,0,0,0}", "{1,1,1,1,1}"))
     }
 
     @Test
     fun aNewCardRearmsStandingCardsItPreempts() {
-        // 2026-09-13 19:39–19:43: belt card closed with BACK, door opened over it, and the
-        // belt card was back on the cluster when the door closed.
         val beltCard = ClusterWarningPolicy.cardIdFor(belt)
+        val oilCard = ClusterWarningPolicy.cardIdFor(CarConstants.CAR_BASIC_OIL_LOW_WARNING.value)
         assertEquals(
                 setOf(beltCard),
-                ClusterWarningPolicy.cardsToRearm(door, setOf(beltCard)) { true }
+                ClusterWarningPolicy.cardsToRearm(oilCard, setOf(beltCard)) { true }
         )
     }
 
@@ -151,10 +174,11 @@ class ClusterWarningPolicyTest {
                 emptySet<String>(),
                 ClusterWarningPolicy.cardsToRearm(beltCard, setOf(tyreCard)) { true }
         )
-        // The belt card is still re-armed when a door preempts it (2026-09-13).
+        // The belt card is still re-armed when another card preempts it.
+        val oilCard = ClusterWarningPolicy.cardIdFor(CarConstants.CAR_BASIC_OIL_LOW_WARNING.value)
         assertEquals(
                 setOf(beltCard),
-                ClusterWarningPolicy.cardsToRearm(door, setOf(beltCard, tyreCard)) { true }
+                ClusterWarningPolicy.cardsToRearm(oilCard, setOf(beltCard, tyreCard)) { true }
         )
     }
 
