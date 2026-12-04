@@ -867,7 +867,7 @@ fun BasicSettingsTab() {
                 )
         }
         var showSwipeUpAppPicker by remember { mutableStateOf(false) }
-        var showBottomBarConfig by remember { mutableStateOf(false) }
+        var showBottomBarConfig by remember { mutableStateOf(br.com.redesurftank.havalshisuku.ui.navigation.PendingSettingsRequest.consumeBottomBarConfig()) }
         var showStartPicker by remember { mutableStateOf(false) }
         var showEndPicker by remember { mutableStateOf(false) }
         var enableSpeedAdjustment by remember {
@@ -2360,57 +2360,6 @@ fun BasicSettingsTab() {
                                                                         enabled = enablePersistentBottomBar
                                                                 )
                                                         }
-                                                        if (showBottomBarConfig && enablePersistentBottomBar) {
-                                                                BottomBarConfigDialog(
-                                                                        version = bottomBarVersion,
-                                                                        size = bottomBarSize,
-                                                                        autoHide = autoHideEnabled,
-                                                                        hideNavPane = hideLeftNavPane,
-                                                                        swipeUpAction = swipeUpAction,
-                                                                        swipeUpPackage = swipeUpPackage,
-                                                                        onVersionChange = { key ->
-                                                                                bottomBarVersion = key
-                                                                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_VERSION.key, key).apply()
-                                                                                BottomBarState.barVersion = key
-                                                                        },
-                                                                        onSizeChange = { key ->
-                                                                                bottomBarSize = key
-                                                                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_SIZE.key, key).apply()
-                                                                                BottomBarState.barSize = key
-                                                                        },
-                                                                        onAutoHideChange = {
-                                                                                autoHideEnabled = it
-                                                                                prefs.edit().putBoolean(SharedPreferencesKeys.BOTTOM_BAR_AUTO_HIDE.key, it).apply()
-                                                                                BottomBarState.autoHideEnabled = it
-                                                                        },
-                                                                        onHideNavPaneChange = {
-                                                                                hideLeftNavPane = it
-                                                                                prefs.edit().putBoolean(SharedPreferencesKeys.HIDE_LEFT_NAV_PANE.key, it).apply()
-                                                                                BottomBarState.leftNavPaneHidden = it
-                                                                                applyLeftNavPaneVisibility(it)
-                                                                        },
-                                                                        onSwipeUpChange = { option ->
-                                                                                swipeUpAction = option.key
-                                                                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_SWIPE_UP_ACTION.key, option.key).apply()
-                                                                                BottomBarState.swipeUpAction = option.key
-                                                                                if (option == BottomBarState.SwipeUpAction.CUSTOM_APP) {
-                                                                                        showSwipeUpAppPicker = true
-                                                                                }
-                                                                        },
-                                                                        onDismiss = { showBottomBarConfig = false }
-                                                                )
-                                                        }
-                                                        if (showSwipeUpAppPicker) {
-                                                                AppPickerDialog(
-                                                                        onDismiss = { showSwipeUpAppPicker = false },
-                                                                        onAppSelected = { app ->
-                                                                                swipeUpPackage = app.packageName
-                                                                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_SWIPE_UP_PACKAGE.key, app.packageName).apply()
-                                                                                BottomBarState.swipeUpPackage = app.packageName
-                                                                                showSwipeUpAppPicker = false
-                                                                        }
-                                                                )
-                                                        }
                                                 }
                         ),
                         // "Abrir Impulse Drive na projeção do cluster" virou "Iniciar serviço na
@@ -3336,6 +3285,60 @@ fun BasicSettingsTab() {
         settingsList.addAll(performanceSettingItems(prefs))
 
         GroupedSettingsLayout(items = settingsList)
+
+        // Bar config dialogs live outside the LazyColumn row, so they also open while the
+        // "Barra inferior" row is scrolled away, e.g. from the bar's override popup link.
+        if (showBottomBarConfig && enablePersistentBottomBar) {
+                BottomBarConfigDialog(
+                        version = bottomBarVersion,
+                        size = bottomBarSize,
+                        autoHide = autoHideEnabled,
+                        hideNavPane = hideLeftNavPane,
+                        swipeUpAction = swipeUpAction,
+                        swipeUpPackage = swipeUpPackage,
+                        onVersionChange = { key ->
+                                bottomBarVersion = key
+                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_VERSION.key, key).apply()
+                                BottomBarState.barVersion = key
+                        },
+                        onSizeChange = { key ->
+                                bottomBarSize = key
+                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_SIZE.key, key).apply()
+                                BottomBarState.barSize = key
+                        },
+                        onAutoHideChange = {
+                                autoHideEnabled = it
+                                prefs.edit().putBoolean(SharedPreferencesKeys.BOTTOM_BAR_AUTO_HIDE.key, it).apply()
+                                BottomBarState.autoHideEnabled = it
+                        },
+                        onHideNavPaneChange = {
+                                hideLeftNavPane = it
+                                prefs.edit().putBoolean(SharedPreferencesKeys.HIDE_LEFT_NAV_PANE.key, it).apply()
+                                BottomBarState.leftNavPaneHidden = it
+                                applyLeftNavPaneVisibility(it)
+                        },
+                        onSwipeUpChange = { option ->
+                                swipeUpAction = option.key
+                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_SWIPE_UP_ACTION.key, option.key).apply()
+                                BottomBarState.swipeUpAction = option.key
+                                if (option == BottomBarState.SwipeUpAction.CUSTOM_APP) {
+                                        showSwipeUpAppPicker = true
+                                }
+                        },
+                        onDismiss = { showBottomBarConfig = false }
+                )
+        }
+        if (showSwipeUpAppPicker) {
+                AppPickerDialog(
+                        onDismiss = { showSwipeUpAppPicker = false },
+                        onAppSelected = { app ->
+                                swipeUpPackage = app.packageName
+                                prefs.edit().putString(SharedPreferencesKeys.BOTTOM_BAR_SWIPE_UP_PACKAGE.key, app.packageName).apply()
+                                BottomBarState.swipeUpPackage = app.packageName
+                                showSwipeUpAppPicker = false
+                        }
+                )
+        }
 
         if (showStartPicker) {
                 LaunchedEffect(Unit) {

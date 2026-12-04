@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,6 +104,20 @@ internal val DockAccentBlue = Color(0xFF2196F3)
 /** Standard tile motion duration for appear / indicator transitions. */
 internal const val DOCK_ANIM_MS = 200
 
+/**
+ * Dock nav glyphs (owner, 2026-12-04: "increase the apps, phone, wheel and home icons"), before
+ * [V2Metrics.iconScale]; they were 28 / 30 / 24. The phone glyph grows inside ic_phone_link itself.
+ */
+internal const val DOCK_APPS_ICON_DP = 32f
+internal const val DOCK_WHEEL_ICON_DP = 34f
+internal const val DOCK_HOME_ICON_DP = 28f
+
+/**
+ * The override (overscan) button sits this much further right than the original layout, both bar
+ * sizes (owner, 2026-12-04); the gap before it grows by the same amount so the temperature stays.
+ */
+internal const val OVERRIDE_RIGHT_SHIFT_DP = 40f
+
 /** Minimum start margin of the v2 content when the left navigation pane is hidden. */
 internal val DOCK_MIN_EDGE_PAD = 16.dp
 
@@ -110,7 +126,8 @@ internal val DOCK_MIN_EDGE_PAD = 16.dp
 /**
  * Fixed width (dp) of each side cluster. Left: Enviar/Trazer tiles (2 x 52 + 4) + gap ([V2_LEFT_TILES_GAP_DP])
  * + driver temp (172) + 24 + seat (44). Right: seat (44) + 24 + passenger temp (172) + 12 +
- * override (44) + 82 trailing. Both are the same width so the dock is exactly centred.
+ * override (44) + 82 trailing, of which [OVERRIDE_RIGHT_SHIFT_DP] moved into the gap before the
+ * override. Both are the same width so the dock is exactly centred.
  */
 internal const val V2_SIDE_CLUSTER_WIDTH_DP = 378f
 
@@ -138,8 +155,8 @@ internal data class V2Metrics(
         val fanSlot: Float = V2_FAN_SLOT_WIDTH_DP,
         val leftTilesGap: Float = V2_LEFT_TILES_GAP_DP,
         val seatGap: Float = 24f,
-        val overrideGap: Float = 12f,
-        val trailing: Float = 82f,
+        val overrideGap: Float = 12f + OVERRIDE_RIGHT_SHIFT_DP,
+        val trailing: Float = 82f - OVERRIDE_RIGHT_SHIFT_DP,
         /** Dock: touch tile of an app, and the space between tiles. */
         val appTile: Float = 50f,
         // 12 (was 10) is the narrowest gap of the standard bar; [normalV2Metrics] widens it when the
@@ -289,7 +306,8 @@ internal fun largeV2Metrics(
         val leftTilesGap = mix(n.leftTilesGap, full.leftTilesGap)
         val seatGap = mix(n.seatGap, full.seatGap)
         val seatWidth = mix(n.seatWidth, full.seatWidth)
-        val overrideGap = mix(n.overrideGap, full.overrideGap)
+        // Blended from the unshifted gap; [OVERRIDE_RIGHT_SHIFT_DP] is added once, below.
+        val overrideGap = mix(n.overrideGap - OVERRIDE_RIGHT_SHIFT_DP, full.overrideGap)
         val chevron = mix(n.tempChevronWidth, full.tempChevronWidth)
         val tempWidth = mix(n.tempWidth, full.tempWidth)
         // Temperature and seat move inwards by this much (wider gap after Enviar/Trazer on the left,
@@ -299,14 +317,14 @@ internal fun largeV2Metrics(
         // the same distance from their edge.
         val inward = inwardDp
         val sideCluster = 108f + leftTilesGap + inward + tempWidth + seatGap + seatWidth
-        val trailing = 108f + leftTilesGap - overrideGap - 44f
+        val trailing = 108f + leftTilesGap - overrideGap - 44f - OVERRIDE_RIGHT_SHIFT_DP
         val tileCap = mix(n.appTile, LARGE_APP_TILE_CAP_AT_90_DP)
         val base = V2Metrics(
                 sideCluster = sideCluster,
                 fanSlot = mix(n.fanSlot, full.fanSlot),
                 leftTilesGap = leftTilesGap + inward,
                 seatGap = seatGap,
-                overrideGap = overrideGap + inward,
+                overrideGap = overrideGap + inward + OVERRIDE_RIGHT_SHIFT_DP,
                 trailing = trailing,
                 appTile = mix(n.appTile, LARGE_APP_TILES.last()),
                 gap = mix(n.gap, full.gap) + LARGE_DOCK_GAP_EXTRA_DP,
@@ -1021,8 +1039,9 @@ private const val SYMBOL_DROP =
         "M0 -6.6 C3.2 -2.2 4.8 0 4.8 2.6 A4.8 4.8 0 0 1 -4.8 2.6 C-4.8 0 -3.2 -2.2 0 -6.6 Z"
 
 /**
- * Steering wheel for the vehicle-modes button. The wheel is the fixed identity of the button; a
- * small badge in the top-right corner tells the current drive mode (none for Normal). The wheel
+ * Material "tune" icon for the vehicle-modes button (was a hand-drawn steering wheel). The icon is
+ * the fixed identity of the button; a
+ * small badge in the top-right corner tells the current drive mode (none for Normal). The icon
  * eases towards the lower-left while a badge is present so the pair stays visually balanced, and
  * the badge pops in/out when the mode changes.
  */
@@ -1041,38 +1060,25 @@ internal fun DriveModeWheelIcon(
         )
         Box(
                 modifier = modifier
-                        .size(30.dp * sizeScale)
+                        .size(DOCK_WHEEL_ICON_DP.dp * sizeScale)
                         .semantics { this.contentDescription = driveModeDescription(driveMode) }
         ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                        val u = size.minDimension / 64f
-                        val p = shift.value
-                        val cx = (32f - 2.5f * p) * u
-                        val cy = (32f + 2.5f * p) * u
-                        val scale = (1f - 0.08f * p)
-                        val r = 24f * u * scale
-                        val strokeW = 4.4f * u * scale
-                        val c = Offset(cx, cy)
-                        drawCircle(tint, radius = r, center = c, style = Stroke(width = strokeW))
-                        val spokes = Path().apply {
-                                moveTo(cx - 24.5f * u * scale, cy - 1.5f * u * scale)
-                                quadraticTo(cx - 12.5f * u * scale, cy - 4.5f * u * scale, cx - 6.2f * u * scale, cy - 0.6f * u * scale)
-                                moveTo(cx + 24.5f * u * scale, cy - 1.5f * u * scale)
-                                quadraticTo(cx + 12.5f * u * scale, cy - 4.5f * u * scale, cx + 6.2f * u * scale, cy - 0.6f * u * scale)
-                                moveTo(cx, cy + 7f * u * scale)
-                                lineTo(cx, cy + 24.5f * u * scale)
-                        }
-                        drawPath(spokes, tint, style = Stroke(width = strokeW, cap = StrokeCap.Round))
-                        drawCircle(tint, radius = 7f * u * scale, center = c)
-                        // 12 o'clock marker.
-                        drawLine(
-                                DockAccentBlue,
-                                Offset(cx, cy - r - strokeW * 0.45f),
-                                Offset(cx, cy - r + strokeW * 0.45f),
-                                strokeWidth = strokeW,
-                                cap = StrokeCap.Round
-                        )
-                }
+                // Material "tune" (owner pick, 2026-12-04), replacing the hand-drawn wheel.
+                Icon(
+                        imageVector = Icons.Filled.Tune,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                        val p = shift.value
+                                        val u = size.minDimension / 64f
+                                        translationX = -2.5f * p * u
+                                        translationY = 2.5f * p * u
+                                        scaleX = 1f - 0.08f * p
+                                        scaleY = 1f - 0.08f * p
+                                }
+                )
                 AnimatedContent(
                         targetState = badge,
                         transitionSpec = {

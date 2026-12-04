@@ -189,4 +189,18 @@ class BottomBarV2LayoutBudgetTest {
             assertEquals(108f + m.leftTilesGap, m.trailing + 44f + m.overrideGap, 0.01f)
         }
     }
+    @Test
+    fun override_movesFurtherRightOnBothBarsWithoutMovingThePassengerTemperature() {
+        assertEquals(82f - OVERRIDE_RIGHT_SHIFT_DP, V2Metrics.NORMAL.trailing, 0f)
+        assertEquals(12f + OVERRIDE_RIGHT_SHIFT_DP, V2Metrics.NORMAL.overrideGap, 0f)
+        val large = largeV2Metrics(contentWidthWithPane, 6, true, false, 70)
+        // Blended unshifted trailing at 70dp is 76; the shift comes off it once.
+        assertEquals(76f - OVERRIDE_RIGHT_SHIFT_DP, large.trailing, 0f)
+    }
+
+    @Test
+    fun overscanLabel_showsWhatTheTallerBarApplies() {
+        assertEquals("Overscan: 20 dp", overscanLabel(20, 60))
+        assertEquals("Overscan: 20 dp (+10 da barra = 30 dp)", overscanLabel(20, 70))
+    }
 }

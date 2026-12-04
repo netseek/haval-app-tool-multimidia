@@ -795,7 +795,7 @@ internal fun HomeButton(
                         }
         ) {
                 CoffeeOsHomeIcon(
-                        modifier = Modifier.size(24.dp * metrics.iconScale),
+                        modifier = Modifier.size(DOCK_HOME_ICON_DP.dp * metrics.iconScale),
                         tint = animatedDockTint(active = isPressed)
                 )
         }
@@ -1842,7 +1842,7 @@ fun CenteredAppLauncherSection(
 				imageVector = Icons.Default.Apps,
 				contentDescription = "All Apps",
 				tint = animatedDockTint(active = isAppMenuExpanded, idleColor = Color.White),
-				modifier = Modifier.size(28.dp * metrics.iconScale)
+				modifier = Modifier.size(DOCK_APPS_ICON_DP.dp * metrics.iconScale)
 			)
 		}
 
@@ -6115,6 +6115,43 @@ private fun DashboardUpdateChip() {
                                 maxLines = 1
                         )
                 }
+        }
+}
+
+/**
+ * Overscan label of the override popup. Stored steps refer to the standard 60dp bar; a taller bar adds
+ * its extra height on top (BottomBarGeometry.effectiveOverscanDp), so the label shows what is applied.
+ */
+internal fun overscanLabel(storedDp: Int, barHeightDp: Int): String {
+        val applied = BottomBarGeometry.effectiveOverscanDp(storedDp, barHeightDp)
+        return if (applied == storedDp) "Overscan: $storedDp dp"
+        else "Overscan: $storedDp dp (+${applied - storedDp} da barra = $applied dp)"
+}
+
+/** Abre o Impulse em Configurações, já no popup de configuração da barra inferior. */
+private fun openBottomBarSettings(context: android.content.Context) {
+        try {
+                context.startActivity(
+                        android.content.Intent(
+                                        context,
+                                        br.com.redesurftank.havalshisuku.MainActivity::class.java
+                                )
+                                // A fresh task so onCreate reads the extras even if Impulse was open.
+                                .addFlags(
+                                        android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                                android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                )
+                                .putExtra(
+                                        br.com.redesurftank.havalshisuku.MainActivity.EXTRA_SCREEN,
+                                        "Configurações"
+                                )
+                                .putExtra(
+                                        br.com.redesurftank.havalshisuku.MainActivity.EXTRA_OPEN_BOTTOM_BAR_CONFIG,
+                                        true
+                                )
+                )
+        } catch (t: Throwable) {
+                android.util.Log.e("BottomBarUI", "não deu pra abrir a configuração da barra", t)
         }
 }
 
@@ -10536,108 +10573,46 @@ fun OverrideMenuContent() {
                                         )
                         )
 
-                        // Versão da Barra
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                        text = "Versão da Barra",
-                                        style = labelStyle.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp
-                                        )
-                                )
+                        // Version and size moved to Impulse's bar settings (owner, 2026-12-04): the
+                        // popup only keeps what is per app, plus a way there.
+                        Surface(
+                                onClick = {
+                                        BottomBarState.isOverrideMenuExpanded = false
+                                        openBottomBarSettings(context)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Color.White.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(8.dp)
+                        ) {
                                 Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                 ) {
-                                        BottomBarState.BarVersion.entries.forEach { option ->
-                                                val isSelected = BottomBarState.barVersion == option.key
-                                                Surface(
-                                                        onClick = {
-                                                                BottomBarState.barVersion = option.key
-                                                                prefs.edit()
-                                                                        .putString(
-                                                                                SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
-                                                                                option.key
-                                                                        )
-                                                                        .apply()
-                                                        },
-                                                        modifier = Modifier.weight(1f),
-                                                        color = if (isSelected) Color(0xFF2196F3).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f),
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        border = BorderStroke(
-                                                                1.dp,
-                                                                if (isSelected) Color(0xFF2196F3) else Color.Transparent
-                                                        )
-                                                ) {
-                                                        Box(
-                                                                contentAlignment = Alignment.Center,
-                                                                modifier = Modifier.padding(vertical = 8.dp)
-                                                        ) {
-                                                                Text(
-                                                                        text = option.label,
-                                                                        color = if (isSelected) Color.White else Color.Gray,
-                                                                        fontSize = 12.sp,
-                                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                                                )
-                                                        }
-                                                }
-                                        }
-                                }
-                        }
-
-                        // Tamanho da barra (só v2)
-                        if (BottomBarState.barVersion == BottomBarState.BarVersion.NEW.key) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(
-                                                text = "Tamanho da Barra",
-                                                style = labelStyle.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 12.sp
-                                                )
+                                        Icon(
+                                                Icons.Default.Settings,
+                                                contentDescription = null,
+                                                tint = Color(0xFF2196F3),
+                                                modifier = Modifier.size(18.dp)
                                         )
-                                        Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                                BottomBarState.BarSize.entries.forEach { option ->
-                                                        val isSelected = BottomBarState.barSize == option.key
-                                                        Surface(
-                                                                onClick = {
-                                                                        prefs.edit()
-                                                                                .putString(
-                                                                                        SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
-                                                                                        option.key
-                                                                                )
-                                                                                .apply()
-                                                                        BottomBarState.barSize = option.key
-                                                                },
-                                                                modifier = Modifier.weight(1f),
-                                                                color = if (isSelected) Color(0xFF2196F3).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f),
-                                                                shape = RoundedCornerShape(8.dp),
-                                                                border = BorderStroke(
-                                                                        1.dp,
-                                                                        if (isSelected) Color(0xFF2196F3) else Color.Transparent
-                                                                )
-                                                        ) {
-                                                                Box(
-                                                                        contentAlignment = Alignment.Center,
-                                                                        modifier = Modifier.padding(vertical = 8.dp)
-                                                                ) {
-                                                                        Text(
-                                                                                text = option.label,
-                                                                                color = if (isSelected) Color.White else Color.Gray,
-                                                                                fontSize = 12.sp,
-                                                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                                                        )
-                                                                }
-                                                        }
-                                                }
-                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                                text = "Configurar barra",
+                                                color = Color.White,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.6f),
+                                                modifier = Modifier.size(18.dp)
+                                        )
                                 }
                         }
 
                         OverrideControlRow(
-                                "Overscan (Value: ${overscanValues[overscanIndex]})",
+                                overscanLabel(overscanValues[overscanIndex], BottomBarState.barHeightDp),
                                 overscanIndex,
                                 0..9,
                                 steps = 8
