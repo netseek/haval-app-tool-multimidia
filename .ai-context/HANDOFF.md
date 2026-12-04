@@ -971,3 +971,21 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
 - Risks: dialog opens over whatever part of the settings list is visible (not scrolled to the bar row). Not tested on the car.
 - Next: install on the car (ask first: restarts Impulse; only while the AA map is off), check the link opens the dialog,
   then recheck D3 insets + Impulse Home launch on projection (CarPlay session request).
+
+## AA cluster map recovers after an Impulse restart (patched AA Service) — 2026-12-04
+- Cause (reproduced 07:39, Impulse killed while streaming): the dead host Surface made the CLUSTER codec error
+  (queueBuffer -32); `ClusterAvcDecoder.close` saw `stop()` throw although `release()` completed, so the Service
+  quarantined its single decoder slot until process restart. The new Impulse request then failed
+  ("Previous CLUSTER codec has not released its slot", queue capacity exceeded) and the map stayed off until reboot.
+- Fix: a `stop()` failure is logged and ignored once `release()` returned and the callback thread stopped; release or
+  thread failures still quarantine, now with a Log.e. Files: `scripts/aa-patches/integration/src/.../ClusterAvcDecoder.java`,
+  `ClusterIntegration.java`; bundled Service `app/src/main/assets/aa_patches/AndroidAutoService.apk` md5 `2a057066`.
+- Build: `build_unsigned.py --enable-handoff --package-trust-only` with Android Studio JBR 21 through a `java.cmd`
+  wrapper adding `-Dline.separator="\n"`, output in a SHORT path (`C:\pr152lf\svc1204\out`); signed v1+v3 with
+  `bin/debug.keystore` alias `debug`. baksmali diff vs `05fd3775`: only the two changed classes differ.
+- Car 2026-12-04: installed 12:39 (staged automatically, "New Service staged=true"), reboot 12:44, MOUNT_EARLY all 12 s.
+  First session after boot had no video on D0 or D3 (phone link half-connected, "projection USB disconnected");
+  reconnecting the phone fixed D0 and D3. Kill test 13:00:52: new Impulse, CLUSTER LIVE at 13:00:58, no reboot.
+- Tests: aa-patches Python suite 170 OK (1 skipped). App unit tests: 12 failures = known Windows ones plus
+  `BottomBarUIProjectionConfigTest` (bottom-bar code, not this change).
+- Not covered: the black first session after boot is unexplained (not seen to repeat); CarPlay not affected (separate path).

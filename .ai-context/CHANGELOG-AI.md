@@ -185,3 +185,7 @@ provided an AR override and did not exercise the controller's Navigation path.
 ## 2026-12-04 — Bottom bar: bigger icons, tune drive-mode icon, override popup links to bar config
 - Apps/phone/drive-mode/home icons larger; drive-mode uses Material Tune; override 40 dp further right; popup "Configurar barra" opens the bar config dialog (hoisted out of the settings LazyColumn); overscan label shows the applied value on Grande.
 - Validation: see the test line in HANDOFF (clean export, `*BottomBar*` tests + assembleDebug). Not on the car.
+
+## 2026-12-04: AA cluster map comes back after Impulse restarts mid-stream
+- Patched AA Service frees its CLUSTER decoder slot when the codec was released even though stop() failed on the dead host Surface; bundled Service md5 2a057066.
+- Validation: aa-patches Python tests 170 OK; on the car Impulse was killed while the map streamed and the map was live again 6 s later without a reboot.
