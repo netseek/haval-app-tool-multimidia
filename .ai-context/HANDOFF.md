@@ -1003,3 +1003,10 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   install sessions of mine (`pm install-abandon`); /data 94% -> 87% (1.3 GB free).
 - Owner rules saved in memory and sent to all live sessions: prefer HAVAL_SEEK for installs; never switch the PC Wi-Fi away
   from HAVAL_SEEK; `adb kill-server` after Wi-Fi changes; push + pm install instead of streamed installs.
+
+### Update 2026-12-04 18:20 — boot 18:15: 2 BACKs cleared the car, WARN stayed (3rd case of the parked lockout bug)
+- Car showed tyre then belt; Impulse had belt on top, tyre behind (order differs from the car).
+- BACK 18:15:25.062 (handled +0.63 s; main busy: GPU draw 538 ms + BottomBar `getStackList` 1012 ms) cleared belt; tyre
+  revealed at 25.737. BACK 18:15:28.019 (handled +0.39 s) ignored: tyre "top" 2.675 s < 2970. The car accepted it. Even
+  measured from the press, the gap to the previous press is 2.957 s, so only "revealed-by-BACK -> time from the warning's own
+  onset" (tyre onset 15.9 s old) would have matched. Press-time alone would not.
