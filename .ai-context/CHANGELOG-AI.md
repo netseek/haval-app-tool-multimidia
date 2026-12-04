@@ -177,3 +177,7 @@ provided an AR override and did not exercise the controller's Navigation path.
 - ClusterMapRenderer always binds the frost sampler to its own texture unit; draw errors are reported.
 - AaClusterVideoHost falls back to the TextureView path if the GPU renderer draws nothing for 3 s; durable `aa_cluster_map` / `aa_cluster_map_local` events.
 - Validation: assembleDebug + unit tests (14 known Windows failures); on the car, AA guiding with an opaque card, 84 frames in 3 s and the map on D3. CarPlay not retested.
+
+## 2026-12-04 — Grande bottom bar layout + 5 s popup timeout
+- Override button pinned at the right edge, right temp/seat mirror the left; Grande docks 6 apps (+projection) at 55dp tiles, gap +1dp; tap popups (temp/volume/fan, classic sliders) close after 5 s.
+- Validation: `:app:testDebugUnitTest --tests '*BottomBar*'` in a clean export, 104/104. Not on the car.

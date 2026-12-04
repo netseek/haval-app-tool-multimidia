@@ -879,3 +879,12 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
 - Files: projectors/ClusterMapRenderer.kt, projectors/AaClusterVideoHost.kt, streams/GlFanout.kt.
 - Build: clean worktree `assembleDebug testDebugUnitTest -x installCarPlayAgentDependencies`: APK OK; 1127 tests,
   14 known Windows failures (CarPlayBootstrapRoot/ResidentProof/SafetyPublicationGate, SteeringWheelNativeConfigSourceContract).
+
+### Update 2026-12-04: Grande bar — override pinned right, 6 apps at 55dp, 5 s popups (bar session)
+
+- Grande (large v2) bar:
+  - The override (SwapVert) button no longer drifts left with the inward shift. Its trailing space is fixed at the unshifted mirror of the Enviar/Trazer strip, and the shift goes into `overrideGap`, so the right temperature and seat mirror the left ones.
+  - The dock holds one app fewer (6 + projection, or 7), via `LARGE_DOCK_APP_REDUCTION`. Tiles are capped at 55dp (`LARGE_APP_TILE_CAP_AT_90_DP` = 65 at the 90dp reference) and the gap is the blend + 1dp (11.5dp at 70dp). A full dock is 787dp (was 802). Apps past the limit stay in Telas but are not docked.
+- Popup timeouts: tapping temperature or volume used to close the swipe HUD after 1 s, and the fan's AC menu after 5 s. They now all use `POPUP_IDLE_TIMEOUT_MS` (5 s), and so do the classic bar's vertical sliders (was 3 s). The 1 s close after a swipe/drag is unchanged.
+- Validated: `BottomBar*` unit tests in a clean export (104 tests, 0 failures, including the new `largeBar_overrideStaysAtTheRightEdgeWhileTemperaturesMoveInward`).
+- Not tested on the car.

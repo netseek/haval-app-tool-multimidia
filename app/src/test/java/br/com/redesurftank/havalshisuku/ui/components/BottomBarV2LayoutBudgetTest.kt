@@ -71,13 +71,14 @@ class BottomBarV2LayoutBudgetTest {
 
     @Test
     fun largeBar_everyAllowedDockFitsWithPaneShown() {
-        for (tiles in 0..7) {
+        // The large bar docks one app less: 6 + projection, or 7 without the shortcut.
+        for (tiles in 0..6) {
             assertTrue("$tiles", largeClearance(tiles, true, false, false, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
         }
-        assertTrue(largeClearance(8, false, false, false, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
+        assertTrue(largeClearance(7, false, false, false, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
+        assertTrue(largeClearance(6, true, false, true, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
+        // Edit mode with the shortcut removed: 7 app slots plus its [+] slot.
         assertTrue(largeClearance(7, true, false, true, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
-        // Edit mode with the shortcut removed: 8 app slots plus its [+] slot.
-        assertTrue(largeClearance(8, true, false, true, contentWidthWithPane) >= V2_MIN_LEFT_CLEARANCE_DP)
     }
 
     @Test
@@ -89,9 +90,12 @@ class BottomBarV2LayoutBudgetTest {
 
     @Test
     fun largeBar_tilesAreBiggerThanStandardAndIndependentOfThePane() {
-        assertEquals(72f, largeV2Metrics(contentWidthWithPane, 3, true, false, 90).appTile, 0f)
-        assertEquals(60f, largeV2Metrics(contentWidthWithPane, 7, true, false, 90).appTile, 0f)
-        assertTrue(largeV2Metrics(contentWidthWithPane, 7, true, false).appTile > V2Metrics.NORMAL.appTile)
+        assertEquals(LARGE_APP_TILE_CAP_AT_90_DP, largeV2Metrics(contentWidthWithPane, 3, true, false, 90).appTile, 0f)
+        // Shipped 70dp bar (owner, 2026-12-04): 55dp tiles even for a full dock, 1dp wider gaps.
+        assertEquals(55f, largeV2Metrics(contentWidthWithPane, 3, true, false).appTile, 0f)
+        assertEquals(55f, largeV2Metrics(contentWidthWithPane, 6, true, false).appTile, 0f)
+        assertEquals(11.5f, largeV2Metrics(contentWidthWithPane, 6, true, false).gap, 0f)
+        assertTrue(largeV2Metrics(contentWidthWithPane, 6, true, false).appTile > V2Metrics.NORMAL.appTile)
         for (tiles in 0..8) {
             assertEquals(
                 largeV2Metrics(contentWidthWithPane, tiles, true, false),
@@ -116,10 +120,10 @@ class BottomBarV2LayoutBudgetTest {
     @Test
     fun largeBar_candidateHeightsFitAndKeepTheirSums() {
         for (h in listOf(70, 75, 80, 90)) {
-            for (tiles in 0..7) {
+            for (tiles in 0..6) {
                 assertTrue("$h/$tiles", largeClearance(tiles, true, false, false, contentWidthWithPane, h) >= V2_MIN_LEFT_CLEARANCE_DP)
             }
-            assertTrue("$h edit", largeClearance(8, true, false, true, contentWidthWithPane, h) >= V2_MIN_LEFT_CLEARANCE_DP)
+            assertTrue("$h edit", largeClearance(7, true, false, true, contentWidthWithPane, h) >= V2_MIN_LEFT_CLEARANCE_DP)
             val m = largeV2Metrics(contentWidthWithPane, 5, true, false, h)
             assertEquals(m.sideCluster, m.seatWidth + m.seatGap + m.tempWidth + m.overrideGap + 44f + m.trailing, 0.01f)
             assertEquals(m.sideCluster, 108f + m.leftTilesGap + m.tempWidth + m.seatGap + m.seatWidth, 0.01f)
@@ -147,7 +151,7 @@ class BottomBarV2LayoutBudgetTest {
         assertEquals(14f, normalV2Metrics(contentWidthWithPane, 3, true, false).gap, 0f)
         assertEquals(10f, normalV2Metrics(contentWidthWithPane, 7, true, false).gap, 0f)
         // The wide gap only applies to the standard bar: the large one keeps its own.
-        assertEquals(10f, largeV2Metrics(contentWidthWithPane, 3, true, false, 75).gap, 0f)
+        assertEquals(11f, largeV2Metrics(contentWidthWithPane, 3, true, false, 75).gap, 0f)
         val edit = normalV2Metrics(contentWidthWithPane, 7, true, true)
         assertTrue(resolveLeftGroupClearanceDp(contentWidthWithPane, estimateDockWidthDp(7, true, false, true, edit), edit.leftGroup) >= V2_MIN_LEFT_CLEARANCE_DP)
     }
@@ -156,8 +160,8 @@ class BottomBarV2LayoutBudgetTest {
     fun largeBar_sideGroupsMoveInwardOnlyIntoFreeRoom() {
         for (h in listOf(70, 75, 80, 90)) {
             for ((tiles, proj, edit) in listOf(
-                Triple(0, true, false), Triple(4, true, false), Triple(7, true, false),
-                Triple(8, false, false), Triple(7, true, true), Triple(8, true, true)
+                Triple(0, true, false), Triple(4, true, false), Triple(6, true, false),
+                Triple(7, false, false), Triple(6, true, true), Triple(7, true, true)
             )) {
                 val inward = largeSideInwardDp(contentWidthWithPane, tiles, proj, edit, h)
                 assertTrue(inward in 0f..LARGE_SIDE_INWARD_MAX_DP)
@@ -170,5 +174,19 @@ class BottomBarV2LayoutBudgetTest {
             }
         }
         assertEquals(LARGE_SIDE_INWARD_MAX_DP, largeSideInwardDp(contentWidthWithPane, 4, true, false, 70), 0f)
+    }
+
+    @Test
+    fun largeBar_overrideStaysAtTheRightEdgeWhileTemperaturesMoveInward() {
+        val plain = largeV2Metrics(contentWidthWithPane, 4, true, false, 70)
+        val moved = largeV2Metrics(contentWidthWithPane, 4, true, false, 70, LARGE_SIDE_INWARD_MAX_DP)
+        // Same trailing space: the override button does not drift left with the shift.
+        assertEquals(plain.trailing, moved.trailing, 0f)
+        assertEquals(plain.overrideGap + LARGE_SIDE_INWARD_MAX_DP, moved.overrideGap, 0f)
+        // Each temperature sits the same distance from its own edge (Enviar/Trazer strip on the left,
+        // override + trailing on the right), shifted or not.
+        for (m in listOf(plain, moved)) {
+            assertEquals(108f + m.leftTilesGap, m.trailing + 44f + m.overrideGap, 0.01f)
+        }
     }
 }

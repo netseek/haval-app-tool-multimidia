@@ -181,6 +181,18 @@ internal data class V2Metrics(
 /** Tile sizes tried for the large bar, biggest first; the smallest fits even a full dock in edit mode. */
 private val LARGE_APP_TILES = floatArrayOf(72f, 68f, 64f, 60f, 56f)
 
+/**
+ * Large bar: the biggest app tile, as the size it blends to at the 90dp reference height (65 -> 55dp on
+ * the shipped 70dp bar). Owner, 2026-12-04: 55dp tiles, one app less, 1dp wider gaps.
+ */
+internal const val LARGE_APP_TILE_CAP_AT_90_DP = 65f
+
+/** Large bar: dp added to the blended dock gap (owner, 2026-12-04). */
+internal const val LARGE_DOCK_GAP_EXTRA_DP = 1f
+
+/** Large bar: it docks this many apps fewer than the standard bar (6 + projection, or 7). */
+internal const val LARGE_DOCK_APP_REDUCTION = 1
+
 /** Large bar: the most (dp) temperature and seat move towards the centre; see [largeSideInwardDp]. */
 internal const val LARGE_SIDE_INWARD_MAX_DP = 40f
 
@@ -281,18 +293,23 @@ internal fun largeV2Metrics(
         val chevron = mix(n.tempChevronWidth, full.tempChevronWidth)
         val tempWidth = mix(n.tempWidth, full.tempWidth)
         // Temperature and seat move inwards by this much (wider gap after Enviar/Trazer on the left,
-        // before the override button on the right), for a more even spread.
+        // before the override button on the right), for a more even spread. The override button itself
+        // stays put at the right edge (owner, 2026-12-04: it used to drift left with the shift); its
+        // trailing space is the unshifted mirror of the Enviar/Trazer strip, so both temperatures stay
+        // the same distance from their edge.
         val inward = inwardDp
         val sideCluster = 108f + leftTilesGap + inward + tempWidth + seatGap + seatWidth
+        val trailing = 108f + leftTilesGap - overrideGap - 44f
+        val tileCap = mix(n.appTile, LARGE_APP_TILE_CAP_AT_90_DP)
         val base = V2Metrics(
                 sideCluster = sideCluster,
                 fanSlot = mix(n.fanSlot, full.fanSlot),
                 leftTilesGap = leftTilesGap + inward,
                 seatGap = seatGap,
-                overrideGap = overrideGap,
-                trailing = sideCluster - (seatWidth + seatGap + tempWidth + overrideGap + 44f),
+                overrideGap = overrideGap + inward,
+                trailing = trailing,
                 appTile = mix(n.appTile, LARGE_APP_TILES.last()),
-                gap = mix(n.gap, full.gap),
+                gap = mix(n.gap, full.gap) + LARGE_DOCK_GAP_EXTRA_DP,
                 tempWidth = tempWidth,
                 tempCenter = tempWidth - 2 * chevron,
                 tempChevronWidth = chevron,
@@ -314,7 +331,7 @@ internal fun largeV2Metrics(
         // the tiles; a full dock gives that slot up (it is skipped when it does not fit).
         for (reserveDynamicSlot in if (editMode) listOf(false) else listOf(true, false)) {
                 for (fullTile in LARGE_APP_TILES) {
-                        val candidate = base.copy(appTile = mix(n.appTile, fullTile))
+                        val candidate = base.copy(appTile = minOf(tileCap, mix(n.appTile, fullTile)))
                         val dock = estimateDockWidthDp(
                                 appTiles, showProjectionTile, reserveDynamicSlot, editMode, candidate
                         )
@@ -401,7 +418,10 @@ internal fun resolveLeftGroupClearanceDp(
 
 // ---- Popup inactivity timeout ---------------------------------------------------------------
 
-/** The fan/A-C, temperature, volume and drive-mode popups close after this long without a touch. */
+/**
+ * The fan/A-C, temperature, volume and drive-mode popups close after this long without a touch; a tap on
+ * temperature or volume (the swipe HUD) and the classic bar's sliders use it too (owner, 2026-12-04).
+ */
 internal const val POPUP_IDLE_TIMEOUT_MS = 5_000L
 
 /**

@@ -1416,7 +1416,7 @@ fun FanButton(
 		dismissJob?.cancel()
 		if (autoDismiss) {
 			dismissJob = scope.launch {
-				delay(1000)
+				delay(POPUP_IDLE_TIMEOUT_MS)
 				BottomBarState.activeSwipeHud = null
 			}
 		}
@@ -1746,8 +1746,10 @@ fun CenteredAppLauncherSection(
 		val telas = br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.getAllConfigs()
 		if (telas.isNotEmpty()) telas else configs
 	}
-	val maxRegularApps = if (isProjectionShortcutEnabled) 7 else 8
-	val validDockConfigs = remember(candidateConfigs, configsVersion, isProjectionShortcutEnabled) {
+	// The large bar docks one app less (owner, 2026-12-04) so its 55dp tiles keep room for the side
+	// groups. Apps past the limit stay in Telas, they are just not docked.
+	val maxRegularApps = (if (isProjectionShortcutEnabled) 7 else 8) - (if (isLargeBar) LARGE_DOCK_APP_REDUCTION else 0)
+	val validDockConfigs = remember(candidateConfigs, configsVersion, isProjectionShortcutEnabled, maxRegularApps) {
 		val filtered = candidateConfigs.filter { cfg ->
 			(cfg.substituteIcon != null || br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.resolveAppInfo(context, cfg.packageName, cfg.customName).icon != null) &&
 			(!isProjectionShortcutEnabled || !br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.isProjectionLikePackage(cfg.packageName))
@@ -9439,7 +9441,7 @@ internal fun TempControlSection(
                 dismissJob?.cancel()
                 if (autoDismiss) {
                         dismissJob = scope.launch {
-                                delay(1000)
+                                delay(POPUP_IDLE_TIMEOUT_MS)
                                 BottomBarState.activeSwipeHud = null
                         }
                 }
@@ -9664,7 +9666,7 @@ internal fun FanControlSection(
                 dismissJob?.cancel()
                 if (autoDismiss) {
                         dismissJob = scope.launch {
-                                delay(1000)
+                                delay(POPUP_IDLE_TIMEOUT_MS)
                                 BottomBarState.activeSwipeHud = null
                         }
                 }
@@ -9820,7 +9822,7 @@ internal fun VolumeControlSection(
                 dismissJob?.cancel()
                 if (autoDismiss) {
                         dismissJob = scope.launch {
-                                delay(1000)
+                                delay(POPUP_IDLE_TIMEOUT_MS)
                                 BottomBarState.activeSwipeHud = null
                         }
                 }
@@ -10745,7 +10747,7 @@ fun VerticalSliderOverlay() {
         val isACEnabled = serviceManager.getData(CarConstants.CAR_HVAC_POWER_MODE.getValue()) == "1"
 
         LaunchedEffect(activeSlider, BottomBarState.sliderInteractionTrigger) {
-                delay(3000)
+                delay(POPUP_IDLE_TIMEOUT_MS)
                 if (!BottomBarState.isSliderDragging) {
                         BottomBarState.activeSliderType = null
                 }
