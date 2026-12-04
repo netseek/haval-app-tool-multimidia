@@ -1132,15 +1132,29 @@ fun TelasTab() {
                         }
                     }
 
-                    // ── RIGHT CARD (60%): Exibição do cluster (alinhado com Próxima Revisão abaixo) ──
+                    // ── RIGHT CARD (60%): mapa no cluster, aplicativo e unidade de consumo (owner,
+                    // 2026-12-04): three rows spread over the left card's height, as before.
                     Column(
                         modifier = Modifier
                             .weight(0.60f)
                             .fillMaxHeight()
                             .background(Color(0xFF2A2F37), RoundedCornerShape(8.dp))
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
+                        // The theme decides who draws the turn-by-turn card (Personalizar below).
+                        val activeThemeFolder = remember(selectedTheme) {
+                            prefs.getString(SharedPreferencesKeys.ACTIVE_CUSTOM_THEME.key, "") ?: ""
+                        }
+                        val activeTurnByTurn = remember(activeThemeFolder) {
+                            val themeManager = ThemeManager.getInstance(context)
+                            if (activeThemeFolder.isBlank() || activeThemeFolder.equals("Default", ignoreCase = true)) {
+                                themeManager.getEmbeddedDefaultTheme().turnByTurn
+                            } else {
+                                themeManager.getThemeMetadata(activeThemeFolder)?.turnByTurn
+                            }
+                        }
+                        var showTbtCustomize by remember { mutableStateOf(false) }
                         // Navigation on the cluster (owner, 2026-11-30): the theme's turn-by-turn and
                         // the map on D3, together. The radar and the HUD are unaffected.
                         var showClusterNavigation by remember {
@@ -1167,10 +1181,27 @@ fun TelasTab() {
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "Mapa e curva a curva no painel. O HUD e o radar não mudam.",
+                                    "Exibe a tela do mapa do Android Auto ou do CarPlay no cluster, com as indicações curva a curva.",
                                     color = ImpTokens.TextSecondary,
                                     fontSize = 12.sp
                                 )
+                            }
+                            // Personalizar (owner, 2026-12-04): the turn-by-turn card's popup, with a
+                            // live preview over a map. It replaces the inline section below the cards.
+                            if (showClusterNavigation) {
+                                Row(
+                                    modifier = Modifier
+                                        .padding(start = 12.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(ImpTokens.Accent)
+                                        .clickable(enabled = allClusterFunctionsEnabled) { showTbtCustomize = true }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Default.Tune, contentDescription = null, tint = ImpTokens.OnAccent, modifier = Modifier.size(18.dp))
+                                    Text("Personalizar", color = ImpTokens.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                             Switch(
                                 checked = showClusterNavigation,
@@ -1180,9 +1211,19 @@ fun TelasTab() {
                                 modifier = Modifier.padding(start = 16.dp)
                             )
                         }
+                        if (showTbtCustomize) {
+                            br.com.redesurftank.havalshisuku.ui.components.TbtCardCustomizeDialog(
+                                prefs = prefs,
+                                themeTurnByTurn = activeTurnByTurn,
+                                isLegacySport = activeThemeFolder.equals("SportRed", ignoreCase = true) ||
+                                    activeThemeFolder.equals("SportRedLite", ignoreCase = true),
+                                enabled = allClusterFunctionsEnabled,
+                                onDismiss = { showTbtCustomize = false }
+                            )
+                        }
                         HorizontalDivider(color = ImpTokens.Container)
 
-                        // "Iniciar serviço na projeção no cluster" (owner, 2026-12-03; was "Abrir
+                        // "Iniciar aplicativo na projeção no cluster" (owner, 2026-12-03/04; was "Abrir
                         // Impulse Drive na projeção do cluster" in Configurações). Fires when AA or
                         // CarPlay goes to the cluster, and once per trip when its map starts there.
                         var clusterServiceOn by remember {
@@ -1256,30 +1297,27 @@ fun TelasTab() {
                         }
                         HorizontalDivider(color = ImpTokens.Container)
 
-                        Column {
-                            Text(
-                                "Exibição do cluster",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Como o consumo aparece no painel",
-                                color = Color(0xFFB0B8C4),
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // 2. Unidade de Consumo de Combustível
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                "Unidade de Consumo",
-                                color = ImpTokens.TextSecondary,
-                                fontSize = 11.sp
-                            )
+                        // Unidade de consumo (owner, 2026-12-04; was "Exibição do cluster" with a
+                        // second label above the buttons): one row, buttons on the right.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Unidade de consumo",
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Como o consumo aparece no painel",
+                                    color = ImpTokens.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.width(280.dp).padding(start = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 val units = listOf("liters" to "Litros", "percent" to "Porcentagem")
@@ -1310,7 +1348,6 @@ fun TelasTab() {
                                 }
                             }
                         }
-                    }
                 }
             }
 
@@ -1431,28 +1468,8 @@ fun TelasTab() {
                     HorizontalDivider(color = ImpTokens.TrackOff)
                     Spacer(Modifier.height(16.dp))
 
-                // Card de navegação no cluster (owner, 2026-11-22): position, size and style of
-                // Impulse's own card on themes with <TurnByTurn owner="host"/>. Its on/off is the
-                // switch in "Exibição do cluster" above. docs/architecture/tbt-host-card.md
-                val activeThemeFolder = remember(selectedTheme) {
-                    prefs.getString(SharedPreferencesKeys.ACTIVE_CUSTOM_THEME.key, "") ?: ""
-                }
-                val activeTurnByTurn = remember(activeThemeFolder) {
-                    val themeManager = ThemeManager.getInstance(context)
-                    if (activeThemeFolder.isBlank() || activeThemeFolder.equals("Default", ignoreCase = true)) {
-                        themeManager.getEmbeddedDefaultTheme().turnByTurn
-                    } else {
-                        themeManager.getThemeMetadata(activeThemeFolder)?.turnByTurn
-                    }
-                }
-                br.com.redesurftank.havalshisuku.ui.components.TbtCardSection(
-                    prefs = prefs,
-                    themeTurnByTurn = activeTurnByTurn,
-                    isLegacySport = activeThemeFolder.equals("SportRed", ignoreCase = true) ||
-                        activeThemeFolder.equals("SportRedLite", ignoreCase = true),
-                    enabled = allClusterFunctionsEnabled
-                )
-                Spacer(Modifier.height(12.dp))
+                // The turn-by-turn card's settings moved into Personalizar, on the
+                // "Mostrar mapa no cluster durante navegação" row (owner, 2026-12-04).
 
                 // Odômetro e Aviso de Revisão
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -415,6 +415,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                                         SharedPreferencesKeys.VIRTUAL_CLUSTER_DISPLAY_ID.key,
                                         SharedPreferencesKeys.ACTIVE_CUSTOM_THEME.key,
                                         SharedPreferencesKeys.THEME_RELOAD_NONCE.key,
+                                        // Who draws the turn-by-turn card is decided at page load.
+                                        SharedPreferencesKeys.CLUSTER_TBT_HOST_REPLACES_THEME_CARD.key,
                                         SharedPreferencesKeys.VIRTUAL_CLUSTER_THEME.key,
                                         SharedPreferencesKeys.CLUSTER_FUEL_DISPLAY_UNIT.key,
                                         // Background keys: the theme needs to know
@@ -4195,10 +4197,24 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     externalDebugPage = loadedExternalDebugHtml
             )
 
+    private fun hostReplacesThemeTurnByTurn(): Boolean =
+            preferences.getBoolean(SharedPreferencesKeys.CLUSTER_TBT_HOST_REPLACES_THEME_CARD.key, false)
+
     override fun turnByTurnHostJson(): String =
             TbtHostCardPolicy.hostStateJson(
-                    TbtHostCardPolicy.resolveOwner(loadedThemeTurnByTurn(), isSportThemeActive()),
+                    TbtHostCardPolicy.resolveOwner(
+                            loadedThemeTurnByTurn(),
+                            isSportThemeActive(),
+                            hostReplacesThemeTurnByTurn()
+                    ),
                     tbtHostCard.isEnabled()
+            )
+
+    override fun themeTurnByTurnReplaced(): Boolean =
+            TbtHostCardPolicy.themeCardReplaced(
+                    loadedThemeTurnByTurn(),
+                    isSportThemeActive(),
+                    hostReplacesThemeTurnByTurn()
             )
 
     override fun getExtendedTelemetryValue(key: String): String? {

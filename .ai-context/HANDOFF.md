@@ -1028,3 +1028,29 @@ sub-screen restore, ApexGT menu indices (in memory only).
 
 Next steps: build/install the APK and confirm on the car that the menu comes back on the
 last focused item after a reboot.
+
+## TBT card apart from the theme — 2026-12-04
+
+Owner: remove "Padrão do tema", configure the default card apart from the theme, and add "allow
+theme to override the card with their own (default true)". Lands with the Telas revamp (the
+Personalizar popup, renamed rows, Unidade de consumo).
+
+Files: `projectors/TbtHostCardPolicy.kt` (Position.THEME removed; placement theme-independent;
+`resolveOwner(..., hostReplacesThemeCard)`, `themeCardReplaced`), `projectors/TbtHostCard.kt`,
+`models/SharedPreferencesKeys.kt` (`CLUSTER_TBT_HOST_REPLACES_THEME_CARD`, stored inverted),
+`bridge/IBridgeContext.kt` + `bridge/ThemeBridgeImpl.kt` (directions read as inactive for a theme
+whose card is replaced), `projectors/InstrumentProjector2.kt` (owner/flag wiring, theme reload on
+the new key), `ui/components/TbtCardSection.kt` (popup: new switch, no "Padrão do tema", controls
+editable for any theme), `ui/screens/TelasScreen.kt`, `TbtHostCardPolicyTest.kt`,
+`docs/architecture/tbt-host-card.md` §11.
+
+Commands: `gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest --tests
+'*TbtHostCardPolicyTest' --tests '*ServiceChoiceTest' -x installCarPlayAgentDependencies` in a
+throwaway worktree with only these hunks (passed); emulator hudtest at 1920x720 +
+`TbtCustomizeRenderTest` (DOCS/handoff/bar-renders/ui/telas_2_tbt_customize.png).
+
+Risks: ApexGT's card moves from y=130 to 80 (the theme no longer places it). With the switch off,
+an older theme's other uses of the directions go quiet too. Not tested on the car.
+
+Next steps: install, then on the car check the card position on all three themes, and the switch
+off on a theme that draws its own card (e.g. an older Minimalist).

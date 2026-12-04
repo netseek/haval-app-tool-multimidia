@@ -198,3 +198,10 @@ provided an AR override and did not exercise the controller's Navigation path.
 - `npm run build` do Default: atualizou `app/src/main/res/raw/app.html`.
 - Dev preview (porta 1235): com `pref_focus_manifest_menu=option_2` e reload, menu volta focado em "Modo EV", sem erros de console.
 - Não validado: build do APK, instalação e teste na central. Card ativo continua sem persistência (sem comando HU→carro conhecido; ideia descartada pelo dono).
+
+## 2026-12-04 — TBT card apart from the theme + Telas revamp
+
+- Telas rows renamed and aligned; TBT controls moved into a "Personalizar" popup with a live card preview.
+- "Padrão do tema" removed; card placement no longer comes from the theme (ApexGT 130 → 80).
+- New "Permitir que o tema use o próprio card" (default on, pref stored inverted).
+- Validation: assembleDebug, assembleDebugAndroidTest, TbtHostCardPolicyTest and ServiceChoiceTest passed in an isolated worktree; emulator render checked. Not tested on the car.

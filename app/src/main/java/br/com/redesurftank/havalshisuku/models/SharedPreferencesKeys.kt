@@ -373,7 +373,7 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
     // Which service: CLUSTER_PROJECTION_START_ACTION, a BottomBarState.SwipeUpAction key.
     CLUSTER_PROJECTION_OPENS_DASHBOARD(
             "clusterProjectionOpensDashboard",
-            "Iniciar serviço na projeção no cluster"
+            "Iniciar aplicativo na projeção no cluster"
     ),
     CLUSTER_PROJECTION_START_ACTION(
             "clusterProjectionStartAction",
@@ -465,7 +465,7 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
     // one only hid the turn-by-turn card). Nothing reads the old key.
     CLUSTER_SHOW_NAVIGATION(
             "clusterAutoNavigation",
-            "Iniciar projeção AA ou CarPlay no cluster automaticamente ao iniciar um trajeto"
+            "Mostrar mapa no cluster durante navegação"
     ),
     // Alerta de radar (Recursos). Read through RadarSettings.
     // The host's own turn-by-turn card (docs/architecture/tbt-host-card.md), on themes that
@@ -476,6 +476,12 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
     CLUSTER_TBT_SCALE("clusterTbtScale", "Card de navegação: tamanho (%)"),
     CLUSTER_TBT_STYLE("clusterTbtStyle", "Card de navegação: estilo (glass, solid, theme, glass_blur)"),
     CLUSTER_TBT_OPACITY("clusterTbtOpacity", "Card de navegação: opacidade do fundo no vidro (%)"),
+    // Telas > Personalizar, "Permitir que o tema use o próprio card" OFF (owner, 2026-12-04). Stored
+    // inverted so the default and stealth mode (false) keep the theme's own card.
+    CLUSTER_TBT_HOST_REPLACES_THEME_CARD(
+            "clusterTbtHostReplacesThemeCard",
+            "Card de navegação: o card do Impulse substitui o card próprio do tema"
+    ),
     RADAR_ENABLED("radarEnabled", "Alerta de radar: ativo"),
     RADAR_DIAGNOSTIC_LOGGING_ENABLED("radarDiagnosticLoggingEnabled", "Alerta de radar: registrar diagnóstico local"),
     RADAR_SHOW_HUD("radarShowHud", "Alerta de radar: mostrar no HUD"),

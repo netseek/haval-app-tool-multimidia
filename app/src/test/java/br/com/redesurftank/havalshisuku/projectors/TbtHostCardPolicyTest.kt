@@ -42,6 +42,30 @@ class TbtHostCardPolicyTest {
     }
 
     @Test
+    fun `with the theme override off the host card replaces a theme's own card`() {
+        assertEquals(TbtOwner.HOST, TbtHostCardPolicy.resolveOwner(null, isLegacySport = false, hostReplacesThemeCard = true))
+        assertEquals(
+            TbtOwner.HOST,
+            TbtHostCardPolicy.resolveOwner(ThemeTurnByTurn(TbtOwner.THEME), isLegacySport = false, hostReplacesThemeCard = true)
+        )
+        // A theme that wants no card, and the legacy Sport packages, are left alone.
+        assertEquals(
+            TbtOwner.NONE,
+            TbtHostCardPolicy.resolveOwner(ThemeTurnByTurn(TbtOwner.NONE), isLegacySport = false, hostReplacesThemeCard = true)
+        )
+        assertEquals(TbtOwner.THEME, TbtHostCardPolicy.resolveOwner(null, isLegacySport = true, hostReplacesThemeCard = true))
+    }
+
+    @Test
+    fun `only a theme drawing its own card is told the directions are inactive`() {
+        assertTrue(TbtHostCardPolicy.themeCardReplaced(null, isLegacySport = false, hostReplacesThemeCard = true))
+        assertFalse(TbtHostCardPolicy.themeCardReplaced(null, isLegacySport = false, hostReplacesThemeCard = false))
+        assertFalse(TbtHostCardPolicy.themeCardReplaced(apex, isLegacySport = false, hostReplacesThemeCard = true))
+        assertFalse(TbtHostCardPolicy.themeCardReplaced(ThemeTurnByTurn(TbtOwner.NONE), isLegacySport = false, hostReplacesThemeCard = true))
+        assertFalse(TbtHostCardPolicy.themeCardReplaced(null, isLegacySport = true, hostReplacesThemeCard = true))
+    }
+
+    @Test
     fun `an installed older theme with its own card keeps it on the new app`() {
         // e.g. Minimalist 1.0.11 / ApexGT 1.0.20 or any third-party theme: no <TurnByTurn>.
         val oldTheme = ThemeMetadata(name = "Minimalist", description = "", version = "1.0.11", thumbnailUrl = "")
@@ -67,49 +91,37 @@ class TbtHostCardPolicyTest {
     }
 
     @Test
-    fun `defaults put the card where each theme has it today`() {
-        val defaults = Settings()
-        assertEquals(Placement(960, 80, 100), TbtHostCardPolicy.placement(defaults, ThemeTurnByTurn(TbtOwner.HOST, 960, 80)))
-        assertEquals(Placement(960, 130, 100), TbtHostCardPolicy.placement(defaults, apex))
-        assertEquals(Placement(960, 80, 100), TbtHostCardPolicy.placement(defaults, ThemeTurnByTurn(TbtOwner.HOST)))
+    fun `the default card is the top one at 100 percent, whatever the theme`() {
+        assertEquals(Placement(960, 80, 100), TbtHostCardPolicy.placement(Settings()))
+        assertEquals(Settings(), Settings(position = Position.TOP))
     }
 
     @Test
     fun `presets and custom positions`() {
-        assertEquals(Placement(960, 130, 100), TbtHostCardPolicy.placement(Settings(position = Position.TOP), apex))
-        assertEquals(Placement(960, 284, 100), TbtHostCardPolicy.placement(Settings(position = Position.CENTER), apex))
-        assertEquals(Placement(960, 420, 100), TbtHostCardPolicy.placement(Settings(position = Position.BOTTOM), apex))
+        assertEquals(Placement(960, 80, 100), TbtHostCardPolicy.placement(Settings(position = Position.TOP)))
+        assertEquals(Placement(960, 284, 100), TbtHostCardPolicy.placement(Settings(position = Position.CENTER)))
+        assertEquals(Placement(960, 420, 100), TbtHostCardPolicy.placement(Settings(position = Position.BOTTOM)))
         assertEquals(
             Placement(1400, 200, 100),
-            TbtHostCardPolicy.placement(Settings(position = Position.CUSTOM, customCenterX = 1400, customTop = 200), apex)
+            TbtHostCardPolicy.placement(Settings(position = Position.CUSTOM, customCenterX = 1400, customTop = 200))
         )
     }
 
     @Test
-    fun `theme size applies only with the theme placement and default Telas size`() {
-        val big = ThemeTurnByTurn(TbtOwner.HOST, 960, 80, 120)
-        assertEquals(120, TbtHostCardPolicy.placement(Settings(), big).scalePercent)
-        assertEquals(90, TbtHostCardPolicy.placement(Settings(scalePercent = 90), big).scalePercent)
-        assertEquals(100, TbtHostCardPolicy.placement(Settings(position = Position.CENTER), big).scalePercent)
-    }
-
-    @Test
     fun `size is limited to 70-130 percent`() {
-        assertEquals(70, TbtHostCardPolicy.placement(Settings(scalePercent = 10), apex).scalePercent)
-        assertEquals(130, TbtHostCardPolicy.placement(Settings(scalePercent = 300), apex).scalePercent)
+        assertEquals(70, TbtHostCardPolicy.placement(Settings(scalePercent = 10)).scalePercent)
+        assertEquals(130, TbtHostCardPolicy.placement(Settings(scalePercent = 300)).scalePercent)
     }
 
     @Test
     fun `the card never leaves the canvas`() {
         val corner = TbtHostCardPolicy.placement(
-            Settings(position = Position.CUSTOM, customCenterX = 5000, customTop = 5000, scalePercent = 130), apex
-        )
+            Settings(position = Position.CUSTOM, customCenterX = 5000, customTop = 5000, scalePercent = 130))
         val box = corner.box()
         assertTrue(box.right <= TbtHostCardPolicy.CANVAS_WIDTH - TbtHostCardPolicy.MARGIN)
         assertTrue(box.bottom <= TbtHostCardPolicy.CANVAS_HEIGHT - TbtHostCardPolicy.MARGIN)
         val origin = TbtHostCardPolicy.placement(
-            Settings(position = Position.CUSTOM, customCenterX = -100, customTop = -100), apex
-        ).box()
+            Settings(position = Position.CUSTOM, customCenterX = -100, customTop = -100)).box()
         assertTrue(origin.x >= TbtHostCardPolicy.MARGIN)
         assertTrue(origin.y >= TbtHostCardPolicy.MARGIN)
     }
@@ -120,8 +132,7 @@ class TbtHostCardPolicyTest {
             for (y in 0..720 step 20) {
                 for (scale in listOf(70, 100, 130)) {
                     val p = TbtHostCardPolicy.placement(
-                        Settings(position = Position.CUSTOM, customCenterX = x, customTop = y, scalePercent = scale), apex
-                    )
+                        Settings(position = Position.CUSTOM, customCenterX = x, customTop = y, scalePercent = scale))
                     val box = p.box()
                     TbtHostCardPolicy.OEM_ZONES.forEach { zone ->
                         assertFalse("x=$x y=$y scale=$scale -> $p covers $zone", box.intersects(zone))
@@ -134,7 +145,7 @@ class TbtHostCardPolicyTest {
     @Test
     fun `an overlapping card moves to the nearest free side`() {
         // Left third, level with READY: moving right is the smallest move.
-        val p = TbtHostCardPolicy.placement(Settings(position = Position.CUSTOM, customCenterX = 500, customTop = 350), apex)
+        val p = TbtHostCardPolicy.placement(Settings(position = Position.CUSTOM, customCenterX = 500, customTop = 350))
         assertEquals(350, p.top)
         assertEquals(430 + TbtHostCardPolicy.MARGIN + 275, p.centerX)
     }
@@ -142,26 +153,26 @@ class TbtHostCardPolicyTest {
     @Test
     fun `config json carries placement style and opacity`() {
         assertEquals(
-            "{\"x\":960,\"y\":130,\"scale\":1.00,\"style\":\"glass\",\"opacity\":0.70}",
-            TbtHostCardPolicy.configJson(Settings(), apex)
+            "{\"x\":960,\"y\":80,\"scale\":1.00,\"style\":\"glass\",\"opacity\":0.70}",
+            TbtHostCardPolicy.configJson(Settings())
         )
         assertEquals(
             "{\"x\":960,\"y\":284,\"scale\":1.15,\"style\":\"glass_blur\",\"opacity\":0.95}",
             TbtHostCardPolicy.configJson(
-                Settings(position = Position.CENTER, scalePercent = 115, style = Style.GLASS_BLUR, opacityPercent = 120),
-                apex
-            )
+                Settings(position = Position.CENTER, scalePercent = 115, style = Style.GLASS_BLUR, opacityPercent = 120))
         )
         assertEquals(
             "{\"x\":960,\"y\":80,\"scale\":1.00,\"style\":\"solid\",\"opacity\":0.30}",
-            TbtHostCardPolicy.configJson(Settings(style = Style.SOLID, opacityPercent = 0), null)
+            TbtHostCardPolicy.configJson(Settings(style = Style.SOLID, opacityPercent = 0))
         )
     }
 
     @Test
     fun `unknown stored tokens fall back to the defaults`() {
-        assertEquals(Position.THEME, Position.parse(null))
-        assertEquals(Position.THEME, Position.parse("left"))
+        assertEquals(Position.TOP, Position.parse(null))
+        assertEquals(Position.TOP, Position.parse("left"))
+        // "Padrão do tema" was removed (2026-12-04): a stored choice reads as Topo.
+        assertEquals(Position.TOP, Position.parse("theme"))
         assertEquals(Style.GLASS, Style.parse(null))
         assertEquals(Style.GLASS, Style.parse("original"))
         assertEquals(Style.THEME, Style.parse("theme"))

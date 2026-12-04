@@ -42,10 +42,11 @@ internal class TbtHostCard(
     fun onPageFinished(webView: WebView, url: String?, spec: ThemeTurnByTurn?, isLegacySport: Boolean) {
         injectedInto = null
         if (url == "about:blank") return
-        if (TbtHostCardPolicy.resolveOwner(spec, isLegacySport) != TbtOwner.HOST) return
+        val settings = TbtHostCardSettings.read(preferences)
+        if (TbtHostCardPolicy.resolveOwner(spec, isLegacySport, settings.hostReplacesThemeCard) != TbtOwner.HOST) return
         val script = asset(context) ?: return
         theme = spec
-        val config = TbtHostCardPolicy.configJson(TbtHostCardSettings.read(preferences), spec)
+        val config = TbtHostCardPolicy.configJson(settings)
         val js = buildString {
             append(script)
             append("\n;(function(){var t=window.__impulseTbt;if(!t)return;")
@@ -75,7 +76,7 @@ internal class TbtHostCard(
             SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key ->
                 call(webView, "update", JSONObject.quote(shownDirections(currentDirections())))
             in TbtHostCardSettings.LAYOUT_KEYS -> {
-                val config = TbtHostCardPolicy.configJson(TbtHostCardSettings.read(preferences), theme)
+                val config = TbtHostCardPolicy.configJson(TbtHostCardSettings.read(preferences))
                 call(webView, "configure", config)
                 log("tbt_host_card", mapOf("action" to "configure", "config" to config))
             }
@@ -157,6 +158,7 @@ internal object TbtHostCardSettings {
         style = TbtHostCardPolicy.Style.parse(
             prefs.getString(SharedPreferencesKeys.CLUSTER_TBT_STYLE.key, null)
         ),
-        opacityPercent = prefs.getInt(SharedPreferencesKeys.CLUSTER_TBT_OPACITY.key, TbtHostCardPolicy.DEFAULT_OPACITY)
+        opacityPercent = prefs.getInt(SharedPreferencesKeys.CLUSTER_TBT_OPACITY.key, TbtHostCardPolicy.DEFAULT_OPACITY),
+        hostReplacesThemeCard = prefs.getBoolean(SharedPreferencesKeys.CLUSTER_TBT_HOST_REPLACES_THEME_CARD.key, false)
     )
 }

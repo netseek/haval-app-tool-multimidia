@@ -2,6 +2,9 @@ package br.com.redesurftank.havalshisuku.ui.components
 
 import android.content.SharedPreferences
 import android.widget.Toast
+import android.annotation.SuppressLint
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,67 +56,139 @@ import br.com.redesurftank.havalshisuku.projectors.TbtHostCardPolicy
 import br.com.redesurftank.havalshisuku.projectors.TbtHostCardPolicy.Position
 import br.com.redesurftank.havalshisuku.projectors.TbtHostCardPolicy.Style
 import br.com.redesurftank.havalshisuku.projectors.TbtHostCardSettings
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
- * Telas: the cluster's turn-by-turn card (docs/architecture/tbt-host-card.md). Its on/off is the
- * CLUSTER_SHOW_NAVIGATION switch in the "Exibição do cluster" card (owner, 2026-12-02: one switch);
- * position, size and style here apply to Impulse's own card, on themes that declare
- * `<TurnByTurn owner="host"/>`.
+ * Telas > "Mostrar mapa no cluster durante navegação" > Personalizar (owner, 2026-12-04): the
+ * cluster's turn-by-turn card (docs/architecture/tbt-host-card.md). Its on/off is the
+ * CLUSTER_SHOW_NAVIGATION switch; position, size and style here apply to Impulse's own card and
+ * are set apart from the theme. Themes that declare `<TurnByTurn owner="host"/>` always show it;
+ * a theme with its own card keeps it unless "Permitir que o tema use o próprio card" is off
+ * (CLUSTER_TBT_HOST_REPLACES_THEME_CARD, stored inverted). The preview is the real card
+ * (assets/tbt/hostTbtCard.js, the script the cluster injects) over an illustrative map, so every
+ * choice shows as it will look on the cluster.
  */
 @Composable
-fun TbtCardSection(
+fun TbtCardCustomizeDialog(
     prefs: SharedPreferences,
     themeTurnByTurn: ThemeTurnByTurn?,
     isLegacySport: Boolean,
     enabled: Boolean,
-    modifier: Modifier = Modifier
+    onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val screen = LocalConfiguration.current
     var settings by remember { mutableStateOf(TbtHostCardSettings.read(prefs)) }
     fun reload() { settings = TbtHostCardSettings.read(prefs) }
-    // The switch lives in another card; follow it so the layout controls enable/disable with it.
+    // The switch lives in the Telas row; follow it so the controls enable/disable with it.
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key) reload()
+            if (key == SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.key ||
+                key == SharedPreferencesKeys.CLUSTER_TBT_HOST_REPLACES_THEME_CARD.key) reload()
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    val owner = TbtHostCardPolicy.resolveOwner(themeTurnByTurn, isLegacySport)
+    val owner = TbtHostCardPolicy.resolveOwner(themeTurnByTurn, isLegacySport, settings.hostReplacesThemeCard)
     val hostDraws = owner == TbtOwner.HOST
-    val layoutEnabled = enabled && settings.enabled && hostDraws
+    // The card is configured apart from the theme: editable whatever the active theme does.
+    val layoutEnabled = enabled && settings.enabled
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Header (owner, 2026-12-04): fb36b8c3 removed this section's own switch and took its title
-        // with it, leaving the theme line alone. The switch stays in "Exibição do cluster".
-        Column(modifier = Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Card de navegação no cluster", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(
-                when (owner) {
-                    TbtOwner.HOST -> "A curva a curva do Android Auto e do CarPlay. Ajuste onde o card aparece, o tamanho e o estilo."
-                    TbtOwner.THEME -> "O tema ativo desenha o próprio card de navegação: não há o que ajustar aqui."
-                    TbtOwner.NONE -> "O tema ativo não mostra card de navegação."
-                },
-                color = ImpTokens.TextSecondary,
-                fontSize = 13.sp
-            )
-            if (hostDraws && !settings.enabled) {
-                Text(
-                    "Ligue \"${SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.description}\" acima para ajustar o card.",
-                    color = ImpTokens.Attention,
-                    fontSize = 12.sp
-                )
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            // The panel is 720 px high and the bar draws over its bottom: keep the dialog near 80%.
+            modifier = Modifier
+                .widthIn(max = (screen.screenWidthDp * 0.92f).dp)
+                .heightIn(max = (screen.screenHeightDp * 0.8f).dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(ImpTokens.Container)
+                .border(1.dp, ImpTokens.TrackOff, RoundedCornerShape(16.dp))
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Card de navegação no cluster", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        when (owner) {
+                            TbtOwner.HOST -> "Onde o card curva a curva aparece, o tamanho e o estilo. Vale na hora."
+                            TbtOwner.THEME -> "O tema ativo usa o próprio card. Estes ajustes valem quando o card do Impulse aparece."
+                            TbtOwner.NONE -> "O tema ativo não mostra card de navegação. Estes ajustes valem para os outros temas."
+                        },
+                        color = ImpTokens.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(ImpTokens.Accent)
+                        .clickable { onDismiss() }
+                        .padding(horizontal = 22.dp, vertical = 10.dp)
+                ) {
+                    Text("Concluído", color = ImpTokens.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
             }
-        }
-
-        if (hostDraws) {
-            val placement = TbtHostCardPolicy.placement(settings, themeTurnByTurn)
-            TbtPlacementPreview(placement, settings.style, settings.opacityPercent, layoutEnabled)
+            run {
+                val placement = TbtHostCardPolicy.placement(settings)
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column(modifier = Modifier.weight(1.35f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TbtLivePreview(
+                            configJson = TbtHostCardPolicy.configJson(settings),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(TbtHostCardPolicy.CANVAS_WIDTH / TbtHostCardPolicy.CANVAS_HEIGHT.toFloat())
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, ImpTokens.TrackOff, RoundedCornerShape(8.dp))
+                        )
+                        Text(
+                            "Mapa ilustrativo; o card é o mesmo que aparece no cluster.",
+                            color = ImpTokens.TextSecondary,
+                            fontSize = 11.sp
+                        )
+                        if (!settings.enabled) {
+                            Text(
+                                "Ligue \"${SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.description}\" para ajustar o card.",
+                                color = ImpTokens.Attention,
+                                fontSize = 12.sp
+                            )
+                        }
+                        OutlinedButton(
+                            enabled = layoutEnabled && hostDraws,
+                            onClick = {
+                                if (!TbtHostCard.requestSample()) {
+                                    Toast.makeText(context, "O cluster não está mostrando um tema com o card do Impulse.", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ) {
+                            Text("Mostrar no cluster por 15 s", color = if (layoutEnabled && hostDraws) Color.White else ImpTokens.TextMuted)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+            TbtThemeOverrideRow(
+                // Stored inverted: on = the theme may keep its own card (the default).
+                checked = !settings.hostReplacesThemeCard,
+                enabled = enabled && settings.enabled && !isLegacySport
+            ) { allow ->
+                prefs.edit { putBoolean(SharedPreferencesKeys.CLUSTER_TBT_HOST_REPLACES_THEME_CARD.key, !allow) }
+                reload()
+            }
 
             TbtChipsRow(
                 title = "Posição",
-                labels = listOf("Padrão do tema", "Topo", "Centro", "Base", "Personalizada"),
+                labels = listOf("Topo", "Centro", "Base", "Personalizada"),
                 selected = Position.entries.indexOf(settings.position),
                 enabled = layoutEnabled
             ) { i ->
@@ -202,70 +277,138 @@ fun TbtCardSection(
                 }
             }
 
-            OutlinedButton(
-                enabled = layoutEnabled,
-                onClick = {
-                    if (!TbtHostCard.requestSample()) {
-                        Toast.makeText(context, "O cluster não está mostrando um tema com o card do Impulse.", Toast.LENGTH_SHORT).show()
                     }
                 }
-            ) {
-                Text("Mostrar no cluster por 15 s", color = if (layoutEnabled) Color.White else ImpTokens.TextMuted)
             }
         }
     }
 }
 
-/** The 1920x720 cluster, with the OEM no-draw zones in red and the card where it will be. */
+/** "Permitir que o tema use o próprio card": on, a theme with its own card keeps it. */
 @Composable
-private fun TbtPlacementPreview(
-    placement: TbtHostCardPolicy.Placement,
-    style: Style,
-    opacityPercent: Int,
-    enabled: Boolean
-) {
-    val fillAlpha = when (style) {
-        Style.SOLID -> 1f
-        else -> opacityPercent.coerceIn(TbtHostCardPolicy.MIN_OPACITY, TbtHostCardPolicy.MAX_OPACITY) / 100f
-    }
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(TbtHostCardPolicy.CANVAS_WIDTH / TbtHostCardPolicy.CANVAS_HEIGHT.toFloat())
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF05070B))
-    ) {
-        val k = size.width / TbtHostCardPolicy.CANVAS_WIDTH
-        // A hint of the map / theme behind, so the translucency reads.
-        drawRect(Color(0xFF1B2A3A), topLeft = Offset(560 * k, 0f), size = Size(800 * k, size.height))
-        TbtHostCardPolicy.OEM_ZONES.forEach { z ->
-            drawRect(Color(0x55EF4444), topLeft = Offset(z.x * k, z.y * k), size = Size(z.width * k, z.height * k))
+private fun TbtThemeOverrideRow(checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "Permitir que o tema use o próprio card",
+                color = if (enabled) Color.White else ImpTokens.TextMuted,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (checked) "Temas com card próprio mostram o deles." else "O card do Impulse aparece em todos os temas.",
+                color = ImpTokens.TextSecondary,
+                fontSize = 12.sp
+            )
         }
-        val box = placement.box()
-        val scale = placement.scale.toFloat()
-        val cardH = 152 * scale * k
-        val lanesTop = box.y * k + cardH - 20 * scale * k
-        val lanesW = 200 * scale * k
-        drawRoundRect(
-            Color(0xFF080C14).copy(alpha = fillAlpha),
-            topLeft = Offset(box.x * k + (box.width * k - lanesW) / 2, lanesTop),
-            size = Size(lanesW, box.height * k - (lanesTop - box.y * k)),
-            cornerRadius = CornerRadius(10 * k)
-        )
-        drawRoundRect(
-            Color(0xFF080C14).copy(alpha = fillAlpha),
-            topLeft = Offset(box.x * k, box.y * k),
-            size = Size(box.width * k, cardH),
-            cornerRadius = CornerRadius(22 * scale * k)
-        )
-        drawRoundRect(
-            (if (enabled) Color.White else ImpTokens.TextMuted).copy(alpha = 0.5f),
-            topLeft = Offset(box.x * k, box.y * k),
-            size = Size(box.width * k, cardH),
-            cornerRadius = CornerRadius(22 * scale * k),
-            style = Stroke(width = 1.5f)
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = ImpTokens.Accent,
+                uncheckedThumbColor = ImpTokens.ThumbOff,
+                uncheckedTrackColor = ImpTokens.TrackOff,
+                uncheckedBorderColor = Color.Transparent
+            )
         )
     }
+}
+
+/** The sample maneuver the cluster's "Mostrar no cluster" uses (hostTbtCard.js SAMPLE_DIRECTIONS). */
+private const val PREVIEW_DIRECTIONS =
+    "{\"v\":1,\"active\":true,\"street\":\"Rua de exemplo\",\"distance\":\"300 m\",\"distance_m\":300," +
+        "\"turn\":\"TURN_RIGHT\",\"remaining_s\":1080,\"remaining_m\":12400," +
+        "\"lanes\":[[{\"s\":1,\"h\":false}],[{\"s\":1,\"h\":true},{\"s\":5,\"h\":true}],[{\"s\":5,\"h\":false}]]}"
+
+/**
+ * An illustrative map at the cluster's 1920x720, drawn in SVG (no map tiles): blocks, streets, a
+ * park, water and the route turning right where the sample maneuver says. The theme's sides are
+ * darker, as around the projection on the car.
+ */
+private val PREVIEW_HTML = """
+<!doctype html><html><head><meta name="viewport" content="width=1920">
+<style>html,body{margin:0;width:1920px;height:720px;overflow:hidden;background:#0b0f16}</style></head>
+<body><svg style="position:absolute;left:0;top:0" width="1920" height="720" viewBox="0 0 1920 720" xmlns="http://www.w3.org/2000/svg">
+<rect width="1920" height="720" fill="#1e2a38"/>
+<g fill="#26344a">
+<rect x="0" y="0" width="300" height="200"/><rect x="340" y="0" width="420" height="200"/>
+<rect x="800" y="0" width="300" height="200"/><rect x="1140" y="0" width="380" height="200"/>
+<rect x="1560" y="0" width="360" height="200"/><rect x="0" y="240" width="300" height="230"/>
+<rect x="340" y="240" width="420" height="230"/><rect x="1140" y="240" width="380" height="230"/>
+<rect x="1560" y="240" width="360" height="230"/><rect x="0" y="510" width="300" height="210"/>
+<rect x="340" y="510" width="420" height="210"/><rect x="1140" y="510" width="380" height="210"/>
+<rect x="1560" y="510" width="360" height="210"/>
+</g>
+<rect x="800" y="240" width="300" height="230" fill="#24423a"/>
+<rect x="800" y="510" width="300" height="210" fill="#26344a"/>
+<path d="M1560 0 C1640 120 1700 160 1920 170 L1920 0 Z" fill="#1d3b5a"/>
+<g stroke="#3d4c61" stroke-width="22" fill="none">
+<line x1="320" y1="0" x2="320" y2="720"/><line x1="780" y1="0" x2="780" y2="720"/>
+<line x1="1540" y1="0" x2="1540" y2="720"/><line x1="0" y1="220" x2="1920" y2="220"/>
+<line x1="0" y1="490" x2="1920" y2="490"/>
+</g>
+<line x1="1120" y1="0" x2="1120" y2="720" stroke="#55677f" stroke-width="34"/>
+<path d="M1120 720 L1120 490 L1540 490" stroke="#4a9eff" stroke-width="20" fill="none" stroke-linejoin="round"/>
+<circle cx="1120" cy="640" r="20" fill="#ffffff"/><circle cx="1120" cy="640" r="12" fill="#4a9eff"/>
+<rect width="560" height="720" fill="#0b0f16" opacity="0.82"/>
+<rect x="1360" width="560" height="720" fill="#0b0f16" opacity="0.82"/>
+</svg></body></html>
+""".trimIndent()
+
+/**
+ * The real host card in a small WebView, configured from [configJson] as the user picks. The
+ * script goes in once, when the page has loaded; each change is one configure() call. The WebView
+ * only exists while the dialog is open and is destroyed with it.
+ */
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+@Composable
+private fun TbtLivePreview(configJson: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val script = remember {
+        runCatching { context.assets.open("tbt/hostTbtCard.js").bufferedReader().use { it.readText() } }.getOrNull()
+    }
+    var loaded by remember { mutableStateOf(false) }
+    var injected by remember { mutableStateOf(false) }
+    val webView = remember {
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.setSupportZoom(false)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(android.graphics.Color.rgb(11, 15, 22))
+            setOnTouchListener { _, _ -> true } // a picture, not a page
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    loaded = true
+                }
+            }
+            loadDataWithBaseURL(null, PREVIEW_HTML, "text/html", "utf-8", null)
+        }
+    }
+    DisposableEffect(webView) {
+        onDispose {
+            webView.stopLoading()
+            webView.destroy()
+        }
+    }
+    LaunchedEffect(loaded) {
+        if (!loaded || script == null || injected) return@LaunchedEffect
+        webView.evaluateJavascript(
+            script + "\n;(function(){var t=window.__impulseTbt;if(!t)return;t.update(" +
+                JSONObject.quote(PREVIEW_DIRECTIONS) + ");})();",
+            null
+        )
+        injected = true
+    }
+    LaunchedEffect(injected, configJson) {
+        if (!injected) return@LaunchedEffect
+        webView.evaluateJavascript("window.__impulseTbt&&window.__impulseTbt.configure($configJson);", null)
+    }
+    AndroidView(factory = { webView }, modifier = modifier)
 }
 
 @Composable

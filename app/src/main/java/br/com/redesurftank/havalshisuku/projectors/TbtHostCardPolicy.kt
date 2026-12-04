@@ -8,8 +8,9 @@ import kotlin.math.roundToInt
 
 /**
  * Pure decisions for the host turn-by-turn card (docs/architecture/tbt-host-card.md): who draws
- * the card on the active theme, where the host card goes (the Telas choice or the theme's
- * default, clamped to the cluster's safe area) and what the injected script is told.
+ * the card on the active theme, where the host card goes (the Telas choice, clamped to the
+ * cluster's safe area) and what the injected script is told. Since 2026-12-04 (owner) the host card
+ * is configured apart from the theme: the theme's `<TurnByTurn x/y/scale>` no longer places it.
  */
 object TbtHostCardPolicy {
     const val CANVAS_WIDTH = 1920
@@ -55,10 +56,11 @@ object TbtHostCardPolicy {
     private val OEM_UNION = Box(225, 315, 205, 250)
 
     enum class Position(val wire: String) {
-        THEME("theme"), TOP("top"), CENTER("center"), BOTTOM("bottom"), CUSTOM("custom");
+        TOP("top"), CENTER("center"), BOTTOM("bottom"), CUSTOM("custom");
 
         companion object {
-            fun parse(raw: String?): Position = entries.firstOrNull { it.wire == raw } ?: THEME
+            /** "theme" (Padrão do tema, removed 2026-12-04) and unknown tokens read as Topo. */
+            fun parse(raw: String?): Position = entries.firstOrNull { it.wire == raw } ?: TOP
         }
     }
 
@@ -72,12 +74,14 @@ object TbtHostCardPolicy {
 
     data class Settings(
         val enabled: Boolean = true,
-        val position: Position = Position.THEME,
+        val position: Position = Position.TOP,
         val customCenterX: Int = DEFAULT_CENTER_X,
         val customTop: Int = DEFAULT_TOP,
         val scalePercent: Int = DEFAULT_SCALE,
         val style: Style = Style.GLASS,
-        val opacityPercent: Int = DEFAULT_OPACITY
+        val opacityPercent: Int = DEFAULT_OPACITY,
+        /** "Permitir que o tema use o próprio card" off: the host card also replaces a theme's own. */
+        val hostReplacesThemeCard: Boolean = false
     )
 
     /** Card centre x, top y and size, in the 1920x720 canvas. */
@@ -108,29 +112,33 @@ object TbtHostCardPolicy {
 
     /**
      * Legacy Sport packages are immutable and outside contract v1: never injected. Otherwise the
-     * theme's `<TurnByTurn owner>` decides, and a theme without it keeps drawing its own card.
+     * theme's `<TurnByTurn owner>` decides, and a theme without it keeps drawing its own card,
+     * unless [hostReplacesThemeCard]: then the host card takes that theme's place too. `none`
+     * (a theme that wants no card) is always kept.
      */
-    fun resolveOwner(theme: ThemeTurnByTurn?, isLegacySport: Boolean): TbtOwner =
-        if (isLegacySport) TbtOwner.THEME else theme?.owner ?: TbtOwner.THEME
+    fun resolveOwner(theme: ThemeTurnByTurn?, isLegacySport: Boolean, hostReplacesThemeCard: Boolean = false): TbtOwner {
+        if (isLegacySport) return TbtOwner.THEME
+        val declared = theme?.owner ?: TbtOwner.THEME
+        return if (declared == TbtOwner.THEME && hostReplacesThemeCard) TbtOwner.HOST else declared
+    }
 
-    /** Where the Telas choice puts the card, before clamping. */
-    fun requestedPlacement(settings: Settings, theme: ThemeTurnByTurn?): Placement {
-        val themeX = theme?.centerX ?: DEFAULT_CENTER_X
-        val themeTop = theme?.top ?: DEFAULT_TOP
+    /**
+     * True when a theme that draws its own card must not, because the host card replaces it. The
+     * theme then reads the directions as inactive, the "no navigation" value it already handles
+     * (as with the navigation switch off), so an older theme that never asks the host hides its card.
+     */
+    fun themeCardReplaced(theme: ThemeTurnByTurn?, isLegacySport: Boolean, hostReplacesThemeCard: Boolean): Boolean =
+        !isLegacySport && (theme?.owner ?: TbtOwner.THEME) == TbtOwner.THEME && hostReplacesThemeCard
+
+    /** Where the Telas choice puts the card, before clamping. The theme has no say. */
+    fun requestedPlacement(settings: Settings): Placement {
         val (x, y) = when (settings.position) {
-            Position.THEME -> themeX to themeTop
-            Position.TOP -> DEFAULT_CENTER_X to themeTop
+            Position.TOP -> DEFAULT_CENTER_X to DEFAULT_TOP
             Position.CENTER -> DEFAULT_CENTER_X to CENTER_TOP
             Position.BOTTOM -> DEFAULT_CENTER_X to BOTTOM_TOP
             Position.CUSTOM -> settings.customCenterX to settings.customTop
         }
-        // The theme's own size only applies with its own placement; any explicit Telas size wins.
-        val scale = if (settings.position == Position.THEME && settings.scalePercent == DEFAULT_SCALE) {
-            theme?.scalePercent ?: DEFAULT_SCALE
-        } else {
-            settings.scalePercent
-        }
-        return Placement(x, y, scale)
+        return Placement(x, y, settings.scalePercent)
     }
 
     /**
@@ -168,12 +176,11 @@ object TbtHostCardPolicy {
         return Placement(x, top, scale)
     }
 
-    fun placement(settings: Settings, theme: ThemeTurnByTurn?): Placement =
-        clamp(requestedPlacement(settings, theme))
+    fun placement(settings: Settings): Placement = clamp(requestedPlacement(settings))
 
     /** `window.__impulseTbt.configure(...)` argument. Numbers and fixed tokens only. */
-    fun configJson(settings: Settings, theme: ThemeTurnByTurn?): String {
-        val p = placement(settings, theme)
+    fun configJson(settings: Settings): String {
+        val p = placement(settings)
         val opacity = settings.opacityPercent.coerceIn(MIN_OPACITY, MAX_OPACITY) / 100.0
         return String.format(
             Locale.US,
