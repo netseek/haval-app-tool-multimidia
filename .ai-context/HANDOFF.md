@@ -1054,3 +1054,25 @@ an older theme's other uses of the directions go quiet too. Not tested on the ca
 
 Next steps: install, then on the car check the card position on all three themes, and the switch
 off on a theme that draws its own card (e.g. an older Minimalist).
+
+### Update 2026-12-04 18:40 — BACK on a revealed card times from the warning's onset (91ba4278)
+
+Owner approved the parked fix after the 18:15 boot (tyre then belt; two BACKs cleared both on the
+car, Impulse kept WARN up). Changes:
+- `ClusterWarningPolicy.dismissLockoutOnsetMs(..., revealedByDismiss)`: a card that reached the top
+  because BACK closed the card above uses its key's own onset (the car does not restart the
+  2.97 s cooldown); a card revealed because the one above cleared by itself keeps max(onset, became-top).
+- `warningAgeAtPressMs`: the lockout is judged at the press time, carried by
+  `DISMISS_WARNING` from `ServiceManager` (`System.currentTimeMillis()` at the key callback);
+  press times in the future or >30 s old are ignored. Theme-initiated `dismissWarnings()` passes null.
+- `InstrumentProjector2`: `topRevealedByDismiss` set in `refreshWarningCardTopAnchor`; logs
+  `warning_card_became_top revealedByDismiss=`, `dismiss_warning[_ignored] revealedByDismiss= pressLagMs=`.
+
+Validation: `:app:assembleDebug :app:testDebugUnitTest --tests '*ClusterWarning*'` passed (2 new
+tests). Clean build of 91ba4278 in a throwaway worktree (AA Service md5 2a057066), installed over
+HAVAL_SEEK (gateway was 192.168.33.132 this time, not .101) at 18:39:20 with push + `pm install`,
+speed-compiled; staged AA Service md5 2a057066; Minimalist loaded.
+
+Risk: if the car does restart the cooldown in some case we haven't seen, Impulse now hides a card the
+car still shows (the opposite error). Next: on the next multi-warning boot, check
+`dismiss_warning revealedByDismiss=true` lines against what the car showed, and `pressLagMs`.
