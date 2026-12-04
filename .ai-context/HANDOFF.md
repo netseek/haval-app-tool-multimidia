@@ -1106,3 +1106,14 @@ cluster page still holds the old Minimalist until it reloads (next head-unit sta
 
 Next steps: press the fuel-door button, confirm popup + white INFO + BACK; publish Minimalist 1.0.16 to
 the catalogue branch; commit these hunks to v10 when the owner says so.
+
+## TBT card customization parked — 2026-12-04
+
+Owner, after the car test: the Personalizar choices barely changed the card. 45ca4ab7 removes the
+Telas button and pins `TbtHostCardSettings.read` to the defaults (Topo, 100 %, glass 70 % with
+the frost grain and the native frost over the maps; themes keep their own card). Stored values
+are ignored, not deleted. The popup, `readCustomized` and the §11 owner logic stay for the
+rework. TODO: docs/architecture/tbt-host-card.md §12.
+
+Validation: worktree build (assembleDebug) + TbtHostCardPolicyTest (18/18) at de155f51 + these
+files. Not installed on the car yet.
