@@ -706,10 +706,16 @@ async function initDecentralizedBridge() {
         }
     });
 
-    // Boot-time alignment of initial focus index
-    const startFocused = get('focusedMenuItem');
-    const startIdx = manifest.menu.map(item => item.id).indexOf(startFocused);
+    // Boot-time alignment of initial focus index. useFocusCycle saves every move under
+    // 'focus_manifest_menu'; adopt that saved item here. Reading only the static state
+    // default ('option_7') made this step overwrite — and re-save — the restored focus,
+    // so the menu always came back on Gráficos after a reboot.
+    const menuIds = manifest.menu.map(item => item.id);
+    const savedFocus = bridge.getPreference('focus_manifest_menu', '');
+    const startFocused = menuIds.includes(savedFocus) ? savedFocus : get('focusedMenuItem');
+    const startIdx = menuIds.indexOf(startFocused);
     if (startIdx !== -1 && focusController) {
+        setState('focusedMenuItem', startFocused);
         focusController.setIndex(startIdx);
     }
 

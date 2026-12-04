@@ -189,3 +189,12 @@ provided an AR override and did not exercise the controller's Navigation path.
 ## 2026-12-04: AA cluster map comes back after Impulse restarts mid-stream
 - Patched AA Service frees its CLUSTER decoder slot when the codec was released even though stop() failed on the dead host Surface; bundled Service md5 2a057066.
 - Validation: aa-patches Python tests 170 OK; on the car Impulse was killed while the map streamed and the map was live again 6 s later without a reboot.
+
+## 2026-12-04 — Default: foco do menu restaurado após reboot
+
+- Bug: `useFocusCycle` restaurava `focus_manifest_menu`, mas o alinhamento de boot em `default/src/core/main.js` lia só o default estático `option_7`, sobrescrevia e regravava o foco. O menu sempre voltava em Gráficos.
+- Correção: o boot lê `bridge.getPreference('focus_manifest_menu')`; se for um id válido do manifest, vira `focusedMenuItem` e índice do controller; senão mantém `option_7`.
+- Novo teste `default/tests/menuFocusRestore.test.mjs` (3 casos) executa o bloco real do main.js. `node --test` nos dois arquivos de teste do Default: 9/9 passam.
+- `npm run build` do Default: atualizou `app/src/main/res/raw/app.html`.
+- Dev preview (porta 1235): com `pref_focus_manifest_menu=option_2` e reload, menu volta focado em "Modo EV", sem erros de console.
+- Não validado: build do APK, instalação e teste na central. Card ativo continua sem persistência (sem comando HU→carro conhecido; ideia descartada pelo dono).

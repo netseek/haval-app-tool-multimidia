@@ -1010,3 +1010,21 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   revealed at 25.737. BACK 18:15:28.019 (handled +0.39 s) ignored: tyre "top" 2.675 s < 2970. The car accepted it. Even
   measured from the press, the gap to the previous press is 2.957 s, so only "revealed-by-BACK -> time from the warning's own
   onset" (tyre onset 15.9 s old) would have matched. Press-time alone would not.
+
+## Default menu focus restore — 2026-12-04
+
+Files: `cluster-widgets/source/v1.0/default/src/core/main.js` (boot focus alignment),
+`cluster-widgets/source/v1.0/default/tests/menuFocusRestore.test.mjs` (new),
+`app/src/main/res/raw/app.html` (Default build output).
+
+Commands: `node --test tests/acFocus.test.mjs tests/menuFocusRestore.test.mjs` (9 pass);
+`npm run build` in `cluster-widgets/source/v1.0/default`; dev preview check of reload with a
+saved focus. No bridge/contract change: uses existing `getPreference`/`savePreference` and the
+`focus_manifest_menu` key that `useFocusCycle` already wrote.
+
+Risk: low. With no saved value the start item is still `option_7`. Not yet validated on the
+car (needs APK build + install). Out of scope: active card restore (dropped by owner),
+sub-screen restore, ApexGT menu indices (in memory only).
+
+Next steps: build/install the APK and confirm on the car that the menu comes back on the
+last focused item after a reboot.
