@@ -19,7 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * CarPlay's side of [StreamProtocol.STREAM_MAP]: the phone's cluster stream, decoded a second time
  * into [GlFanout] for the hub's widgets. Its own decoder on purpose: the map on display 3 keeps its
  * direct path, and nothing here can stall or restart it. It runs only while a widget asks for the
- * map, CarPlay is guiding and owns navigation, and the phone is sending the stream.
+ * map, CarPlay is guiding (or only linked, with ImpulseStreams.mapWithoutRoute) and owns
+ * navigation, and the phone is sending the stream.
  */
 object CarPlayHubMap {
     private const val TAG = "ImpulseCarPlayMap"
@@ -94,7 +95,11 @@ object CarPlayHubMap {
         val guiding = CarPlayNavigationMonitor.navigationActive || (lastNavigatingMs > 0 && grace > 0)
         if (guiding && !CarPlayNavigationMonitor.navigationActive) main.postDelayed(again, grace)
         val setup = config
-        val available = setup != null && guiding && CarPlayNavigationMonitor.isSessionActive() &&
+        // Linked but not guiding: the map still shows when wanted, unless Android Auto is linked
+        // too - with nobody guiding, AA keeps the map (it was the only source before CarPlay).
+        val idle = ImpulseStreams.mapWithoutRoute() &&
+            !br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.isSessionActive()
+        val available = setup != null && (guiding || idle) && CarPlayNavigationMonitor.isSessionActive() &&
             NavigationOwnership.mayShowMap(NavigationSource.CARPLAY) && ImpulseStreams.fanout.ready
         val want = available && ImpulseStreams.mapDemand()
         if (decoder != null && (!want || setup !== running)) stopDecoder()

@@ -25,6 +25,12 @@ import java.util.concurrent.atomic.AtomicInteger
 object ImpulseStreams {
     private const val TAG = "ImpulseStreams"
     const val PREF_TEE = "aa_cluster_gpu_tee"
+    /**
+     * Hub widgets get the projection's map while its phone is linked, not only while it guides
+     * (owner, 2026-12-04: the MAPA widget fell back to Impulse Home's own map the moment a route
+     * ended). D3 is unaffected: its map still follows guidance. Off = the old rule.
+     */
+    const val PREF_MAP_WITHOUT_ROUTE = "hub_map_without_route"
 
     private val main = Handler(Looper.getMainLooper())
     private val states = ConcurrentHashMap<String, Int>()
@@ -107,6 +113,13 @@ object ImpulseStreams {
     }
 
     fun mapDemand(): Boolean = mapSubscribers.get() > 0
+
+    /** [PREF_MAP_WITHOUT_ROUTE]. Read each time: cheap, and a change applies on the next reconcile. */
+    fun mapWithoutRoute(): Boolean = runCatching {
+        App.getDeviceProtectedContext()
+            .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+            .getBoolean(PREF_MAP_WITHOUT_ROUTE, true)
+    }.getOrDefault(true)
 
     private val mapDemandListeners = CopyOnWriteArrayList<() -> Unit>()
     fun addMapDemandListener(l: () -> Unit) = mapDemandListeners.add(l)
