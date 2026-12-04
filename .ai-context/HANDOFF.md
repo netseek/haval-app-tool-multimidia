@@ -844,3 +844,21 @@ Not done:
   ignored (door card re-appeared at 58.7 after the door toggled, lockout restarted), 06:33:01.98 cleared door,
   06:33:06.68 cleared tirepress. The DISMISS theme push took 1207 ms and the next BACK waited 1.23 s.
 - Next: find who holds the ServiceManager monitor at startup; move main-thread shell calls off the main thread.
+
+### Update 2026-12-04 07:35 — who holds the main thread at startup (investigation, no code)
+Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_thread_stall`.
+- **ServiceManager lock.** `ServiceManager.initializeServices` is `synchronized` and runs for seconds. `ForegroundService`
+  starts it from two places: `backgroundHandler.post(shizukuBinderReceived)` (background) and
+  `Shizuku.addBinderReceivedListenerSticky(this::shizukuBinderReceived)` with NO handler = main looper. At cold boot the
+  binder arrives late, the sticky listener wins, so initializeServices runs ON MAIN (stall 2.6 s at uptime 21 s: one-shot
+  shell read + queryBinder + dispatchAllData broadcasts). At 07:13 it ran on the background thread and main blocked 3.4 s in
+  `onServiceConnected` -> `startClusterHeartbeat` (also `synchronized`) waiting for it.
+  Also: `removeBinderReceivedListener(this::shizukuBinderReceived)` builds a new method ref, so it never removes anything (pre-existing).
+  Fix proposed: sticky listener with `backgroundHandler` (API 13.1.5 has the overload, checked with javap), one listener field;
+  `onServiceConnected` posts `startClusterHeartbeat` to ServiceManager's background handler.
+- **Shell commands on main (steady state, likely BACK lag source).** `DisplayAppLauncher` `am stack list` / `dumpsys activity`
+  / `dumpsys audio` called on main from: accessibility `onAppWindowChanged` (2.56 s at 55 s), `InstrumentProjector2.updateVirtualClusterVisibility`
+  inside the ensureUi event listener (1.7 s at 30 s), `BottomBarService.isAndroidAutoMediaSessionReadyForDashboard` (Main coroutine,
+  220-520 ms, repeats), `InstrumentProjector.onCreate`. Fix needs a cached/background stack snapshot — touches CarPlay/AA paths, separate.
+- Others: 5.0 s WebView init blocked in `ConnectivityManager.getActiveNetwork` binder (28.7 s), 4.0 s BottomBar compose at 17.9 s,
+  1.0 s `updateNativeMaskViews` decoding the background bitmap on page finish; D3 projector needed RETRY_1 (28 s).
