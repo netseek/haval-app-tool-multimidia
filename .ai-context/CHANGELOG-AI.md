@@ -181,3 +181,7 @@ provided an AR override and did not exercise the controller's Navigation path.
 ## 2026-12-04 — Grande bottom bar layout + 5 s popup timeout
 - Override button pinned at the right edge, right temp/seat mirror the left; Grande docks 6 apps (+projection) at 55dp tiles, gap +1dp; tap popups (temp/volume/fan, classic sliders) close after 5 s.
 - Validation: `:app:testDebugUnitTest --tests '*BottomBar*'` in a clean export, 104/104. Not on the car.
+
+## 2026-12-04 — Bottom bar: bigger icons, tune drive-mode icon, override popup links to bar config
+- Apps/phone/drive-mode/home icons larger; drive-mode uses Material Tune; override 40 dp further right; popup "Configurar barra" opens the bar config dialog (hoisted out of the settings LazyColumn); overscan label shows the applied value on Grande.
+- Validation: see the test line in HANDOFF (clean export, `*BottomBar*` tests + assembleDebug). Not on the car.

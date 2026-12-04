@@ -955,3 +955,19 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   dismissed -> nothing comes back.
 - Behaviour change to watch: a door opening over a STANDING (not dismissed) belt card no longer re-arms other dismissed cards
   (it is no longer a "new card"); only a reopen or a newly standing card does.
+
+### Update 2026-12-04 — bottom bar icons, override popup link, overscan label (bottom-bar session)
+- Files: BottomBarUI.kt, BottomBarV2Components.kt, ic_phone_link.xml, MainActivity.kt, ui/navigation/PendingSettingsRequest.kt (new),
+  BasicSettingsScreen.kt (hoist only), BottomBarV2LayoutBudgetTest.kt.
+- Bigger dock icons (apps 32, drive-mode 34, home 28 dp; phone-link drawable scale 1.12). Drive-mode button now uses Material
+  `Icons.Filled.Tune` (owner pick F) instead of the hand-drawn wheel; mode badge unchanged.
+- Override button 40 dp further right on both bar sizes (OVERRIDE_RIGHT_SHIFT_DP); passenger temp/seat do not move.
+- Override popup: version/size pickers replaced by "Configurar barra", which opens Configurações with
+  EXTRA_OPEN_BOTTOM_BAR_CONFIG; BasicSettingsTab seeds `showBottomBarConfig` from PendingSettingsRequest (one-shot).
+  BottomBarConfigDialog + swipe-up AppPickerDialog moved out of the LazyColumn row to the tab's top level.
+- Overscan: all apply paths already add (barHeight - 60); only the popup label showed the stored value. It now reads
+  e.g. "Overscan: 20 dp (+10 da barra = 30 dp)" on Grande.
+- Commands: clean export in C:SERSANESHB, `:APP:TESTDEBUGUNITTEST --TESTS "*BOTTOMBAR*"` (106/106) + `:APP:ASSEMBLEDEBUG` OK. COMMIT 6E1C36E8.
+- Risks: dialog opens over whatever part of the settings list is visible (not scrolled to the bar row). Not tested on the car.
+- Next: install on the car (ask first: restarts Impulse; only while the AA map is off), check the link opens the dialog,
+  then recheck D3 insets + Impulse Home launch on projection (CarPlay session request).
