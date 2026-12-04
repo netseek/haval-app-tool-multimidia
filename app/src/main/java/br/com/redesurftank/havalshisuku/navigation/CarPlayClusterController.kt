@@ -43,6 +43,25 @@ object CarPlayClusterController {
 
     private val hideAfterDebounce = Runnable { reconcile("navigation_ended", debounceElapsed = true) }
 
+    /** The theme said yes or no to the map in this CarPlay session (see [routeWatchdog]). */
+    private val themeAnswered = AtomicBoolean(false)
+    private const val ROUTE_UNANSWERED_REQUEST_MS = 10_000L
+    // Main thread.
+    private var routeWatchdogArmed = false
+
+    /**
+     * CarPlay guides, the map on the cluster is switched on, and the theme has not answered for
+     * [ROUTE_UNANSWERED_REQUEST_MS]: Impulse asks for the map itself (CarPlayMapDemandPolicy.shouldRequestForRoute).
+     */
+    private val routeWatchdog = Runnable {
+        routeWatchdogArmed = false
+        val current = inputs()
+        if (!CarPlayMapDemandPolicy.shouldRequestForRoute(current, themeAnswered.get())) return@Runnable
+        ClusterPersistentEventLogger.log("carplay_cluster_route_request", mapOf(
+            "mayShowMap" to current.mayShowMap, "secondaryApp" to current.secondaryAppActive))
+        setClusterMapEnabled(true, "route_watchdog")
+    }
+
     fun start() {
         if (!started.compareAndSet(false, true)) return
         br.com.redesurftank.havalshisuku.streams.CarPlayHubMap.start()
@@ -60,6 +79,9 @@ object CarPlayClusterController {
     /** Theme / projector. Like Android Auto, it does not persist across disconnects. */
     fun setClusterMapEnabled(enabled: Boolean, source: String) {
         Log.w(TAG, "setClusterMapEnabled enabled=$enabled source=$source")
+        // Only an answer given while CarPlay is linked counts: themes also send "no" while no
+        // phone is connected, which is not a "no" to the map of the trip that follows.
+        if (source == "theme" && CarPlayNavigationMonitor.isSessionActive()) themeAnswered.set(true)
         clusterRequested.set(enabled)
         main.post { reconcile("requested_by_$source") }
     }
@@ -98,9 +120,21 @@ object CarPlayClusterController {
 
     private fun reconcile(source: String, debounceElapsed: Boolean = false) {
         val sessionActive = CarPlayNavigationMonitor.isSessionActive()
-        if (sessionWasActive && !sessionActive) clusterRequested.set(false) // a new link starts over
+        if (sessionWasActive && !sessionActive) {
+            clusterRequested.set(false) // a new link starts over
+            themeAnswered.set(false)
+        }
         sessionWasActive = sessionActive
         val current = inputs()
+        if (CarPlayMapDemandPolicy.shouldRequestForRoute(current, themeAnswered.get())) {
+            if (!routeWatchdogArmed) {
+                routeWatchdogArmed = true
+                main.postDelayed(routeWatchdog, ROUTE_UNANSWERED_REQUEST_MS)
+            }
+        } else if (routeWatchdogArmed) {
+            routeWatchdogArmed = false
+            main.removeCallbacks(routeWatchdog)
+        }
         if (!current.sessionActive || !current.navigating) {
             ClusterServiceStartLatch.release(ClusterServiceStartLatch.CARPLAY) // the trip is over
         }

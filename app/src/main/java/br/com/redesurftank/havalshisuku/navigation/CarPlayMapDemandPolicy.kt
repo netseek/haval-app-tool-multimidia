@@ -22,6 +22,16 @@ object CarPlayMapDemandPolicy {
 
     enum class Action { SHOW, KEEP, HIDE_AFTER_DEBOUNCE, HIDE_NOW }
 
+    /**
+     * Owner's rule (2026-12-04, same as Android Auto's route watchdog): a CarPlay route with the
+     * map on the cluster switched on means the map on the cluster. When the theme has not answered
+     * at all in this CarPlay session ([themeAnswered]) while CarPlay guides, Impulse asks for the
+     * map itself. An explicit answer from the theme, yes or no, is respected.
+     */
+    fun shouldRequestForRoute(inputs: Inputs, themeAnswered: Boolean): Boolean = with(inputs) {
+        settingOn && sessionActive && navigating && !requested && !themeAnswered
+    }
+
     fun wanted(inputs: Inputs): Boolean = with(inputs) {
         settingOn && requested && sessionActive && navigating && mayShowMap && !secondaryAppActive
     }
