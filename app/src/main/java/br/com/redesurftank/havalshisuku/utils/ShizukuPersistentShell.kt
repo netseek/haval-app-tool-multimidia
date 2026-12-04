@@ -329,16 +329,70 @@ internal object ShizukuPersistentShell {
     @JvmStatic
     fun enabled(): Boolean = PerfSwitches.shizukuShell() && spawns.get() < MAX_SPAWNS
 
-    /** Null: not run here, use the one-shot path. */
+    /** A caller that waited this long for a shell is logged (`shizuku_shell_wait`). */
+    internal const val SLOW_WAIT_MS = 100L
+    private const val WAIT_EVENT_GAP_MS = 5_000L
+    private val lastWaitEventAt = AtomicLong(0L)
+    private val waitsSinceEvent = AtomicInteger()
+    private val mainFallbacksSinceEvent = AtomicInteger()
+
+    /**
+     * Null: not run here, use the one-shot path. The main thread never waits for a busy shell (steering
+     * keys and the cluster are handled there): it takes a free one or falls back to the one-shot path.
+     */
     @JvmStatic
     fun run(command: Array<String>): ShellResult? {
-        val shell = shells.firstOrNull { it.lock.tryLock() }
-                ?: shells[Math.floorMod(roundRobin.getAndIncrement(), SHELLS)].also { it.lock.lock() }
+        val onMain = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+        val startedAt = SystemClock.uptimeMillis()
+        val index = acquire(shells.map { it.lock }, mayWait = !onMain, roundRobin)
+        if (index == null) {
+            mainFallbacksSinceEvent.incrementAndGet()
+            reportWait("shizuku_shell_main_fallback", command, 0L, onMain)
+            return null
+        }
+        val waitedMs = SystemClock.uptimeMillis() - startedAt
+        if (waitedMs >= SLOW_WAIT_MS) {
+            waitsSinceEvent.incrementAndGet()
+            reportWait("shizuku_shell_wait", command, waitedMs, onMain)
+        }
+        val shell = shells[index]
         try {
             return shell.run(command, COMMAND_TIMEOUT_MS)
         } finally {
             shell.lock.unlock()
         }
+    }
+
+    /**
+     * Pure: locks the first free lock, else (only if [mayWait]) blocks on a round-robin one.
+     * Returns the locked index, or null when every lock is busy and waiting is not allowed.
+     */
+    @JvmStatic
+    internal fun acquire(locks: List<ReentrantLock>, mayWait: Boolean, roundRobin: AtomicInteger): Int? {
+        locks.forEachIndexed { i, lock -> if (lock.tryLock()) return i }
+        if (!mayWait) return null
+        val i = Math.floorMod(roundRobin.getAndIncrement(), locks.size)
+        locks[i].lock()
+        return i
+    }
+
+    /** Rate-limited: one event per [WAIT_EVENT_GAP_MS], with how many happened since the last one. */
+    private fun reportWait(name: String, command: Array<String>, waitedMs: Long, onMain: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        val last = lastWaitEventAt.get()
+        if (last != 0L && now - last < WAIT_EVENT_GAP_MS) return
+        if (!lastWaitEventAt.compareAndSet(last, now)) return
+        val head = command.joinToString(" ").take(80)
+        event(
+                name,
+                mapOf(
+                        "waitMs" to waitedMs,
+                        "onMain" to onMain,
+                        "command" to head,
+                        "slowWaits" to waitsSinceEvent.getAndSet(0),
+                        "mainFallbacks" to mainFallbacksSinceEvent.getAndSet(0)
+                )
+        )
     }
 
     @JvmStatic

@@ -740,6 +740,13 @@ Not done:
 
 The owner said the non-contract themes don't need WARN / PRESS. deed9688 restores Basic, BasicLight and the legacy Default (sources and `Themes/`) to their state before f47edc0a; v1.0 Default 1.4.53 keeps it. ApexGT (v1.0, 1.0.21) has no warning label at all: it never subscribes to `warningActive`, so adding one would be a new feature, not a port.
 
+### Update 2026-12-03 13:50 — first boot trace (reboot 13:43 by the CarPlay session, no BACK test)
+- `boot_prestart_trace lines=7 firstLineElapsedMs=17186`, captured 1.1 s after `input_listener_registered` (uptime 18.6 s); shells started at 13:44:07.
+- Lines: OEM `Its_IntelligentVehicleControlService` (IVC, pid 2521) logs at W `onDataChanged==> key: <car key>, value: <v>` and `onDataChanged send_package: <subscriber>, key ...` — here engine_oil_low_pressure_warning / oil_low_warning = 0 at 17.2 s, i.e. as Impulse subscribed. IVC is a candidate onset source; still unknown whether it logs warning changes before any app subscribes. No keyevent lines (nobody pressed keys).
+- Still needed: owner's cold boot with a warning showing + BACK before Impulse.
+- Shizuku shell: car rebooted 13:43 (and CarPlay session installed v10 8095b9ca + its uncommitted AA-map change at 13:37), so the server heap reset; memory loop restarted 13:46 (/data/local/tmp/shzloop.sh, 12 samples × 10 min, log shzmem.log). Before the fix: 23-24 MB post-GC after 21 min of Impulse uptime; after: 2.7 MB at 13:31, 3.5 MB at 13:45.
+
+
 ### Update 2026-12-03 14:00: Telas theme list fixes + Minimalist traction styles (bar session)
 
 Commit f87cfae7, pushed to v10.
@@ -798,6 +805,14 @@ Not done:
 - Risks: not tested on the car. A swipe up that starts on a dock tile closes the app again instead of running the bar's swipe-up action. When the bar's look changes, regenerate the popup's bar pictures with BottomBarConfigRenderTest#renderRealBarsForPreviews.
 - Next: owner checks on the car. The owner's message had an empty item 3, so ask what it was.
 
+### Update 2026-12-04 00:40 — why BACK reaches the warning code late (investigation, no code)
+- Path: inputservice binder thread → ServiceManager logs `cluster_input_key` → `dispatchServiceManagerEvent` → InstrumentProjector2 `eventListener` → `ensureUi` = post to the app MAIN looper → `cluster_input_key_projector` → `dismissWarnings()` (which reads System.currentTimeMillis() there, so lockout age and the next card's topSince are measured at handling time, not press time).
+- Delay key→projector, 12-02..12-04, 39 pairs: median 3 ms; slow ones all BACK, all 2–6 min after a boot: 6310/4258 ms (18:52:31/33, main thread frozen: watchdog check itself ran 1.5 s+ late, missedHeartbeatMs=21520), 1540 ms (20:25:12, during a 1.37 s warning theme push), 541 ms (23:41:05, nothing logged), 270 ms (12-02 13:01).
+- `webview_watchdog_reload` (725×/day on 12-03, every 15 s while the theme is visible) is NOT a reload: v1.0 Default/Minimalist never call `Android.heartbeat()` (only ApexGT does), and no `cluster_webview_loading reason=WATCHDOG_RELOAD` ever follows, i.e. `webView` is null where it fires. Log noise only; useful as a main-thread stall hint when missedHeartbeatMs > ~20000.
+- Each BACK is handled by two projector instances (screen=main_menu and screen=unknown), each with its own warning state and lockout; at 20:25:13 one ignored and the other dismissed the same press. To review.
+- Suspects for the main-thread stalls, unproven: WebView GPU alloc freezes (known), Shizuku commands run ON the main thread (ShizukuCmdStats `[MAIN]`: am stack list ~11/min, dumpsys activity, HvacPanelSuppressor pm/am) — with the new 2-shell pool a main-thread call can now queue behind two background commands (risk introduced by 8095b9ca; heavier at boot).
+- Proposed next: (1) durable main-looper slow-message monitor (message >200 ms → target/callback + sampled main-thread stack); (2) shell pool: main thread never waits for a shell (tryLock only, else one-shot newProcess) + durable event when any caller waits >100 ms; (3) then the press-time fix for dismissWarnings.
+
 ### Update 2026-12-04: Minimalist 1.0.15, regen and RPM picture styles (bar session)
 
 - `show_regen_icon` and `show_rpm_icon` (booleans) are replaced by picture combos, like `traction_icon_style`:
@@ -807,3 +822,14 @@ Not done:
 - Previews: `scripts/make-traction-previews.py` now also draws regen-{none,static,dynamic}.webp and rpm-{none,dynamic}.webp; the traction files came out byte-identical.
 - Validated: `npm run build`; in the dev preview, classes and display for every style, `.regenerating` follows powerState, the animation runs only for Dinâmico + regen, and its colours at 0/350/700/1050 ms.
 - Not done: not on the car, and not published to the bobaoapae/preview catalog (same as 1.0.14). The app picture buttons need f87cfae7 or newer; older apps show text pills.
+
+### Update 2026-12-04 — main-thread stall monitor + shell no-wait rule
+- New `diagnostics/MainThreadStallMonitor.kt`, started first thing in `App.onCreate`: a daemon thread pings the main
+  looper every 100 ms; a ping pending >= 200 ms samples the main stack every 150 ms (max 8). Durable event
+  `main_thread_stall` (stallMs, uptimeMs, startedAgoMs, samples, stack0..2 = "xN frames innermost first"), max 1/s.
+- `ShizukuPersistentShell.run`: the main thread only takes a free shell; if both are busy it returns null (one-shot
+  `newProcess` fallback). Events (max 1 per 5 s, with counts): `shizuku_shell_main_fallback`, and
+  `shizuku_shell_wait` when any caller waited >= 100 ms for a shell (waitMs, onMain, command head).
+- Tests: MainThreadStallMonitorTest (3), ShizukuPersistentShellTest +3 (acquire); build + those suites green.
+- Read on the car: `grep -E "main_thread_stall|shizuku_shell_(wait|main_fallback)" cluster-events-YYYYMMDD.log`.
+- Risk: monitor costs one tiny main-thread message per 100 ms; samples take `Thread.getStackTrace` only during a stall.

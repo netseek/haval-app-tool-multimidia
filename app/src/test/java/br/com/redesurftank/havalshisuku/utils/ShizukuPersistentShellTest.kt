@@ -7,6 +7,7 @@ import java.io.OutputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -211,5 +212,57 @@ class ShizukuPersistentShellTest {
         // The shell is still in sync: the next command gets its own answer.
         assertEquals(0, shell.runLocked(arrayOf("dumpsys", "big"))!!.exitCode)
         assertEquals(1, spawns.get())
+    }
+
+    // ---- pool acquisition --------------------------------------------------------------------
+
+    @Test
+    fun acquireTakesTheFirstFreeShell() {
+        val locks = listOf(ReentrantLock(), ReentrantLock())
+        assertEquals(0, ShizukuPersistentShell.acquire(locks, mayWait = false, AtomicInteger()))
+        var other: Int? = -1
+        Thread {
+            other = ShizukuPersistentShell.acquire(locks, mayWait = false, AtomicInteger())
+            other?.let { locks[it].unlock() }
+        }.apply { start(); join(2_000) }
+        assertEquals(1, other)
+        locks[0].unlock()
+    }
+
+    @Test
+    fun noWaitCallerGetsNullWhenEveryShellIsBusy() {
+        val locks = listOf(ReentrantLock(), ReentrantLock())
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = Thread {
+            locks.forEach { it.lock() }
+            held.countDown()
+            release.await()
+            locks.forEach { it.unlock() }
+        }.apply { isDaemon = true; start() }
+        held.await()
+        val started = System.nanoTime()
+        assertNull(ShizukuPersistentShell.acquire(locks, mayWait = false, AtomicInteger()))
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 100)
+        release.countDown()
+        holder.join(2_000)
+    }
+
+    @Test
+    fun waitingCallerBlocksUntilAShellIsReleased() {
+        val locks = listOf(ReentrantLock())
+        val held = java.util.concurrent.CountDownLatch(1)
+        val holder = Thread {
+            locks[0].lock()
+            held.countDown()
+            Thread.sleep(150)
+            locks[0].unlock()
+        }.apply { isDaemon = true; start() }
+        held.await()
+        val started = System.nanoTime()
+        assertEquals(0, ShizukuPersistentShell.acquire(locks, mayWait = true, AtomicInteger()))
+        assertTrue((System.nanoTime() - started) / 1_000_000 >= 100)
+        locks[0].unlock()
+        holder.join(2_000)
     }
 }

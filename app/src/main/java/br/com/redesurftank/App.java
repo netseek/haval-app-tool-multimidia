@@ -69,6 +69,7 @@ public class App extends Application {
             } catch (Throwable ignored) {
             }
         }
+        br.com.redesurftank.havalshisuku.diagnostics.MainThreadStallMonitor.start();
         ClusterPersistentEventLogger.logText(
                 "app_start",
                 "versionCode=" + BuildConfig.VERSION_CODE + " versionName=" + BuildConfig.VERSION_NAME
