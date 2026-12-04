@@ -204,6 +204,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
      */
     private val warningCardTopSince = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private var lastTopWarningCardId: String? = null
+    /** Cards that reached the top because BACK closed the card above them (no lockout restart). */
+    private val topRevealedByDismiss: MutableSet<String> =
+            java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** Pending hold-off before the layout follows a warning that cleared on its own. */
     private var warningClearRunnable: Runnable? = null
     private var projectionOverlayBypassActive: Boolean? = null
@@ -1496,7 +1499,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             pushVirtualDisplayState(1)
                         }
                         ServiceManagerEventType.DISMISS_WARNING -> {
-                            dismissWarnings()
+                            dismissWarnings(args.firstOrNull() as? Long)
                         }
                         ServiceManagerEventType.APP_GEOMETRY_CHANGED -> {
                             // Mask hole only. Do NOT syncSecondaryDisplayApps here:
@@ -2978,16 +2981,26 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         val showingCardIds =
                 showing.map { ClusterWarningPolicy.cardIdFor(it.first) }.toSet()
         warningCardTopSince.keys.retainAll(showingCardIds)
+        topRevealedByDismiss.retainAll(showingCardIds)
 
         val topId = showing.firstOrNull()?.let { ClusterWarningPolicy.cardIdFor(it.first) }
         if (topId != lastTopWarningCardId) {
             if (topId != null) {
                 warningCardTopSince[topId] = nowMs
+                // The card above left because the driver closed it (still acknowledged), not
+                // because its condition cleared: the car keeps this card's original cooldown.
+                val previousTop = lastTopWarningCardId
+                if (previousTop != null && previousTop in dismissedCards) {
+                    topRevealedByDismiss.add(topId)
+                } else {
+                    topRevealedByDismiss.remove(topId)
+                }
                 logClusterPerfEvent(
                         "warning_card_became_top",
                         mapOf(
                                 "card" to topId,
                                 "previousTop" to (lastTopWarningCardId ?: "none"),
+                                "revealedByDismiss" to (topId in topRevealedByDismiss),
                                 "cardsShowing" to showingCardIds.size
                         )
                 )
@@ -4105,7 +4118,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
      * that card last became top, so a card that has only just appeared — including seatbelt
      * left alone after a door warning drops — cannot be swallowed by an early BACK.
      */
-    override fun dismissWarnings() {
+    override fun dismissWarnings() = dismissWarnings(null)
+
+    /** [pressedAtMs]: wall-clock time of the steering BACK press, null when unknown (theme call). */
+    private fun dismissWarnings(pressedAtMs: Long?) {
         ensureUi {
             refreshWarningCardTopAnchor()
             val showing = unacknowledgedBadgeWarnings()
@@ -4122,13 +4138,17 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     showing.map { ClusterWarningPolicy.cardIdFor(it.first) }.distinct().size
             val keyOnsetMs = card.mapNotNull { warningOnsetTimes[it] }.maxOrNull()
             val topSinceMs = warningCardTopSince[cardId]
+            val revealedByDismiss = cardId in topRevealedByDismiss
             val onset =
                     ClusterWarningPolicy.dismissLockoutOnsetMs(
                             keyOnsetMs,
                             topSinceMs,
-                            lastWarningActiveTime
+                            lastWarningActiveTime,
+                            revealedByDismiss
                     )
-            val timeSinceWarning = System.currentTimeMillis() - onset
+            val handledAtMs = System.currentTimeMillis()
+            val timeSinceWarning =
+                    ClusterWarningPolicy.warningAgeAtPressMs(pressedAtMs, handledAtMs, onset)
 
             Log.d(
                     TAG,
@@ -4144,6 +4164,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             // list at the moment of the press, so a mismatch is visible.
                             "alarmList" to alarmListForTrace(),
                             "timeSinceWarningMs" to timeSinceWarning,
+                            "revealedByDismiss" to revealedByDismiss,
+                            "pressLagMs" to (pressedAtMs?.let { handledAtMs - it } ?: -1L),
                             "keyOnsetAgeMs" to
                                     (keyOnsetMs?.let { System.currentTimeMillis() - it } ?: -1L),
                             "topSinceAgeMs" to

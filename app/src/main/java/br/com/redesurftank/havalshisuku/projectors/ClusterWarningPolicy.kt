@@ -318,12 +318,33 @@ internal object ClusterWarningPolicy {
     /**
      * Instant used for the BACK dismiss lockout.
      *
-     * Prefer the later of per-key CAN onset and "became top card" so a standing seatbelt that
-     * was buried under a door warning cannot be cleared the moment the door closes.
+     * Prefer the later of per-key CAN onset and "became top card" so a standing card that was
+     * buried under another one cannot be cleared the moment that other one goes away by itself.
+     *
+     * Except when the card came to the top because BACK closed the one above it
+     * ([revealedByDismiss]): the car does not restart its cooldown then. It accepted the next
+     * press 1.6-2.96 s after the previous one, on cards standing for 5-16 s, on 2026-12-03 23:41
+     * and 2026-12-04 12:31 and 18:15, while Impulse ignored that press and kept WARN up. Only
+     * the warning's own onset counts there.
      */
     fun dismissLockoutOnsetMs(
             keyOnsetMs: Long?,
             cardTopSinceMs: Long?,
-            fallbackMs: Long
-    ): Long = listOfNotNull(keyOnsetMs, cardTopSinceMs).maxOrNull() ?: fallbackMs
+            fallbackMs: Long,
+            revealedByDismiss: Boolean = false
+    ): Long =
+            if (revealedByDismiss) keyOnsetMs ?: fallbackMs
+            else listOfNotNull(keyOnsetMs, cardTopSinceMs).maxOrNull() ?: fallbackMs
+
+    /**
+     * How long the warning had stood when the driver pressed BACK.
+     *
+     * Measured from the press, not from when the main thread got to it: that thread was seen
+     * 0.4-6 s late (2026-12-04), which made presses the car ignored look old enough here.
+     */
+    fun warningAgeAtPressMs(pressedAtMs: Long?, handledAtMs: Long, onsetMs: Long): Long =
+            (pressedAtMs?.takeIf { it in (handledAtMs - MAX_PRESS_AGE_MS)..handledAtMs } ?: handledAtMs) - onsetMs
+
+    /** A press time older than this is not trusted (clock change, stale event): use handling time. */
+    internal const val MAX_PRESS_AGE_MS = 30_000L
 }

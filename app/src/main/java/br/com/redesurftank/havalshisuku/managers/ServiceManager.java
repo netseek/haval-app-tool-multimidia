@@ -1099,7 +1099,13 @@ public class ServiceManager {
                                     // LEFT/RIGHT are NOT predicted here. The wheel drives the car
                                     // directly; we learn the resulting card only from msgId=133.
                                     if (key == ClusterKey.BACK) {
-                                        dispatchServiceManagerEvent(ServiceManagerEventType.DISMISS_WARNING);
+                                        // Press time travels with the event: the projector handles it on
+                                        // the main thread, which can be seconds late, and the warning
+                                        // lockout must be judged at the moment the driver pressed.
+                                        dispatchServiceManagerEvent(
+                                                ServiceManagerEventType.DISMISS_WARNING,
+                                                System.currentTimeMillis()
+                                        );
                                     }
                                     if (isLegacySportThemeActive()) {
                                         MainUiManager.getInstance().handleGeneralKeyEvents(

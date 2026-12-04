@@ -321,4 +321,29 @@ class ClusterWarningPolicyTest {
         assertEquals(123L, ClusterWarningPolicy.dismissLockoutOnsetMs(null, null, 123L))
         assertEquals(50L, ClusterWarningPolicy.dismissLockoutOnsetMs(50L, null, 123L))
     }
+
+    @Test
+    fun cardRevealedByBackKeepsItsOwnOnset() {
+        // 18:15 boot: tyre rose at t=0, belt above it; BACK closed belt at t=12_943 and
+        // revealed tyre; second BACK at t=15_900 cleared it on the car (2.957 s later).
+        val onset = ClusterWarningPolicy.dismissLockoutOnsetMs(0L, 12_943L, -1L, revealedByDismiss = true)
+        assertEquals(0L, onset)
+        assertTrue(ClusterWarningPolicy.warningAgeAtPressMs(15_900L, 15_950L, onset) >=
+                ClusterWarningPolicy.DISMISS_LOCKOUT_MS)
+        // No key onset known: fall back, never the became-top time.
+        assertEquals(-1L, ClusterWarningPolicy.dismissLockoutOnsetMs(null, 12_943L, -1L, revealedByDismiss = true))
+        // Card above cleared by itself: the became-top re-arm still holds.
+        assertEquals(12_943L, ClusterWarningPolicy.dismissLockoutOnsetMs(0L, 12_943L, -1L, revealedByDismiss = false))
+    }
+
+    @Test
+    fun warningAgeIsMeasuredAtThePress() {
+        // Pressed at 2_500, main thread handled it at 4_000: age is judged at the press.
+        assertEquals(2_500L, ClusterWarningPolicy.warningAgeAtPressMs(2_500L, 4_000L, 0L))
+        // Unknown press time (theme call): handling time.
+        assertEquals(4_000L, ClusterWarningPolicy.warningAgeAtPressMs(null, 4_000L, 0L))
+        // A press time in the future or absurdly old is not trusted.
+        assertEquals(4_000L, ClusterWarningPolicy.warningAgeAtPressMs(9_000L, 4_000L, 0L))
+        assertEquals(40_000L, ClusterWarningPolicy.warningAgeAtPressMs(1_000L, 40_000L, 0L))
+    }
 }
