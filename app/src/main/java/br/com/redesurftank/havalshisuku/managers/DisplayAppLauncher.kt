@@ -685,7 +685,18 @@ object DisplayAppLauncher {
         ) {
             return cachedAndroidAutoAudioPlaybackEvidence
         }
+        if (!forceRefresh && cachedAt > 0L && isOnMainThread()) {
+            // See [snapshotForNonBlockingRead]: the bottom bar asks from the main thread.
+            refreshInBackground(audioEvidenceRefreshPending, "AA audio evidence") {
+                readAndroidAutoAudioPlaybackEvidence(reason)
+            }
+            return cachedAndroidAutoAudioPlaybackEvidence
+        }
+        return readAndroidAutoAudioPlaybackEvidence(reason)
+    }
 
+    private fun readAndroidAutoAudioPlaybackEvidence(reason: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
         val dump =
             if (ShizukuUtils.isShizukuAvailable()) {
                 ShizukuUtils.runCommandAndGetOutput(
@@ -8888,6 +8899,21 @@ object DisplayAppLauncher {
         ) {
             return null
         }
+        if (isOnMainThread()) {
+            // See [snapshotForNonBlockingRead]: serve the last dump, refresh it off the main thread.
+            val lastKnown = lastKnownActivitiesTopDump
+            if (lastKnown != null) {
+                refreshInBackground(activitiesDumpRefreshPending, "activities dump") {
+                    val fresh = readActivitiesTopDump()
+                    if (fresh.isNotBlank() && fresh != lastKnown) notifyTaskSnapshotChanged()
+                }
+                return topPackageFromActivitiesDumpForTest(lastKnown, displayId)
+            }
+        }
+        return topPackageFromActivitiesDumpForTest(readActivitiesTopDump(), displayId)
+    }
+
+    private fun readActivitiesTopDump(): String {
         val dump = ShizukuUtils.runCommandAndGetOutput(
             arrayOf("sh", "-c", "dumpsys activity activities | grep -E 'Display #|mResumedActivity|mCurrentFocus|mFocusedActivity'")
         )
@@ -8895,8 +8921,9 @@ object DisplayAppLauncher {
         if (dump.isNotBlank()) {
             cachedActivitiesTopDump = dump
             cachedActivitiesTopDumpAtMs = SystemClock.elapsedRealtime()
+            lastKnownActivitiesTopDump = dump
         }
-        return topPackageFromActivitiesDumpForTest(dump, displayId)
+        return dump
     }
 
     /**
@@ -9043,12 +9070,17 @@ object DisplayAppLauncher {
 
     private fun getStackList(): String {
         val cached = cachedStackList
-        if (cached != null &&
+        val cachedFresh = cached != null &&
             SystemClock.elapsedRealtime() - cachedStackListAtMs < STACK_LIST_CACHE_TTL_MS
-        ) {
-            return cached
+        val onMain = isOnMainThread()
+        snapshotForNonBlockingRead(onMain, cached, cachedFresh, lastKnownStackList)?.let { served ->
+            if (onMain && !cachedFresh) requestStackListRefresh(served)
+            return served
         }
+        return readStackListBlocking()
+    }
 
+    private fun readStackListBlocking(): String {
         synchronized(stackListCacheLock) {
             // Re-check inside the lock: a concurrent caller may have just refreshed it,
             // which is the common case when a burst of readers arrives together.
@@ -9064,7 +9096,92 @@ object DisplayAppLauncher {
             cachedStackList = out
             cachedStackListObservedAtMs = observedAt
             cachedStackListAtMs = SystemClock.elapsedRealtime()
+            if (out.isNotBlank()) lastKnownStackList = out
             return out
+        }
+    }
+
+    /**
+     * Main-thread task reads never wait on a shell (2026-12-04, stall monitor: 80 of 215 main-thread
+     * stalls >= 200 ms on the car were `am stack list` / `dumpsys` reads reached from the bottom bar,
+     * the cluster projector and the accessibility window callback; steering BACK was handled
+     * 0.4-2.5 s late behind them). On the main thread a read is served from the last snapshot and
+     * a background refresh is queued; when that refresh changes the task list, listeners are told
+     * on the main thread so state built from the old snapshot is recomputed (contract rule 23).
+     * Only a process that has never read the task list still blocks once. Background readers and
+     * every mutation path are unchanged.
+     */
+    internal fun snapshotForNonBlockingRead(
+        onMain: Boolean,
+        cached: String?,
+        cachedFresh: Boolean,
+        lastKnown: String?
+    ): String? = when {
+        cachedFresh -> cached
+        onMain -> lastKnown?.takeIf { it.isNotBlank() } ?: cached?.takeIf { it.isNotBlank() }
+        else -> null
+    }
+
+    private fun isOnMainThread(): Boolean =
+        android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+
+    /** Last non-blank `am stack list`; survives [invalidateStackListCache], main thread only reads it. */
+    @Volatile private var lastKnownStackList: String? = null
+    @Volatile private var lastKnownActivitiesTopDump: String? = null
+    private val stackListRefreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val activitiesDumpRefreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val audioEvidenceRefreshPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val taskSnapshotListeners = java.util.concurrent.CopyOnWriteArraySet<Runnable>()
+    private val snapshotRefreshExecutor by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "task-snapshot-refresh").apply { isDaemon = true }
+        }
+    }
+
+    /** [listener] runs on the main thread after a background refresh changed the task list. */
+    fun addTaskSnapshotListener(listener: Runnable) {
+        taskSnapshotListeners.add(listener)
+    }
+
+    fun removeTaskSnapshotListener(listener: Runnable) {
+        taskSnapshotListeners.remove(listener)
+    }
+
+    private fun notifyTaskSnapshotChanged() {
+        if (taskSnapshotListeners.isEmpty()) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            for (listener in taskSnapshotListeners) {
+                try {
+                    listener.run()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Task snapshot listener failed", e)
+                }
+            }
+        }
+    }
+
+    private fun refreshInBackground(pending: java.util.concurrent.atomic.AtomicBoolean, what: String, block: () -> Unit) {
+        if (!pending.compareAndSet(false, true)) return
+        try {
+            snapshotRefreshExecutor.execute {
+                try {
+                    block()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Background $what refresh failed", e)
+                } finally {
+                    pending.set(false)
+                }
+            }
+        } catch (e: Exception) {
+            pending.set(false)
+            Log.w(TAG, "Could not queue $what refresh", e)
+        }
+    }
+
+    private fun requestStackListRefresh(served: String) {
+        refreshInBackground(stackListRefreshPending, "stack list") {
+            val fresh = readStackListBlocking()
+            if (fresh.isNotBlank() && fresh != served) notifyTaskSnapshotChanged()
         }
     }
 

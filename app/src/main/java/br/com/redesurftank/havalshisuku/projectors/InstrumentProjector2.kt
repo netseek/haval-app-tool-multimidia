@@ -339,6 +339,16 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         val active: Boolean
             get() = carPlayInDash || projectionMirrorInDash || projectionPreparingD3 || aaClusterInDash
     }
+    /**
+     * Main-thread task reads are served from the last `am stack list` snapshot (see
+     * DisplayAppLauncher.snapshotForNonBlockingRead); when the background refresh finds the task
+     * list changed, recompute visibility and the mask hole now instead of at the next 5 s watchdog.
+     */
+    private val taskSnapshotListener = Runnable {
+        if (!::root.isInitialized) return@Runnable
+        updateVirtualClusterVisibility(reason = "TASK_SNAPSHOT_CHANGED", forceNativeMaskRefresh = true)
+    }
+
     private val watchdogRunnable =
             object : Runnable {
                 override fun run() {
@@ -1555,6 +1565,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         preferences.registerOnSharedPreferenceChangeListener(bridgePrefsListener)
         ClusterBackgroundSync.addListener(backgroundSyncListener)
         ServiceManager.getInstance().addServiceManagerEventListener(eventListener)
+        br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.addTaskSnapshotListener(taskSnapshotListener)
         window?.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         window?.addFlags(
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
@@ -1623,6 +1634,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         }
         ClusterBackgroundSync.removeListener(backgroundSyncListener)
         ServiceManager.getInstance().removeServiceManagerEventListener(eventListener)
+        br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.removeTaskSnapshotListener(taskSnapshotListener)
         dataChangedListener?.let { ServiceManager.getInstance().removeDataChangedListener(it) }
         dataChangedListener = null
         vehiclePropertyReader.close()
