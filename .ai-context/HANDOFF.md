@@ -888,3 +888,13 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
 - Popup timeouts: tapping temperature or volume used to close the swipe HUD after 1 s, and the fan's AC menu after 5 s. They now all use `POPUP_IDLE_TIMEOUT_MS` (5 s), and so do the classic bar's vertical sliders (was 3 s). The 1 s close after a swipe/drag is unchanged.
 - Validated: `BottomBar*` unit tests in a clean export (104 tests, 0 failures, including the new `largeBar_overrideStaysAtTheRightEdgeWhileTemperaturesMoveInward`).
 - Not tested on the car.
+
+### Update 2026-12-04 07:45 — startup off-main fix (c00c58cf, pushed; NOT on the car yet)
+- `ForegroundService`: sticky Shizuku binder listener registered with `backgroundHandler`, one `binderReceivedListener`
+  field used for add and all 4 removes (old fresh method refs never removed anything).
+- `ServiceManager.onServiceConnected`: posts `startClusterHeartbeat()` to `backgroundHandler` (checked: initializeServices
+  never waits on that handler, so no deadlock).
+- Build green; no unit tests exist for these classes. Install failed 3x at 07:38-07:45 (adb write failures, a pushed file vanished
+  from /data/local/tmp) while the CarPlay and Config Reorg sessions were active on the car; retry later.
+- Verify after a cold boot: no `main_thread_stall` with `ServiceManager.initializeServices` / `startClusterHeartbeat` in stack0;
+  `input_listener_registered` still logs and the cluster heartbeat still starts.
