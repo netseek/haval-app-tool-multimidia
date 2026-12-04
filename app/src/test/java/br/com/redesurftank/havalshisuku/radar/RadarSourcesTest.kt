@@ -29,13 +29,16 @@ class RadarSourcesTest {
         assertNull(plain.bearing)
         assertEquals(50, cams[1].limitKmh)
         assertEquals(210f, cams[1].bearing!!, 0.01f)
-        // The road runs south -> north; backward is a south-facing orientation along its axis.
+        // The road runs south -> north; backward is the southbound traffic it applies to.
         assertEquals(180f, cams[2].bearing!!, 1f)
         assertNull(cams[3].limitKmh)
         assertEquals(45f, cams[3].bearing!!, 0.01f)
         assertEquals(RadarCamera.DirectionBasis.OSM_ORIENTATION, cams[1].directionBasis)
         assertEquals(RadarCamera.DirectionBasis.OSM_WAY_ORIENTATION, cams[2].directionBasis)
-        assertTrue(cams.all { it.enforcedBearing == null })
+        // A numeric OSM direction is the camera's orientation (an axis); forward/backward on the
+        // way names the traffic, so only that one enforces a direction.
+        assertEquals(180f, cams[2].enforcedBearing!!, 1f)
+        assertTrue(listOf(cams[0], cams[1], cams[3]).all { it.enforcedBearing == null })
     }
 
     private val anttCsv = """

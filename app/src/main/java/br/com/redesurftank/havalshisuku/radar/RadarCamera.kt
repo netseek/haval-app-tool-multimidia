@@ -44,10 +44,16 @@ data class RadarCamera(
             Source.ANTT -> DirectionBasis.ANTT_INFERRED
         }
 
-    /** An orientation alone cannot rule out an approach from either direction. */
+    /**
+     * An orientation alone cannot rule out an approach from either direction. OSM's
+     * `direction=forward|backward` can: on a node of the way it names the traffic the camera
+     * applies to, relative to the way (port to v10, 2026-12-03: as an axis only, OSM-only
+     * cameras on two-way roads would alert the opposite way too).
+     */
     val enforcedBearing: Float?
         get() = bearing.takeIf {
-            effectiveDirectionBasis == DirectionBasis.TRAFFIC || effectiveDirectionBasis == DirectionBasis.ANTT_INFERRED
+            effectiveDirectionBasis == DirectionBasis.TRAFFIC || effectiveDirectionBasis == DirectionBasis.ANTT_INFERRED ||
+                effectiveDirectionBasis == DirectionBasis.OSM_WAY_ORIENTATION
         }
 
     val observations: List<Observation>

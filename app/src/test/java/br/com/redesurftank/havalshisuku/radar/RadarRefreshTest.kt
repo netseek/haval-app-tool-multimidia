@@ -7,7 +7,8 @@ import java.io.IOException
 class RadarRefreshTest {
     private val day = RadarRefresh.DAY_MS
     private val checkInterval = RadarRefresh.BASE_CHECK_INTERVAL_MS
-    private val camera = RadarCamera(-22.0, -43.0, 60, null, RadarCamera.Source.OSM)
+    private val camera = RadarCamera(-22.0, -43.0, 60, null, RadarCamera.Source.OSM,
+        directionBasis = RadarCamera.DirectionBasis.OSM_ORIENTATION)
     private val added = camera.copy(lat = -23.0)
     private val road = RoadSnippet(0, doubleArrayOf(-22.001, -21.999), doubleArrayOf(-43.0, -43.0))
     private val resource = RadarSources.AnttResource("same-id", "https://example.test/radars.csv", "2026-10-20")
@@ -77,6 +78,16 @@ class RadarRefreshTest {
         fun runner() = RadarRefresh(source, cache, { now }, { persisted = it.copy() })
         fun run(force: Boolean = false) = runner().run(state, force) { "2026-10-21T12:00:00Z" }
         fun oldRoads(days: Int) { roadTimestamp = now - days * day; state.roadsSuccess = roadTimestamp }
+    }
+
+    @Test fun `legacy OSM cache without a direction basis is fetched again once`() {
+        val f = Fixture()
+        f.osmCache = listOf(camera.copy(directionBasis = RadarCamera.DirectionBasis.LEGACY))
+        assertTrue(f.runner().needed(f.state))
+        assertTrue(f.run().ok)
+        assertEquals(1, f.osmCalls)
+        // The fresh download carries its basis: not due again until the interval.
+        assertTrue(!f.runner().needed(f.state))
     }
 
     @Test fun `same ANTT id with changed date downloads`() {

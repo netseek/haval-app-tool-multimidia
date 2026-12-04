@@ -72,8 +72,11 @@ internal class RadarRefresh(
         val changed: Boolean get() = listOf(osm, antt, roads).any { it == Outcome.UPDATED }
     }
 
+    // A cache from before the direction basis (no basis column) can't tell OSM's
+    // forward/backward from a camera azimuth: fetch it again once instead of waiting 15 days.
     private fun osmDue(state: State) = !cache.hasSource(RadarCamera.Source.OSM) ||
-        due(clock(), state.osmSuccess, BASE_CHECK_INTERVAL_MS)
+        due(clock(), state.osmSuccess, BASE_CHECK_INTERVAL_MS) ||
+        cache.osmCameras.let { it.isNotEmpty() && it.all { c -> c.directionBasis == RadarCamera.DirectionBasis.LEGACY } }
 
     private fun anttDue(state: State) = !cache.hasSource(RadarCamera.Source.ANTT) ||
         due(clock(), state.anttChecked, BASE_CHECK_INTERVAL_MS)
