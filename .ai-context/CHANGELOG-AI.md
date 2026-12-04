@@ -1,5 +1,11 @@
 # Engineering changes — 2026-10-12
 
+## 2026-12-02 — Comparador offline de bases de radares
+
+- Incluídos os recortes OSM de Brasília (275) e São Paulo (888), com procedência e atribuição ODbL.
+- Adicionada a comparação por referência e tolerância, com filtros, seleção no mapa e importação local de CSV e GeoJSON.
+- Passaram seis testes Node e a verificação em arquivo local com Playwright. Os recortes SP reproduziram 1.023 cadastros MapaRadar e 1.019 SCDB ao filtrar com o limite municipal.
+
 - Added Starlight development study from aligned-numeral revision 10
 - Kept approved effects/menu typography; added explicit state renderer seam without changing the demo path
 - Added mock-only canonical telemetry adapter, host guards and teardown

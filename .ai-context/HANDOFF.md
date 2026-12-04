@@ -1,5 +1,13 @@
 # Theme study handoff — 2026-10-12
 
+## Comparador de cobertura de radares
+
+A ferramenta em `tools/radar-coverage/` abre por `file://` e funciona offline. O README documenta importação, tolerâncias e navegação. O manifesto de origem identifica os recortes OSM e a licença dos dados. Os CSVs MapaRadar e SCDB entram pelo leitor local, com limite geográfico opcional em GeoJSON.
+
+Execute `node --test tools/radar-coverage/comparison.test.cjs` para repetir os seis testes. A verificação por Playwright carregou ambos os recortes por `file://`, importou fixtures, aplicou o limite local e selecionou um cadastro no mapa. Nenhuma requisição externa foi observada durante esse teste.
+
+As distâncias indicam vizinhança geográfica. A identificação de equipamentos exige conferência. A ferramenta é independente do Android e não requer compilação ou instalação de APK.
+
 ## Scope
 
 Draft PR to `preview`, based on `681bf61f052f746ccd792d5186d88a9e20a28cfc`. Add Starlight revision 10 as a development-only study and explicit contract-fixture laboratory. Obsidian is being handled in a separate PR by the owner's existing workflow and is excluded from this Starlight change.
