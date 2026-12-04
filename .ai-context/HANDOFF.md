@@ -931,3 +931,13 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   standing since boot with the car parked. A confirmar with the owner which case the car re-queues; candidate fix = add the
   belt card to `cardsTheCarDoesNotRequeue` (like tyre, 2026-10-19), or re-arm only cards whose lamp is lit.
 - Owner parked the BACK timing fix ("keep this in mind"); evidence for it is in the 12:40 note.
+
+### Update 2026-12-04 12:50 — owner test: door + belt are ONE card on the car
+- Owner: door and belt show in the same car card; one BACK dismisses both; closing the door leaves a belt-only alert;
+  with belt dismissed, opening the door shows door+belt again in one badge and one BACK clears both.
+- Impulse has them as two cards (`warningCardGroups` has belt and tyre/oil groups, door alone), hence the extra BACKs.
+  Log 12:42:20-12:43:54 shows the two-card stacking (cardsShowing=2, door over belt).
+- Proposed fix (awaiting OK): add `car.ipk_light.door_warning` to the belt group (card id stays `car.basic.seat_belt_warning`,
+  min of the set, so saved prefs keep working; card ids never reach the theme); and when the door key rises 0->active while
+  that card is dismissed, re-open the card (only the door key: the belt lamp blinks ~1 Hz and must not reopen it).
+  This supersedes the "belt re-armed by door" candidate in the 12:45 note (re-show is right, a separate card is not).
