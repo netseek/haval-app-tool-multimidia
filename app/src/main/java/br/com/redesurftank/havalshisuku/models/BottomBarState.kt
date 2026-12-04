@@ -60,7 +60,7 @@ object BottomBarState {
         DASHBOARD("dashboard", "Impulse Drive"),
         HAVAL_HOME("haval_home", "Home Haval"),
         APP_LAUNCHER("app_launcher", "Lista de apps Haval"),
-        CUSTOM_APP("custom_app", "App específico");
+        CUSTOM_APP("custom_app", "Escolher app");
 
         companion object {
             fun fromKey(key: String?): SwipeUpAction =
@@ -94,9 +94,16 @@ object BottomBarState {
                         CUSTOM_APP -> customPackage?.takeIf { it.isNotBlank() }
                     }
 
-            /** Buttons to offer: Impulse Home only while installed (or while it is the choice). */
+            /**
+             * Buttons to offer: Impulse Home only while installed (or while it is the choice). The
+             * Haval app list is no longer offered (owner, 2026-12-04): "Escolher app" picks the app
+             * to open instead. A stored app_launcher still works and keeps its button until changed.
+             */
             fun options(impulseHomeInstalled: Boolean, current: SwipeUpAction): List<SwipeUpAction> =
-                    entries.filter { it != IMPULSE_HOME || impulseHomeInstalled || current == IMPULSE_HOME }
+                    entries.filter {
+                        (it != IMPULSE_HOME || impulseHomeInstalled || current == IMPULSE_HOME) &&
+                                (it != APP_LAUNCHER || current == APP_LAUNCHER)
+                    }
 
             fun isImpulseHomeInstalled(pm: android.content.pm.PackageManager): Boolean =
                     try {
@@ -113,11 +120,12 @@ object BottomBarState {
         NEW("new", "Moderna (v2.0)", "Novo layout com doca central de até 9 apps, menu de climatização Haval H6 3D e HUDs fluidos");
 
         companion object {
-            fun fromKey(key: String?): BarVersion = entries.firstOrNull { it.key == key } ?: OLD
+            /** Moderna is the default when nothing is stored (owner, 2026-12-04). */
+            fun fromKey(key: String?): BarVersion = entries.firstOrNull { it.key == key } ?: NEW
         }
     }
 
-    var barVersion by mutableStateOf(BarVersion.OLD.key)
+    var barVersion by mutableStateOf(BarVersion.NEW.key)
 
     /** Height of the v2 bar. Independent of [BarVersion]; the classic bar ignores it. */
     enum class BarSize(val key: String, val label: String, val description: String) {

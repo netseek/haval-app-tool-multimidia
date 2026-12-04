@@ -37,6 +37,19 @@ class ServiceChoiceTest {
     }
 
     @Test
+    fun havalAppListIsOfferedOnlyWhileItIsTheStoredChoice() {
+        assertFalse(SwipeUpAction.APP_LAUNCHER in SwipeUpAction.options(true, SwipeUpAction.DASHBOARD))
+        assertTrue(SwipeUpAction.APP_LAUNCHER in SwipeUpAction.options(true, SwipeUpAction.APP_LAUNCHER))
+        assertTrue(SwipeUpAction.CUSTOM_APP in SwipeUpAction.options(false, SwipeUpAction.DASHBOARD))
+    }
+
+    @Test
+    fun barDefaultsToModernWhenNothingIsStored() {
+        assertEquals(BottomBarState.BarVersion.NEW, BottomBarState.BarVersion.fromKey(null))
+        assertEquals(BottomBarState.BarVersion.OLD, BottomBarState.BarVersion.fromKey("old"))
+    }
+
+    @Test
     fun clusterMapStartFiresOncePerTripAndSource() {
         ClusterServiceStartLatch.release(ClusterServiceStartLatch.ANDROID_AUTO)
         ClusterServiceStartLatch.release(ClusterServiceStartLatch.CARPLAY)

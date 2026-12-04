@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -28,7 +29,11 @@ import br.com.redesurftank.havalshisuku.ui.components.BottomBarContent
 import br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
 import com.google.gson.Gson
 import br.com.redesurftank.havalshisuku.ui.components.BottomBarConfigDialog
-import br.com.redesurftank.havalshisuku.ui.components.BottomBarConfigSummary
+import br.com.redesurftank.havalshisuku.ui.components.BottomBarConfigureButton
+import br.com.redesurftank.havalshisuku.ui.components.BottomBarPreview
+import br.com.redesurftank.havalshisuku.ui.components.GroupedSettingsLayout
+import br.com.redesurftank.havalshisuku.ui.components.SettingItem
+import androidx.compose.foundation.layout.Column
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,18 +116,36 @@ class BottomBarConfigRenderTest {
         }
     }
 
+    /** The Configurações row with the bar on (button by the switch) and off (picture dimmed). */
     @Test
     fun renderSummaryCard() {
         compose.setContent {
             Box(Modifier.background(Color(0xFF13151A)).padding(24.dp).width(1100.dp)) {
-                BottomBarConfigSummary(
-                    version = BottomBarState.BarVersion.NEW.key,
-                    size = BottomBarState.BarSize.LARGE.key,
-                    autoHide = false,
-                    hideNavPane = true,
-                    swipeUp = BottomBarState.SwipeUpAction.DASHBOARD,
-                    onConfigure = {}
-                )
+                Column {
+                    listOf(true, false).forEach { on ->
+                        Box(Modifier.height(260.dp)) {
+                            GroupedSettingsLayout(
+                                items = listOf(
+                                    SettingItem(
+                                        title = "Habilitar barra inferior de rápido acesso",
+                                        description = "Cria uma barra inferior fixa com atalhos para ar condicionado e outras funções",
+                                        checked = on,
+                                        onCheckedChange = {},
+                                        headerAction = if (on) { { BottomBarConfigureButton(onClick = {}) } } else null,
+                                        alwaysShowCustomContent = true,
+                                        customContent = {
+                                            BottomBarPreview(
+                                                BottomBarState.BarVersion.NEW.key,
+                                                BottomBarState.BarSize.NORMAL.key,
+                                                enabled = on
+                                            )
+                                        }
+                                    )
+                                )
+                            )
+                        }
+                    }
+                }
             }
         }
         shoot("bar_config_1_summary")
@@ -135,6 +158,9 @@ class BottomBarConfigRenderTest {
     fun renderDialogClassic() = renderDialog("bar_config_3_dialog_classic", BottomBarState.BarVersion.OLD.key, hideNavPane = false)
 
     private fun renderDialog(name: String, startVersion: String, hideNavPane: Boolean) {
+        // The behaviour previews loop forever, so the UI never idles: drive the clock by hand and
+        // shoot mid-loop (auto-hide: bar gone; side pane: back in).
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             var version by remember { mutableStateOf(startVersion) }
             var size by remember { mutableStateOf(BottomBarState.BarSize.NORMAL.key) }
@@ -149,6 +175,9 @@ class BottomBarConfigRenderTest {
                 onSwipeUpChange = { swipe = it.key }, onDismiss = {}
             )
         }
-        shoot(name)
+        repeat(4) { compose.mainClock.advanceTimeBy(500); Thread.sleep(300) }
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
+        val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "hud-renders").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

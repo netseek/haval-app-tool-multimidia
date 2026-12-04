@@ -562,8 +562,8 @@ class BottomBarService : LifecycleService() {
         BottomBarState.barVersion =
                 prefs.getString(
                         SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
-                        BottomBarState.BarVersion.OLD.key
-                ) ?: BottomBarState.BarVersion.OLD.key
+                        BottomBarState.BarVersion.NEW.key
+                ) ?: BottomBarState.BarVersion.NEW.key
         BottomBarState.barSize =
                 prefs.getString(
                         SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,
@@ -1038,8 +1038,8 @@ class BottomBarService : LifecycleService() {
                                     BottomBarState.barVersion =
                                             prefs.getString(
                                                     SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
-                                                    BottomBarState.BarVersion.OLD.key
-                                            ) ?: BottomBarState.BarVersion.OLD.key
+                                                    BottomBarState.BarVersion.NEW.key
+                                            ) ?: BottomBarState.BarVersion.NEW.key
                                     BottomBarState.barSize =
                                             prefs.getString(
                                                     SharedPreferencesKeys.BOTTOM_BAR_SIZE.key,

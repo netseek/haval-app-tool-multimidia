@@ -27,8 +27,8 @@ import br.com.redesurftank.havalshisuku.models.BottomBarState.SwipeUpAction
 /**
  * Horizontal selector buttons for a service Impulse brings up on the main display: the bar's swipe
  * up (Configurações) and "Iniciar serviço na projeção no cluster" (Telas). Impulse Home leads the
- * row while it is installed. Tapping "App específico" calls [onSelect] every time, so the caller
- * can reopen its app picker.
+ * row while it is installed. "Escolher app" shows the picked app's name once there is one, and
+ * tapping it calls [onSelect] every time, so the caller can reopen its app picker.
  */
 @Composable
 fun ServiceChoiceButtons(
@@ -63,8 +63,10 @@ fun ServiceChoiceButtons(
                         .clickable(enabled = enabled) { onSelect(option) }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
+                    // The picked app names its own button (owner, 2026-12-04).
+                    val text = if (option == SwipeUpAction.CUSTOM_APP && customLabel != null) "$customLabel  ✎" else option.label
                     Text(
-                        option.label,
+                        text,
                         color = if (!enabled) ImpTokens.TextMuted else if (on) Color.White else ImpTokens.TextSecondary,
                         fontSize = 14.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
@@ -72,9 +74,9 @@ fun ServiceChoiceButtons(
                 }
             }
         }
-        if (selected == SwipeUpAction.CUSTOM_APP) {
+        if (selected == SwipeUpAction.CUSTOM_APP && customLabel == null) {
             Text(
-                customLabel ?: "Toque em \"App específico\" para escolher um app",
+                "Toque em \"Escolher app\" para escolher o app que abre",
                 color = if (enabled) ImpTokens.Accent else ImpTokens.TextMuted,
                 fontSize = 12.sp
             )

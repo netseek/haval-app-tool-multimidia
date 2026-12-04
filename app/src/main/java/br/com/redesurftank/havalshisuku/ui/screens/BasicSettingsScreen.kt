@@ -42,7 +42,8 @@ import br.com.redesurftank.havalshisuku.models.SteeringWheelClimateCommandType
 import br.com.redesurftank.havalshisuku.models.SteeringWheelCustomActionType
 import br.com.redesurftank.havalshisuku.ui.components.AppColors
 import br.com.redesurftank.havalshisuku.ui.components.BottomBarConfigDialog
-import br.com.redesurftank.havalshisuku.ui.components.BottomBarConfigSummary
+import br.com.redesurftank.havalshisuku.ui.components.BottomBarConfigureButton
+import br.com.redesurftank.havalshisuku.ui.components.BottomBarPreview
 import br.com.redesurftank.havalshisuku.ui.components.SettingItem
 import br.com.redesurftank.havalshisuku.ui.components.GroupedSettingsLayout
 import br.com.redesurftank.havalshisuku.ui.components.SettingsGroups
@@ -853,8 +854,8 @@ fun BasicSettingsTab() {
                 mutableStateOf(
                         prefs.getString(
                                 SharedPreferencesKeys.BOTTOM_BAR_VERSION.key,
-                                BottomBarState.BarVersion.OLD.key
-                        ) ?: BottomBarState.BarVersion.OLD.key
+                                BottomBarState.BarVersion.NEW.key
+                        ) ?: BottomBarState.BarVersion.NEW.key
                 )
         }
         var bottomBarSize by remember {
@@ -2341,25 +2342,25 @@ fun BasicSettingsTab() {
                                                         .start()
                                         }
                                 },
-                                customContent =
+                                // Barra inferior (owner, 2026-12-03/04): a barra desenhada aparece
+                                // sempre (apagada com a barra desligada); com ela ligada, o botao
+                                // "Configurar" fica entre o titulo e o switch e abre o popup
+                                // BottomBarConfigDialog, com as opcoes desenhadas.
+                                headerAction =
                                         if (enablePersistentBottomBar) {
+                                                { BottomBarConfigureButton(onClick = { showBottomBarConfig = true }) }
+                                        } else null,
+                                alwaysShowCustomContent = true,
+                                customContent =
                                                 {
-                                                        // Barra inferior (owner, 2026-12-03): o card mostra a barra
-                                                        // atual desenhada e o botao "Configurar barra"; as opcoes, cada
-                                                        // uma com desenho, ficam no popup BottomBarConfigDialog.
                                                         Column(modifier = Modifier.padding(top = 8.dp)) {
-                                                                HorizontalDivider(color = Color(0xFF1D2430), thickness = 1.dp)
-                                                                Spacer(modifier = Modifier.height(12.dp))
-                                                                BottomBarConfigSummary(
+                                                                BottomBarPreview(
                                                                         version = bottomBarVersion,
                                                                         size = bottomBarSize,
-                                                                        autoHide = autoHideEnabled,
-                                                                        hideNavPane = hideLeftNavPane,
-                                                                        swipeUp = BottomBarState.SwipeUpAction.effective(swipeUpAction, swipeUpPackage),
-                                                                        onConfigure = { showBottomBarConfig = true }
+                                                                        enabled = enablePersistentBottomBar
                                                                 )
                                                         }
-                                                        if (showBottomBarConfig) {
+                                                        if (showBottomBarConfig && enablePersistentBottomBar) {
                                                                 BottomBarConfigDialog(
                                                                         version = bottomBarVersion,
                                                                         size = bottomBarSize,
@@ -2411,7 +2412,6 @@ fun BasicSettingsTab() {
                                                                 )
                                                         }
                                                 }
-                                        } else null
                         ),
                         // "Abrir Impulse Drive na projeção do cluster" virou "Iniciar serviço na
                         // projeção no cluster" e mudou para a aba Telas (owner, 2026-12-03).

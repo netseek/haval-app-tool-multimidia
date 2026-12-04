@@ -898,3 +898,12 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   from /data/local/tmp) while the CarPlay and Config Reorg sessions were active on the car; retry later.
 - Verify after a cold boot: no `main_thread_stall` with `ServiceManager.initializeServices` / `startClusterHeartbeat` in stack0;
   `input_listener_registered` still logs and the cluster heartbeat still starts.
+
+
+## Bar setting round 2 and Telas TBT title — 2026-12-04
+
+- Files: ui/components/BottomBarConfigDialog.kt, CommonComponents.kt (SettingItem.headerAction), SettingsRedesign.kt (header action, alwaysShowCustomContent), ServiceChoiceButtons.kt, TbtCardSection.kt, ui/screens/BasicSettingsScreen.kt, models/BottomBarState.kt, services/BottomBarService.kt (version default only), test ServiceChoiceTest, androidTest BottomBarConfigRenderTest, renders in DOCS/handoff/bar-renders/ui/.
+- Moderna is now the default for installs with no stored bar version. Lista de apps Haval is hidden as a swipe-up/cluster-service option unless it is already the stored choice.
+- Commands: assembleDebug + assembleDebugAndroidTest + testDebugUnitTest --tests *ServiceChoiceTest* (isolated worktree, -x installCarPlayAgentDependencies, because npm ci fails offline; node_modules copied from the main checkout); emulator hudtest renders.
+- Risks: not tested on the car. Animated previews use infinite transitions, but only while the popup is open.
+- Next: the bottom-bar session hoists the dialog for its "Configurar barra" link. Details in DOCS/handoff/BACKLOG-CONFIG-NAV-AA-CARPLAY-AC-2026-11-25.md.

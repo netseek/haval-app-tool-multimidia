@@ -221,3 +221,14 @@ precisa dizer isso.
 - Normal size: the dock gap is 2dp smaller at every dock length (NORMAL_DOCK_GAP_TRIM_DP), so 14/12, and 10 for a full dock. V2Metrics.NORMAL keeps 12, because Grande blends from it.
 - Grande: the temperature is 2sp bigger (LARGE_TEMP_FONT_BOOST_SP) and the seat ventilation glyph 15% bigger (LARGE_SEAT_ICON_SCALE), in the same slots, so the layout and the side groups' inward shift don't change.
 - Renders: docs/handoff/bar-renders/ui/bar_tweaks_before_after.png. The popup's bar_preview_*.webp were recaptured after the change.
+
+## Bar setting round 2 and Telas TBT title — 2026-12-04 (owner)
+
+- Configurações bar row: the bar picture always shows (BottomBarPreview, dimmed while the bar is off). While the bar is on, a "Configurar" button sits between the title and the switch (BottomBarConfigureButton, through the new SettingItem.headerAction). SettingsRow now honours alwaysShowCustomContent, so the expanded area stays visible with the switch off. No other item sets that flag.
+- Moderna (v2) is the default when BOTTOM_BAR_VERSION is unset: BarVersion.fromKey, BottomBarState, BottomBarService and BasicSettingsScreen. A stored "old" stays Clássica. Moderna comes first in the popup.
+- Popup Comportamento: the previews are animated (one graphicsLayer translation each, looping only while the dialog is open), and every description is one line (maxLines 1).
+- Swipe up / cluster service: "Lista de apps Haval" is no longer offered. "App específico" became "Escolher app", and its button shows the picked app's name. A stored app_launcher still works and keeps its button until changed (SwipeUpAction.options).
+- Telas: TbtCardSection has its "Card de navegação no cluster" title back (lost in fb36b8c3 along with the duplicate switch). It now says what the card is, and asks the user to turn on the cluster navigation switch when it is off.
+- Renders: DOCS/handoff/bar-renders/ui/bar_config_{1_summary,2_dialog_modern,3_dialog_classic}.png. The dialog renders pause the test clock, because the looping previews never idle.
+- Validation: built in an isolated worktree with only these hunks. assembleDebug, assembleDebugAndroidTest and ServiceChoiceTest passed, and the emulator renders were checked. Not tested on the car: the car was mid-trip, and another session was installing.
+- Follow-up (bottom-bar session): it will hoist BottomBarConfigDialog and the swipe-up AppPickerDialog to BasicSettingsTab's top level, and open them from PendingSettingsRequest.consumeBottomBarConfig().

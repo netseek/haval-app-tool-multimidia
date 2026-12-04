@@ -85,16 +85,27 @@ fun TbtCardSection(
     val layoutEnabled = enabled && settings.enabled && hostDraws
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            when (owner) {
-                TbtOwner.HOST -> "Este tema usa o card do Impulse: ajuste posição, tamanho e estilo abaixo."
-                TbtOwner.THEME -> "Este tema desenha o próprio card (posição e estilo definidos pelo tema)."
-                TbtOwner.NONE -> "Este tema não mostra card de navegação."
-            },
-            color = ImpTokens.TextSecondary,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
+        // Header (owner, 2026-12-04): fb36b8c3 removed this section's own switch and took its title
+        // with it, leaving the theme line alone. The switch stays in "Exibição do cluster".
+        Column(modifier = Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Card de navegação no cluster", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                when (owner) {
+                    TbtOwner.HOST -> "A curva a curva do Android Auto e do CarPlay. Ajuste onde o card aparece, o tamanho e o estilo."
+                    TbtOwner.THEME -> "O tema ativo desenha o próprio card de navegação: não há o que ajustar aqui."
+                    TbtOwner.NONE -> "O tema ativo não mostra card de navegação."
+                },
+                color = ImpTokens.TextSecondary,
+                fontSize = 13.sp
+            )
+            if (hostDraws && !settings.enabled) {
+                Text(
+                    "Ligue \"${SharedPreferencesKeys.CLUSTER_SHOW_NAVIGATION.description}\" acima para ajustar o card.",
+                    color = ImpTokens.Attention,
+                    fontSize = 12.sp
+                )
+            }
+        }
 
         if (hostDraws) {
             val placement = TbtHostCardPolicy.placement(settings, themeTurnByTurn)
