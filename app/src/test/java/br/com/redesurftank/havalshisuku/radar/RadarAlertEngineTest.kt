@@ -49,7 +49,8 @@ class RadarAlertEngineTest {
         east: Double = 0.0,
         bearing: Float = 0f,
         carSpeed: Double = 54.0,
-        startMs: Long = 0L
+        startMs: Long = 0L,
+        settings: RadarAlertEngine.Config = config
     ): Run {
         val events = ArrayList<Pair<Double, Event>>()
         val alerts = ArrayList<Pair<Double, RadarAlertEngine.Alert?>>()
@@ -57,7 +58,7 @@ class RadarAlertEngineTest {
         var t = startMs
         while (y <= to) {
             val (lat, lon) = at(y, east)
-            val u = engine.onFix(Fix(lat, lon, bearing, 15f, t), carSpeed, config, index)
+            val u = engine.onFix(Fix(lat, lon, bearing, 15f, t), carSpeed, settings, index)
             u.event?.let { events.add(y to it) }
             alerts.add(y to u.alert)
             y += 15.0
@@ -200,6 +201,22 @@ class RadarAlertEngineTest {
         val fast = drive(engine, index, 615.0, 1_100.0, carSpeed = 75.0, startMs = 41_000L)
         assertEquals(listOf(Event.OVERSPEED, Event.NEAR), fast.events.map { it.second })
         assertTrue(fast.alerts.first().second!!.over)
+    }
+
+    @Test
+    fun `optional margin delays the excess flag and event without suppressing approach`() {
+        val index = index(listOf(camera(1_000.0, limit = 60)), listOf(northRoad()))
+        val engine = RadarAlertEngine()
+        val settings = config.copy(contranMargin = true)
+        val atMargin = drive(engine, index, 0.0, 600.0, carSpeed = 67.0, settings = settings)
+        assertEquals(listOf(Event.APPROACH), atMargin.events.map { it.second })
+        assertEquals(false, atMargin.alerts.last().second!!.over)
+
+        val aboveMargin = drive(engine, index, 615.0, 1_100.0,
+            carSpeed = 68.0, startMs = 41_000L, settings = settings)
+        assertEquals(listOf(Event.OVERSPEED, Event.NEAR), aboveMargin.events.map { it.second })
+        assertTrue(aboveMargin.alerts.first().second!!.over)
+        assertEquals(60, aboveMargin.alerts.first().second!!.limitKmh)
     }
 
     @Test

@@ -106,6 +106,11 @@ fun RadarSettingsScreen(onBackToFeatures: () -> Unit) {
                     save(config.copy(enabled = it))
                 }
                 RadarDisplayOptions(config, ::save)
+                SwitchRow(
+                    "Margem de tolerância CONTRAN",
+                    "Aplica a margem ao alerta de excesso no HUD, no painel e no som. Respeite o limite sinalizado.",
+                    config.contranMargin
+                ) { save(config.copy(contranMargin = it)) }
             }
         }
 
