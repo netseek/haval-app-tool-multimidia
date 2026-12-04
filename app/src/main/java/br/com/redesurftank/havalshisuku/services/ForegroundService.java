@@ -91,6 +91,8 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
     private volatile boolean isShizukuInitialized = false;
     private volatile boolean isServiceRunning = false;
     private volatile int shizukuBinderTimeoutCount = 0;
+    // One instance: a fresh method reference per call never matched in removeBinderReceivedListener.
+    private final Shizuku.OnBinderReceivedListener binderReceivedListener = this::shizukuBinderReceived;
 
     private final Runnable timeoutRunnable = () -> {
         if (!isShizukuInitialized) {
@@ -131,7 +133,9 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
     private void armShizukuBinderListenerWithTimeout() {
         backgroundHandler.removeCallbacks(timeoutRunnable);
         backgroundHandler.postDelayed(timeoutRunnable, SHIZUKU_BINDER_RECEIVE_TIMEOUT_MS);
-        Shizuku.addBinderReceivedListenerSticky(ForegroundService.this::shizukuBinderReceived);
+        // On the background thread: without a handler Shizuku calls back on the main looper, and the
+        // sync initializeServices() that follows then froze the main thread ~2.6 s at cold boot.
+        Shizuku.addBinderReceivedListenerSticky(binderReceivedListener, backgroundHandler);
         if (Shizuku.pingBinder()) {
             backgroundHandler.post(ForegroundService.this::shizukuBinderReceived);
         }
@@ -606,7 +610,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
             isShizukuInitialized = true;
             shizukuBinderTimeoutCount = 0;
         }
-        Shizuku.removeBinderReceivedListener(this::shizukuBinderReceived);
+        Shizuku.removeBinderReceivedListener(binderReceivedListener);
         Log.w(TAG, "Shizuku binder received");
         Shizuku.addBinderDeadListener(this);
         backgroundHandler.removeCallbacksAndMessages(null); // Remove any pending timeouts
@@ -969,7 +973,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
         synchronized (lifecycleLock) {
             isServiceRunning = false;
         }
-        Shizuku.removeBinderReceivedListener(this::shizukuBinderReceived);
+        Shizuku.removeBinderReceivedListener(binderReceivedListener);
         Shizuku.removeBinderDeadListener(this);
         if (runningInstance == this) {
             runningInstance = null;
@@ -980,7 +984,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
 
     @Override
     public void onBinderDead() {
-        Shizuku.removeBinderReceivedListener(this::shizukuBinderReceived);
+        Shizuku.removeBinderReceivedListener(binderReceivedListener);
         Shizuku.removeBinderDeadListener(this);
         Log.w(TAG, "Shizuku binder is dead, stopping service");
         restart();
@@ -992,7 +996,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
             isServiceRunning = false;
             shizukuBinderTimeoutCount = 0;
         }
-        Shizuku.removeBinderReceivedListener(this::shizukuBinderReceived);
+        Shizuku.removeBinderReceivedListener(binderReceivedListener);
         Shizuku.removeBinderDeadListener(this);
         Log.w(TAG, "Restarting service...");
         Intent broadcastIntent = new Intent(this, RestartReceiver.class);

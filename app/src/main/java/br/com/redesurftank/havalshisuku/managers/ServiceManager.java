@@ -952,7 +952,15 @@ public class ServiceManager {
                     clusterService = IClusterService.Stub.asInterface(service);
                     try { clusterService.registerCallback(clusterCallback); } catch (Exception e) {}
                     if (sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_INSTRUMENT_CUSTOM_MEDIA_INTEGRATION.getKey(), false)) {
-                        startClusterHeartbeat();
+                        // startClusterHeartbeat() is synchronized on this manager and
+                        // initializeServices() holds that lock for seconds; this callback is on
+                        // the main thread (blocked 3.4 s on 2026-12-04), so start it off-thread.
+                        Handler heartbeatHandler = backgroundHandler;
+                        if (heartbeatHandler != null) {
+                            heartbeatHandler.post(ServiceManager.this::startClusterHeartbeat);
+                        } else {
+                            startClusterHeartbeat();
+                        }
                     }
                 }
                 @Override public void onServiceDisconnected(ComponentName name) { clusterService = null; }
