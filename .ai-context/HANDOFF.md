@@ -833,3 +833,14 @@ Not done:
 - Tests: MainThreadStallMonitorTest (3), ShizukuPersistentShellTest +3 (acquire); build + those suites green.
 - Read on the car: `grep -E "main_thread_stall|shizuku_shell_(wait|main_fallback)" cluster-events-YYYYMMDD.log`.
 - Risk: monitor costs one tiny main-thread message per 100 ms; samples take `Thread.getStackTrace` only during a stall.
+
+### Update 2026-12-04 07:15 — first on-car readings (26deb79e installed 07:13, speed-compiled)
+- Monitor works. Startup stalls 07:13: 3.44 s in `ServiceManager.startClusterHeartbeat` (synchronized; main thread
+  blocked on the ServiceManager monitor from `onServiceConnected`:955), 2.59 s `ProjectorManager.ensureProjectors`,
+  1.85 s first WebView draw; later 221 ms = main thread itself running `am stack list`
+  (`BottomBarService.isAndroidAutoMediaSessionReadyForDashboard` -> `DisplayAppLauncher.getStackList`), 646 ms a11y binder.
+- Morning boot 06:32 (owner: "dismissed but another warning behind"): Impulse had 2 cards (door + tirepress) and the
+  car's list had 2 (`Msg_IP_..._001`, `_007`), so the card behind is expected. 4 BACKs: 06:32:58.4 and 06:33:00.1
+  ignored (door card re-appeared at 58.7 after the door toggled, lockout restarted), 06:33:01.98 cleared door,
+  06:33:06.68 cleared tirepress. The DISMISS theme push took 1207 ms and the next BACK waited 1.23 s.
+- Next: find who holds the ServiceManager monitor at startup; move main-thread shell calls off the main thread.
