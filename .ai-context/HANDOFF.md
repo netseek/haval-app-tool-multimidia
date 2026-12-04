@@ -918,3 +918,16 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   revealed by the top card clearing itself -> keep re-arm; measure against the press time (cluster_input_key) not handling time.
 - Install of c00c58cf: still not on the car. Retry at ~12:35 failed (`device offline`, car likely switched off). Reboot cleared
   the vmdl tmp dirs; /data/local/tmp/impulse.apk (176 MB, 07:44, owner unknown) still there.
+
+### Update 2026-12-04 12:45 — door tests 12:37-12:38: dismissed belt card re-armed by the door (evidence, no code)
+- c00c58cf IS on the car: install landed 12:39:14 (adb printed "device offline" at the end); speed-compile started ~12:44.
+- 3 door-open rounds (12:37:50, 12:38:02, 12:38:21). Each time the door card rose, `ClusterWarningPolicy.cardsToRearm`
+  re-armed the already-dismissed belt card (`car.basic.seat_belt_warning={1,0,0,0,0}` standing since boot), so Impulse
+  showed door + belt (cardsShowing=2). Owner: the car showed ONLY the door warning. Result: extra BACKs for the belt
+  (54.43 ignored by the revealed-card lockout, 57.32 accepted), and in round 3 closing the door left the belt card and WARN
+  up (12:38:28 door telemetry pushed active=true) until BACK at 12:38:34.
+- Door lockout itself matched: presses at 1.29 s and 2.64 s ignored, 3.63 s accepted (car needed 3 presses too).
+- Conflict: cardsToRearm cites 2026-09-13 (belt card back after door open/close). Today contradicts it for a belt vector
+  standing since boot with the car parked. A confirmar with the owner which case the car re-queues; candidate fix = add the
+  belt card to `cardsTheCarDoesNotRequeue` (like tyre, 2026-10-19), or re-arm only cards whose lamp is lit.
+- Owner parked the BACK timing fix ("keep this in mind"); evidence for it is in the 12:40 note.
