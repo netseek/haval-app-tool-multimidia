@@ -989,3 +989,17 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
 - Tests: aa-patches Python suite 170 OK (1 skipped). App unit tests: 12 failures = known Windows ones plus
   `BottomBarUIProjectionConfigTest` (bottom-bar code, not this change).
 - Not covered: the black first session after boot is unexplained (not seen to repeat); CarPlay not affected (separate path).
+
+## Telas cluster rows and TBT Personalizar — 2026-12-04
+
+- Files: ui/screens/TelasScreen.kt (three rows, Personalizar, old TBT section removed), ui/components/TbtCardSection.kt (TbtCardCustomizeDialog + TbtLivePreview), models/SharedPreferencesKeys.kt (two titles), androidTest ui/TbtCustomizeRenderTest.kt, renders telas_*.png.
+- Risk: a second WebView in the app process while the popup is open (the cluster WebViews share the process). Static page, no timers, destroyed on close.
+- Next: check on the car that the preview matches the cluster card and that Personalizar's changes move the real card.
+
+### Update 2026-12-04 13:05 — door+belt fix installed over HAVAL_SEEK
+- Installed 13:04:06 over HAVAL_SEEK (192.168.33.101; push 33 s at 5.3 MB/s, then `pm install -r -t`, speed-compiled).
+  The APK was the shared checkout's latest `app-debug.apk` (built after af18920b; may include other sessions' WIP).
+- Cleanup before it: deleted unclaimed /data/local/tmp/impulse.apk (176 MB, owner OK) and abandoned 5 stalled 177 MB
+  install sessions of mine (`pm install-abandon`); /data 94% -> 87% (1.3 GB free).
+- Owner rules saved in memory and sent to all live sessions: prefer HAVAL_SEEK for installs; never switch the PC Wi-Fi away
+  from HAVAL_SEEK; `adb kill-server` after Wi-Fi changes; push + pm install instead of streamed installs.
