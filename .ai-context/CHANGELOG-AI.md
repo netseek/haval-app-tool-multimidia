@@ -168,3 +168,7 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Telas: theme cards keyed by theme (config dialog no longer switches theme when the catalog loads); installed themes keep their own settings; selected theme first.
 - Minimalist 1.0.14: traction_icon_style Nenhum/Carro/Texto/4x4 with animated picture buttons (new optional theme.xml `<optionImages>`).
 - Validation: assembleDebug, `*Theme*` unit tests, dev-preview style/label checks. APK not installed (another session's uncommitted work in the tree).
+
+## 2026-12-04: Minimalist 1.0.15, regen and RPM indicator styles
+- regen_icon_style (Nenhum / Estático / Dinâmico, green pulse while regenerating) and rpm_icon_style (Nenhum / Dinâmico) with animated picture buttons; the old on/off switches migrate to Nenhum.
+- Validation: npm run build in cluster-widgets/source/v1.0/minimalist; checked in the Vite dev preview (state classes, animation only during regen, pulse colours). Not tested on the car.

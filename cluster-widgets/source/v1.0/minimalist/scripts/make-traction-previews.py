@@ -1,16 +1,21 @@
-"""Render the animated previews the settings dialog shows for traction_icon_style.
+"""Render the animated previews the settings dialog shows for the picture combos.
 
-Output: src/assets/previews/traction-{none,car,text,4x4}.webp (animated WebP, looped).
+Output (animated WebP, looped) in src/assets/previews/:
+  traction-{none,car,text,4x4}.webp   traction_icon_style
+  regen-{none,static,dynamic}.webp    regen_icon_style
+  rpm-{none,dynamic}.webp             rpm_icon_style
 inline.js copies them next to theme.xml, which lists them in <optionImages>.
 
-The drawing mirrors powerFlowIcon.js (same 86x34 geometry) and the colours in
-night.style.css, with the theme's own Khand Bold for the labels. Run it again
+The drawings mirror powerFlowIcon.js (86x34 geometry), the bottom REGEN indicator
+and the RPM ring in dashboardInfo.js, with the colours in night.style.css and the
+theme's own Khand faces. Run it again
 whenever the icon or its colours change:
 
     python scripts/make-traction-previews.py      (needs Pillow, fonttools, brotli)
 """
 import base64
 import io
+import math
 import os
 import re
 
@@ -39,10 +44,10 @@ ENGINE_W, ENGINE_H = 11, 14
 BATTERY_X, BATTERY_Y, BATTERY_W, BATTERY_H, BARS = 34, 7, 30, 20, 4
 
 
-def khand_bold(size):
+def khand(weight, size):
     css = open(os.path.join(ROOT, 'src', 'fonts', 'fonts.css'), encoding='utf-8').read()
     for block in re.findall(r'@font-face\s*\{(.*?)\}', css, re.S):
-        if 'Khand' in block and 'font-weight: 700' in block:
+        if 'Khand' in block and 'font-weight: %d;' % weight in block:
             data = base64.b64decode(re.search(r"base64,([^')]+)", block).group(1))
             font = TTFont(io.BytesIO(data))
             font.flavor = None
@@ -50,7 +55,11 @@ def khand_bold(size):
             font.save(buf)
             buf.seek(0)
             return ImageFont.truetype(buf, size)
-    raise SystemExit('Khand 700 not found in fonts.css')
+    raise SystemExit('Khand %d not found in fonts.css' % weight)
+
+
+def khand_bold(size):
+    return khand(700, size)
 
 
 def canvas():
@@ -155,6 +164,108 @@ def none_frame():
     return finish(img)
 
 
+def spaced_text(d, x, y, text, font, fill, spacing):
+    for ch in text:
+        d.text((x, y), ch, font=font, fill=fill)
+        x += d.textlength(ch, font=font) + spacing
+
+
+def spaced_width(d, text, font, spacing):
+    return sum(d.textlength(ch, font=font) for ch in text) + spacing * (len(text) - 1)
+
+
+def mix(a, b, t):
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(4))
+
+
+WHITE = (255, 255, 255, 255)
+BAR_IDLE = (255, 255, 255, 64)       # #ffffff40
+
+
+def regen_frame(level, colour=WHITE):
+    """The bottom REGEN indicator: Khand 700 17px label over three 16x8 bars."""
+    k = 2.8 * SS
+    img = canvas()
+    d = ImageDraw.Draw(img)
+    font = khand(700, round(17 * k))
+    spacing = 0.1 * 17 * k
+    label_w = spaced_width(d, 'REGEN', font, spacing)
+    top, bottom = font.getbbox('REGEN')[1], font.getbbox('REGEN')[3]
+    label_h = bottom - top
+    bars_w, bar_h, gap = (16 * 3 + 4 * 2) * k, 8 * k, 3 * k
+    total_h = label_h + gap + bar_h
+    y0 = (H * SS - total_h) / 2
+    spaced_text(d, (W * SS - label_w) / 2, y0 - top, 'REGEN', font, colour, spacing)
+    bx, by = (W * SS - bars_w) / 2, y0 + label_h + gap
+    for i in range(3):
+        x = bx + i * 20 * k
+        on = i < level
+        d.rounded_rectangle([x, by, x + 16 * k, by + bar_h], radius=2 * k,
+                            fill=colour if on else None,
+                            outline=colour if on else BAR_IDLE, width=round(1.5 * k))
+    return finish(img)
+
+
+RPM_RED = (255, 59, 48, 255)
+RPM_TRACK = (255, 255, 255, 31)      # rgba(255,255,255,.12)
+RPM_GREY = (148, 163, 184, 255)      # #94a3b8
+
+
+def rpm_frame(rpm):
+    """The RPM badge: 270 deg ring of 7 segments (last 2 red) around the value."""
+    k = 1.25 * SS                     # 72 px badge -> 90 px tile
+    size = 72 * k
+    ox, oy = (W * SS - size) / 2, (H * SS - size) / 2
+    unit = size / 100                 # svg viewBox is 100x100
+    cx, cy = ox + 50 * unit, oy + 50 * unit
+    segs, sweep, start0, gapd = 7, 270, 225, 3.5
+    seg = (sweep - gapd * segs) / segs
+
+    def ring(layer, a0, a1, colour):
+        dd = ImageDraw.Draw(layer)
+        steps = max(2, int((a1 - a0) * 2))
+        pts = []
+        for r in (44, 40):
+            arc = [a0 + (a1 - a0) * j / steps for j in range(steps + 1)]
+            if r == 40:
+                arc.reverse()
+            for a in arc:
+                rad = math.radians(a - 90)
+                pts.append((cx + r * unit * math.cos(rad), cy + r * unit * math.sin(rad)))
+        dd.polygon(pts, fill=colour)
+
+    base = canvas()
+    for i in range(segs):
+        a0 = start0 + i * (seg + gapd)
+        ring(base, a0, a0 + seg, RPM_TRACK)
+    lit = canvas()
+    rk = max(0.0, min(segs, rpm / 1000))
+    for i in range(segs):
+        amount = max(0.0, min(1.0, rk - i))
+        if amount > 0.001:
+            a0 = start0 + i * (seg + gapd)
+            ring(lit, a0, a0 + seg * amount, RPM_RED if i >= 5 else WHITE)
+    img = with_glow(base, [(lit, False)])
+
+    d = ImageDraw.Draw(img)
+    vf, kf, uf = khand(300, round(30 * k)), khand(300, round(15 * k)), khand(300, round(18 * k))
+    value = '%.1f' % (rpm / 1000)
+    vw, kw = d.textlength(value, font=vf), d.textlength('k', font=kf)
+    asc_v = vf.getbbox('0')
+    v_h = asc_v[3] - asc_v[1]
+    u_box = uf.getbbox('RPM')
+    u_h = u_box[3] - u_box[1]
+    block_h = v_h + 4 * k + u_h
+    ty = cy - block_h / 2
+    x = cx - (vw + k + kw) / 2
+    d.text((x, ty - asc_v[1]), value, font=vf, fill=WHITE)
+    kb = kf.getbbox('k')
+    d.text((x + vw + k, ty + v_h - kb[3]), 'k', font=kf, fill=RPM_GREY)
+    uw = spaced_width(d, 'RPM', uf, 0.5 * k)
+    spaced_text(d, cx - uw / 2, ty + v_h + 4 * k - u_box[1], 'RPM', uf, RPM_GREY, 0.5 * k)
+    return finish(img)
+
+
 def save(name, frames):
     """frames: list of (image, ms)."""
     os.makedirs(OUT, exist_ok=True)
@@ -189,3 +300,18 @@ if __name__ == '__main__':
         (text_frame('4x4', ACTIVE, alpha=40), 1200),
         (text_frame('4x4', ACTIVE), 1600),
     ])
+
+    save('regen-none.webp', [(none_frame(), 1000)])
+    save('regen-static.webp', [(regen_frame(2), 1000)])
+    # Dinâmico: steady white, then the regen pulse white -> green -> white (1.4 s,
+    # the stylesheet's period) a couple of times, as when lifting off the throttle.
+    pulse = []
+    for n in range(10):
+        t = (1 - math.cos(2 * math.pi * n / 10)) / 2
+        pulse.append((regen_frame(2, mix(WHITE, REGEN, t)), 140))
+    save('regen-dynamic.webp', [(regen_frame(2), 900)] + pulse * 2)
+
+    save('rpm-none.webp', [(none_frame(), 1000)])
+    # Engine winds up to the red band and settles back to idle.
+    sweep = [900, 1300, 1900, 2600, 3400, 4200, 5000, 5700, 6200, 5600, 4600, 3600, 2700, 2000, 1500, 1100]
+    save('rpm-dynamic.webp', [(rpm_frame(r), 140) for r in sweep] + [(rpm_frame(900), 700)])

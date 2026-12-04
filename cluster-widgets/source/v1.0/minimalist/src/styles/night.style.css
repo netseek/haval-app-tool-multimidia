@@ -5485,12 +5485,39 @@ body.native-mock-enabled .dev-background,
   background-color: #292c31 !important;
 }
 
-/* showRegenIcon = false */
+/* regenIconStyle = Nenhum */
 .hide-regen-icon .dashboard-bottom-regen {
   display: none !important;
 }
 
-/* showRpmIcon = false */
+/* regenIconStyle = Dinâmico: while the car recovers energy (dashboardInfo.js sets
+   .regenerating from powerState) the label and the lit bars pulse white -> green ->
+   white. Colour-only keyframes on a ~70x30 box, so the repaint stays tiny, and the
+   animation exists only during regen. Estático never gets the class. */
+@keyframes regen-pulse-text {
+  0%, 100% { color: #ffffff; }
+  50% { color: #3ee08a; }
+}
+
+@keyframes regen-pulse-bar {
+  0%, 100% { background-color: #ffffff; border-color: #ffffff; }
+  50% { background-color: #3ee08a; border-color: #3ee08a; }
+}
+
+.regen-style-dynamic .dashboard-bottom-regen.regenerating .bottom-regen-label {
+  animation: regen-pulse-text 1.4s ease-in-out infinite;
+}
+
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="1"] .bottom-regen-bar[data-level="1"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="2"] .bottom-regen-bar[data-level="1"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="2"] .bottom-regen-bar[data-level="2"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="3"] .bottom-regen-bar[data-level="1"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="3"] .bottom-regen-bar[data-level="2"],
+.regen-style-dynamic .regenerating .bottom-regen-bars[data-active-level="3"] .bottom-regen-bar[data-level="3"] {
+  animation: regen-pulse-bar 1.4s ease-in-out infinite;
+}
+
+/* rpmIconStyle = Nenhum */
 .hide-rpm-icon .dashboard-rpm-container {
   display: none !important;
 }

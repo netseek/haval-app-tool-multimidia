@@ -369,6 +369,18 @@ export function createDashboardInfo() {
     };
     initRegenBottom(getState('regenMode'));
 
+    // "Dinâmico" regen style: the indicator pulses white -> green while the car is
+    // recovering energy. Only the class is toggled here; the stylesheet runs the pulse
+    // under .regen-style-dynamic, so the other styles never animate.
+    let regenerating = null;
+    const updateRegenActivity = () => {
+        const now = String(getState('powerState') || '') === 'regen';
+        if (now === regenerating) return;
+        regenerating = now;
+        bottomRegenContainer.classList.toggle('regenerating', now);
+    };
+    updateRegenActivity();
+
     // Warning Label (Red label below right circle). While a warning is up it alternates:
     // "WARN" for 2 s, then "PRESS" + a back arrow for 3 s (BACK on the wheel dismisses it).
     const warnText = span({ className: 'warn-text', children: ['WARN'] });
@@ -552,6 +564,7 @@ export function createDashboardInfo() {
             else if (val === 'Baixo') position = 1;
             bottomRegenBarContainer.setAttribute('data-active-level', position);
         }),
+        subscribe('powerState', updateRegenActivity),
         subscribe('evMode', val => updateBottomEv(val)),
         subscribe('carSpeed', val => {
             speedValue.textContent = val;

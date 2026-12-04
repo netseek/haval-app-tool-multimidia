@@ -797,3 +797,13 @@ Not done:
 - Commands: built in throwaway worktrees with assembleDebug and assembleDebugAndroidTest. Full unit run: 1084 tests, only the 4 known failing classes, after the gap test was updated. Renders were made on the hudtest emulator (BottomBarConfigRenderTest, BottomBarRenderTest#render7Apps), and the emulator was stopped afterwards.
 - Risks: not tested on the car. A swipe up that starts on a dock tile closes the app again instead of running the bar's swipe-up action. When the bar's look changes, regenerate the popup's bar pictures with BottomBarConfigRenderTest#renderRealBarsForPreviews.
 - Next: owner checks on the car. The owner's message had an empty item 3, so ask what it was.
+
+### Update 2026-12-04: Minimalist 1.0.15, regen and RPM picture styles (bar session)
+
+- `show_regen_icon` and `show_rpm_icon` (booleans) are replaced by picture combos, like `traction_icon_style`:
+  - `regen_icon_style` (`regenIconStyle`): Nenhum, Estático (default, the old look), Dinâmico. Dinâmico pulses the REGEN label and the lit bars white → #3ee08a → white (1.4 s) while `powerState === 'regen'`. dashboardInfo.js toggles `.regenerating` on the indicator; the keyframes only apply under `.regen-style-dynamic`.
+  - `rpm_icon_style` (`rpmIconStyle`): Nenhum, Dinâmico (default, the existing ring).
+  - A stored `showRegenIcon` / `showRpmIcon` of false becomes Nenhum (`migrateLegacyIconSwitches`), unless a style was already chosen.
+- Previews: `scripts/make-traction-previews.py` now also draws regen-{none,static,dynamic}.webp and rpm-{none,dynamic}.webp; the traction files came out byte-identical.
+- Validated: `npm run build`; in the dev preview, classes and display for every style, `.regenerating` follows powerState, the animation runs only for Dinâmico + regen, and its colours at 0/350/700/1050 ms.
+- Not done: not on the car, and not published to the bobaoapae/preview catalog (same as 1.0.14). The app picture buttons need f87cfae7 or newer; older apps show text pills.

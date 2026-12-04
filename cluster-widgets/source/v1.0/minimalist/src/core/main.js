@@ -202,14 +202,6 @@ function getProjectionKeepSlugs() {
         .map((c) => c.slug);
 }
 
-// One-shot, read-only migration off the retired hide_bottom_bar + do_not_hide_bars_on
-// pair. Nothing is written back: if the host still holds the old keys we just derive an
-// equivalent starting value, and the first time the user touches the new combo the app
-// persists it under the new stateVariable and this stops mattering.
-// Must read the host's stored preferences, not state: bindSetting has already seeded
-// bottomBarVisibility with either a stored value or the theme.xml default, and after
-// that the two are indistinguishable. An empty getPreference means the user has never
-// saved the new setting, which is the only case where the old pair still speaks for them.
 // theme.xml combo "Nenhum, Carro, Texto, 4x4" -> class slug. Unknown values fall
 // back to the car drawing, the style every install had before the combo existed.
 const TRACTION_STYLES = { nenhum: 'none', carro: 'car', texto: 'text', '4x4': '4x4' };
@@ -227,6 +219,39 @@ function migrateLegacyTractionSetting() {
     if (legacy === 'false' || legacy === '0') setState('tractionIconStyle', 'Nenhum');
 }
 
+// regenIconStyle / rpmIconStyle replaced the show_regen_icon / show_rpm_icon on/off
+// switches the same way. Unknown values keep the look every install had before.
+const REGEN_STYLES = { nenhum: 'none', 'estático': 'static', estatico: 'static', 'dinâmico': 'dynamic', dinamico: 'dynamic' };
+const RPM_STYLES = { nenhum: 'none', 'dinâmico': 'dynamic', dinamico: 'dynamic' };
+
+function getRegenStyle() {
+    const raw = get('regenIconStyle');
+    return (typeof raw === 'string' && REGEN_STYLES[raw.trim().toLowerCase()]) || 'static';
+}
+
+function getRpmStyle() {
+    const raw = get('rpmIconStyle');
+    return (typeof raw === 'string' && RPM_STYLES[raw.trim().toLowerCase()]) || 'dynamic';
+}
+
+function migrateLegacyIconSwitches() {
+    const isOff = (v) => v === 'false' || v === '0';
+    if (bridge.getPreference('regenIconStyle', '') === '' && isOff(bridge.getPreference('showRegenIcon', ''))) {
+        setState('regenIconStyle', 'Nenhum');
+    }
+    if (bridge.getPreference('rpmIconStyle', '') === '' && isOff(bridge.getPreference('showRpmIcon', ''))) {
+        setState('rpmIconStyle', 'Nenhum');
+    }
+}
+
+// One-shot, read-only migration off the retired hide_bottom_bar + do_not_hide_bars_on
+// pair. Nothing is written back: if the host still holds the old keys we just derive an
+// equivalent starting value, and the first time the user touches the new combo the app
+// persists it under the new stateVariable and this stops mattering.
+// Must read the host's stored preferences, not state: bindSetting has already seeded
+// bottomBarVisibility with either a stored value or the theme.xml default, and after
+// that the two are indistinguishable. An empty getPreference means the user has never
+// saved the new setting, which is the only case where the old pair still speaks for them.
 function migrateLegacyBarSettings() {
     if (bridge.getPreference('bottomBarVisibility', '') !== '') return;
 
@@ -392,6 +417,7 @@ function render() {
             !c.startsWith('keep-') &&
             c !== 'hide-regen-icon' &&
             c !== 'hide-rpm-icon' &&
+            c !== 'regen-style-dynamic' &&
             c !== 'hide-traction-icon' &&
             !c.startsWith('traction-style-') &&
             c !== 'nav-mask-reduced' &&
@@ -452,10 +478,13 @@ function render() {
             classes.push('projecting');
             getProjectionKeepSlugs().forEach((slug) => classes.push('keep-' + slug));
         }
-        if (get('showRegenIcon') === false) {
+        const regenStyle = getRegenStyle();
+        if (regenStyle === 'none') {
             classes.push('hide-regen-icon');
+        } else if (regenStyle === 'dynamic') {
+            classes.push('regen-style-dynamic');
         }
-        if (get('showRpmIcon') === false) {
+        if (getRpmStyle() === 'none') {
             classes.push('hide-rpm-icon');
         }
         const tractionStyle = getTractionStyle();
@@ -646,8 +675,8 @@ subscribe('clusterEnabled', render);
 // Both bars can resolve to "visible only with/without projection", so anything that
 // changes what is on the cluster has to re-run the visibility check.
 subscribe('mapInDash', render);
-subscribe('showRegenIcon', render);
-subscribe('showRpmIcon', render);
+subscribe('regenIconStyle', render);
+subscribe('rpmIconStyle', render);
 subscribe('tractionIconStyle', render);
 render();
 
@@ -1217,8 +1246,8 @@ async function initMinimalistBridge() {
     bindSetting('bottomBarNotch', true);
 
     bindSetting('projectionKeepVisible', 'Gauges, Hora, Marcha, HEV, Regen');
-    bindSetting('showRegenIcon', true);
-    bindSetting('showRpmIcon', true);
+    bindSetting('regenIconStyle', 'Estático');
+    bindSetting('rpmIconStyle', 'Dinâmico');
     bindSetting('tractionIconStyle', 'Carro');
     bindSetting('navigationDisplayMode', 'Clean');
     bindSetting('appDisplayMode', 'Reduzido');
@@ -1226,6 +1255,7 @@ async function initMinimalistBridge() {
 
     migrateLegacyBarSettings();
     migrateLegacyTractionSetting();
+    migrateLegacyIconSwitches();
     render();
 
     subscribe('carPlayInDash', render);

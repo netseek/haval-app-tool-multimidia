@@ -1,7 +1,7 @@
 <theme>
     <name>Minimalist</name>
     <description>Clean, square edges, flat menu, and minimalist typography.</description>
-    <version>1.0.14</version>
+    <version>1.0.15</version>
     <minBridgeVersion>1.0.2</minBridgeVersion>
     <contractVersion>v1.0</contractVersion>
     <thumbnail>thumbnail.png</thumbnail>
@@ -96,12 +96,16 @@
             <stateVariable>appDisplayMode</stateVariable>
             <group>Exibição</group>
         </configuration>
+        <!-- Replaced the show_regen_icon on/off switch (a stored "off" maps to Nenhum).
+             Dinâmico pulses the indicator green while the car recovers energy. -->
         <configuration>
-            <id>show_regen_icon</id>
-            <label>Exibir Indicador de Regen</label>
-            <type>boolean</type>
-            <default>true</default>
-            <stateVariable>showRegenIcon</stateVariable>
+            <id>regen_icon_style</id>
+            <label>Indicador de Regen</label>
+            <type>combo</type>
+            <options>Nenhum, Estático, Dinâmico</options>
+            <optionImages>regen-none.webp, regen-static.webp, regen-dynamic.webp</optionImages>
+            <default>Estático</default>
+            <stateVariable>regenIconStyle</stateVariable>
             <group>Exibição</group>
         </configuration>
         <!-- Replaced the show_traction_icon on/off switch; the theme maps a stored
@@ -118,12 +122,15 @@
             <stateVariable>tractionIconStyle</stateVariable>
             <group>Exibição</group>
         </configuration>
+        <!-- Replaced the show_rpm_icon on/off switch (a stored "off" maps to Nenhum). -->
         <configuration>
-            <id>show_rpm_icon</id>
-            <label>Exibir Indicador de RPM</label>
-            <type>boolean</type>
-            <default>true</default>
-            <stateVariable>showRpmIcon</stateVariable>
+            <id>rpm_icon_style</id>
+            <label>Indicador de RPM</label>
+            <type>combo</type>
+            <options>Nenhum, Dinâmico</options>
+            <optionImages>rpm-none.webp, rpm-dynamic.webp</optionImages>
+            <default>Dinâmico</default>
+            <stateVariable>rpmIconStyle</stateVariable>
             <group>Exibição</group>
         </configuration>
         <!-- Multiple selection, stored as a comma separated list. On app builds that do
