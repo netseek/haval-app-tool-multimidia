@@ -862,3 +862,20 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   220-520 ms, repeats), `InstrumentProjector.onCreate`. Fix needs a cached/background stack snapshot — touches CarPlay/AA paths, separate.
 - Others: 5.0 s WebView init blocked in `ConnectivityManager.getActiveNetwork` binder (28.7 s), 4.0 s BottomBar compose at 17.9 s,
   1.0 s `updateNativeMaskViews` decoding the background bitmap on page finish; D3 projector needed RETRY_1 (28 s).
+
+## Fix: blank AA/CarPlay map on D3 after cb5b4259 — 2026-12-04
+- Cause: `ClusterMapRenderer.drawQuad` set the `uSmall` sampler only while the frost was on, so `samplerExternalOES`
+  and `sampler2D` both sat on unit 0 and every draw failed with GL_INVALID_OPERATION (0x502). Blank D3 map whenever
+  the card was opaque. The 13:49 check missed it because that card was translucent.
+- Fix: `uSmall` always points at unit 1 (texture 0 bound when there is no frost); GL draw errors are reported (max 3).
+- Safety net in `AaClusterVideoHost`: 3 s after the surface turns on, if the renderer drew no frames while the tee
+  is fresh, fall back to the TextureView path (`fallback reason=no_renderer_frames`).
+- Durable trace (cluster-diagnostics): `aa_cluster_map` (view, surface, check, renderer_error, renderer_failed,
+  fallback) and `aa_cluster_map_local` (added, add_failed, lost, first_frame) from `GlFanout`.
+- Car 2026-12-04 07:24 (main-checkout build 00:59, which contains these files), cold boot, AA guiding, opaque card:
+  `check rendererFrames=84 teeAgeMs=18`, no 0x502, map visible on D3 (screencap -d 4).
+- Not checked: CarPlay map on D3 after the fix (same renderer); Impulse Home launch on projection; the D3
+  `setAppDefaultDimensions` 280,0 1360x720 -> 0,0 1920x720 switch when the map goes live (theme behaviour, unchanged here).
+- Files: projectors/ClusterMapRenderer.kt, projectors/AaClusterVideoHost.kt, streams/GlFanout.kt.
+- Build: clean worktree `assembleDebug testDebugUnitTest -x installCarPlayAgentDependencies`: APK OK; 1127 tests,
+  14 known Windows failures (CarPlayBootstrapRoot/ResidentProof/SafetyPublicationGate, SteeringWheelNativeConfigSourceContract).

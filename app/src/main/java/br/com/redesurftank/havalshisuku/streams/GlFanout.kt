@@ -13,6 +13,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -54,6 +55,13 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     /** A D3 cluster view: drawn on every map frame, uncapped, with the whole coded frame. */
     private class Local(val texture: SurfaceTexture, val surface: Surface) {
         var egl: EGLSurface = EGL14.EGL_NO_SURFACE
+        var drawn = 0L
+    }
+
+    /** Durable (cluster-diagnostics): the D3 map outputs come and go rarely, and logcat rolls in minutes. */
+    private fun localEvent(kind: String, vararg values: Pair<String, Any>) {
+        Log.w(TAG, "D3 map output $kind ${values.joinToString(" ") { "${it.first}=${it.second}" }}")
+        ClusterPersistentEventLogger.log("aa_cluster_map_local", mapOf<String, Any>("kind" to kind, "locals" to locals.size) + values)
     }
 
     /**
@@ -256,10 +264,12 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
             val local = Local(texture, surface)
             local.egl = windowSurface(surface)
             if (local.egl == EGL14.EGL_NO_SURFACE) {
+                localEvent("add_failed", "ready" to ready, "egl" to "0x${Integer.toHexString(EGL14.eglGetError())}")
                 runCatching { surface.release() }
                 return@post
             }
             locals[texture] = local
+            localEvent("added", "mapFrames" to mapFrames)
             if (mapFrames > 0) drawLocal(local)
         }
     }
@@ -351,8 +361,9 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
 
     private fun drawLocal(local: Local) {
         if (!EGL14.eglMakeCurrent(display, local.egl, local.egl, context)) {
-            Log.w(TAG, "D3 map output lost: 0x${Integer.toHexString(EGL14.eglGetError())}")
+            val error = "0x${Integer.toHexString(EGL14.eglGetError())}"
             locals.remove(local.texture)
+            localEvent("lost", "egl" to error, "drawn" to local.drawn)
             dispose(local.egl, local.surface)
             local.egl = EGL14.EGL_NO_SURFACE
             return
@@ -366,6 +377,8 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         drawQuad(programOes, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mapTex, mapMatrix)
         if (!EGL14.eglSwapBuffers(display, local.egl)) {
             Log.w(TAG, "D3 map swap failed: 0x${Integer.toHexString(EGL14.eglGetError())}")
+        } else if (++local.drawn == 1L) {
+            localEvent("first_frame")
         }
     }
 

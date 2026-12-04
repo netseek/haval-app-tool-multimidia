@@ -26,6 +26,7 @@ import android.view.View
 import android.widget.FrameLayout
 import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.api.AaClusterProtocol
+import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
 import br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
 import br.com.redesurftank.havalshisuku.streams.ImpulseStreams
@@ -81,6 +82,31 @@ object AaClusterVideoHost {
     private var surfaceMode: Boolean? = null
     private var surfaceClip = Rect()
     private var frostSource: ClusterMapRenderer.FrostSource? = null
+    /** Renderer frames when the map last became visible; see [surfaceCheck]. */
+    private var framesAtShow = 0L
+    private var surfaceOn = false
+
+    /**
+     * Shown and live, the tee has fresh frames, but none reached the renderer: drop to the TextureView
+     * path for this process, so the map still shows, and leave the reason in cluster-diagnostics
+     * (2026-12-03: D3 stayed black on one boot while the hub widget had the map; logcat had rolled).
+     */
+    private val surfaceCheck = Runnable {
+        val r = renderer ?: return@Runnable
+        val view = surfaceView ?: return@Runnable
+        if (!shown || !live) return@Runnable
+        val got = r.frames - framesAtShow
+        val teeAgeMs = SystemClock.elapsedRealtime() - lastFrameAtMs
+        mapEvent("check", "rendererFrames" to got, "teeAgeMs" to teeAgeMs,
+            "visible" to (view.visibility == View.VISIBLE), "window" to surfaceClip.toShortString())
+        if (got == 0L && teeAgeMs < SURFACE_CHECK_MS) fallbackToTexture("no_renderer_frames")
+    }
+    private const val SURFACE_CHECK_MS = 3000L
+
+    private fun mapEvent(kind: String, vararg values: Pair<String, Any>) {
+        Log.w(TAG, "CLUSTER map $kind ${values.joinToString(" ") { "${it.first}=${it.second}" }}")
+        ClusterPersistentEventLogger.log("aa_cluster_map", mapOf<String, Any>("kind" to kind) + values)
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -217,6 +243,8 @@ object AaClusterVideoHost {
         surfaceView?.let { parent?.removeView(it) }
         surfaceView = null
         surfaceClip = Rect()
+        surfaceOn = false
+        mainHandler.removeCallbacks(surfaceCheck)
     }
 
     fun show(context: Context): Boolean {
@@ -317,7 +345,7 @@ object AaClusterVideoHost {
         surfaceMode?.let { return it }
         val on = isTeeMode() && ensureRenderer() != null
         surfaceMode = on
-        Log.w(TAG, "CLUSTER map view=${if (on) "surface" else "texture"}")
+        mapEvent("view", "view" to if (on) "surface" else "texture", "tee" to isTeeMode())
         return on
     }
 
@@ -325,12 +353,12 @@ object AaClusterVideoHost {
     private fun ensureRenderer(): ClusterMapRenderer? {
         renderer?.let { return it }
         if (rendererFailed) return null
-        val created = ClusterMapRenderer("AaClusterGl") { error -> Log.e(TAG, "map renderer: $error") }
+        val created = ClusterMapRenderer("AaClusterGl") { error -> mapEvent("renderer_error", "error" to error.take(120)) }
         val input = if (created.start()) created.inputTexture else null
         if (input == null) {
             rendererFailed = true
             created.release()
-            Log.e(TAG, "map renderer failed; TextureView path")
+            mapEvent("renderer_failed")
             return null
         }
         created.setSource(streamRect())
@@ -373,6 +401,36 @@ object AaClusterVideoHost {
         val visible = if (on) View.VISIBLE else View.GONE
         if (view.visibility != visible) view.visibility = visible
         if (on) applySurfaceWindow()
+        if (on == surfaceOn) return
+        surfaceOn = on
+        mainHandler.removeCallbacks(surfaceCheck)
+        val r = renderer
+        mapEvent("surface", "on" to on, "shown" to shown, "live" to live, "rendererFrames" to (r?.frames ?: -1L))
+        if (on && r != null) {
+            // Idempotent; puts the renderer back on the tee if the GL thread dropped it.
+            r.inputTexture?.let { ImpulseStreams.fanout.addLocalMapOutput(it) }
+            framesAtShow = r.frames
+            mainHandler.postDelayed(surfaceCheck, SURFACE_CHECK_MS)
+        }
+    }
+
+    /** The TextureView path for the rest of this process. Main thread. */
+    private fun fallbackToTexture(reason: String) {
+        mapEvent("fallback", "reason" to reason)
+        mainHandler.removeCallbacks(surfaceCheck)
+        surfaceMode = false
+        surfaceOn = false
+        val parent = parentRef?.get()
+        surfaceView?.let { parent?.removeView(it) }
+        surfaceView = null
+        surfaceClip = Rect()
+        renderer?.inputTexture?.let { ImpulseStreams.fanout.removeLocalMapOutput(it) {} }
+        if (parent == null) return
+        ensureView(parent.context, parent)
+        if (shown) {
+            shown = false
+            show(parent.context)
+        }
     }
 
     /** The view is the map window ([mapBounds]); the shader does the fades. Main thread. */

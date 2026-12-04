@@ -172,3 +172,8 @@ provided an AR override and did not exercise the controller's Navigation path.
 ## 2026-12-04: Minimalist 1.0.15, regen and RPM indicator styles
 - regen_icon_style (Nenhum / Estático / Dinâmico, green pulse while regenerating) and rpm_icon_style (Nenhum / Dinâmico) with animated picture buttons; the old on/off switches migrate to Nenhum.
 - Validation: npm run build in cluster-widgets/source/v1.0/minimalist; checked in the Vite dev preview (state classes, animation only during regen, pulse colours). Not tested on the car.
+
+## 2026-12-04: D3 cluster map blank with an opaque card (GL 0x502) fixed
+- ClusterMapRenderer always binds the frost sampler to its own texture unit; draw errors are reported.
+- AaClusterVideoHost falls back to the TextureView path if the GPU renderer draws nothing for 3 s; durable `aa_cluster_map` / `aa_cluster_map_local` events.
+- Validation: assembleDebug + unit tests (14 known Windows failures); on the car, AA guiding with an opaque card, 84 frames in 3 s and the map on D3. CarPlay not retested.

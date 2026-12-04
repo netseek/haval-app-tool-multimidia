@@ -65,6 +65,11 @@ internal class ClusterMapRenderer(
     private val matrix = FloatArray(16)
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(4 * 4 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var hasFrame = false
+    /** Input frames taken so far; the hosts use it to prove frames arrive. */
+    @Volatile var frames = 0L
+        private set
+    /** GL errors after a draw, reported (onError) at most 3 times. GL thread. */
+    private var drawErrors = 0
 
     // GL thread.
     private var output = Rect()
@@ -300,6 +305,7 @@ internal class ClusterMapRenderer(
             st.getTransformMatrix(matrix)
             hasFrame = true
             smallFresh = false
+            frames++
         } catch (failure: RuntimeException) {
             Log.w(name, "frame dropped", failure)
             return
@@ -395,21 +401,28 @@ internal class ClusterMapRenderer(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uSampler"), 0)
-        // The small texture is the target of the small pass, so it is bound only for the window pass.
+        // uSmall must always point at unit 1: left at its default (unit 0) it shares a unit with the
+        // external sampler, and every draw fails with GL_INVALID_OPERATION (blank map whenever the frost
+        // was never on; seen on the car 2026-12-03). The small texture is the target of the small pass,
+        // so unit 1 holds it only for the window pass.
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uSmall"), 1)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrost"), if (frost != null) 1f else 0f)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (frost != null) snapshotTex else 0)
         if (frost != null) {
             GLES20.glUniform4f(GLES20.glGetUniformLocation(program, "uFrostRect"), frost.left, frost.top, frost.right, frost.bottom)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrostRadius"), frostRadius)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, snapshotTex)
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uSmall"), 1)
         }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         if (frost != null) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         }
+        val error = GLES20.glGetError()
+        if (error != GLES20.GL_NO_ERROR && drawErrors++ < 3) onError("draw: 0x${Integer.toHexString(error)}")
         GLES20.glDisableVertexAttribArray(position)
         GLES20.glDisableVertexAttribArray(panel)
     }
