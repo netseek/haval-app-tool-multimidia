@@ -1183,3 +1183,24 @@ previous task list (e.g. right after a move to D3); the listener corrects visibi
 refresh lands, the 5 s watchdog remains the backstop. BottomBar AA readiness can be one refresh late.
 Next: on the car, CarPlay and AA 0→3→0 moves (mask hole, `theme-mirror-cluster` classes), and BACK
 lag (`dismiss_warning pressLagMs=`) on the next multi-warning boot.
+
+### Update 2026-12-05 10:40 — belt held on the door+belt card after the door closes (07ebaab8)
+
+Owner on the car, 09:27–09:28: startup BACKs closed belt then tyre correctly (second press 2.84 s
+after the reveal, accepted thanks to 91ba4278; `pressLagMs` 1–4). Then: belt standing → open door →
+one card; close door → the car keeps the card showing the belt until BACK. Impulse hid it on door
+close (`active=false reason=TELEMETRY:car.ipk_light.door_warning+holdoff`, belt vector `{1,0,0,0,0}`
+lamp-gated, only the door was holding the card).
+
+Change: `ClusterWarningPolicy.doorHoldsBeltOnCard` (door 0→active while the belt vector is active)
+sets `beltHeldByDoorCard` in IP2; `lampLitOrBeltHeld` makes the belt lamp count as lit while held.
+Released on BACK of the belt card, belt vector inactive, or `clearAcknowledgements` (POWER_ON).
+Durable log: `warning_belt_hold held= reason=`.
+
+Validation: `--tests '*ClusterWarning*'` 21 pass (new `doorOpeningHoldsTheBeltOnTheCardAfterTheDoorCloses`).
+My LAN push failed (86/176 MB at ~50 KB/s); the car's 10:30:18 install (another session, HAVAL_SEEK,
+gateway 192.168.33.77) already contains 07ebaab8 (checked `doorHoldsBeltOnCard` in the installed dex).
+
+Open: at 09:28:13 BACK 1.06 s after the door reopened the card was ignored by Impulse (lockout from
+the door's onset); unknown whether the car accepted it. Next: owner repeats belt+door open/close/BACK
+and checks `warning_belt_hold` lines.
