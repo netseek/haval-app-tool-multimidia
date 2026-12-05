@@ -1117,3 +1117,35 @@ rework. TODO: docs/architecture/tbt-host-card.md §12.
 
 Validation: worktree build (assembleDebug) + TbtHostCardPolicyTest (18/18) at de155f51 + these
 files. Not installed on the car yet.
+
+### Update 2026-12-04 23:35 — main-thread task reads never wait on a shell (1fbef0aa)
+
+Why: the stall monitor (2026-12-03/04) put 80 of 215 main-thread stalls >= 200 ms on
+`DisplayAppLauncher` shell reads: `am stack list` (`getStackList`), the `dumpsys activity
+activities` fallback of `getTopPackageOnDisplay`, and `dumpsys audio`
+(`hasActiveAndroidAutoAudioPlaybackForMedia`). Main-thread callers: `BottomBarService.
+isAndroidAutoMediaSessionReadyForDashboard` (USB monitor coroutine, now-playing callback),
+`InstrumentProjector2` (`isCarPlayInDash`, `isProjectionMirrorInDash`, `updateVirtualClusterVisibility`,
+watchdog) and the accessibility `onAppWindowChanged` guard reads. BACK was handled 0.4–2.5 s late behind them.
+
+Change: on the main thread these three reads return the last snapshot (`lastKnownStackList`, kept
+across `invalidateStackListCache`; `lastKnownActivitiesTopDump`; the cached audio evidence) and queue
+one deduplicated refresh on a daemon `task-snapshot-refresh` thread. Only a process that never read
+the list blocks once. Background readers and all mutations unchanged. When a refresh changes the
+stack list or the activities dump, `DisplayAppLauncher.addTaskSnapshotListener` listeners run on main;
+`InstrumentProjector2` re-runs `updateVirtualClusterVisibility(reason="TASK_SNAPSHOT_CHANGED",
+forceNativeMaskRefresh=true)` (CarPlay contract rule 23: projection classes follow the real D3).
+
+Validation: `:app:assembleDebug :app:testDebugUnitTest --tests '*DisplayAppLauncher*' --tests
+'*ClusterWarning*'` — 143 tests pass (new `DisplayAppLauncherTaskSnapshotTest`, 4). Clean worktree
+build of 1fbef0aa (AA Service md5 2a057066) installed 23:32:16 over the home LAN (PC was on MILENET;
+HAVAL_SEEK in range but not switched to), speed-compiled. On the car: both projectors created,
+Minimalist loaded, AA `setClusterMapEnabled enabled=true session=active`; 7 main-thread stalls in the
+first minute, none in `DisplayAppLauncher` (render/compose only). Not yet seen: AA/CarPlay map on D3
+after this build (AA was not navigating), a projection moving 0↔3.
+
+Risks: for up to one refresh (~200 ms) plus the main-thread hop, main-thread decisions can use the
+previous task list (e.g. right after a move to D3); the listener corrects visibility/mask once the
+refresh lands, the 5 s watchdog remains the backstop. BottomBar AA readiness can be one refresh late.
+Next: on the car, CarPlay and AA 0→3→0 moves (mask hole, `theme-mirror-cluster` classes), and BACK
+lag (`dismiss_warning pressLagMs=`) on the next multi-warning boot.
