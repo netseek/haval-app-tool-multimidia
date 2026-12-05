@@ -990,6 +990,23 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   `BottomBarUIProjectionConfigTest` (bottom-bar code, not this change).
 - Not covered: the black first session after boot is unexplained (not seen to repeat); CarPlay not affected (separate path).
 
+## Durable trace of Android Auto's D0 link and video focus — 2026-12-05
+- Why: on the 2026-12-04 trip the AA map on D0 was lost a few times, with no durable record (logcat rolls in minutes, no
+  AA crash or ANR in dropbox).
+- What (15d4687b): the LinkCallback `AndroidAutoNavigationMonitor` already registers also carries code 1
+  `onStatusChanged(device, status, error)`, 2 `onRequestVideoFocus`, 14 `notifyWifiConnectErrorMessage` and
+  15 `onVideoFocusStatusChanged`; they were dropped. Now each change goes to cluster-diagnostics: `aa_link_status`
+  (status/error by name from the vendor enum ordinals, e.g. SHOW_VIDEO, DEACTIVATED, VIDEO_DATA_TIMEOUT, plus the
+  device's mCurrentMode/mStatus), `aa_video_focus`, `aa_video_focus_request`, `aa_nav_focus`, `aa_wifi_error`.
+  Repeats are skipped. Registration and binder death/disconnect log `aa_link_callback`.
+- Parsing: the device parcelable holds USB/Bluetooth parcelables, so only its first two ints are read; status and error
+  are the parcel's last two ints. New file `services/AndroidAutoLinkTrace.kt`, test `AndroidAutoLinkTraceTest`.
+- Car 00:13 (clean build of 7d476abf + this change, speed-compiled): `aa_link_callback state=registered`. No phone was
+  connected, so the link events are NOT yet seen on the car. First check on the next drive:
+  `grep -E 'event=aa_(link|video|nav_focus|wifi)' cluster-events-YYYYMMDD.log`. Video-focus values are logged raw
+  (meaning to be learned from the first sessions).
+- Tests: unit tests 1154, failures only the known Windows classes; assembleDebug OK.
+
 ## Failed D3 create no longer leaves a watchdog running all trip — 2026-12-04
 - Cause: on most cold boots the first `InstrumentProjector2` create throws inside `onCreate` (WebView not ready before
   user unlock: `AndroidRuntimeException: InvocationTargetException`) and `RETRY_1` succeeds. The failed instance had
