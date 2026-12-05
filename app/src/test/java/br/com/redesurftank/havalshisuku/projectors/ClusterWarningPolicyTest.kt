@@ -346,4 +346,28 @@ class ClusterWarningPolicyTest {
         assertEquals(4_000L, ClusterWarningPolicy.warningAgeAtPressMs(9_000L, 4_000L, 0L))
         assertEquals(40_000L, ClusterWarningPolicy.warningAgeAtPressMs(1_000L, 40_000L, 0L))
     }
+
+    @Test
+    fun doorOpeningHoldsTheBeltOnTheCardAfterTheDoorCloses() {
+        val door = CarConstants.CAR_IPK_LIGHT_DOOR_WARNING.value
+        val belt = CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value
+        val beltLamp = CarConstants.CAR_IPK_LIGHT_SEAT_BELT_WARNING_INDICATOR.value
+        // 2026-12-05 09:27:53: belt vector {1,0,0,0,0} standing, lamp dark, door opens.
+        assertTrue(ClusterWarningPolicy.doorHoldsBeltOnCard(door, "0", "1", "{1,0,0,0,0}"))
+        // No belt standing, a door already open, or another key: no hold.
+        assertFalse(ClusterWarningPolicy.doorHoldsBeltOnCard(door, "0", "1", "{0,0,0,0,0}"))
+        assertFalse(ClusterWarningPolicy.doorHoldsBeltOnCard(door, "1", "1", "{1,0,0,0,0}"))
+        assertFalse(ClusterWarningPolicy.doorHoldsBeltOnCard(belt, "0", "{1,0,0,0,0}", "{1,0,0,0,0}"))
+
+        // Door closed, lamp dark: the gated belt keeps the card up only while held.
+        val dark: (String) -> Boolean = { false }
+        val held: (String) -> Boolean = { ClusterWarningPolicy.lampLitOrBeltHeld(it, true, dark) }
+        val notHeld: (String) -> Boolean = { ClusterWarningPolicy.lampLitOrBeltHeld(it, false, dark) }
+        assertTrue(ClusterWarningPolicy.raisesWarningBadge(belt, "{1,0,0,0,0}", held))
+        assertFalse(ClusterWarningPolicy.raisesWarningBadge(belt, "{1,0,0,0,0}", notHeld))
+        // The hold never lights another lamp, and a cleared belt raises nothing.
+        assertFalse(ClusterWarningPolicy.lampLitOrBeltHeld("some.other.lamp", true, dark))
+        assertTrue(ClusterWarningPolicy.lampLitOrBeltHeld(beltLamp, true, dark))
+        assertFalse(ClusterWarningPolicy.raisesWarningBadge(belt, "{0,0,0,0,0}", held))
+    }
 }

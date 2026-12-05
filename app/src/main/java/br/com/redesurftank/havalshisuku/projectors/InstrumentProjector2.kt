@@ -2021,6 +2021,19 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                         }
                     }
                     val previousValue = currentWarningValue(key)
+                    if (ClusterWarningPolicy.doorHoldsBeltOnCard(
+                                    key,
+                                    previousValue,
+                                    currentValue,
+                                    currentWarningValue(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value)
+                            )
+                    ) {
+                        setBeltHeldByDoorCard(true, "DOOR_OPENED")
+                    } else if (key == CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value &&
+                                    !ClusterWarningPolicy.isWarningValueActive(currentValue)
+                    ) {
+                        setBeltHeldByDoorCard(false, "BELT_CLEARED")
+                    }
                     trackWarningOnset(key, currentValue)
                     val cardStanding = isCardConditionStanding(cardId)
 
@@ -2877,6 +2890,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     /** Forget every acknowledgement, saved ones included, so standing warnings show again. */
     private fun clearAcknowledgements(reason: String) {
+        setBeltHeldByDoorCard(false, reason)
         val cleared = dismissedCards.toList()
         dismissedCards.clear()
         dismissedCardSnapshots.clear()
@@ -2992,11 +3006,22 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     /** The lamp is lit now, or was within ClusterWarningPolicy.LAMP_OFF_LATCH_MS. */
     private fun isLampLit(lamp: String): Boolean =
-            ClusterWarningPolicy.isLampLitWithLatch(
-                    currentWarningValue(lamp),
-                    lampLastLitAt[lamp],
-                    SystemClock.elapsedRealtime()
-            )
+            ClusterWarningPolicy.lampLitOrBeltHeld(lamp, beltHeldByDoorCard) {
+                ClusterWarningPolicy.isLampLitWithLatch(
+                        currentWarningValue(it),
+                        lampLastLitAt[it],
+                        SystemClock.elapsedRealtime()
+                )
+            }
+
+    /** See ClusterWarningPolicy.doorHoldsBeltOnCard. */
+    @Volatile private var beltHeldByDoorCard = false
+
+    private fun setBeltHeldByDoorCard(held: Boolean, reason: String) {
+        if (beltHeldByDoorCard == held) return
+        beltHeldByDoorCard = held
+        logClusterPerfEvent("warning_belt_hold", mapOf("held" to held, "reason" to reason))
+    }
 
     /** Last alarm-list value traced, so the car re-emitting an unchanged list logs nothing. */
     @Volatile private var lastTracedAlarmList: String? = null
@@ -4270,6 +4295,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 return@ensureUi
             }
 
+            if (cardId == ClusterWarningPolicy.cardIdFor(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value)) {
+                setBeltHeldByDoorCard(false, "DISMISS")
+            }
             dismissedCards.add(cardId)
             dismissedCardSnapshots[cardId] =
                     ClusterWarningPolicy.cardKeysFor(cardId).associateWith {

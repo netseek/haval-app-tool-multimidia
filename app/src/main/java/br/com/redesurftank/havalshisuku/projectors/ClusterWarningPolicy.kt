@@ -284,6 +284,24 @@ internal object ClusterWarningPolicy {
      * [isLampLit] answers for the lamps in [vectorLampGates]; it must be the latched view, or a
      * blink reads as the warning clearing.
      */
+    /**
+     * The door rising while the belt vector stands puts the belt on the car's door+belt card, and
+     * the car keeps that card showing the belt after the door closes, lamp dark or not, until BACK
+     * closes it (owner on the car, 2026-12-05 09:27-09:28; Impulse hid the card on door close,
+     * `reason=TELEMETRY:car.ipk_light.door_warning+holdoff`, gated belt). While held, the belt lamp
+     * counts as lit; the hold ends on BACK on that card, the belt vector clearing, or power-off.
+     */
+    fun doorHoldsBeltOnCard(key: String, previousValue: String?, newValue: String?, beltValue: String?): Boolean =
+            key == CarConstants.CAR_IPK_LIGHT_DOOR_WARNING.value &&
+                    !isWarningValueActive(previousValue) &&
+                    isWarningValueActive(newValue) &&
+                    isWarningValueActive(beltValue)
+
+    /** [isLampLit] with the belt lamp forced lit while [beltHeld]; see [doorHoldsBeltOnCard]. */
+    fun lampLitOrBeltHeld(lamp: String, beltHeld: Boolean, isLampLit: (String) -> Boolean): Boolean =
+            (beltHeld && lamp == CarConstants.CAR_IPK_LIGHT_SEAT_BELT_WARNING_INDICATOR.value) ||
+                    isLampLit(lamp)
+
     fun raisesWarningBadge(key: String, value: String?, isLampLit: (String) -> Boolean): Boolean {
         if (key in badgeExemptWarningKeys) return false
         if (!isWarningValueActive(value)) return false
