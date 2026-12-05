@@ -990,6 +990,23 @@ Data: cold boot 07:20 (uptime 12-74 s) + app restart 07:13, all from `main_threa
   `BottomBarUIProjectionConfigTest` (bottom-bar code, not this change).
 - Not covered: the black first session after boot is unexplained (not seen to repeat); CarPlay not affected (separate path).
 
+## Failed D3 create no longer leaves a watchdog running all trip — 2026-12-04
+- Cause: on most cold boots the first `InstrumentProjector2` create throws inside `onCreate` (WebView not ready before
+  user unlock: `AndroidRuntimeException: InvocationTargetException`) and `RETRY_1` succeeds. The failed instance had
+  already posted its watchdog and clock and registered listeners; Android never calls `onStop` for a dialog that was
+  never shown, so it logged `webview_watchdog_reload` every 15 s for the whole trip (436 on the 21:38 boot, 81/277 on
+  earlier ones) and refreshed projection state every 5 s from off-screen.
+- Fix (d693a3c4): `onCreate` body moved to `setUpProjector()`, `onStop` body to `releaseProjectorResources()`. A throw in
+  setup runs the cleanup, logs `projector_create_cleanup` (cluster-diagnostics) and rethrows, so ProjectorManager's
+  retry is unchanged. Normal `onStop` behaviour unchanged.
+- Car 23:48 cold boot (clean build of c85bae60 + this change, speed-compiled): INITIALIZE failed, `projector_create_cleanup`
+  logged, `RETRY_1` built D3 6 s later, Minimalist live, zero watchdog reloads afterwards.
+- Tests: assembleDebug OK; unit tests 1152, 11 failures all in the known Windows classes (CarPlayBootstrapRoot,
+  CarPlaySafetyPublicationGate, SteeringWheelNativeConfigSourceContract).
+- Not covered: the D0 AA map losses on the trip are still undiagnosed (no durable D0 trace); the 20:20–20:28 D3 map gap
+  in a clean boot is unexplained. Rafael's dashcam-branch review (keep route watchdog, drop the 0x502 SurfaceView
+  workaround, his slot fix duplicates 8cca7fb8, late-mount AA kill needs on-car proof) is not posted anywhere.
+
 ## Telas cluster rows and TBT Personalizar — 2026-12-04
 
 - Files: ui/screens/TelasScreen.kt (three rows, Personalizar, old TBT section removed), ui/components/TbtCardSection.kt (TbtCardCustomizeDialog + TbtLivePreview), models/SharedPreferencesKeys.kt (two titles), androidTest ui/TbtCustomizeRenderTest.kt, renders telas_*.png.
