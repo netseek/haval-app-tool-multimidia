@@ -1318,3 +1318,8 @@ currently uses PRESET, so to see it: pick an internet wallpaper, check
 - `CarPlayEarlyMount` + `assets/carplay_early/carplay-early-mount.sh`: at Impulse start (main process, background thread after the AA mount) binds the staged CarPlay APKs + cluster helper before the CarPlay processes start. Only with a plan recorded by `ensureMounted` for this build (lastUpdateTime stamp); CP_LATE/CP_RACE fall back to the old reload. Event `carplay_early_mount`; root log `/data/local/tmp/carplay-early.log`.
 - Car cold boot 11:29: AA MOUNT_EARLY 10.30 (AA 15.29), `CP_EARLY CPCL_MOUNTED` 11.46 (CarPlay 13.84/14.93), helper ALREADY, no host reload, no SystemUI refresh, helper mapped in host, APK MD5s = contract pins, NavigationBar present, no CarPlay crash. NOT yet tested with an iPhone session (icons, D0/D3 video, D3 map) — required by the CarPlay contract.
 - Self-compile no longer uses `-f`: a reboot during the forced recompile (60–100 s after an install) left no compiled code; boot 11:19 attach ran 7 s late and both mounts were LATE (likely also 12-05 11:23).
+
+### Update 2026-12-06 14:28 — map fades into the insets in its shader (00673ac5), on the car
+- The ea87d6ad overlay drew the insets over the map (owner saw their edges). Now ClusterMapRenderer draws the band's captured insets under the map (unit 2).
+- Installed 14:25:56 (push + pm install), self_compile 14:27:36. D3 screenshot 14:28 with WARN up and CarPlay live: map fades smoothly into the bottom inset, no edge over the map, no car gauge visible.
+- Still visible by design: the Minimalist bottom-right inset is slightly lighter than black where no map is.
