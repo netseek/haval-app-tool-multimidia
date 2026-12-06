@@ -1291,3 +1291,24 @@ Next (owner decision): CarPlay early mount. Impulse now starts before the CarPla
 so binding the CarPlay patch + cluster helper at attach would remove the boot host reload and the
 SystemUI overlay refresh (Regra 43). Needs an iPhone session test per the CarPlay contract.
 Risk: if NMS ever stops binding the listener early, behaviour falls back to the old 13.6 s start.
+
+### Update 2026-12-06 14:15 — local copy of internet (IMAGE_URL) wallpapers (b40b7af8)
+
+Question from the owner: is a wallpaper picked from the internet (Web tab / Wallhaven) kept locally?
+Before: only in Coil's default disk cache — CE `cacheDir/image_cache` (absent before user unlock,
+which comes ~15.5 s, after the app starts at 14.7–23 s), trimmable by the system, and subject to the
+server's freshness headers (Wallhaven: `max-age=2592000` with a large `Age`). Offline + stale → D1
+black and D3 masks held by `ClusterBackgroundSync`.
+
+Change: `ClusterBackgroundSync.enqueueRemote` success writes the decoded bitmap once (daemon thread
+`wallpaper-mirror`, tmp + rename; JPEG 95, PNG if alpha) to device-protected
+`files/wallpaper-cache/<sha256(url)[0..40]>.img`; newest 3 copies kept (`mirrorsToPrune`, current never
+deleted). `resolveStillBackground` IMAGE_URL: memory → local copy (`FromFile`, no network) → Coil.
+`InstrumentProjector.loadRemoteImage` paints the `FromFile` copy via `loadFileBackground`. What the user
+selects and the prefs are unchanged; the first start after install still downloads once, then copies.
+
+Validation: throwaway worktree (HEAD 736353d4 + these 3 files): `:app:assembleDebug` +
+`--tests '*ClusterBackgroundSync*' '*ClusterWarningPolicy*' '*MainThreadStallMonitor*'` pass
+(ClusterBackgroundSyncTest 10/10, 3 new). Not installed (owner: wait for the other session). Car
+currently uses PRESET, so to see it: pick an internet wallpaper, check
+`/data/user_de/0/br.com.redesurftank.havalshisuku/files/wallpaper-cache/`, then cold start offline.
