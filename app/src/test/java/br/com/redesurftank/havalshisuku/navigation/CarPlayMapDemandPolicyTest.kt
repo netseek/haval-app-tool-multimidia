@@ -38,4 +38,15 @@ class CarPlayMapDemandPolicyTest {
     @Test fun `nothing to do while hidden and not wanted`() {
         assertEquals(Action.KEEP, CarPlayMapDemandPolicy.decide(all.copy(navigating = false), shown = false))
     }
+
+    @Test fun `a route with no answer from the theme asks for the map`() {
+        val unanswered = all.copy(requested = false)
+        assertTrue(CarPlayMapDemandPolicy.shouldRequestForRoute(unanswered, themeAnswered = false))
+        assertFalse(CarPlayMapDemandPolicy.shouldRequestForRoute(unanswered, themeAnswered = true))
+        assertFalse(CarPlayMapDemandPolicy.shouldRequestForRoute(all, themeAnswered = false))
+        for (closed in listOf(unanswered.copy(settingOn = false), unanswered.copy(sessionActive = false),
+                unanswered.copy(navigating = false))) {
+            assertFalse("$closed", CarPlayMapDemandPolicy.shouldRequestForRoute(closed, themeAnswered = false))
+        }
+    }
 }
