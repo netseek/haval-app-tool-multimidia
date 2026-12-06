@@ -53,4 +53,41 @@ class RefuelReadyAlertTest {
         assertEquals("info", RefuelReadyAlert.KIND_INFO)
         assertEquals("warn", RefuelReadyAlert.KIND_WARN)
     }
+
+    @Test
+    fun readsThePercentageAsTheCarReportsIt() {
+        assertEquals(100, RefuelReadyAlert.parsePercent("100"))
+        assertEquals(40, RefuelReadyAlert.parsePercent(" 40.0 "))
+        assertEquals(null, RefuelReadyAlert.parsePercent(null))
+        assertEquals(null, RefuelReadyAlert.parsePercent(""))
+        assertEquals(null, RefuelReadyAlert.parsePercent("NaN"))
+        assertEquals(null, RefuelReadyAlert.parsePercent("abc"))
+    }
+
+    @Test
+    fun endsFourSecondsAfterTheDoorUnlocks() {
+        // 100 % at ~1 s (measured): the INFO holds until 4 s after that.
+        assertFalse(RefuelReadyAlert.decide(elapsedMs = 1000, unlockedForMs = 0, anyReading = true))
+        assertFalse(RefuelReadyAlert.decide(elapsedMs = 4900, unlockedForMs = 3900, anyReading = true))
+        assertTrue(RefuelReadyAlert.decide(elapsedMs = 5000, unlockedForMs = 4000, anyReading = true))
+    }
+
+    @Test
+    fun followsASlowRelease() {
+        // Still releasing after 10 s: keep the INFO up.
+        assertFalse(RefuelReadyAlert.decide(elapsedMs = 10_000, unlockedForMs = null, anyReading = true))
+        assertTrue(RefuelReadyAlert.decide(elapsedMs = 14_000, unlockedForMs = 4000, anyReading = true))
+    }
+
+    @Test
+    fun fallsBackWhenThePercentageCannotBeRead() {
+        assertFalse(RefuelReadyAlert.decide(elapsedMs = 4999, unlockedForMs = null, anyReading = false))
+        assertTrue(RefuelReadyAlert.decide(elapsedMs = 5000, unlockedForMs = null, anyReading = false))
+    }
+
+    @Test
+    fun neverHoldsLongerThanTheCap() {
+        assertTrue(RefuelReadyAlert.decide(elapsedMs = RefuelReadyAlert.MAX_MS, unlockedForMs = null, anyReading = true))
+        assertTrue(RefuelReadyAlert.decide(elapsedMs = RefuelReadyAlert.MAX_MS, unlockedForMs = 0, anyReading = true))
+    }
 }

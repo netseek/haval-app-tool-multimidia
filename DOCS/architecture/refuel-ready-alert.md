@@ -1,7 +1,8 @@
 # Refuel-ready INFO ("tanque pronto para abastecer")
 
-Status: implemented 2026-12-04. Unit-tested; the INFO label was previewed on the Default and
-Minimalist dev pages. **Not yet seen on the car.**
+Status: implemented 2026-12-04; timing changed 2026-12-05 to follow the unlock percentage.
+Unit-tested; the INFO label was previewed on the Default and Minimalist dev pages. **Not yet seen on
+the car.**
 
 ## Why
 
@@ -25,17 +26,29 @@ So the list is a history, not "active now". Only `…_063` being **newly added**
 just pressed (owner chose this trigger over polling a raw property). The text of 063 lives in the
 cluster firmware, not in any head-unit APK.
 
-Not used, for reference: unnamed vendor VHAL properties that fired in the same 2 s —
-`0x214053fc` (int `100` at the press, `0` about 11 min later; meaning **a confirmar**),
-`0x214063bd`, `0x2140547e`. Probe method on a user build: `dumpsys car_service` before/after and
-diff the "All Events" section.
+Other unnamed vendor VHAL properties that fired in the same seconds (probe method on a user build:
+`dumpsys car_service` before/after and diff the "All Events" section):
+
+| Property | What we saw | Use |
+|---|---|---|
+| `0x214053fc` | Unlock / pressure-release **percentage**: 11 updates 0 → 100, reaching 100 about 1 s after 063 was added; stays `100` while the door is unlocked (~11 min), then `0`. The stock popup shows this % and closes a few seconds after 100 % (owner, 2026-12-05). | Times the INFO (below). |
+| `0x214063bd` | Fired ~1.2 s **before** 063 was added (value 0). Probably the button press; **a confirmar**. | Not used. |
+| `0x2140547e` | Fired ~1.6 s after (value 0). Meaning **a confirmar**. | Not used. |
+
+Nothing marks the popup closing: no VHAL event and no cluster card event.
 
 ## Behaviour (host, `InstrumentProjector2` + `RefuelReadyAlert`)
 
 - On every alarm-list change, `RefuelReadyAlert.isNewlyAdded(previous, current)`. The first list
   seen after Impulse starts never triggers; the item match is exact.
-- Trigger → `startRefuelInfo()`: `refuelInfoActive = true` for `RefuelReadyAlert.INFO_MS` (8 s;
-  the stock popup's own duration is **a confirmar**), then `recomputeWarningState`.
+- Trigger → `startRefuelInfo()`: `refuelInfoActive = true`, `recomputeWarningState`, then a
+  short coroutine (`refuelInfoJob`, Dispatchers.IO) reads `0x214053fc` every 250 ms through
+  `VehiclePropertyReader` (a Shizuku binder call, no process fork) **only while the INFO is up**.
+- End (`RefuelReadyAlert.decide`): 4 s after the % first reads 100 (`AFTER_UNLOCK_MS`; owner's
+  ~5 s total, 100 % at ~1 s), so a slow release keeps the INFO up longer. If the % is never read,
+  5 s (`NO_READING_MS`). Never more than 30 s (`MAX_MS`). The end uses `immediate = true`: the car's
+  popup is already gone, so the 2 s warning-clear hold-off is not added.
+- The % is **not** shown on the label (the car's own popup already shows it).
 - `recomputeWarningState`: active = CAN warnings **or** the refuel info. So the native card
   pass-through, app widths and map window behave exactly as for any warning.
 - `warningKind` = `"info"` only when the refuel info alone holds the state; any real CAN warning
@@ -43,7 +56,8 @@ diff the "All Events" section.
   the clear hold-off.
 - BACK (`dismissWarnings`) with no CAN warning showing closes the info at once (`immediate`), no
   lockout.
-- Trace: ClusterPerf `refuel_ready_info` (`show` / `hide` + reason).
+- Trace: ClusterPerf `refuel_ready_info` (`show`; `unlocked` + `afterMs`; `hide` + reason
+  `REFUEL_UNLOCKED` / `REFUEL_INFO_MAX` / `REFUEL_INFO_NO_READING` / `BACK`).
 - Known limit: a second press in the same trip adds nothing to the list, so it shows nothing.
 
 ## Theme side (contract v1.0, additive)
@@ -69,5 +83,19 @@ keep the red WARN, so nothing breaks.
 ## To confirm on the car
 
 - The car's popup appears through the pass-through, with the white INFO label, within ~1 s.
-- 8 s matches the stock popup; BACK closes it.
+- The INFO ends about when the car's popup closes (4 s after 100 %); BACK closes it.
 - Minimalist 1.0.16 must be published to the catalogue branch before the car can download it.
+
+## Future: our own notifications (owner, 2026-12-05)
+
+The owner may later want Impulse's own notifications instead of passing the car's popup through.
+What is already known to build them from:
+
+- **Popup shown:** `…_063` newly added to `car.ipk_setting.alarm_his_info_list` (history list; resets
+  at head-unit start; a second press in one trip adds nothing).
+- **Progress:** `0x214053fc` 0..100 — could drive our own progress bar.
+- **Door unlocked (lasting):** `0x214053fc` stays `100` for ~11 min, then `0` — could drive a lasting
+  "Tampa destravada" indicator. Not built; whether it drops to 0 when the door is closed (rather
+  than on a timeout) is **a confirmar**.
+- **Button pressed:** `0x214063bd` probably; **a confirmar**.
+- No signal for the popup closing; derive it from the %.

@@ -1205,6 +1205,21 @@ Open: at 09:28:13 BACK 1.06 s after the door reopened the card was ignored by Im
 the door's onset); unknown whether the car accepted it. Next: owner repeats belt+door open/close/BACK
 and checks `warning_belt_hold` lines.
 
+## 2026-12-05 — Refuel INFO timed by the unlock percentage
+
+The refuel INFO (de155f51) no longer uses a fixed 8 s. `InstrumentProjector2.startRefuelInfo` now
+reads vendor property `0x214053fc` (unlock %, 0..100) every 250 ms while the INFO is up, and
+`RefuelReadyAlert.decide` ends it 4 s after the % first reads 100 (5 s if unreadable, 30 s cap),
+with no clear hold-off. BACK still closes it at once. The % is not shown on the label (owner).
+Signals for future own notifications (popup, %, lasting unlock, probable button press) are in
+`docs/architecture/refuel-ready-alert.md` § Future.
+
+Files: `projectors/RefuelReadyAlert.kt`, `projectors/InstrumentProjector2.kt`,
+`RefuelReadyAlertTest.kt`, `docs/architecture/refuel-ready-alert.md`.
+Risk: one extra Shizuku binder read every 250 ms for ~5 s per press only. Not yet seen on the car;
+next fuel stop: check `refuel_ready_info` lines (`unlocked afterMs`, `hide REFUEL_UNLOCKED`) in
+cluster-diagnostics against when the car's popup closes.
+
 ### Update 2026-12-06 — map card-edge fade no longer shows the car's gauges (ea87d6ad, bottom-bar session)
 - Cause: the AA/CarPlay map SurfaceView cuts through the window (masks included); with the native card/warning up its last 154 px fade to transparent, so the car's own range/battery gauge showed through (owner photo 2026-12-04).
 - Fix: `projectors/MapInsetFade.kt`, a view just above the SurfaceView in both hosts, redraws the native masks in the band (0 -> full over the first 30%). Rows without a mask still dissolve into the car's card.

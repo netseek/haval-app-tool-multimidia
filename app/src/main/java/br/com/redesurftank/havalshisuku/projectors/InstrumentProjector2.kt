@@ -1649,6 +1649,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         tsrJob = null
         tpmsJob?.cancel()
         tpmsJob = null
+        refuelInfoJob?.cancel()
+        refuelInfoJob = null
         artworkEncodingJob?.cancel()
         artworkEncodingJob = null
         scope.cancel()
@@ -3034,20 +3036,63 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private var refuelInfoActive = false
     /** What the theme's label shows: RefuelReadyAlert.KIND_WARN or KIND_INFO. */
     private var warningKind = RefuelReadyAlert.KIND_WARN
-    private val refuelInfoExpired = Runnable { stopRefuelInfo("REFUEL_INFO_EXPIRED", immediate = false) }
+    /** Reads the unlock percentage while the refuel INFO is up; null otherwise. */
+    private var refuelInfoJob: Job? = null
 
+    /**
+     * Raises the INFO, then reads the unlock percentage every [RefuelReadyAlert.POLL_MS] until
+     * [RefuelReadyAlert.decide] says the car's popup has closed. Polling runs only for these few
+     * seconds, never in the background.
+     */
     private fun startRefuelInfo() {
         refuelInfoActive = true
-        handler.removeCallbacks(refuelInfoExpired)
-        handler.postDelayed(refuelInfoExpired, RefuelReadyAlert.INFO_MS)
+        refuelInfoJob?.cancel()
         logClusterPerfEvent("refuel_ready_info", mapOf("action" to "show"))
         recomputeWarningState("REFUEL_INFO")
+        refuelInfoJob =
+                scope.launch(Dispatchers.IO) {
+                    val startedAt = SystemClock.elapsedRealtime()
+                    var unlockedAt: Long? = null
+                    var anyReading = false
+                    while (isActive) {
+                        val percent =
+                                RefuelReadyAlert.parsePercent(
+                                        vehiclePropertyReader.readPropertyAsString(
+                                                RefuelReadyAlert.UNLOCK_PERCENT_PROPERTY_ID
+                                        )
+                                )
+                        val now = SystemClock.elapsedRealtime()
+                        if (percent != null) anyReading = true
+                        if (unlockedAt == null && percent != null && percent >= 100) {
+                            unlockedAt = now
+                            logClusterPerfEvent(
+                                    "refuel_ready_info",
+                                    mapOf("action" to "unlocked", "afterMs" to (now - startedAt))
+                            )
+                        }
+                        if (RefuelReadyAlert.decide(now - startedAt, unlockedAt?.let { now - it }, anyReading)) {
+                            val reason =
+                                    when {
+                                        unlockedAt != null -> "REFUEL_UNLOCKED"
+                                        anyReading -> "REFUEL_INFO_MAX"
+                                        else -> "REFUEL_INFO_NO_READING"
+                                    }
+                            // The car's popup is already gone by now: no extra hold-off.
+                            withContext(Dispatchers.Main.immediate) {
+                                stopRefuelInfo(reason, immediate = true)
+                            }
+                            break
+                        }
+                        delay(RefuelReadyAlert.POLL_MS)
+                    }
+                }
     }
 
     private fun stopRefuelInfo(reason: String, immediate: Boolean) {
         if (!refuelInfoActive) return
         refuelInfoActive = false
-        handler.removeCallbacks(refuelInfoExpired)
+        refuelInfoJob?.cancel()
+        refuelInfoJob = null
         logClusterPerfEvent("refuel_ready_info", mapOf("action" to "hide", "reason" to reason))
         recomputeWarningState(reason, immediate)
     }
