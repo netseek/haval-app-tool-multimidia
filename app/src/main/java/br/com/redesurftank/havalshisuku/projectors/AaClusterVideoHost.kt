@@ -77,8 +77,6 @@ object AaClusterVideoHost {
 
     // Tee mode's SurfaceView path (main thread).
     private var surfaceView: SurfaceView? = null
-    /** The insets redrawn over the map's card-edge band (tee mode). */
-    private var insetFade: MapInsetFade? = null
     private var renderer: ClusterMapRenderer? = null
     private var rendererFailed = false
     private var surfaceMode: Boolean? = null
@@ -244,8 +242,6 @@ object AaClusterVideoHost {
         // Destroys the surface; the renderer lets go of it first. The renderer and its tee input stay.
         surfaceView?.let { parent?.removeView(it) }
         surfaceView = null
-        insetFade?.let { parent?.removeView(it) }
-        insetFade = null
         surfaceClip = Rect()
         surfaceOn = false
         mainHandler.removeCallbacks(surfaceCheck)
@@ -394,9 +390,6 @@ object AaClusterVideoHost {
         surfaceClip = Rect()
         val above = aboveRef?.get()?.let { parent.indexOfChild(it) } ?: -1
         parent.addView(created, above + 1, FrameLayout.LayoutParams(1, 1))
-        insetFade = MapInsetFade(parent.context, aboveRef?.get()).also {
-            parent.addView(it, parent.indexOfChild(created) + 1, FrameLayout.LayoutParams(1, 1))
-        }
         applySurfaceWindow()
     }
 
@@ -407,7 +400,7 @@ object AaClusterVideoHost {
         renderer?.fadeTo(if (on) 1f else 0f, 0)
         val visible = if (on) View.VISIBLE else View.GONE
         if (view.visibility != visible) view.visibility = visible
-        if (on) applySurfaceWindow() else insetFade?.setBand(null)
+        if (on) applySurfaceWindow()
         if (on == surfaceOn) return
         surfaceOn = on
         mainHandler.removeCallbacks(surfaceCheck)
@@ -430,8 +423,6 @@ object AaClusterVideoHost {
         val parent = parentRef?.get()
         surfaceView?.let { parent?.removeView(it) }
         surfaceView = null
-        insetFade?.let { parent?.removeView(it) }
-        insetFade = null
         surfaceClip = Rect()
         renderer?.inputTexture?.let { ImpulseStreams.fanout.removeLocalMapOutput(it) {} }
         if (parent == null) return
@@ -458,9 +449,8 @@ object AaClusterVideoHost {
         }
         // As the TextureView path: the right fade only on card 0, the card-edge fade while the native card is up.
         renderer?.setLook(leftFade = true, rightFade = !nativeCardShown, edge = if (nativeCardShown) next.right else -1)
-        insetFade?.setBand(
-            if (nativeCardShown && view.visibility == View.VISIBLE) MapInsetFade.bandFor(next, next.right, CARD_EDGE_FADE_WIDTH) else null
-        )
+        // The theme's insets under that fade, so the car's own gauges don't show through it.
+        MapInsetFade.apply(renderer, aboveRef?.get(), next, if (nativeCardShown) next.right else -1)
     }
 
     private class SurfaceCallback(private val owner: SurfaceView) : SurfaceHolder.Callback {

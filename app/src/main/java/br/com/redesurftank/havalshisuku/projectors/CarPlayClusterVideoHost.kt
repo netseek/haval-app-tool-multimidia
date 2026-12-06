@@ -53,8 +53,6 @@ object CarPlayClusterVideoHost {
     private var parentRef: WeakReference<FrameLayout>? = null
     private var aboveRef: WeakReference<View>? = null
     private var view: SurfaceView? = null
-    /** The insets redrawn over the map's card-edge band. */
-    private var insetFade: MapInsetFade? = null
     private var renderer: ClusterMapRenderer? = null
     private var rendererFailed = false
     private var clip = Rect()
@@ -265,8 +263,7 @@ object CarPlayClusterVideoHost {
         val parent = parentRef?.get()
         view?.let { parent?.removeView(it) } // destroys the surface; the renderer lets go of it first
         view = null
-        insetFade?.let { parent?.removeView(it) }
-        insetFade = null
+
         parentRef = null
         aboveRef = null
     }
@@ -305,7 +302,7 @@ object CarPlayClusterVideoHost {
         renderer?.fadeTo(if (show) 1f else 0f, 0)
         val visible = if (show) View.VISIBLE else View.GONE
         if (surfaceView.visibility != visible) surfaceView.visibility = visible
-        if (show) applyWindow() else insetFade?.setBand(null)
+        if (show) applyWindow()
     }
 
     private fun setLive(value: Boolean) {
@@ -337,12 +334,8 @@ object CarPlayClusterVideoHost {
     private fun applyLook() {
         // On the native card the map already stops before the right panel and fades out at its edge.
         renderer?.setLook(leftFade = true, rightFade = !nativeCardShown, edge = if (nativeCardShown) clip.right else -1)
-        // The insets over the fade band, so the car's own gauges don't show through it (see MapInsetFade).
-        insetFade?.setBand(
-            if (nativeCardShown && view?.visibility == View.VISIBLE)
-                MapInsetFade.bandFor(clip, clip.right, AaClusterVideoHost.CARD_EDGE_FADE_WIDTH)
-            else null
-        )
+        // The theme's insets under that fade, so the car's own gauges don't show through it.
+        MapInsetFade.apply(renderer, aboveRef?.get(), clip, if (nativeCardShown) clip.right else -1)
     }
 
     private fun create(parent: FrameLayout): SurfaceView {
@@ -355,9 +348,6 @@ object CarPlayClusterVideoHost {
         val above = aboveRef?.get()?.let { parent.indexOfChild(it) } ?: -1
         created.visibility = View.GONE
         parent.addView(created, above + 1, FrameLayout.LayoutParams(1, 1))
-        insetFade = MapInsetFade(parent.context, aboveRef?.get()).also {
-            parent.addView(it, parent.indexOfChild(created) + 1, FrameLayout.LayoutParams(1, 1))
-        }
         applyWindow()
         return created
     }
