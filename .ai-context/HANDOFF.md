@@ -1210,3 +1210,30 @@ and checks `warning_belt_hold` lines.
 - Fix: `projectors/MapInsetFade.kt`, a view just above the SurfaceView in both hosts, redraws the native masks in the band (0 -> full over the first 30%). Rows without a mask still dissolve into the car's card.
 - Validation: clean export, `*ClusterMap*`/`*AaCluster*`/`*CarPlayCluster*` 25/25, assembleDebug OK. NOT installed on the car yet, and not seen with a warning up.
 - Risk: the view draws the mask container via View.draw(); if the masks change while the band is up it redraws only on the next window/look change.
+
+### Update 2026-12-06 11:00 — D3 global mask built off main, task snapshots warmed (9a9deaf1)
+
+Stall monitor, boot window 10–20 s after start (2026-12-04/05): global mask composite (decode + scale
++ Kotlin per-pixel luminance loop, 1920×720) on main at `onPageFinished` and on D1-ready, 0.4–1.4 s
+each; first main-thread shell read still blocking once (~2.2 s); WebView `getActiveNetwork` 4.6–7.5 s
+(Chromium, not changed); bottom-bar first compose 2.2–2.6 s at +3 s (not changed); GPU
+`nSyncAndDrawFrame` waits mostly mid-drive, up to 35 s (known hab issue, not changed).
+
+Changes: `projectors/ClusterMaskComposer.kt` (new: daemon `cluster-mask-build` thread; bundled
+`d3_mask.png` — verified opaque — converted once per process with a ColorMatrix filter). IP2:
+`obtainGlobalMaskBase` never builds on the caller's thread; `requestGlobalMaskBuild` /
+`onGlobalMaskBuilt` (generation counter, superseded builds dropped); `prewarmGlobalMask` at
+projector creation and on D1 background change; while a build is pending the mask on screen stays
+(no per-mask fallback flash). Owner rule (2026-12-06): the mask must not appear after the theme —
+measured window projector→page-finished 1.2–8 s, so the composite should be ready first;
+`native_mask_built themeWaitedMs=` shows any wait (expected 0). The pre-existing D1-wallpaper hold
+can still show the theme before the mask (by design, e.g. 2026-12-05 09:27). `DisplayAppLauncher.
+warmTaskSnapshots` from `ForegroundService.shizukuBinderReceived`. `MainThreadStallMonitor.
+formatStack` keeps the caller of ShizukuUtils/ShizukuPersistentShell.
+
+Validation: in a throwaway worktree (HEAD + only these hunks; the main checkout's unit tests don't
+compile because of another session's untracked Robolectric `MapInsetFadeTest`): `:app:assembleDebug`
++ `--tests '*MainThreadStall*' '*DisplayAppLauncher*' '*ClusterWarning*'` — 150 pass. Not installed:
+another session installed at 10:48:39 on network PAULO (car 192.168.0.101). Next: install, then check
+`native_mask_built` (buildMs, themeWaitedMs=0) and that no `convertLuminanceToAlpha` /
+first-read shell stalls remain at boot; mask looks identical.
