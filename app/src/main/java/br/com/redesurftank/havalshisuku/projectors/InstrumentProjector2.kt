@@ -303,6 +303,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private val backgroundSyncListener = ClusterBackgroundSync.Listener {
         ensureUi {
             invalidateGlobalMaskCache()
+            // Rebuild off the main thread now; the mask on screen stays until the new one lands.
+            prewarmGlobalMask("D1_BACKGROUND")
             updateNativeMaskViews()
         }
     }
@@ -1584,6 +1586,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         ClusterBackgroundSync.addListener(backgroundSyncListener)
         ServiceManager.getInstance().addServiceManagerEventListener(eventListener)
         br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.addTaskSnapshotListener(taskSnapshotListener)
+        // The theme page takes 1.2-8 s to finish; build the global mask meanwhile so both show together.
+        handler.post { prewarmGlobalMask("PROJECTOR_CREATE") }
         window?.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         window?.addFlags(
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
@@ -4529,6 +4533,14 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
         val cacheKey = buildGlobalMaskCacheKey(folderName)
         val base = obtainGlobalMaskBase(folderName, cacheKey, themeMgr)
+        if (base == null && globalMaskBuildKey == cacheKey) {
+            // The composite is being built off the main thread and calls back here when ready.
+            // Keep whatever mask is up (none on first load) rather than the per-mask fallback.
+            if (displayedGlobalMaskBitmap == null && globalMaskWaitStartedAtMs == 0L) {
+                globalMaskWaitStartedAtMs = SystemClock.elapsedRealtime()
+            }
+            return
+        }
         if (base != null) {
             val framed = applyDisplay3AppHoleToBase(base)
             val hole = display3AppRect?.let { android.graphics.Rect(it) }
@@ -4613,58 +4625,156 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     }
 
     /**
-     * Returns the cached wallpaper × d3_mask composite (no app hole), rebuilding only when
-     * the theme/background identity changes.
+     * Returns the cached wallpaper × d3_mask composite (no app hole), or null while it is being
+     * built. A missing or stale composite is built on [ClusterMaskComposer]'s thread, never on
+     * the caller's (it froze the cluster 0.4–1.4 s per build on the main thread); the build calls
+     * [updateNativeMaskViews] again when it lands. Null with no build pending means the
+     * composite cannot be made (no mask or no wallpaper): the per-mask path applies, as before.
      */
     private fun obtainGlobalMaskBase(
             folderName: String,
             cacheKey: String,
-            themeMgr: br.com.redesurftank.havalshisuku.managers.ThemeManager
+            themeMgr: br.com.redesurftank.havalshisuku.managers.ThemeManager,
+            reason: String = "UPDATE"
     ): android.graphics.Bitmap? {
         val cached = cachedGlobalMaskBase
         if (cached != null && !cached.isRecycled && cachedGlobalMaskKey == cacheKey) {
             return cached
         }
+        if (globalMaskFailedKey == cacheKey) return null
+        requestGlobalMaskBuild(folderName, cacheKey, themeMgr, reason)
+        return null
+    }
 
-        invalidateGlobalMaskCache()
+    /** Key of the composite being built off the main thread, null when none. Main thread. */
+    private var globalMaskBuildKey: String? = null
+    /** Bumped by every request and [invalidateGlobalMaskCache]; a build from an older one is dropped. */
+    private var globalMaskBuildGen = 0
+    /** Key whose build found no mask or wallpaper; cleared by [invalidateGlobalMaskCache]. */
+    private var globalMaskFailedKey: String? = null
+    /** When the theme was live with no mask up, waiting on a build; 0 when not waiting. */
+    private var globalMaskWaitStartedAtMs = 0L
 
-        val assetMaskBitmap: android.graphics.Bitmap? = try {
-            outerContext.assets.open("d3_mask.png").use { stream ->
-                android.graphics.BitmapFactory.decodeStream(stream)
-            }
-        } catch (e: Exception) {
-            null
+    private fun requestGlobalMaskBuild(
+            folderName: String,
+            cacheKey: String,
+            themeMgr: br.com.redesurftank.havalshisuku.managers.ThemeManager,
+            reason: String
+    ) {
+        if (globalMaskBuildKey == cacheKey) return
+        val gen = ++globalMaskBuildGen
+        globalMaskBuildKey = cacheKey
+        val requestedAt = SystemClock.elapsedRealtime()
+        ClusterMaskComposer.execute {
+            val result =
+                    try {
+                        composeGlobalMaskBase(folderName, themeMgr)
+                    } catch (e: Throwable) {
+                        ClusterMaskComposer.logFailure("compose", e)
+                        null
+                    }
+            val buildMs = SystemClock.elapsedRealtime() - requestedAt
+            handler.post { onGlobalMaskBuilt(gen, cacheKey, result, buildMs, reason) }
         }
+    }
 
-        val globalMaskFile = themeMgr.getThemeFile(folderName, "d3_mask.png")
-        val maskBitmap = assetMaskBitmap ?: if (globalMaskFile != null && globalMaskFile.exists()) {
-            android.graphics.BitmapFactory.decodeFile(globalMaskFile.absolutePath)
-        } else null
-
-        if (maskBitmap == null) return null
-
-        return try {
-            val bgBitmap = getBackgroundBitmap(folderName) ?: return null
-            val scaledBg = getCoverScaledBitmap(bgBitmap, 1920, 720)
-            val scaledMask = getCoverScaledBitmap(maskBitmap, 1920, 720)
-            val alphaMask = convertLuminanceToAlpha(scaledMask)
-
-            val result = android.graphics.Bitmap.createBitmap(1920, 720, android.graphics.Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(result)
-            canvas.drawBitmap(scaledBg, 0f, 0f, null)
-
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-            }
-            canvas.drawBitmap(alphaMask, 0f, 0f, paint)
-
+    private fun onGlobalMaskBuilt(
+            gen: Int,
+            cacheKey: String,
+            result: android.graphics.Bitmap?,
+            buildMs: Long,
+            reason: String
+    ) {
+        if (gen != globalMaskBuildGen) {
+            // Superseded (theme/wallpaper changed, or D1 repainted) while building.
+            if (result != null && !result.isRecycled) result.recycle()
+            return
+        }
+        invalidateGlobalMaskCache()
+        if (result != null) {
             cachedGlobalMaskBase = result
             cachedGlobalMaskKey = cacheKey
-            result
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to compose global d3_mask.png", e)
-            null
+        } else {
+            globalMaskFailedKey = cacheKey
         }
+        val waitedMs =
+                if (globalMaskWaitStartedAtMs > 0L) {
+                    SystemClock.elapsedRealtime() - globalMaskWaitStartedAtMs
+                } else 0L
+        globalMaskWaitStartedAtMs = 0L
+        logClusterPerfEvent(
+                "native_mask_built",
+                mapOf(
+                        "ok" to (result != null),
+                        "buildMs" to buildMs,
+                        "reason" to reason,
+                        "themeWaitedMs" to waitedMs,
+                        "themeLive" to isThemeLiveOnDisplay3()
+                )
+        )
+        if (::root.isInitialized) updateNativeMaskViews()
+    }
+
+    /** The composite itself; runs on [ClusterMaskComposer]'s thread. */
+    private fun composeGlobalMaskBase(
+            folderName: String,
+            themeMgr: br.com.redesurftank.havalshisuku.managers.ThemeManager
+    ): android.graphics.Bitmap? {
+        val alphaMask =
+                ClusterMaskComposer.bundledAlphaMask(outerContext) {
+                    getCoverScaledBitmap(it, ClusterMaskComposer.WIDTH, ClusterMaskComposer.HEIGHT)
+                }
+                        ?: run {
+                            // No bundled mask: the theme's own, which may carry alpha, so the
+                            // exact per-pixel conversion.
+                            val globalMaskFile = themeMgr.getThemeFile(folderName, "d3_mask.png")
+                            val maskBitmap =
+                                    if (globalMaskFile != null && globalMaskFile.exists()) {
+                                        android.graphics.BitmapFactory.decodeFile(globalMaskFile.absolutePath)
+                                    } else null
+                            maskBitmap?.let {
+                                convertLuminanceToAlpha(
+                                        getCoverScaledBitmap(it, ClusterMaskComposer.WIDTH, ClusterMaskComposer.HEIGHT)
+                                )
+                            }
+                        }
+                        ?: return null
+
+        val bgBitmap = getBackgroundBitmap(folderName) ?: return null
+        val scaledBg = getCoverScaledBitmap(bgBitmap, ClusterMaskComposer.WIDTH, ClusterMaskComposer.HEIGHT)
+
+        val result = android.graphics.Bitmap.createBitmap(
+                ClusterMaskComposer.WIDTH,
+                ClusterMaskComposer.HEIGHT,
+                android.graphics.Bitmap.Config.ARGB_8888
+        )
+        val canvas = android.graphics.Canvas(result)
+        canvas.drawBitmap(scaledBg, 0f, 0f, null)
+
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        }
+        canvas.drawBitmap(alphaMask, 0f, 0f, paint)
+        return result
+    }
+
+    /**
+     * Start building the global mask now, so it is ready when the theme page finishes. Cheap
+     * on the main thread: reads the theme metadata and prefs, the build itself runs elsewhere.
+     */
+    private fun prewarmGlobalMask(reason: String) {
+        if (!VirtualClusterPreferences.isEnabled(preferences)) return
+        val customThemeDir = getActiveCustomThemeName()
+        val themeMgr = br.com.redesurftank.havalshisuku.managers.ThemeManager.getInstance(outerContext)
+        val metadata = activeThemeMetadata ?: if (customThemeDir.isNotEmpty()) {
+            themeMgr.getThemeMetadata(customThemeDir)
+        } else {
+            themeMgr.getEmbeddedDefaultTheme()
+        }
+        val config = metadata?.nativeMasks ?: return
+        if (!config.hasAnyActiveMask()) return
+        val folderName = metadata.folderName ?: customThemeDir
+        obtainGlobalMaskBase(folderName, buildGlobalMaskCacheKey(folderName), themeMgr, reason)
     }
 
     /** Copy [base] and CLEAR [display3AppRect], or return [base] itself when there is no hole. */
@@ -4768,6 +4878,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         val base = cachedGlobalMaskBase
         cachedGlobalMaskBase = null
         cachedGlobalMaskKey = null
+        globalMaskBuildGen++
+        globalMaskBuildKey = null
+        globalMaskFailedKey = null
         if (base != null && base !== displayedGlobalMaskBitmap && base !== maskCurtainBitmap &&
                 !base.isRecycled) {
             base.recycle()

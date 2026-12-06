@@ -750,6 +750,12 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
             Log.e(TAG, "Error unlocking IPTables: " + e.getMessage(), e);
         }
         try {
+            // Shizuku is up: fill the task snapshots before any main-thread reader needs one.
+            DisplayAppLauncher.INSTANCE.warmTaskSnapshots("SHIZUKU_READY");
+        } catch (Exception e) {
+            Log.e(TAG, "Task snapshot warm-up failed: " + e.getMessage(), e);
+        }
+        try {
             DisplayAppLauncher.INSTANCE.startCarPlayClusterContractWatchdog();
             DisplayAppLauncher.INSTANCE.startCarPlayMainDisplayBootAutostart();
         } catch (Exception e) {

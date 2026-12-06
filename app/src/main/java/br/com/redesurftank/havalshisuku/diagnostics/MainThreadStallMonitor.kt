@@ -101,7 +101,9 @@ object MainThreadStallMonitor {
 
     /**
      * Pure: compact frames, innermost first, joined by " < ". Package prefixes are dropped to fit
-     * the logger's value limit; the first app frame is always kept.
+     * the logger's value limit; the first app frame is always kept, and so is whoever called our
+     * shell helpers: a stall inside a shell read used to end at `ShizukuUtils.runCommandAndGetOutput`
+     * with the caller cut off (2026-12-05 09:27:14).
      */
     @JvmStatic
     internal fun formatStack(frames: Array<StackTraceElement>, maxFrames: Int): String {
@@ -113,6 +115,18 @@ object MainThreadStallMonitor {
             parts.add("...")
             parts.add(short(frames[firstApp]))
         }
+        val caller = frames.indexOfFirst {
+            it.className.startsWith("br.com.redesurftank") &&
+                    HELPER_CLASSES.none { helper -> it.className.endsWith(helper) }
+        }
+        if (caller > maxOf(firstApp, maxFrames - 1)) {
+            parts.add("...")
+            frames.drop(caller).take(CALLER_FRAMES).forEach { parts.add(short(it)) }
+        }
         return parts.joinToString(" < ")
     }
+
+    /** Plumbing whose own frames say nothing about who blocked the main thread. */
+    private val HELPER_CLASSES = listOf(".ShizukuUtils", ".ShizukuPersistentShell")
+    private const val CALLER_FRAMES = 3
 }
