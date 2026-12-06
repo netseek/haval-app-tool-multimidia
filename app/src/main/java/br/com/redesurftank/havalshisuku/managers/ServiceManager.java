@@ -425,6 +425,35 @@ public class ServiceManager {
     private static final long CLUSTER_INPUT_DEDUP_WINDOW_MS = 220L;
     private int lastHandledClusterInputKeyCode = -1;
     private long lastHandledClusterInputAtMs = 0L;
+    // BACK presses (wall clock) kept until the cluster projector has read the car's warnings;
+    // null once claimed. See ClusterWarningPolicy.bootPressDismissals.
+    private final Object earlyBackPressLock = new Object();
+    private java.util.ArrayList<Long> earlyBackPresses = new java.util.ArrayList<>();
+    private static final int EARLY_BACK_PRESS_MAX = 10;
+    private static final long EARLY_BACK_PRESS_WINDOW_UPTIME_MS = 3 * 60_000L;
+
+    /** True when [pressedAtMs] was kept for the projector to apply later. */
+    private boolean recordEarlyBackPress(long pressedAtMs) {
+        synchronized (earlyBackPressLock) {
+            if (earlyBackPresses == null) return false;
+            if (SystemClock.elapsedRealtime() > EARLY_BACK_PRESS_WINDOW_UPTIME_MS) return false;
+            if (earlyBackPresses.size() >= EARLY_BACK_PRESS_MAX) earlyBackPresses.remove(0);
+            earlyBackPresses.add(pressedAtMs);
+            return true;
+        }
+    }
+
+    /**
+     * Hands over the BACK presses made before the warnings were known, once per process; from
+     * then on presses only travel as DISMISS_WARNING. Null when already claimed.
+     */
+    public java.util.List<Long> claimEarlyBackPresses() {
+        synchronized (earlyBackPressLock) {
+            java.util.List<Long> presses = earlyBackPresses;
+            earlyBackPresses = null;
+            return presses;
+        }
+    }
     // Cluster callback liveness. The car's ClusterService keeps callbacks registered by
     // previous instances of this process; when it hits a dead one it throws
     // DeadObjectException while dispatching (seen in its own logs), after which card
@@ -1102,9 +1131,14 @@ public class ServiceManager {
                                         // Press time travels with the event: the projector handles it on
                                         // the main thread, which can be seconds late, and the warning
                                         // lockout must be judged at the moment the driver pressed.
+                                        // Until the projector has read the warnings the press is
+                                        // also kept (second arg true): it then applies them once.
+                                        long pressedAtMs = System.currentTimeMillis();
+                                        boolean keptForProjector = recordEarlyBackPress(pressedAtMs);
                                         dispatchServiceManagerEvent(
                                                 ServiceManagerEventType.DISMISS_WARNING,
-                                                System.currentTimeMillis()
+                                                pressedAtMs,
+                                                keptForProjector
                                         );
                                     }
                                     if (isLegacySportThemeActive()) {

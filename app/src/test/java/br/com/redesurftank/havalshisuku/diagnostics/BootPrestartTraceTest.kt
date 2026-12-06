@@ -47,4 +47,21 @@ class BootPrestartTraceTest {
     fun emptyOutputGivesNoLines() {
         assertTrue(BootPrestartTrace.filter("", ownPid = 1, bootEpochMs = 0L).isEmpty())
     }
+
+    @Test
+    fun keepsTheLinesThatFollowAKeyNotifyFromTheSameProcess() {
+        val split =
+                """
+                  1796290330.123  1500  1520 W BeanInputService: BeanAdapterManager, onDataChanged: s=sys.other.keyevent_notify,
+                  1796290330.124  1500  1520 W BeanInputService: s1={1030,0}
+                  1796290330.125  3000  3001 I Other: not related
+                  1796290330.126  1500  1520 W BeanInputService: second continuation
+                  1796290330.127  1500  1520 W BeanInputService: third line is not kept
+                --
+                """.trimIndent()
+        val lines = BootPrestartTrace.filter(split, ownPid = 4242, bootEpochMs = bootEpochMs)
+        assertEquals(3, lines.size)
+        assertTrue(lines[1].text.endsWith("s1={1030,0}"))
+        assertTrue(lines[2].text.endsWith("second continuation"))
+    }
 }

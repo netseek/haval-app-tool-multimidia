@@ -370,4 +370,34 @@ class ClusterWarningPolicyTest {
         assertTrue(ClusterWarningPolicy.lampLitOrBeltHeld(beltLamp, true, dark))
         assertFalse(ClusterWarningPolicy.raisesWarningBadge(belt, "{0,0,0,0,0}", held))
     }
+
+    @Test
+    fun bootPressesCloseOneCardEachTopFirst() {
+        val now = 1_000_000L
+        // 2026-12-06 13:53: two presses 1.2 s apart, ~8 s before the warnings were read.
+        val presses = listOf(now - 9_200L, now - 7_800L)
+        assertEquals(
+            listOf("belt", "tpms"),
+            ClusterWarningPolicy.bootPressDismissals(presses, listOf("belt", "tpms"), now)
+        )
+        assertEquals(
+            listOf("belt"),
+            ClusterWarningPolicy.bootPressDismissals(presses.take(1), listOf("belt", "tpms"), now)
+        )
+    }
+
+    @Test
+    fun bootPressesIgnoreStaleOrFuturePressesAndExtraPresses() {
+        val now = 1_000_000L
+        val stale = now - ClusterWarningPolicy.BOOT_PRESS_MAX_AGE_MS - 1
+        assertEquals(
+            emptyList<String>(),
+            ClusterWarningPolicy.bootPressDismissals(listOf(stale, now + 5), listOf("belt"), now)
+        )
+        assertEquals(
+            listOf("belt"),
+            ClusterWarningPolicy.bootPressDismissals(listOf(now - 3, now - 2, now - 1), listOf("belt", "belt"), now)
+        )
+        assertEquals(emptyList<String>(), ClusterWarningPolicy.bootPressDismissals(listOf(now - 1), emptyList(), now))
+    }
 }

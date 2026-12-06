@@ -1511,7 +1511,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             pushVirtualDisplayState(1)
                         }
                         ServiceManagerEventType.DISMISS_WARNING -> {
-                            dismissWarnings(args.firstOrNull() as? Long)
+                            dismissWarnings(
+                                    args.firstOrNull() as? Long,
+                                    args.getOrNull(1) as? Boolean ?: false
+                            )
                         }
                         ServiceManagerEventType.APP_GEOMETRY_CHANGED -> {
                             // Mask hole only. Do NOT syncSecondaryDisplayApps here:
@@ -2619,6 +2622,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private fun syncInitialWarnings() {
         val webView = this.webView ?: return
         restoreDismissalsIfDue()
+        replayBootPressesIfDue("THEME_LOAD")
 
         for (key in monitoredWarningKeys) {
             // Momentary alerts reach the theme from live telemetry only — never replayed
@@ -2648,6 +2652,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private fun recomputeWarningState(reason: String, immediate: Boolean = false) {
         // Retried here because theme load can come before the car connection has any values.
         restoreDismissalsIfDue()
+        replayBootPressesIfDue(reason)
         refreshWarningCardTopAnchor()
         val hasCanWarning = unacknowledgedBadgeWarnings().isNotEmpty()
         val active = hasCanWarning || refuelInfoActive
@@ -2966,6 +2971,47 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         logDismissalRestore(saved, restored)
         // Rewrite, so a card that did not survive is not offered again.
         persistDismissals()
+    }
+
+    /** Main thread. True once this projector took (or found taken) ServiceManager's early presses. */
+    private var bootPressesClaimed = false
+
+    /**
+     * Apply the BACK presses made before the warnings were known (ClusterWarningPolicy.
+     * bootPressDismissals), once. Waits for the car's warning values: judging before them
+     * would see no cards and drop the presses for good. True when a card was closed.
+     */
+    private fun replayBootPressesIfDue(reason: String): Boolean {
+        if (bootPressesClaimed) return false
+        if (currentWarningValue(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value) == null) return false
+        bootPressesClaimed = true
+        val presses = ServiceManager.getInstance().claimEarlyBackPresses() ?: return false
+        if (presses.isEmpty()) return false
+        val nowMs = System.currentTimeMillis()
+        val cardsTopFirst =
+                unacknowledgedBadgeWarnings().map { ClusterWarningPolicy.cardIdFor(it.first) }.distinct()
+        val closed = ClusterWarningPolicy.bootPressDismissals(presses, cardsTopFirst, nowMs)
+        val beltCard = ClusterWarningPolicy.cardIdFor(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value)
+        for (cardId in closed) {
+            if (cardId == beltCard) setBeltHeldByDoorCard(false, "BOOT_PRESS")
+            dismissedCards.add(cardId)
+            dismissedCardSnapshots[cardId] =
+                    ClusterWarningPolicy.cardKeysFor(cardId).associateWith {
+                        currentWarningValue(it) ?: ""
+                    }
+        }
+        if (closed.isNotEmpty()) persistDismissals()
+        logClusterPerfEvent(
+                "warning_boot_presses_replayed",
+                mapOf(
+                        "reason" to reason,
+                        "pressAgesMs" to presses.joinToString("/") { (nowMs - it).toString() },
+                        "cardsShowing" to cardsTopFirst.joinToString("/").ifEmpty { "none" },
+                        "closed" to closed.joinToString("/").ifEmpty { "none" },
+                        "alarmList" to alarmListForTrace()
+                )
+        )
+        return closed.isNotEmpty()
     }
 
     private fun loadSavedDismissals(): List<ClusterWarningPolicy.SavedDismissal> {
@@ -4267,9 +4313,19 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
      */
     override fun dismissWarnings() = dismissWarnings(null)
 
-    /** [pressedAtMs]: wall-clock time of the steering BACK press, null when unknown (theme call). */
-    private fun dismissWarnings(pressedAtMs: Long?) {
+    /**
+     * [pressedAtMs]: wall-clock time of the steering BACK press, null when unknown (theme call).
+     * [keptForReplay]: ServiceManager also kept this press because the warnings were not known
+     * yet; it is applied with the other early presses by [replayBootPressesIfDue], not here.
+     */
+    private fun dismissWarnings(pressedAtMs: Long?, keptForReplay: Boolean = false) {
         ensureUi {
+            if (keptForReplay) {
+                if (replayBootPressesIfDue("DISMISS")) {
+                    recomputeWarningState("BOOT_PRESS_REPLAY", immediate = true)
+                }
+                return@ensureUi
+            }
             refreshWarningCardTopAnchor()
             val showing = unacknowledgedBadgeWarnings()
             if (showing.isEmpty() && refuelInfoActive) {
