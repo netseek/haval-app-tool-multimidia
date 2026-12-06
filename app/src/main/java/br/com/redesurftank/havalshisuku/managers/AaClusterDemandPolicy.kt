@@ -10,10 +10,12 @@ object AaClusterDemandPolicy {
         val sessionActive: Boolean,
         val navigating: Boolean,
         /** An app on D1/D3 has the cluster; the map steps aside. */
-        val secondaryAppActive: Boolean
+        val secondaryAppActive: Boolean,
+        /** The car's main screen is off (MainScreenGate): the D3 layer is hidden, the map closes. */
+        val mainScreenOff: Boolean = false
     )
 
     fun wanted(inputs: Inputs): Boolean = with(inputs) {
-        settingOn && requested && sessionActive && navigating && !secondaryAppActive
+        settingOn && requested && sessionActive && navigating && !secondaryAppActive && !mainScreenOff
     }
 }

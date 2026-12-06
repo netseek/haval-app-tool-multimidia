@@ -27,4 +27,8 @@ class AaClusterDemandPolicyTest {
         assertFalse(AaClusterDemandPolicy.wanted(all.copy(navigating = false)))
         assertFalse(AaClusterDemandPolicy.wanted(all.copy(secondaryAppActive = true)))
     }
+
+    @Test
+    fun theMainScreenOffClosesTheMap() =
+        assertFalse(AaClusterDemandPolicy.wanted(all.copy(mainScreenOff = true)))
 }

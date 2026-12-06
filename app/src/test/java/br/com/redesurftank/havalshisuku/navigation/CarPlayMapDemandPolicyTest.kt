@@ -38,4 +38,10 @@ class CarPlayMapDemandPolicyTest {
     @Test fun `nothing to do while hidden and not wanted`() {
         assertEquals(Action.KEEP, CarPlayMapDemandPolicy.decide(all.copy(navigating = false), shown = false))
     }
+
+    @Test fun `the main screen off closes the map at once, screen on brings it back`() {
+        assertFalse(CarPlayMapDemandPolicy.wanted(all.copy(mainScreenOff = true)))
+        assertEquals(Action.HIDE_NOW, CarPlayMapDemandPolicy.decide(all.copy(mainScreenOff = true), shown = true))
+        assertEquals(Action.SHOW, CarPlayMapDemandPolicy.decide(all, shown = false))
+    }
 }

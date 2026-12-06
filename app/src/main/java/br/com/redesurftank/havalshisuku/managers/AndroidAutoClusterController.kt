@@ -149,7 +149,8 @@ object AndroidAutoClusterController {
             requested = clusterRequested.get(),
             sessionActive = isSessionActive(),
             navigating = navigationActive.get(),
-            secondaryAppActive = secondaryAppActive.get()
+            secondaryAppActive = secondaryAppActive.get(),
+            mainScreenOff = MainScreenGate.isOff()
         )
     ) && NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
 
@@ -174,7 +175,13 @@ object AndroidAutoClusterController {
      * The CLUSTER stream is wanted: D3 shows it ([wantsOutput]), or a hub widget does. A widget
      * does not need the cluster theme to ask, nor D1/D3 to be free - D3 stays hidden for it.
      */
-    private fun streamWanted(): Boolean = wantsOutput() || (mapAvailable() && ImpulseStreams.mapDemand())
+    private fun streamWanted(): Boolean =
+        !MainScreenGate.isOff() && (wantsOutput() || (mapAvailable() && ImpulseStreams.mapDemand()))
+
+    /** MainScreenGate: the car's main screen went off or on. Any thread. */
+    fun onMainScreenChanged(reason: String) {
+        attachIfSessionAllows("main_screen_$reason")
+    }
 
     /** ImpulseStreams: the first map subscriber arrived, or the last one left. Any thread. */
     fun onMapDemandChanged() {

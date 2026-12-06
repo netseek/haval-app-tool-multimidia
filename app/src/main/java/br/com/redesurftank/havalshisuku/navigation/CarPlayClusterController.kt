@@ -93,8 +93,14 @@ object CarPlayClusterController {
         sessionActive = CarPlayNavigationMonitor.isSessionActive(),
         navigating = CarPlayNavigationMonitor.navigationActive,
         mayShowMap = NavigationOwnership.mayShowMap(NavigationSource.CARPLAY),
-        secondaryAppActive = secondaryAppActive.get()
+        secondaryAppActive = secondaryAppActive.get(),
+        mainScreenOff = br.com.redesurftank.havalshisuku.managers.MainScreenGate.isOff()
     )
+
+    /** MainScreenGate: the car's main screen went off or on. Any thread. */
+    fun onMainScreenChanged(reason: String) {
+        main.post { reconcile("main_screen_$reason") }
+    }
 
     private fun reconcile(source: String, debounceElapsed: Boolean = false) {
         val sessionActive = CarPlayNavigationMonitor.isSessionActive()
