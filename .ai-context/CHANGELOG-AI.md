@@ -235,3 +235,9 @@ provided an AR override and did not exercise the controller's Navigation path.
 
 ## 2026-12-06 — Map card-edge fade shows the insets, not the car gauges
 - MapInsetFade redraws the native masks over the AA/CarPlay map fade band (ea87d6ad). Tests 25/25 + assembleDebug in a clean export; not on the car yet.
+
+## 2026-12-06 — Impulse starts at system ready (AA map boot race)
+- New `EarlyStartListenerService` (directBootAware no-op listener, auto-enabled via Shizuku); `App` defers start-up to the boot broadcast on an early start; `BootReceiver` runs it.
+- Fixed the attach-time mount (StrictMode on the loopback socket; telnet read stopping at the login prompt → `executeUntilMarker`); script ignores SIGHUP; `aa_early_mount` event; startup apps wait for the mount retry.
+- Validation: assembleDebug + unit tests (known 3 failures only); car cold boot: Impulse 8.96 s, MOUNT_EARLY 10.33 s (result=1), AA 13.85 s (d016fd5d).
+- Committed MainScreenGate (78dfc5c0): close on a live map not yet observed on the car.

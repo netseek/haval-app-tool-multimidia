@@ -1252,3 +1252,42 @@ compile because of another session's untracked Robolectric `MapInsetFadeTest`): 
 another session installed at 10:48:39 on network PAULO (car 192.168.0.101). Next: install, then check
 `native_mask_built` (buildMs, themeWaitedMs=0) and that no `convertLuminanceToAlpha` /
 first-read shell stalls remain at boot; mask looks identical.
+
+## AA map boot race: Impulse starts at system ready — 2026-12-06
+
+Field: on 2026-12-05 the 11:23 trip had no AA D3 map. The root mount log (`/data/local/tmp/aa-cluster-early.log`,
+read via telnet) showed `MOUNT_LATE 21`: that boot ran ~5 s slow (OEM IVC trace at 26.9 s vs ~22 s), Impulse
+reached the mount at 21 s, Android Auto was already up, so it stayed stock all trip. 16 such boot-time
+MOUNT_LATE lines in the log (~7% of boots). Not the theme, the card, or MainScreenGate.
+
+Boot timeline (12-06, `/proc/<pid>/stat` start times): system_server 6.0 s, OEM persistent apps
+8.5–10.9 s, idle until boot animation exit (13.4 s), Impulse 13.6 s (first of the boot broadcast, receiver
+priority 999), AA 16.2 s (bound by a system component, no receiver to beat). telnetd is up at 2.7 s.
+
+Change (d016fd5d):
+- `services/EarlyStartListenerService.kt`: no-op directBootAware notification listener; NMS binds it at
+  system ready, starting the process ~9 s. Enabled automatically by `ServiceManager` via Shizuku
+  (`early_start_listener_enabled`); fresh installs start early from the second boot.
+- `App`: early start (sys.boot_completed != 1) runs only the mount; the rest of start-up (`runStartup`)
+  waits for BootReceiver (LOCKED_BOOT_COMPLETED) or a 500 ms `sys.boot_completed` watcher. Normal starts
+  unchanged.
+- Two old bugs that always failed the attach-time mount (the background retry did the work ~0.4 s
+  later): StrictMode NetworkOnMainThreadException on the loopback telnet (now `permitNetwork` for that
+  call only), and `TelnetClientWrapper.executeCommand` returning at telnetd's login prompt (new
+  `executeUntilMarker`, exact-line marker typed as `A""A_...`; the echo wraps on this shell). Script:
+  `trap '' HUP`, uptime with 0.01 s.
+- `aa_early_mount` event (result, processStartMs, attachStart/EndMs, startupMs, reason).
+- `StartupAppManager.onBootCompleted` waits ≤10 s while the mount retry is still running.
+
+Validation: assembleDebug + unit tests (known 3 Windows failures only). Car, cold boot 11:08: Impulse
+8.96 s, `MOUNT_EARLY all 10.33`, `aa_early_mount result=1` (attach 9.52–10.35 s, no retry), AA 13.85 s;
+start-up at 11.5 s on the boot broadcast; CarPlay reload + SystemUI refresh unchanged and OK. Not yet
+checked: a phone session's D3 map on this boot.
+
+Also committed 78dfc5c0 (MainScreenGate: AA/CarPlay D3 maps close on engine_state main screen off).
+On the car since 12-05 11:20; gate events fire, but no screen-off yet with a map live.
+
+Next (owner decision): CarPlay early mount. Impulse now starts before the CarPlay processes (~14–15 s),
+so binding the CarPlay patch + cluster helper at attach would remove the boot host reload and the
+SystemUI overlay refresh (Regra 43). Needs an iPhone session test per the CarPlay contract.
+Risk: if NMS ever stops binding the listener early, behaviour falls back to the old 13.6 s start.
