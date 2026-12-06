@@ -1204,3 +1204,9 @@ gateway 192.168.33.77) already contains 07ebaab8 (checked `doorHoldsBeltOnCard` 
 Open: at 09:28:13 BACK 1.06 s after the door reopened the card was ignored by Impulse (lockout from
 the door's onset); unknown whether the car accepted it. Next: owner repeats belt+door open/close/BACK
 and checks `warning_belt_hold` lines.
+
+### Update 2026-12-06 — map card-edge fade no longer shows the car's gauges (ea87d6ad, bottom-bar session)
+- Cause: the AA/CarPlay map SurfaceView cuts through the window (masks included); with the native card/warning up its last 154 px fade to transparent, so the car's own range/battery gauge showed through (owner photo 2026-12-04).
+- Fix: `projectors/MapInsetFade.kt`, a view just above the SurfaceView in both hosts, redraws the native masks in the band (0 -> full over the first 30%). Rows without a mask still dissolve into the car's card.
+- Validation: clean export, `*ClusterMap*`/`*AaCluster*`/`*CarPlayCluster*` 25/25, assembleDebug OK. NOT installed on the car yet, and not seen with a warning up.
+- Risk: the view draws the mask container via View.draw(); if the masks change while the band is up it redraws only on the next window/look change.
