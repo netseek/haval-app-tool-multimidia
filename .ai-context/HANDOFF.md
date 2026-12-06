@@ -1323,3 +1323,27 @@ currently uses PRESET, so to see it: pick an internet wallpaper, check
 - The ea87d6ad overlay drew the insets over the map (owner saw their edges). Now ClusterMapRenderer draws the band's captured insets under the map (unit 2).
 - Installed 14:25:56 (push + pm install), self_compile 14:27:36. D3 screenshot 14:28 with WARN up and CarPlay live: map fades smoothly into the bottom inset, no edge over the map, no car gauge visible.
 - Still visible by design: the Minimalist bottom-right inset is slightly lighter than black where no map is.
+
+### Update 2026-12-06 14:35 — BACK presses before the warnings were read are applied (e472f3e9)
+
+Owner report, boot 13:53: car on, both cards (belt `{1,0,0,0,0}` + TPMS `{0,0,1,0}`) closed with BACK,
+then Impulse showed WARN. cluster-events-20261206: BeanInputService `keyevent_notify` at 19.24/19.38 s
+(press 1, before `input_listener_registered` 20.08 s) and 20.45/20.60 s (press 2, `cluster_input_key
+BACK` 20.62 s, dispatched with no D3 projector: first create failed 22.4 s `InvocationTargetException`,
+RETRY_1 at 28.5 s); warnings first read 28.37 s (`warning_state_changed` THEME_LOAD, 2 cards,
+dismissed=false); page finished 31.5 s.
+
+Change: `ServiceManager` keeps BACK press times (uptime < 3 min, max 10) until claimed;
+DISMISS_WARNING carries `keptForProjector`. IP2 `replayBootPressesIfDue` (from syncInitialWarnings,
+recomputeWarningState, and kept presses) waits for the belt key's value, claims once, closes one card per
+press top first (`ClusterWarningPolicy.bootPressDismissals`, presses ≤ 60 s old), logs
+`warning_boot_presses_replayed` (pressAgesMs, cardsShowing, closed, alarmList). Risk: a warning that
+started between the press and the first read would be closed too (60 s bound). Card order at first read
+is not known (all onsets equal), so with fewer presses than cards the wrong one may close.
+`BootPrestartTrace` keeps the ≤2 same-pid lines within 20 ms after a `keyevent_notify` line (the key code
+is on them) — diagnostic only; press 1 above would still be lost until we act on that.
+
+Validation: worktree hmask (HEAD 00673ac5 + these 6 files): assembleDebug + ClusterWarningPolicyTest 23,
+BootPrestartTraceTest 5, ClusterBackgroundSyncTest 10 pass. Not installed (owner: not yet). On the car,
+check the next boot for `warning_boot_presses_replayed` and the `boot_prestart_trace_line` after each
+keyevent_notify.
