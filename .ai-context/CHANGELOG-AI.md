@@ -241,3 +241,8 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Fixed the attach-time mount (StrictMode on the loopback socket; telnet read stopping at the login prompt → `executeUntilMarker`); script ignores SIGHUP; `aa_early_mount` event; startup apps wait for the mount retry.
 - Validation: assembleDebug + unit tests (known 3 failures only); car cold boot: Impulse 8.96 s, MOUNT_EARLY 10.33 s (result=1), AA 13.85 s (d016fd5d).
 - Committed MainScreenGate (78dfc5c0): close on a live map not yet observed on the car.
+
+## 2026-12-06 — CarPlay early mount; self-compile without -f
+- `CarPlayEarlyMount` + `carplay-early-mount.sh`: CarPlay patches + cluster helper bound at Impulse start, before the CarPlay processes; plan recorded by `ensureMounted`; CP_LATE/CP_RACE keep the reload path (de7eda1b).
+- Post-install self-compile no longer forces (`-f`): a reboot during it left no compiled code and delayed Impulse 7 s (boot 11:19, both mounts LATE).
+- Validation: unit tests (known 3 failures only); car boots 11:29 and owner's 13:53 with iPhone: CP_EARLY, no host reload, CarPlay and AA D3 maps live, no CarPlay restart.

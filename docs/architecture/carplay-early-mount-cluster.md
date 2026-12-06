@@ -203,3 +203,24 @@ counter cleared. iPhone connected 19:40: variant 0 accepted at once, map live 5.
 and safe area as Android Auto's. Main screen: the phone keeps its UI above the safe line and draws black
 below it, and switches its UI from 3x to 2x (smaller text). The CarPlay app's view on D0 is 1920x700 for a
 1920x720 video (SurfaceFlinger), so the 60 px bar is 41 video lines; with 60 the picture ended at y=641.
+
+## Stage 5: early mount at Impulse start (2026-12-06, de7eda1b)
+
+Stage 4's "no early mount is needed" assumed Impulse started after the CarPlay host. Since d016fd5d Impulse
+starts at system ready (~9 s, `EarlyStartListenerService`), before the CarPlay processes (~14–15 s), so
+`CarPlayEarlyMount` now binds the staged APKs and this helper first, from a background thread after the
+Android Auto mount (`assets/carplay_early/carplay-early-mount.sh`, root over local telnet).
+
+- Only what `ensureMounted` verified for this Impulse build: it records a plan (lastUpdateTime + helper
+  directory + version) after the staged APKs matched the bundled ones and were mounted. No plan, a stale
+  plan, auto-mount off, or patches removed: the boot takes the stage 4 path.
+- `CP_LATE` (a CarPlay process already up): nothing is touched. `CP_RACE` (one started while binding):
+  `ensureMounted` reloads the host as before. `CP_EARLY`: `ensureMounted` finds everything mounted
+  (`CPCL_ALREADY`), so there is no host reload and no SystemUI/AppList refresh (Regra 43).
+- Traces: `carplay_early_mount` (result, start/end ms) in cluster-diagnostics; root log
+  `/data/local/tmp/carplay-early.log`.
+
+Car: cold boot 11:29 — `CP_EARLY CPCL_MOUNTED` at 11.46 s, CarPlay processes 13.84/14.93 s, helper in the
+first host, APK MD5s = contract pins, NavigationBar present. Owner's restart 13:53 with iPhone — CP_EARLY at
+13.6 s, original hosts kept for the whole drive, D3 map live 7 s after the session (13:54:27, 359 frames) and
+again after an AA↔CarPlay switch.
