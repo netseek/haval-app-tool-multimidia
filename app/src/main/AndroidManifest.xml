@@ -171,6 +171,21 @@
             </intent-filter>
         </service>
 
+        <!-- No-op listener, directBootAware: the system binds it at system ready, which starts
+             the process ~5 s before the boot broadcast, so App.attachBaseContext mounts the AA
+             patches before Android Auto starts. Impulse enables it itself (EarlyStartListenerService). -->
+        <service
+            android:name=".services.EarlyStartListenerService"
+            android:directBootAware="true"
+            android:enabled="true"
+            android:exported="true"
+            android:label="Impulse (boot)"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service android:name=".services.AccessibilityService"
             android:label="@string/accessibility_description"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"

@@ -1205,6 +1205,8 @@ public class ServiceManager {
             }
             ShizukuUtils.runCommandAndGetOutput(new String[]{"settings", "put", "secure", "accessibility_enabled", "1"});
             ShizukuUtils.runCommandAndGetOutput(new String[]{"pm", "grant", context.getPackageName(), "android.permission.WRITE_SECURE_SETTINGS"});
+            // Lets the next boot start Impulse at system ready (AA map mount); no user step.
+            br.com.redesurftank.havalshisuku.services.EarlyStartListenerService.ensureEnabled(context);
             controlService.registerDataChangedListener(context.getPackageName(), listener);
             controlService.addListenerKey(App.getContext().getPackageName(), getCombinedKeys());
             startControlChannelWatchdog(); // #111: canal resiliente (ping 10s + recupera se o binder morre)
