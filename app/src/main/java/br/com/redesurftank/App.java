@@ -79,6 +79,12 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         sApplication = this;
+        // After the Android Auto mount: CarPlay's processes start later (~14-15 s), and its helper
+        // copy is too slow for the main thread.
+        if (getPackageName().equals(Application.getProcessName())) {
+            new Thread(() -> br.com.redesurftank.havalshisuku.managers.CarPlayEarlyMount.runAtStart(
+                    getDeviceProtectedContext()), "carplay-early-mount").start();
+        }
         if (!aaMountSettled) {
             new Thread(() -> {
                 try {
@@ -96,6 +102,11 @@ public class App extends Application {
             return;
         }
         runStartup("process_start");
+    }
+
+    /** runStartup has run (storage and logging are usable). */
+    public static boolean isStartupDone() {
+        return startupRan.get();
     }
 
     /** The AA early mount and its retries are over; boot work that competes with it can go. */

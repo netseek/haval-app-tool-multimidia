@@ -362,7 +362,12 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
                 var prefs = App.getDeviceProtectedContext().getSharedPreferences("haval_prefs", Context.MODE_PRIVATE);
                 if (prefs.getLong(SELF_COMPILED_UPDATE_TIME_KEY, 0L) == updateTime) return;
                 String output = ShizukuUtils.runCommandAndGetOutput(
-                        new String[]{"cmd", "package", "compile", "-m", "speed", "-f", getPackageName()});
+                        // No -f: a forced recompile deletes the working code first, and a reboot
+                        // during it (it runs ~60-100 s after an install) left the next boot without
+                        // compiled code: Impulse's first code ran 7 s late and both early mounts
+                        // missed (car 2026-12-06 11:19; likely also 2026-12-05 11:23, MOUNT_LATE 21).
+                        // Without -f an already speed-compiled install is a no-op.
+                        new String[]{"cmd", "package", "compile", "-m", "speed", getPackageName()});
                 boolean success = output != null && output.contains("Success");
                 ClusterPersistentEventLogger.logText("self_compile",
                         "success=" + success + " updateTime=" + updateTime
@@ -402,6 +407,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
                     CarPlayPatchManager.INSTANCE.ensureMounted();
                 } else {
                     Log.d(TAG, "CarPlay patch auto-mount is disabled in settings (" + reason + ").");
+                    br.com.redesurftank.havalshisuku.managers.CarPlayEarlyMount.INSTANCE.clearPlan("auto_mount_off");
                 }
             } catch (Exception e) {
                 Log.e(TAG, "CarPlay patch auto-mount check failed (" + reason + "): " + e.getMessage(), e);
