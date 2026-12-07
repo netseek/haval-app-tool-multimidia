@@ -333,9 +333,17 @@ class HudArArrowTest {
         assertEquals(1f, at.intensity, 0f)
         val left = HudOverlayModel.frameFor(ar, right.copy(turn = "SHARP_LEFT"), 0, null, arMetersOverride = 30f).chevrons!!
         assertEquals(-1, left.side)
-        // No side to point to: straight on, keep (slight), or switched off.
+        // No side to point to: straight on, or switched off.
         assertNull(HudOverlayModel.frameFor(ar, right.copy(turn = "STRAIGHT"), 0, null, arMetersOverride = 30f).chevrons)
-        assertNull(HudOverlayModel.frameFor(ar, right.copy(turn = "KEEP_LEFT"), 0, null, arMetersOverride = 30f).chevrons)
+        // Keep / fork / ramp name a side: they point to it, softly (owner, 2026-12-06: upright
+        // near the highway fork).
+        for ((turn, side) in listOf("KEEP_LEFT" to -1, "KEEP_RIGHT" to 1, "FORK_LEFT" to -1, "ON_RAMP_RIGHT" to 1, "MERGE_LEFT" to -1)) {
+            val ch = HudOverlayModel.frameFor(ar, right.copy(turn = turn), 0, null, arMetersOverride = 30f).chevrons!!
+            assertEquals(turn, side, ch.side)
+            assertTrue(turn, !ch.sharp && ch.turnDeg >= HudOverlayModel.CHEVRON_MIN_DEG)
+        }
+        // "Merge" with no side stays without one.
+        assertNull(HudOverlayModel.frameFor(ar, right.copy(turn = "MERGE"), 0, null, arMetersOverride = 30f).chevrons)
         assertNull(HudOverlayModel.frameFor(ar.copy(chevrons = false), right, 0, null, arMetersOverride = 30f).chevrons)
         // Navegação uses the same chevrons, and both layouts hide them when stopped.
         val nav = HudOverlayModel.frameFor(ar.copy(layout = HudOverlayModel.Layout.NAVIGATION), right, 0, null, 30f).chevrons!!
@@ -533,6 +541,16 @@ class HudArArrowTest {
         val dy = (kotlin.math.cos(Math.toRadians(15.0)) * 100).toFloat()
         val soft = floatArrayOf(0f, 0f, 0f, 20f, dx, 20f + dy)
         assertEquals(15f * HudOverlayModel.CHEVRON_ROAD_GAIN, HudOverlayModel.roadBendAhead(soft)!!, 1f)
+        // Town speeds keep that; on the open road the bend is read further and drawn stronger.
+        assertEquals(40f, HudOverlayModel.roadAheadM(36.0), 0.01f)
+        assertEquals(HudOverlayModel.CHEVRON_ROAD_GAIN, HudOverlayModel.roadGain(50.0), 0.001f)
+        assertEquals(100.0f / 3.6f * 3f, HudOverlayModel.roadAheadM(100.0), 0.1f)
+        assertEquals(HudOverlayModel.CHEVRON_ROAD_GAIN_FAST, HudOverlayModel.roadGain(100.0), 0.001f)
+        assertEquals(150f, HudOverlayModel.roadAheadM(300.0), 0.01f)
+        // A gentle bend 80 m on shows at 100 km/h and not at town speed.
+        val bendAt80 = floatArrayOf(0f, 0f, 0f, 70f, 30f, 170f, 60f, 270f)
+        assertEquals(0f, HudOverlayModel.roadBendAhead(bendAt80, 30.0)!!, 0.5f)
+        assertTrue(HudOverlayModel.roadBendAhead(bendAt80, 100.0)!! > 15f)
         assertNull(HudOverlayModel.roadBendAhead(floatArrayOf(0f, 0f, 0f, 40f)))
         // Never more than the cap.
         assertEquals(HudOverlayModel.CHEVRON_ROAD_MAX_DEG, HudOverlayModel.roadBendAhead(floatArrayOf(0f, 0f, 0f, 30f, 100f, 31f, 200f, 32f))!!, 0.01f)
@@ -1016,13 +1034,18 @@ class HudArArrowTest {
 
     @Test
     fun `three-digit chevrons go round the big circle and stay in the HUD`() {
-        // "Sempre" far away: on top of the two-digit arc, at the top edge's limit on the big one.
+        // "Sempre" far away: on top of the two-digit arc, at the top edge's limit on the big one,
+        // in the middle whatever the side (owner, 2026-12-06: not off in the right-hand corner).
         val small = HudOverlayModel.chevronCompass(1, false, 0f)
         assertEquals(HudOverlayModel.CHEVRON_RING_CX, small.x, 0.01f)
-        val big = HudOverlayModel.chevronCompass(1, false, 0f, wide = true)
-        assertEquals(HudOverlayModel.CHEVRON_RING_MIN_Y, big.y, 0.01f)
-        assertTrue(big.x > HudOverlayModel.ARC_WIDE_CX)
-        assertTrue(HudOverlayModel.chevronCompass(-1, false, 0f, wide = true).x < HudOverlayModel.ARC_WIDE_CX)
+        for (side in listOf(1, -1)) {
+            val big = HudOverlayModel.chevronCompass(side, false, 0f, wide = true)
+            assertEquals(HudOverlayModel.CHEVRON_RING_MIN_Y, big.y, 0.01f)
+            assertEquals(HudOverlayModel.ARC_WIDE_CX, big.x, 0.01f)
+        }
+        // A slight road bend moves it a little, it does not jump to a corner.
+        val bent = HudOverlayModel.chevronCompass(1, false, 0f, roadDeg = 1f, wide = true)
+        assertTrue(bent.x > HudOverlayModel.ARC_WIDE_CX && bent.x < HudOverlayModel.ARC_WIDE_CX + 4f)
         // The strip starts outside the big circle.
         for (sharp in listOf(true, false)) {
             val m = HudOverlayModel.chevronStrip(1, sharp, 0f, wide = true)[0]
