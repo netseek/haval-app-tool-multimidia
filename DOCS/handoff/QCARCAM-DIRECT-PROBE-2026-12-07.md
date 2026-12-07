@@ -58,30 +58,80 @@ Notes on the numbers:
 - In the bench, `qcarcam_test -dumpFrame` run alone came out at 1.1–1.5%. **I don't trust that number.** The live `qcarcam_test` under Impulse costs about 8%. The likely cause is that the bench's shell cleaner fell behind, the 48 MB tmpfs filled and the dump writes failed cheaply. I could not re-check, because Impulse's camera started streaming (19:04 and again around 19:18; nobody was at the car to ask), so I compared against the live chain only.
 - The host-side cost (the AVM render on the hypervisor host) is invisible from Android and the same for both paths. `vendor.qti.automotive.qcarcam@1.0-service` stayed at 0 ticks in every run: the client talks to the host over HAB directly.
 
-## What a real integration would take
+## Follow-up tests (same day): GPU sampling, in-Impulse loading, kill/reopen
 
-Replace `qcarcam_test` + dumps + convert + pipe with a **native root helper** that owns the AIS session.
-There are two ways to hand frames over, in order of preference:
+**EGLImage sampling of the RGB_888 buffer works**, on the Adreno 640 (GLES 3.2, driver V@0474.0).
+`qcarcam_probe -a ahb -g ext|2d` (code in `gl_sample.c`) does the following:
+1. Wraps the 5 AHardwareBuffers as EGLImages (`eglGetNativeClientBufferANDROID` → `eglCreateImageKHR(EGL_NATIVE_BUFFER_ANDROID)`).
+2. Binds them with `glEGLImageTargetTexture2DOES`.
+3. Draws every frame full-size into an RGBA8 FBO with an R/B swizzle in the shader, then `glFinish`.
+4. Reads the FBO back and compares it with the CPU view of the same buffer.
 
-1. **GPU-direct (AHardwareBuffer ring).**
-   - The helper allocates about 5 AHardwareBuffers (R8G8B8, usage GPU_SAMPLED_IMAGE).
-   - It sends them once to Impulse over a Unix socket with `AHardwareBuffer_sendHandleToUnixSocket`; the app receives them with `recvHandleFromUnixSocket`, through `HardwareBuffer` / JNI.
-   - For each frame it sends only the buffer index.
-   - `GlFanout` wraps each buffer once in an EGLImage (`eglGetNativeClientBufferANDROID` → `EGL_NATIVE_BUFFER_ANDROID`) and samples it with an R/B swizzle. Its `drainCamera` changes from `glTexSubImage2D` to "bind EGLImage *k*".
-   - The app sends a "done with *k*" back; only then does the helper call `qcarcam_release_frame(k)`.
-   - Expected cost: under 1% in the helper plus a few GL calls, with no CPU pixel work anywhere and 30 fps available. The recorder's encoder Surface is fed by the same GPU draw, so recording gets cheaper too.
-2. **CPU fallback.** Cached ION + `DMA_BUF_IOCTL_SYNC`, with the helper converting (about 2–4%) and writing into shared memory instead of a pipe. Choose this only if option 1 is blocked.
+| Target | fps | CPU (whole process, incl. 3 full readback compares) | Pixel compare (140,880 px each, frames 0, 150, 450) |
+|---|---|---|---|
+| `GL_TEXTURE_EXTERNAL_OES` (2 runs) | 29.90 | 2.1–2.5% | **max diff 0** every time |
+| `GL_TEXTURE_2D` | 29.90 | 2.3% | **max diff 0** every time |
 
-Risks and unknowns (A confirmar):
+Neither GPU nor CPU caches go stale across buffer reuse; no cache maintenance was needed for sampling.
+EGL init plus the first draw takes 110–190 ms. The ~140 ms worst frame gaps in these runs are the
+deliberate readback compares, not the steady path.
 
-- **Adreno sampling of an RGB_888 gralloc buffer as an EGLImage is untested.** If it is refused, use a 4-byte format. The camera format is fixed BGR24, so that would need a GPU-side conversion pass, or the ION/cached fallback.
-- **Two clients on input 4 at once is untested.** I deliberately did not try it while Impulse was streaming. The helper must be the only owner, and the existing stray-reaper logic needs to cover it.
-- **Buffer-release discipline.** If the app holds an index too long, the host has fewer buffers. With 5 buffers and one frame in flight that's fine, but the helper should time out and reclaim a buffer if the app dies. Socket hang-up → stop/close.
-- Death and teardown: SIGKILL of the helper mid-stream was not tested; `qcarcam_test` survives being SIGKILLed today. Add a test that kills the helper and then reopens.
-- **Distribution.** The helper must be a root executable. Ship it in the APK as `lib*.so` (extracted to `nativeLibraryDir`) and exec it from the Shizuku root user service, as `qcarcam_test` is today. It dlopens `/vendor/lib64/libais_client.so`, which works from a root process with the `busybox`/su SELinux context. It was not tested from Impulse's `:camera` process context.
-- **API stability.** The layouts come from this one firmware (libais_client dated 2024-07-01). Check `query_inputs` (res 1760x720, fmt 0x07080300) at startup and fall back to today's chain on any mismatch.
+**The helper can live inside Impulse; no separate executable is needed.** Test: `nstest/` (`NsTest.java`,
+`NsInner.java`, `nstest.c`). `app_process` as root creates an **isolated classloader namespace** with
+`ClassLoaderFactory.createClassLoader(..., isNamespaceShared=false)`, the same linker rules as the APK
+classloader of a Shizuku user service. A JNI library loaded from it then tries three ways in:
+1. `dlopen("/vendor/lib64/libais_client.so")` → **refused**: *not accessible for the namespace "classloader-namespace"*.
+   `/vendor/lib64` is not permitted for app namespaces in `ld.config.28.txt`, and libais_client is not in
+   `/vendor/etc/public.libraries.txt`. The standalone probe only works because `/data/local/tmp`
+   matches no `dir.*` rule and gets the unrestricted linker.
+2. `dlopen("libais_client.so")` → not found.
+3. `android_get_exported_namespace("sphal")` (dlsym from `libdl.so`) + `android_dlopen_ext(ANDROID_DLEXT_USE_NAMESPACE)`
+   → **OK**. This is the route libEGL uses for vendor GPU drivers (`namespace.sphal.visible = true`).
+   From there `qcarcam_initialize`, `query_inputs`, `open(4)`, `s_buffers` (AHardwareBuffers from the NDK
+   API), `start` and **90 frames in 3.03 s = 29.7 fps, 0 timeouts** all work.
+
+Impulse's camera process (`br.com.redesurftank.havalshisuku:camera`) runs as root in
+`u:r:busybox:s0`, the same context as these tests.
+
+**Kill and reopen:** a probe SIGKILLed 3 s into a stream leaves nothing wedged. The next two opens
+succeed at once (open in 38 ms, first frame in 51–58 ms, 30.00 fps).
+
+## Recommendation: put it inside Impulse, invisible to the user
+
+Ship a small JNI library (for example `libimpulsecam.so`) in the APK through the existing CMake build
+(`app/build.gradle.kts` already has `externalNativeBuild`). There is no extra binary, nothing to install,
+no `qcarcam_test`, no tmpfs and no dump files. The user sees the same camera, just smoother (30 fps) and cheaper.
+
+1. **Root side: `CameraFeedService`** (the existing Shizuku root user service, `:camera` process).
+   - It `System.loadLibrary`s the JNI library.
+   - The JNI library loads `libais_client.so` via `sphal` and checks the `query_inputs` fingerprint (1760x720, fmt 0x07080300).
+   - It allocates 5 AHardwareBuffers (R8G8B8, GPU_SAMPLED_IMAGE), opens input 4 and polls `get_frame` on one thread.
+2. **Buffers to the app, once per session:** return them over the existing AIDL binder as
+   `android.hardware.HardwareBuffer` (Parcelable since API 27). The JNI side uses
+   `AHardwareBuffer_toHardwareBuffer`. This needs no Unix socket and no extra permission.
+3. **Per frame:** only the index travels, through a oneway AIDL callback or the existing pipe carrying 4-byte
+   indices instead of pixels. The app returns "done with *k*" the same way. The root side calls
+   `qcarcam_release_frame(k)` only after that. With 5 buffers, a simple rule is enough: once frame *k* is drawn, return frame *k−1*.
+   If no ack arrives within about 200 ms, reclaim the buffer anyway; if the app's binder dies, stop and close.
+4. **App side: `GlFanout`.** A few JNI calls on its GL thread:
+   - `AHardwareBuffer_fromHardwareBuffer`, then `eglGetNativeClientBufferANDROID`, then `eglCreateImageKHR`, giving one external texture per buffer, created once.
+   - `drainCamera` binds texture *k* instead of calling `glTexSubImage2D`.
+   - The camera fragment shader samples `samplerExternalOES` and swaps R/B (in `cameraRegion`/`fillQuad`).
+   - Everything downstream (outputs, the recorder's encoder Surface) is unchanged.
+5. **Transparent fallback.** If loading, the fingerprint check, `open` or the first frame fails, use
+   today's `qcarcam_test` chain, automatically and silently, and log the reason to the durable diagnostics.
+
+Expected cost: under 1% of a core on the root side, a handful of GL calls in the app, zero CPU pixel work,
+and the full 30 fps. Today's chain at cap 30 costs ~22% for 22–26 fps.
+
+Still open (A confirmar):
+
+- **Two clients on input 4 at once** is untested. Treat the helper as the only owner, and keep the stray-`qcarcam_test` reaper.
+- **The `HardwareBuffer` binder hand-off root → app** is standard, but was not exercised in this probe (the buffers were sampled in the same process).
+- **API stability** across firmware. The layouts come from this firmware (libais_client 2024-07-01); hence the fingerprint check and the fallback.
+- `android_get_exported_namespace` is a platform symbol, not NDK API. It works on this Android 9 build. Resolve it with `dlsym` and fall back if it's missing.
 
 ## Commands and state left on the car
 
-- `/data/local/tmp/qcarcam_probe` (binary) and `/data/local/tmp/qcb/` (bench script, logs) are left in place. Raw frame dumps were deleted. The probe's tmpfs mount was unmounted by `bench.sh`.
+- `/data/local/tmp/qcarcam_probe` (binary), `/data/local/tmp/qcb/` (bench script, logs) and `/data/local/tmp/nstest/` (namespace test) are left in place. Raw frame dumps were deleted. The probe's tmpfs mount was unmounted by `bench.sh`.
 - Impulse was not reinstalled or touched; its camera service ran normally throughout.
