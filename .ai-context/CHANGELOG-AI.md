@@ -233,6 +233,13 @@ provided an AR override and did not exercise the controller's Navigation path.
 - `InstrumentProjector2`: `refuelInfoJob` polls the % only while the INFO is up; ends with `immediate = true`; cancelled on BACK and teardown.
 - Docs: `refuel-ready-alert.md` updated with the % signal and a "future own notifications" section.
 
+## 2026-12-07 — AA map: retry a dropped or never-live D3 stream
+
+- AndroidAutoClusterController re-requests the CLUSTER stream when the Service leaves LIVE mid-route, when a stall restart does not come back, or when a request is not LIVE 10 s after delivery; 5 s/10 s first, backing off to once a minute while the map is still wanted (AaClusterStallPolicy.dropRetryDelayMs).
+- Durable `aa_cluster_state` (Service state + reason, demand inputs on a drop), `aa_cluster_drop_restart`, `aa_cluster_drop_resumed`.
+- Field cause: map stops 12-05..07 with AA still guiding and owning navigation; 12-06 18:20 never went live. Not the boot race.
+- Validated: AA cluster unit tests (60) + assembleDebug in a build worktree. Not yet tested on the car.
+
 ## 2026-12-06 — Map card-edge fade shows the insets, not the car gauges
 - MapInsetFade redraws the native masks over the AA/CarPlay map fade band (ea87d6ad). Tests 25/25 + assembleDebug in a clean export; not on the car yet.
 

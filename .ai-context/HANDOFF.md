@@ -1347,3 +1347,38 @@ Validation: worktree hmask (HEAD 00673ac5 + these 6 files): assembleDebug + Clus
 BootPrestartTraceTest 5, ClusterBackgroundSyncTest 10 pass. Not installed (owner: not yet). On the car,
 check the next boot for `warning_boot_presses_replayed` and the `boot_prestart_trace_line` after each
 keyevent_notify.
+
+## AA map stops mid-route / never goes LIVE: retry the request — 2026-12-07 (8f43d9cf, d700bee0)
+
+Owner report 12-07: the AA map on D3 stopped mid-trip several times (also minutes before 18:30 today),
+and once never came up. cluster-events 12-05..07:
+- Boot race is NOT the cause: every boot since d016fd5d logged `aa_early_mount result=1` and
+  `carplay_early_mount CP_EARLY_CPCL_MOUNTED`.
+- Drops: `aa_cluster_map kind=surface live=false shown=true` at 12-05 13:57:03 (4 s after live),
+  14:01:15, 16:44:43; 12-06 18:16:55 (0.8 s after live), 22:25:19; 12-07 18:04:20 (40 s after live).
+  Each time AA still owned navigation (`navigation_owner` unchanged), the main screen was on, no theme
+  request / setting / secondary-app change was logged. The map stayed off until navigation re-took
+  ownership (12-06 22:07:57, 12-05 22:13:06) — i.e. a fresh setOutput brings it back. Pre-existing
+  (12-05 is before the early mount). Likely the Service leaving LIVE (state/reason went only to
+  logcat). The stall watchdog only runs while live, so it never fired.
+- Never LIVE: 12-06 18:20:03–18:23:19 AA owned navigation for 3 min, the request never reached LIVE
+  (normally ~2 s after AA takes ownership).
+
+Change (AndroidAutoClusterController + AaClusterStallPolicy, AA only):
+- LIVE → not LIVE by the Service while the map is still wanted (`kind=drop`), a stall restart
+  (`kind=stall`), or a request not LIVE 10 s after delivery (`kind=start`) re-requests the stream
+  (setOutput(null), reconcile after 1.5 s — same as the stall restart), first after 5 s (drop) / 10 s
+  (start), then 10/20/40 s and once a minute while still wanted. Stops when the route ends, the
+  session stops, the screen goes off or the map is live. Our own resets clear surfaceAttached first,
+  so they never read as a drop. Never restarts AA itself.
+- Durable events: `aa_cluster_state` (Service state + reason on each change; on a drop also
+  settingOn/requested/session/navigating/secondaryApp/mainScreenOff/owner/surfaceValid),
+  `aa_cluster_drop_restart` (kind, attempt, state, dropAgeMs), `aa_cluster_drop_resumed`.
+
+Validation: build worktree C:/pr152lf/pwr: AaClusterStallPolicyTest 5, AaClusterDemandPolicyTest 4,
+AaClusterCommandReceiverTest 2, DisplayAppLauncherAndroidAutoClusterGuardTest 49 pass; assembleDebug OK
+(needs `npm ci` in scripts/carplay-native-analysis/agent by hand + `-x installCarPlayAgentDependencies`:
+Gradle Exec cannot start `npm` on Windows). Not yet on the car. On the car: after a drop, look for
+`aa_cluster_state` (which state/reason the Service sent) then `aa_cluster_drop_restart` /
+`aa_cluster_drop_resumed`. If a drop keeps recurring, the reason field says what to fix in the Service.
+Also seen, not addressed: `projector_create_failed displayId=3 INITIALIZE` on every boot, RETRY_1 works.
