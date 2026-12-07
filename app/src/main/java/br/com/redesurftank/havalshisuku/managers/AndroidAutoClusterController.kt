@@ -90,8 +90,18 @@ object AndroidAutoClusterController {
 
     // Drop recovery, main thread only. See AaClusterStallPolicy.dropRetryDelayMs.
     private var dropRetries = 0
-    private var dropSinceMs = 0L
+    private var dropSinceMs = 0L // 0 = not armed
+    private var dropKind = ""
     private val dropRecovery = Runnable { recoverDrop() }
+
+    /** The map is wanted on D3 but not LIVE: if it still isn't in [delayMs], re-request it. */
+    private fun armDropRecovery(kind: String, delayMs: Long) {
+        dropRetries = 0
+        dropKind = kind
+        dropSinceMs = SystemClock.elapsedRealtime()
+        mainHandler.removeCallbacks(dropRecovery)
+        mainHandler.postDelayed(dropRecovery, delayMs)
+    }
 
     // Stall watchdog, main thread only. See AaClusterStallPolicy.
     private var liveSinceMs = 0L
@@ -394,6 +404,9 @@ object AndroidAutoClusterController {
             deliveredGeneration = generation
             deliveredDemandEpoch = epoch
             client.setOutput(surface)
+            // Field 2026-12-06 18:20: AA owned navigation for 3 min and the map never went LIVE
+            // (normally ~2 s). A request that is not LIVE in time is retried like a drop.
+            if (wantsOutput() && dropSinceMs == 0L) armDropRecovery("start", AaClusterStallPolicy.START_TIMEOUT_MS)
         } else {
             deliveredGeneration = -1L
             client.setOutput(null)
@@ -422,21 +435,23 @@ object AndroidAutoClusterController {
     private fun onLiveChanged(live: Boolean, wasLive: Boolean) {
         mainHandler.removeCallbacks(stallWatchdog)
         if (!live) {
-            if (wasLive) {
-                // The Service left LIVE by itself. If the map is still wanted, ask for it again.
-                dropRetries = 0
-                dropSinceMs = SystemClock.elapsedRealtime()
-                mainHandler.removeCallbacks(dropRecovery)
-                mainHandler.postDelayed(dropRecovery, AaClusterStallPolicy.dropRetryDelayMs(0))
-            }
+            // The Service left LIVE by itself. If the map is still wanted, ask for it again.
+            if (wasLive) armDropRecovery("drop", AaClusterStallPolicy.dropRetryDelayMs(0))
             return
         }
         mainHandler.removeCallbacks(dropRecovery)
         if (dropSinceMs != 0L) {
-            ClusterPersistentEventLogger.log(
-                "aa_cluster_drop_resumed",
-                mapOf("gapMs" to (SystemClock.elapsedRealtime() - dropSinceMs), "retries" to dropRetries)
-            )
+            // Only a recovery that had to retry is news; a normal start resumes on its own.
+            if (dropRetries > 0 || dropKind != "start") {
+                ClusterPersistentEventLogger.log(
+                    "aa_cluster_drop_resumed",
+                    mapOf(
+                        "kind" to dropKind,
+                        "gapMs" to (SystemClock.elapsedRealtime() - dropSinceMs),
+                        "retries" to dropRetries
+                    )
+                )
+            }
             dropSinceMs = 0L
         }
         dropRetries = 0
@@ -445,9 +460,8 @@ object AndroidAutoClusterController {
     }
 
     private fun recoverDrop() {
-        if (surfaceAttached.get()) return
-        if (!streamWanted() || !wantsOutput()) {
-            // Not a drop any more: the route ended, the session stopped, the screen went off...
+        if (surfaceAttached.get() || !streamWanted() || !wantsOutput()) {
+            // Live again, or not a drop any more: the route ended, the session stopped, the screen went off...
             dropSinceMs = 0L
             dropRetries = 0
             return
@@ -455,6 +469,7 @@ object AndroidAutoClusterController {
         ClusterPersistentEventLogger.log(
             "aa_cluster_drop_restart",
             mapOf(
+                "kind" to dropKind,
                 "attempt" to (dropRetries + 1),
                 "state" to lastClientState,
                 "dropAgeMs" to (SystemClock.elapsedRealtime() - dropSinceMs)
@@ -514,10 +529,7 @@ object AndroidAutoClusterController {
         client.setOutput(null)
         mainHandler.postDelayed({ reconcileOutput("stall_restart") }, STALL_RESTART_GAP_MS)
         // If the fresh stream does not come back LIVE, keep asking as for a drop.
-        dropRetries = 0
-        dropSinceMs = now
-        mainHandler.removeCallbacks(dropRecovery)
-        mainHandler.postDelayed(dropRecovery, STALL_RESTART_GAP_MS + AaClusterStallPolicy.dropRetryDelayMs(0))
+        armDropRecovery("stall", STALL_RESTART_GAP_MS + AaClusterStallPolicy.dropRetryDelayMs(0))
     }
 
     private fun notifyHostProjectionFlag(enabled: Boolean) {

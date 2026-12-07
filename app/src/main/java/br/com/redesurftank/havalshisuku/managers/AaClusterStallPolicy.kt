@@ -28,6 +28,8 @@ object AaClusterStallPolicy {
      * moment (the Service may resume by itself), then back off up to a minute per retry.
      */
     const val DROP_FIRST_RETRY_MS = 5_000L
+    /** A request goes LIVE in ~2 s once AA guides (field 12-05..07); one not LIVE by now is retried. */
+    const val START_TIMEOUT_MS = 10_000L
     const val DROP_MAX_RETRY_MS = 60_000L
 
     /** Delay before retry number [attempt] (0-based) of a dropped stream. */
