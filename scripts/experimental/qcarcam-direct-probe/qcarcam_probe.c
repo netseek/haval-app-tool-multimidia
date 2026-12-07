@@ -78,6 +78,10 @@ typedef int (*fn_ahb_alloc)(const AHB_Desc *, void **);
 typedef void (*fn_ahb_desc)(const void *, AHB_Desc *);
 typedef const struct { int version, numFds, numInts; int data[0]; } *(*fn_ahb_handle)(const void *);
 
+int gl_init(void **ahbs, int n, int W, int H, int external);
+int gl_draw(int k, int finish);
+long gl_compare(const uint8_t *cpu, uint32_t S, const char *dump);
+
 static volatile int g_stop;
 static void on_sig(int s) { (void)s; g_stop = 1; }
 
@@ -102,16 +106,18 @@ static void usage(void) {
         "              [-w W -h H -s stride -f colorfmt_hex]  (default: from query)\n"
         "              [-c every]  BGR24->RGBA half-res convert every Nth frame (today's CPU work)\n"
         "              [-k] cached ION (CPU reads; no cache sync done)\n"
+        "              [-g ext|2d] sample each frame on the GPU via EGLImage (needs -a ahb)\n"
         "              [-q] query only  [-d file] dump first frame raw\n");
 }
 
 int main(int argc, char **argv) {
+    int gl = -1; void *ahbs[16] = {0};
     int ionflags = 0, input = 4, nbufs = 5, frames = 300, every = 0, query_only = 0;
     double seconds = 0;
     const char *alloc = "ion", *dump = NULL;
     uint32_t W = 0, H = 0, S = 0, FMT = 0;
     int o;
-    while ((o = getopt(argc, argv, "i:n:t:b:a:w:h:s:f:c:qd:k")) != -1) {
+    while ((o = getopt(argc, argv, "i:n:t:b:a:w:h:s:f:c:qd:kg:")) != -1) {
         switch (o) {
         case 'i': input = atoi(optarg); break;
         case 'n': frames = atoi(optarg); break;
@@ -125,7 +131,8 @@ int main(int argc, char **argv) {
         case 'c': every = atoi(optarg); break;
         case 'q': query_only = 1; break;
         case 'd': dump = optarg; break;
-        case 'k': ionflags = 1; break;  // ION_FLAG_CACHED
+        case 'k': ionflags = 1; break;
+        case 'g': gl = !strcmp(optarg, "ext") ? 1 : 0; break;  // ext | 2d (needs -a ahb)  // ION_FLAG_CACHED
         default: usage(); return 2;
         }
     }
@@ -196,6 +203,7 @@ int main(int argc, char **argv) {
             AHB_Desc d = { W, H, 1, 3, (1ull << 8) | 2, 0, 0, 0 };
             void *hb = NULL;
             rc = aa(&d, &hb);
+            if (k < 16) ahbs[k] = hb;
             if (rc) { printf("AHardwareBuffer_allocate rc=%d\n", rc); return 1; }
             AHB_Desc g; ad(hb, &g);
             const int *h = (const int *)ah(hb);
@@ -255,7 +263,26 @@ int main(int argc, char **argv) {
                        p[0], p[1], p[2], p[size / 2], p[size / 2 + 1], p[size / 2 + 2]);
                 if (dump) { FILE *f = fopen(dump, "wb"); if (f) { fwrite(p, 1, size, f); fclose(f); printf("  dumped %s\n", dump); } }
             }
+            if (gl >= 0) {
+                if (strcmp(alloc, "ahb")) { printf("gl needs -a ahb\n"); break; }
+                double g0 = now_s();
+                if (gl_init(ahbs, nbufs, W, H, gl)) { printf("gl: init FAILED\n"); gl = -1; }
+                else {
+                    int e = gl_draw(idx, 1);
+                    printf("gl: first draw err=0x%x (%.1f ms incl. init)\n", e, (now_s() - g0) * 1e3);
+                    if (idx < (uint32_t)nbufs && maps[idx]) gl_compare(maps[idx], S, dump ? "/data/local/tmp/qc_probe_gl.rgba" : NULL);
+                }
+                c0 = cpu_s(); w0 = now_s(); rep = w0; rep_cpu = c0;  // time the steady state only
+            }
         } else {
+            if (gl >= 0) {
+                gl_draw(idx, 1);
+                // Re-check a later frame: catches stale GPU/CPU caches across buffer reuse.
+                if ((count == 150 || count == 450) && idx < (uint32_t)nbufs && maps[idx]) {
+                    printf("gl: re-check at frame %d (buf %u): ", count, idx);
+                    gl_compare(maps[idx], S, NULL);
+                }
+            }
             double g = t - last; sumgap += g; if (g > maxgap) maxgap = g;
         }
         last = t;

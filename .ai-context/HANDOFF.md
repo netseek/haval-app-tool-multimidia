@@ -1391,3 +1391,7 @@ directly (ION or AHardwareBuffer dmabuf fds) and gets a steady 30.0 fps at ~0.7 
 `docs/handoff/QCARCAM-DIRECT-PROBE-2026-12-07.md`; code in `scripts/experimental/qcarcam-direct-probe/`.
 Open: EGLImage sampling of RGB_888 gralloc (untested), two clients on input 4 (untested),
 standalone qcarcam_test bench number untrustworthy (see report).
+Follow-up same day: EGLImage sampling of the R8G8B8 AHardwareBuffer works (EXTERNAL_OES and 2D,
+pixel-exact, 30 fps, ~2 % CPU); the AIS client loads and streams from an isolated classloader
+namespace via the `sphal` linker namespace (plain dlopen refused) → helper can be a JNI lib inside
+Impulse's root `:camera` service; SIGKILL mid-stream then reopen is clean. Recommendation in the report.
