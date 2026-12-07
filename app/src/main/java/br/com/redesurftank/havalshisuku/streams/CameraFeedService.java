@@ -1,6 +1,10 @@
 package br.com.redesurftank.havalshisuku.streams;
 
+import android.hardware.HardwareBuffer;
+import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
+
+import br.com.redesurftank.havalshisuku.cameranative.AisCamera;
 
 import java.io.BufferedReader;
 import java.io.DataOutputStream;
@@ -32,6 +36,13 @@ import java.io.RandomAccessFile;
  * different part of the same frame without restarting anything.
  *
  * <p>Nothing goes through a shell: the only argument is an int this class clamps itself.
+ *
+ * <p>Direct mode ({@link #openDirect}, preferred since 2026-12-07): no qcarcam_test, no dumps.
+ * libimpulsecam ({@link AisCamera}) opens input 4 itself through the vendor AIS client, into 5
+ * GPU buffers the app samples directly; only buffer indices cross the socket. Measured with the
+ * same code as a probe: 30 fps at under 1 % of a core, against ~22 % for the dump path at 30 fps
+ * (docs/handoff/QCARCAM-DIRECT-PROBE-2026-12-07.md). The dump path stays as the fallback. A file
+ * named {@code no-direct} in {@link #WORK_DIR} turns direct mode off.
  */
 @android.annotation.TargetApi(26)
 public class CameraFeedService extends ICameraFeedService.Stub {
@@ -57,6 +68,13 @@ public class CameraFeedService extends ICameraFeedService.Stub {
     private Thread reader;
     private volatile boolean running;
     private boolean mountedTmpfs;
+
+    /** A buffer the app has not acked for this long goes back to the host anyway. */
+    private static final int ACK_TIMEOUT_MS = 1000;
+    /** The open direct session (an AisCamera context), 0 when none. Owned by whoever zeroes it. */
+    private final java.util.concurrent.atomic.AtomicLong direct = new java.util.concurrent.atomic.AtomicLong();
+    private Thread directThread;
+    private Bundle directInfo;
 
     /** Is the camera there at all? Read by Impulse before it offers the stream. */
     static boolean supported() {
@@ -111,7 +129,79 @@ public class CameraFeedService extends ICameraFeedService.Stub {
     }
 
     @Override
+    public synchronized ParcelFileDescriptor openDirect() {
+        close();
+        reapStrays();
+        directInfo = new Bundle();
+        if (new File(WORK_DIR, "no-direct").exists()) return directFailed("disabled by " + WORK_DIR + "/no-direct");
+        if (!AisCamera.load()) return directFailed("load: " + AisCamera.loadError());
+        long ctx;
+        try {
+            ctx = AisCamera.nativeOpen();
+        } catch (Throwable t) {
+            return directFailed("open: " + t);
+        }
+        if (ctx == 0) return directFailed(AisCamera.nativeLastError());
+        ParcelFileDescriptor[] pair;
+        try {
+            pair = ParcelFileDescriptor.createSocketPair();
+        } catch (IOException e) {
+            AisCamera.nativeClose(ctx);
+            return directFailed("socketpair: " + e);
+        }
+        HardwareBuffer[] buffers = AisCamera.nativeBuffers(ctx);
+        directInfo.putParcelableArray("buffers", buffers);
+        directInfo.putInt("width", AisCamera.WIDTH);
+        directInfo.putInt("height", AisCamera.HEIGHT);
+        direct.set(ctx);
+        ParcelFileDescriptor mine = pair[0];
+        directThread = new Thread(() -> {
+            int reason = AisCamera.nativeRun(ctx, mine.getFd(), ACK_TIMEOUT_MS);
+            android.util.Log.w("ImpulseCameraRoot", "direct stream ended reason=" + reason + " "
+                    + AisCamera.nativeStats(ctx));
+            try {
+                mine.close(); // the app's reader sees EOF and reopens if still wanted
+            } catch (IOException ignored) {}
+            // Ended on its own (app gone, camera errors): close it here unless close() took it.
+            if (direct.compareAndSet(ctx, 0)) AisCamera.nativeClose(ctx);
+        }, "impulse-cam-ais");
+        directThread.start();
+        android.util.Log.w("ImpulseCameraRoot", "direct stream open");
+        // Returned as an AIDL result, so the binder closes our copy of the app's end once it is
+        // sent: the frame loop then sees the app hang up.
+        return pair[1];
+    }
+
+    @Override
+    public synchronized Bundle directBuffers() {
+        return directInfo != null ? directInfo : new Bundle();
+    }
+
+    private ParcelFileDescriptor directFailed(String why) {
+        android.util.Log.w("ImpulseCameraRoot", "direct mode unavailable: " + why);
+        directInfo.putString("error", why == null || why.isEmpty() ? "unknown" : why);
+        return null;
+    }
+
+    private void closeDirect() {
+        long ctx = direct.getAndSet(0);
+        if (ctx != 0) AisCamera.nativeStop(ctx);
+        Thread t = directThread;
+        directThread = null;
+        if (t != null) {
+            try {
+                t.join(1500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        // We took it from the loop thread: close it once the loop has returned.
+        if (ctx != 0 && (t == null || !t.isAlive())) AisCamera.nativeClose(ctx);
+    }
+
+    @Override
     public synchronized void close() {
+        closeDirect();
         running = false;
         Process p = process;
         process = null;

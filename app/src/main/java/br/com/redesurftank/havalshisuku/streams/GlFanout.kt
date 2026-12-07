@@ -1,6 +1,7 @@
 package br.com.redesurftank.havalshisuku.streams
 
 import android.graphics.SurfaceTexture
+import android.hardware.HardwareBuffer
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -13,6 +14,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import br.com.redesurftank.havalshisuku.cameranative.AisCamera
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -20,6 +22,7 @@ import java.nio.FloatBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -96,6 +99,23 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     private val pendingCamera = AtomicReference<Frame?>()
     private val cameraDrainQueued = AtomicBoolean(false)
 
+    /**
+     * Camera, direct mode (CameraSource / libimpulsecam): the root side's GPU buffers, imported
+     * once as external textures. Frames arrive as (buffer, seq); a buffer is acked (seq back to
+     * the root side, which then returns it to the host) once a newer frame has been drawn, so the
+     * shown buffer is never rewritten under us. GL thread only, except [directAck].
+     */
+    private class DirectCamera(val buffers: Array<HardwareBuffer>, val textures: IntArray, val images: LongArray)
+    private var direct: DirectCamera? = null
+    private var directShown = -1
+    private var directShownSeq = 0
+    @Volatile private var directAck: ((Int) -> Unit)? = null
+    /** Newest (buffer shl 32 | seq) not yet drawn, -1 when none. */
+    private val pendingDirect = AtomicLong(-1)
+    private val directDrainQueued = AtomicBoolean(false)
+    /** External texture of the camera's buffers: BGR bytes in an "RGB" buffer, swapped back here. */
+    private var programOesBgr = 0
+
     // Map source: the tee input.
     private var mapTex = 0
     private var mapInput: SurfaceTexture? = null
@@ -162,7 +182,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
 
     private fun hasFrame(stream: String) =
         when {
-            stream == StreamProtocol.STREAM_CAMERA -> cameraTex != 0 && cameraW > 0
+            stream == StreamProtocol.STREAM_CAMERA -> if (direct != null) directShown >= 0 else cameraTex != 0 && cameraW > 0
             cpActive -> cpFrames > 0
             else -> mapFrames > 0
         }
@@ -203,6 +223,110 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         }
         for (out in outputs.values.toList()) {
             if (out.stream == StreamProtocol.STREAM_CAMERA) draw(out, force = false)
+        }
+    }
+
+    // ── Camera, direct mode ──────────────────────────────────────────────────
+
+    /**
+     * Imports the root side's camera buffers ([AisCamera]) as external textures. [ack] gets a
+     * frame's seq once that buffer may be rewritten; it is called on the GL thread (and on the
+     * caller's thread for a frame replaced before it was drawn). [onFail] runs on the GL thread
+     * if the buffers cannot be imported: the caller then falls back to uploads.
+     */
+    fun setCameraBuffers(buffers: Array<HardwareBuffer>, width: Int, height: Int,
+                         ack: (Int) -> Unit, onFail: (String) -> Unit) {
+        directAck = ack
+        pendingDirect.set(-1)
+        handler.post {
+            releaseDirect()
+            if (!ready || !makeIdleCurrent()) {
+                onFail("GL not ready")
+                return@post
+            }
+            if (!AisCamera.load()) {
+                onFail("load: ${AisCamera.loadError()}")
+                return@post
+            }
+            val textures = IntArray(buffers.size)
+            val images = LongArray(buffers.size)
+            for (k in buffers.indices) {
+                textures[k] = newTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
+                images[k] = AisCamera.nativeGlImport(buffers[k], textures[k])
+                if (images[k] == 0L) {
+                    for (j in 0..k) if (images[j] != 0L) AisCamera.nativeGlRelease(images[j])
+                    GLES20.glDeleteTextures(k + 1, textures, 0)
+                    onFail("EGLImage import of buffer $k failed")
+                    return@post
+                }
+            }
+            direct = DirectCamera(buffers, textures, images)
+            directShown = -1
+            cameraW = width
+            cameraH = height
+            Log.w(TAG, "camera direct: ${buffers.size} buffers imported (${width}x$height)")
+        }
+    }
+
+    /** A frame is in [buffer]; called on the camera reader thread. The newest replaces one not yet drawn. */
+    fun submitCameraBuffer(buffer: Int, seq: Int) {
+        val prev = pendingDirect.getAndSet((buffer.toLong() shl 32) or (seq.toLong() and 0xffffffffL))
+        if (prev >= 0) directAck?.invoke(prev.toInt())
+        if (directDrainQueued.compareAndSet(false, true)) handler.post { drainDirect() }
+    }
+
+    /** The direct stream ended: drop the textures (the buffers go back with the root side's close). */
+    fun clearCameraBuffers() {
+        directAck = null
+        pendingDirect.set(-1)
+        handler.post { releaseDirect() }
+    }
+
+    private fun drainDirect() {
+        directDrainQueued.set(false)
+        val packed = pendingDirect.getAndSet(-1)
+        if (packed < 0) return
+        val buffer = (packed ushr 32).toInt()
+        val seq = packed.toInt()
+        val cam = direct
+        val ack = directAck
+        if (cam == null || buffer !in cam.textures.indices || !ready) {
+            ack?.invoke(seq)
+            return
+        }
+        val hadShown = directShown >= 0
+        val prevSeq = directShownSeq
+        directShown = buffer
+        directShownSeq = seq
+        for (out in outputs.values.toList()) {
+            if (out.stream == StreamProtocol.STREAM_CAMERA) draw(out, force = false)
+        }
+        // The previous buffer goes back to the host only once the GPU is done reading it.
+        if (makeIdleCurrent()) GLES20.glFinish()
+        if (hadShown && prevSeq != seq) ack?.invoke(prevSeq)
+    }
+
+    private fun releaseDirect() {
+        val cam = direct ?: return
+        direct = null
+        directShown = -1
+        // An upload stream after this one must reallocate its texture (drainCamera keys on size).
+        cameraW = 0
+        cameraH = 0
+        if (makeIdleCurrent()) {
+            for (image in cam.images) AisCamera.nativeGlRelease(image)
+            GLES20.glDeleteTextures(cam.textures.size, cam.textures, 0)
+        }
+        for (b in cam.buffers) runCatching { b.close() }
+    }
+
+    /** The camera quad from whichever source is live: direct buffers or the uploaded texture. */
+    private fun drawCameraQuad() {
+        val cam = direct
+        if (cam != null && directShown >= 0) {
+            drawQuad(programOesBgr, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cam.textures[directShown], identity)
+        } else {
+            drawQuad(if (cameraBpp == 3) program2dBgr else program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
         }
     }
 
@@ -409,7 +533,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
             val (x0, x1) = cameraRegion(out.variant)
             fillQuad(x0, 0f, x1, cameraH.toFloat(), cameraW.toFloat(), cameraH.toFloat(), ow, oh,
                 contain = false, flipV = false)
-            drawQuad(if (cameraBpp == 3) program2dBgr else program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+            drawCameraQuad()
         } else if (cpActive) {
             // The phone draws the car at the centre of its safe area; a centred crop keeps it.
             fillQuad(0f, 0f, cpW.toFloat(), cpH.toFloat(), cpW.toFloat(), cpH.toFloat(), ow, oh,
@@ -445,11 +569,11 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         val tw = cameraW.toFloat()
         GLES20.glViewport(0, 0, left, oh)
         fillQuad(bx0, 0f, bx1, h, tw, h, left, oh, contain = false, flipV = false)
-        drawQuad(if (cameraBpp == 3) program2dBgr else program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+        drawCameraQuad()
         val right = ow - left - gap
         GLES20.glViewport(left + gap, 0, right, oh)
         fillQuad(cx0, 0f, cx1, h, tw, h, right, oh, contain = false, flipV = false)
-        drawQuad(if (cameraBpp == 3) program2dBgr else program2d, GLES20.GL_TEXTURE_2D, cameraTex, identity)
+        drawCameraQuad()
         GLES20.glViewport(0, 0, ow, oh)
     }
 
@@ -600,6 +724,10 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
             "#extension GL_OES_EGL_image_external : require\n" +
                 "precision mediump float; uniform samplerExternalOES uTex; varying vec2 vUv;" +
                 "void main(){ gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }")
+        programOesBgr = buildProgram(vs,
+            "#extension GL_OES_EGL_image_external : require\n" +
+                "precision mediump float; uniform samplerExternalOES uTex; varying vec2 vUv;" +
+                "void main(){ gl_FragColor = vec4(texture2D(uTex, vUv).bgr, 1.0); }")
         Log.w(TAG, "GL ready: EGL ${version[0]}.${version[1]}")
     }
 

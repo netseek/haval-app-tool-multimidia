@@ -4,16 +4,23 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.hardware.HardwareBuffer
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import br.com.redesurftank.havalshisuku.BuildConfig
+import br.com.redesurftank.havalshisuku.cameranative.AisCamera
+import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import rikka.shizuku.Shizuku
 import java.io.BufferedInputStream
 import java.io.DataInputStream
+import java.io.FileInputStream
 import java.io.IOException
 import java.util.concurrent.ArrayBlockingQueue
 
@@ -29,6 +36,14 @@ import java.util.concurrent.ArrayBlockingQueue
  * Keeping the binding is the fix for what was measured on the car 2026-11-24: unbinding on every
  * stop and rebinding 0.1 s later handed back the dying service (DeadObjectException), and a kill
  * landing in that window orphaned a qcarcam_test that kept the camera.
+ *
+ * Two stream modes, chosen at each open, invisible to viewers:
+ *  - direct (preferred): the root side opens the camera itself into 5 GPU buffers
+ *    ([ICameraFeedService.openDirect]); only "frame in buffer k, seq s" records cross the socket,
+ *    [GlFanout] samples the buffers in place and acks each seq back when it is done with it.
+ *  - dump (fallback): qcarcam_test's frame dumps, read and piped as pixels ([readLoop]).
+ * A direct open that fails, or a direct stream that ends before its first frame, switches to the
+ * dump path for [DIRECT_RETRY_MS]; both outcomes are logged durably (cluster-diagnostics).
  */
 class CameraSource(
     private val context: Context,
@@ -41,6 +56,10 @@ class CameraSource(
     @Volatile private var service: ICameraFeedService? = null
     @Volatile private var reader: Thread? = null
     @Volatile private var stream: ParcelFileDescriptor? = null
+    /** The open direct stream (also in [stream]); null in dump mode. */
+    @Volatile private var directStream: DirectStream? = null
+    /** Uptime until which direct mode is not tried (it failed); 0 = try it. */
+    @Volatile private var directOffUntil = 0L
     private var wanted = false
     /** qcarcam keeps every Nth frame of its 30: 1 for viewers above 15 fps, else 2. */
     private var wantEvery = FULL_RATE
@@ -151,7 +170,8 @@ class CameraSource(
         opening = true
         val every = wantEvery
         ctl.post {
-            val pfd = runCatching { svc.open(every) }
+            val direct = if (SystemClock.uptimeMillis() >= directOffUntil) openDirect(svc) else null
+            val pfd = direct?.socket ?: runCatching { svc.open(every) }
                 .onFailure { Log.w(TAG, "camera open failed", it) }
                 .getOrNull()
             main.post {
@@ -161,16 +181,17 @@ class CameraSource(
                     return@post
                 }
                 if (!wanted || service !== svc) {
-                    runCatching { pfd.close() }
+                    direct?.close() ?: runCatching { pfd.close() }
                     // Unwanted by now: make sure the root side closes too.
                     ctl.post { runCatching { svc.close() } }
                     return@post
                 }
                 closeStream()
                 stream = pfd
+                directStream = direct
                 openEvery = every
-                Log.w(TAG, "camera open at " + (30 / every) + " fps")
-                val t = Thread({ readLoop(pfd) }, "impulse-cam-read")
+                Log.w(TAG, if (direct != null) "camera open, direct" else "camera open at " + (30 / every) + " fps")
+                val t = Thread({ if (direct != null) readLoopDirect(direct) else readLoop(pfd) }, "impulse-cam-read")
                 reader = t
                 t.start()
                 // The rate changed while this open was in flight: reopen at the new one.
@@ -181,9 +202,122 @@ class CameraSource(
 
     private fun closeStream() {
         val pfd = stream
+        val direct = directStream
         stream = null
+        directStream = null
         reader = null
-        runCatching { pfd?.close() } // unblocks the reader
+        if (direct != null) direct.close() // shuts the socket down: unblocks the reader
+        else runCatching { pfd?.close() } // unblocks the reader
+    }
+
+    /**
+     * The direct stream: the socket (frame records in, acks out) and the root side's buffers.
+     * Acks come from the GL thread; [close] fences them off so one can never land on a reused fd.
+     */
+    private class DirectStream(val socket: ParcelFileDescriptor, val buffers: Array<HardwareBuffer>,
+                               val width: Int, val height: Int) {
+        private var open = true
+        private val ackBytes = ByteArray(4)
+
+        fun ack(seq: Int) {
+            synchronized(this) {
+                if (!open) return
+                ackBytes[0] = (seq ushr 24).toByte()
+                ackBytes[1] = (seq ushr 16).toByte()
+                ackBytes[2] = (seq ushr 8).toByte()
+                ackBytes[3] = seq.toByte()
+                try {
+                    Os.write(socket.fileDescriptor, ackBytes, 0, 4)
+                } catch (e: Exception) {
+                    // The root side is gone; the reader sees it too.
+                }
+            }
+        }
+
+        fun close() {
+            synchronized(this) {
+                if (!open) return
+                open = false
+                runCatching { Os.shutdown(socket.fileDescriptor, OsConstants.SHUT_RDWR) }
+                runCatching { socket.close() }
+            }
+        }
+    }
+
+    /** On [ctl]. Null (and direct mode off for a while) when the root side cannot stream directly. */
+    private fun openDirect(svc: ICameraFeedService): DirectStream? {
+        val pfd = try {
+            svc.openDirect()
+        } catch (t: Throwable) {
+            directOff("openDirect: $t")
+            return null
+        }
+        val info = runCatching { svc.directBuffers() }.getOrNull()
+        info?.classLoader = HardwareBuffer::class.java.classLoader
+        if (pfd == null) {
+            // Also an older root service that does not know openDirect (an unknown call returns null).
+            directOff(info?.getString("error") ?: "no stream")
+            return null
+        }
+        val buffers = runCatching { info?.getParcelableArray("buffers")?.map { it as HardwareBuffer } }.getOrNull()
+        if (info == null || buffers.isNullOrEmpty()) {
+            runCatching { pfd.close() }
+            directOff("no buffers")
+            return null
+        }
+        return DirectStream(pfd, buffers.toTypedArray(), info.getInt("width"), info.getInt("height"))
+    }
+
+    private fun directOff(why: String) {
+        directOffUntil = SystemClock.uptimeMillis() + DIRECT_RETRY_MS
+        Log.w(TAG, "camera direct mode off: $why")
+        ClusterPersistentEventLogger.log("camera_stream", mapOf("mode" to "dump", "reason" to why.take(200)))
+    }
+
+    private fun readLoopDirect(d: DirectStream) {
+        var announced = false
+        fanout.setCameraBuffers(d.buffers, d.width, d.height, d::ack) { why ->
+            directOff("gl: $why")
+            // Reopen in dump mode: closing makes the reader below end, and it reopens.
+            main.post { if (directStream === d) closeStreamAndRetry() }
+        }
+        try {
+            // Not closed here: the fd belongs to d.socket (d.close()).
+            val input = DataInputStream(BufferedInputStream(FileInputStream(d.socket.fileDescriptor), 4096))
+            while (reader === Thread.currentThread()) {
+                if (input.readInt() != AisCamera.MAGIC_BUFFER) throw IOException("bad frame record")
+                val buffer = input.readInt()
+                val seq = input.readInt()
+                fanout.submitCameraBuffer(buffer, seq)
+                if (!announced) {
+                    announced = true
+                    Log.w(TAG, "camera live, direct ${d.width}x${d.height}")
+                    ClusterPersistentEventLogger.log("camera_stream", mapOf("mode" to "direct", "event" to "live"))
+                    main.post { onState(StreamProtocol.STATE_LIVE) }
+                }
+            }
+        } catch (e: IOException) {
+            if (reader === Thread.currentThread()) Log.w(TAG, "camera direct stream ended: ${e.message}")
+        }
+        fanout.clearCameraBuffers()
+        d.close()
+        if (reader === Thread.currentThread()) {
+            if (!announced) directOff("ended before the first frame")
+            main.post {
+                reader = null
+                stream = null
+                directStream = null
+                onState(StreamProtocol.STATE_AVAILABLE)
+                if (wanted) main.postDelayed({ if (wanted && reader == null) start() }, RETRY_MS)
+            }
+        }
+    }
+
+    /** Main thread: drop the current stream and open again (the next open picks the mode). */
+    private fun closeStreamAndRetry() {
+        closeStream()
+        onState(StreamProtocol.STATE_AVAILABLE)
+        if (wanted) main.postDelayed({ if (wanted && reader == null) start() }, RETRY_MS)
     }
 
     private fun readLoop(pfd: ParcelFileDescriptor) {
@@ -264,5 +398,7 @@ class CameraSource(
         private const val STOP_GRACE_MS = 5000L
         private const val UNBIND_IDLE_MS = 60_000L
         private const val RETRY_MS = 3000L
+        /** After a direct-mode failure, the dump path is used for this long before direct is tried again. */
+        private const val DIRECT_RETRY_MS = 10 * 60_000L
     }
 }

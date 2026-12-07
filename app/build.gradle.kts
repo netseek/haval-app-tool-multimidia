@@ -180,6 +180,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.shizuku)
     implementation(libs.shizuku.provider)
+    implementation(project(":camera-native"))
     implementation(libs.hiddenapibypass)
     implementation(libs.commons.net)
     implementation(libs.lifecycle.runtime.ktx)
