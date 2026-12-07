@@ -131,7 +131,44 @@ Still open (A confirmar):
 - **API stability** across firmware. The layouts come from this firmware (libais_client 2024-07-01); hence the fingerprint check and the fallback.
 - `android_get_exported_namespace` is a platform symbol, not NDK API. It works on this Android 9 build. Resolve it with `dlsym` and fall back if it's missing.
 
+## Implementation (same day): the direct path inside Impulse
+
+Implemented as recommended above, with one change: per-frame records travel over a socketpair
+returned by `openDirect()`, not over a oneway AIDL callback.
+
+- **`camera-native/`** (new Gradle library module): `libimpulsecam.so` (`ais_camera.c`) and `AisCamera.java`.
+  - Root half: loads `libais_client` (a plain `dlopen` is tried first; it fails in a classloader namespace,
+    so `sphal` is used); checks the fingerprint; allocates 5 R8G8B8 AHardwareBuffers; opens input 4; runs the frame loop.
+  - App half: imports a `HardwareBuffer` as an EGLImage on `GL_TEXTURE_EXTERNAL_OES`.
+- **AIDL** `ICameraFeedService`: `openDirect()` (= 3) returns the socket; `directBuffers()` (= 4) returns a Bundle
+  with `buffers` (HardwareBuffer[]), `width`, `height`, or `error`. Old methods are unchanged.
+- **Wire format**: root → app 12-byte big-endian records `{0x48364342 "H6CB", index, seq}`. App → root 4-byte
+  big-endian `seq` acks, sent once the next frame has been drawn (`glFinish`). The root keeps at most 2 frames
+  outstanding, drops when the app lags, and reclaims a buffer after 1 s without an ack.
+- **`CameraSource`** tries direct first. If it fails (service, load, fingerprint, GL import, or no frame), the
+  reason is logged durably (`camera_stream` event, `mode=dump`). The old `open(every)` path is then used,
+  and direct is skipped for 10 min. A first frame logs `mode=direct`.
+- **`GlFanout`** samples the external texture with a `.bgr` shader; outputs and recorder are untouched.
+- **Kill switch**: `touch /data/local/tmp/impulse-cam/no-direct` makes the root service refuse direct mode.
+
+**Validated on the car without installing Impulse.** A harness
+(`scripts/experimental/qcarcam-direct-probe/harness/`) runs as root from `app_process`. It uses an isolated
+classloader namespace over the built debug APK, the same linker rules as the Shizuku service. It exercises
+the real `CameraFeedService.openDirect()` and a Parcel round trip of the buffer Bundle. It also runs the real
+`GlFanout` drawing into an 880x360 ImageReader.
+
+- First run: 15.0 fps. The loop read acks only *after* the drop decision, so every other frame was dropped.
+  Fixed by draining acks before deciding.
+- After the fix: **303 records in 10 s (30.2/s), 2 dropped, 302 acked, 0 reclaimed**. The image is correct
+  (colours, orientation, AVM overlay). The whole harness process used 7.1% of a core, including Java-side
+  ImageReader pixel reads that the app does not do.
+
+Not yet validated: the installed app on the car (the binder hand-off between two processes, the Shizuku
+service lifecycle, reverse/AVM switching, and the recorder). That needs an install, which the CarPlay
+session owns.
+
 ## Commands and state left on the car
 
 - `/data/local/tmp/qcarcam_probe` (binary), `/data/local/tmp/qcb/` (bench script, logs) and `/data/local/tmp/nstest/` (namespace test) are left in place. Raw frame dumps were deleted. The probe's tmpfs mount was unmounted by `bench.sh`.
 - Impulse was not reinstalled or touched; its camera service ran normally throughout.
+- Harness files are in `/data/local/tmp/camh/` (harness.dex, the debug APK copy (not installed), out.rgba).

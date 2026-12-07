@@ -259,3 +259,11 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Added `scripts/experimental/qcarcam-direct-probe/` (probe C source, bench script, README) and `docs/handoff/QCARCAM-DIRECT-PROBE-2026-12-07.md`.
 - Validated on the car (root telnet): ION and AHardwareBuffer buffers, 30.0 fps, 3 interleaved bench rounds; frames verified as images. No Gradle build (no app code touched).
 - Follow-up: added `gl_sample.c` (EGLImage test) and `nstest/` (namespace test); both run on the car, results in the report. Still no app code changed.
+
+## 2026-12-07 — In-Impulse direct camera path
+
+- Added `camera-native/` module (JNI `libimpulsecam.so` + `AisCamera`); AIDL `openDirect()`/`directBuffers()`.
+- `CameraFeedService` serves direct mode; `CameraSource` prefers it with durable-logged fallback; `GlFanout` samples EGLImage buffers.
+- Fixed ack-ordering bug found on the car (15 → 30 fps).
+- Validation: `:app:assembleDebug` OK (CarPlay npm tasks skipped); `:app:testDebugUnitTest` 1172 run, 11 failed, all unrelated (Windows `/bin/sh`, steering pinned hash); on-car harness 30.2 fps, correct image. Installed-app test not done.
+

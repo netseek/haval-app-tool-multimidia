@@ -1395,3 +1395,17 @@ Follow-up same day: EGLImage sampling of the R8G8B8 AHardwareBuffer works (EXTER
 pixel-exact, 30 fps, ~2 % CPU); the AIS client loads and streams from an isolated classloader
 namespace via the `sphal` linker namespace (plain dlopen refused) → helper can be a JNI lib inside
 Impulse's root `:camera` service; SIGKILL mid-stream then reopen is clean. Recommendation in the report.
+
+## In-Impulse direct camera path — 2026-12-07
+
+Implemented the qcarcam direct client inside Impulse (new module `camera-native/`, AIDL `openDirect`/`directBuffers`,
+`CameraFeedService`, `CameraSource`, `GlFanout`). Direct path first, silent fallback to qcarcam_test.
+Harness on the car (no install): 30.2 fps, 2/303 drops, correct image. **Not yet tested as an installed app.**
+Risks: two-process HardwareBuffer hand-off and service lifecycle untested; firmware-specific ABI (fingerprint
++ fallback guard it). Kill switch: `/data/local/tmp/impulse-cam/no-direct`. Build needed
+`-x installCarPlayAgentDependencies -x generateCarPlayBridgeAssetsDebug` (npm not runnable from Gradle here).
+Unit tests: 1172 run, 11 fail, all pre-existing/environmental (`/bin/sh` on Windows; steering pinned hash).
+Details: `docs/handoff/QCARCAM-DIRECT-PROBE-2026-12-07.md` § Implementation.
+Next: install on the car (coordinate with the CarPlay session), check `camera_stream mode=direct` in
+cluster-diagnostics, reverse/AVM/recorder, CPU vs. the old chain.
+
