@@ -1382,3 +1382,12 @@ Gradle Exec cannot start `npm` on Windows). Not yet on the car. On the car: afte
 `aa_cluster_state` (which state/reason the Service sent) then `aa_cluster_drop_restart` /
 `aa_cluster_drop_resumed`. If a drop keeps recurring, the reason field says what to fix in the Service.
 Also seen, not addressed: `projector_create_failed displayId=3 INITIALIZE` on every boot, RETRY_1 works.
+
+## qcarcam direct-client probe — 2026-12-07
+
+Probe only, app untouched. A root NDK program opens qcarcam input 4 via `libais_client.so`
+directly (ION or AHardwareBuffer dmabuf fds) and gets a steady 30.0 fps at ~0.7 % of a core, vs
+~22 % for today's qcarcam_test+dump+convert chain at cap 30. Report and integration plan:
+`docs/handoff/QCARCAM-DIRECT-PROBE-2026-12-07.md`; code in `scripts/experimental/qcarcam-direct-probe/`.
+Open: EGLImage sampling of RGB_888 gralloc (untested), two clients on input 4 (untested),
+standalone qcarcam_test bench number untrustworthy (see report).
