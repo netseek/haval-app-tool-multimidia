@@ -48,14 +48,50 @@ object AndroidAutoClusterController {
                 AaClusterVideoHost.peekSurface()?.isValid == true
             // ...and D3 is what wants them. Unchanged meaning for everything D3-side.
             val live = streaming && wantsOutput()
-            surfaceAttached.set(live)
+            // Our own resets clear surfaceAttached first, so only the Service leaving LIVE reads as a drop.
+            val wasLive = surfaceAttached.getAndSet(live)
             AaClusterVideoHost.setLive(live)
             notifyHostProjectionFlag(live)
             ImpulseStreams.onMapStreaming(streaming, mapAvailable())
-            mainHandler.post { onLiveChanged(live) }
+            val previousState = lastClientState
+            lastClientState = state
+            if (state != previousState || live != wasLive) logClientState(state, reason, streaming, live, wasLive)
+            mainHandler.post { onLiveChanged(live, wasLive) }
             Log.w(TAG, "CLUSTER state=$state live=$live streaming=$streaming reason=$reason")
         }
     }
+
+    @Volatile private var lastClientState = -1
+
+    /**
+     * Durable: which state the Service reported and why, and - when the map leaves D3 - every demand
+     * input, so a map that stopped mid-route can be explained after the trip (logcat holds ~2 min).
+     * Only on changes: a handful per route.
+     */
+    private fun logClientState(state: Int, reason: String, streaming: Boolean, live: Boolean, wasLive: Boolean) {
+        val values = mutableMapOf<String, Any?>(
+            "state" to state,
+            "reason" to reason,
+            "streaming" to streaming,
+            "live" to live
+        )
+        if (wasLive && !live) {
+            values["settingOn"] = runCatching { navigationShownOnTheme() }.getOrNull()
+            values["requested"] = clusterRequested.get()
+            values["session"] = isSessionActive()
+            values["navigating"] = navigationActive.get()
+            values["secondaryApp"] = secondaryAppActive.get()
+            values["mainScreenOff"] = MainScreenGate.isOff()
+            values["owner"] = NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
+            values["surfaceValid"] = AaClusterVideoHost.peekSurface()?.isValid
+        }
+        ClusterPersistentEventLogger.log("aa_cluster_state", values)
+    }
+
+    // Drop recovery, main thread only. See AaClusterStallPolicy.dropRetryDelayMs.
+    private var dropRetries = 0
+    private var dropSinceMs = 0L
+    private val dropRecovery = Runnable { recoverDrop() }
 
     // Stall watchdog, main thread only. See AaClusterStallPolicy.
     private var liveSinceMs = 0L
@@ -383,11 +419,58 @@ object AndroidAutoClusterController {
         }
     }
 
-    private fun onLiveChanged(live: Boolean) {
+    private fun onLiveChanged(live: Boolean, wasLive: Boolean) {
         mainHandler.removeCallbacks(stallWatchdog)
-        if (!live) return
+        if (!live) {
+            if (wasLive) {
+                // The Service left LIVE by itself. If the map is still wanted, ask for it again.
+                dropRetries = 0
+                dropSinceMs = SystemClock.elapsedRealtime()
+                mainHandler.removeCallbacks(dropRecovery)
+                mainHandler.postDelayed(dropRecovery, AaClusterStallPolicy.dropRetryDelayMs(0))
+            }
+            return
+        }
+        mainHandler.removeCallbacks(dropRecovery)
+        if (dropSinceMs != 0L) {
+            ClusterPersistentEventLogger.log(
+                "aa_cluster_drop_resumed",
+                mapOf("gapMs" to (SystemClock.elapsedRealtime() - dropSinceMs), "retries" to dropRetries)
+            )
+            dropSinceMs = 0L
+        }
+        dropRetries = 0
         liveSinceMs = SystemClock.elapsedRealtime()
         mainHandler.postDelayed(stallWatchdog, STALL_CHECK_MS)
+    }
+
+    private fun recoverDrop() {
+        if (surfaceAttached.get()) return
+        if (!streamWanted() || !wantsOutput()) {
+            // Not a drop any more: the route ended, the session stopped, the screen went off...
+            dropSinceMs = 0L
+            dropRetries = 0
+            return
+        }
+        ClusterPersistentEventLogger.log(
+            "aa_cluster_drop_restart",
+            mapOf(
+                "attempt" to (dropRetries + 1),
+                "state" to lastClientState,
+                "dropAgeMs" to (SystemClock.elapsedRealtime() - dropSinceMs)
+            )
+        )
+        Log.w(TAG, "CLUSTER dropped while wanted (state=$lastClientState); re-requesting the stream")
+        // Same as a stall restart: release the decoder, then ask again for a fresh stream.
+        deliveredGeneration = -1L
+        surfaceAttached.set(false)
+        client.setOutput(null)
+        mainHandler.postDelayed({ reconcileOutput("drop_restart") }, STALL_RESTART_GAP_MS)
+        dropRetries++
+        mainHandler.postDelayed(
+            dropRecovery,
+            STALL_RESTART_GAP_MS + AaClusterStallPolicy.dropRetryDelayMs(dropRetries)
+        )
     }
 
     private fun checkStall() {
@@ -430,6 +513,11 @@ object AndroidAutoClusterController {
         surfaceAttached.set(false)
         client.setOutput(null)
         mainHandler.postDelayed({ reconcileOutput("stall_restart") }, STALL_RESTART_GAP_MS)
+        // If the fresh stream does not come back LIVE, keep asking as for a drop.
+        dropRetries = 0
+        dropSinceMs = now
+        mainHandler.removeCallbacks(dropRecovery)
+        mainHandler.postDelayed(dropRecovery, STALL_RESTART_GAP_MS + AaClusterStallPolicy.dropRetryDelayMs(0))
     }
 
     private fun notifyHostProjectionFlag(enabled: Boolean) {
