@@ -1411,3 +1411,8 @@ cluster-diagnostics, reverse/AVM/recorder, CPU vs. the old chain.
 2026-12-08: installed (CarPlay session, 07:03) and confirmed live (`camera_stream mode=direct`). A/B with the kill switch,
 same view: all camera-related CPU 44.0% → 14.1% of a core. Resolution is fixed by the host: input 4 offers only 1760x720@30.
 
+
+## 2026-12-08 — Refuel INFO closes 500 ms later
+
+Owner request: `AFTER_UNLOCK_MS` 4000 → 4500 and the no-reading fallback 5000 → 5500. BACK still
+closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.

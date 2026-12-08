@@ -25,14 +25,14 @@ internal object RefuelReadyAlert {
     /** Unlock percentage, 0..100 (measured 2026-12-04; name unknown, hex id only). */
     const val UNLOCK_PERCENT_PROPERTY_ID = 0x214053fc
 
-    /** INFO kept up after 100 %: the popup closes ~4 s later (owner's 5 s total, 100 % at ~1 s). */
-    const val AFTER_UNLOCK_MS = 4000L
+    /** INFO kept up after 100 %: ~4 s for the popup to close, plus 500 ms the owner asked for. */
+    const val AFTER_UNLOCK_MS = 4500L
 
     /** Never hold the INFO longer than this, whatever the percentage does. */
     const val MAX_MS = 30_000L
 
-    /** When the percentage cannot be read at all, fall back to the owner's observed 5 s. */
-    const val NO_READING_MS = 5000L
+    /** When the percentage cannot be read at all, fall back to the observed 5 s plus the same 500 ms. */
+    const val NO_READING_MS = 5500L
 
     /** How often the percentage is read while the INFO is up. */
     const val POLL_MS = 250L

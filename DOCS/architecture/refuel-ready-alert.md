@@ -44,9 +44,9 @@ Nothing marks the popup closing: no VHAL event and no cluster card event.
 - Trigger → `startRefuelInfo()`: `refuelInfoActive = true`, `recomputeWarningState`, then a
   short coroutine (`refuelInfoJob`, Dispatchers.IO) reads `0x214053fc` every 250 ms through
   `VehiclePropertyReader` (a Shizuku binder call, no process fork) **only while the INFO is up**.
-- End (`RefuelReadyAlert.decide`): 4 s after the % first reads 100 (`AFTER_UNLOCK_MS`; owner's
-  ~5 s total, 100 % at ~1 s), so a slow release keeps the INFO up longer. If the % is never read,
-  5 s (`NO_READING_MS`). Never more than 30 s (`MAX_MS`). The end uses `immediate = true`: the car's
+- End (`RefuelReadyAlert.decide`): 4.5 s after the % first reads 100 (`AFTER_UNLOCK_MS`; owner's
+  ~5 s total with 100 % at ~1 s, plus 500 ms asked 2026-12-08), so a slow release keeps the INFO up longer. If the % is never read,
+  5.5 s (`NO_READING_MS`). Never more than 30 s (`MAX_MS`). The end uses `immediate = true`: the car's
   popup is already gone, so the 2 s warning-clear hold-off is not added.
 - The % is **not** shown on the label (the car's own popup already shows it).
 - `recomputeWarningState`: active = CAN warnings **or** the refuel info. So the native card
@@ -83,7 +83,7 @@ keep the red WARN, so nothing breaks.
 ## To confirm on the car
 
 - The car's popup appears through the pass-through, with the white INFO label, within ~1 s.
-- The INFO ends about when the car's popup closes (4 s after 100 %); BACK closes it.
+- The INFO ends about when the car's popup closes (4.5 s after 100 %); BACK closes it.
 - Minimalist 1.0.16 must be published to the catalogue branch before the car can download it.
 
 ## Future: our own notifications (owner, 2026-12-05)

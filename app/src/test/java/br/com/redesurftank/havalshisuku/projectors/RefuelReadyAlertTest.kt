@@ -66,23 +66,23 @@ class RefuelReadyAlertTest {
 
     @Test
     fun endsFourSecondsAfterTheDoorUnlocks() {
-        // 100 % at ~1 s (measured): the INFO holds until 4 s after that.
+        // 100 % at ~1 s (measured): the INFO holds until 4.5 s after that.
         assertFalse(RefuelReadyAlert.decide(elapsedMs = 1000, unlockedForMs = 0, anyReading = true))
-        assertFalse(RefuelReadyAlert.decide(elapsedMs = 4900, unlockedForMs = 3900, anyReading = true))
-        assertTrue(RefuelReadyAlert.decide(elapsedMs = 5000, unlockedForMs = 4000, anyReading = true))
+        assertFalse(RefuelReadyAlert.decide(elapsedMs = 5400, unlockedForMs = 4400, anyReading = true))
+        assertTrue(RefuelReadyAlert.decide(elapsedMs = 5500, unlockedForMs = 4500, anyReading = true))
     }
 
     @Test
     fun followsASlowRelease() {
         // Still releasing after 10 s: keep the INFO up.
         assertFalse(RefuelReadyAlert.decide(elapsedMs = 10_000, unlockedForMs = null, anyReading = true))
-        assertTrue(RefuelReadyAlert.decide(elapsedMs = 14_000, unlockedForMs = 4000, anyReading = true))
+        assertTrue(RefuelReadyAlert.decide(elapsedMs = 14_500, unlockedForMs = 4500, anyReading = true))
     }
 
     @Test
     fun fallsBackWhenThePercentageCannotBeRead() {
-        assertFalse(RefuelReadyAlert.decide(elapsedMs = 4999, unlockedForMs = null, anyReading = false))
-        assertTrue(RefuelReadyAlert.decide(elapsedMs = 5000, unlockedForMs = null, anyReading = false))
+        assertFalse(RefuelReadyAlert.decide(elapsedMs = 5499, unlockedForMs = null, anyReading = false))
+        assertTrue(RefuelReadyAlert.decide(elapsedMs = 5500, unlockedForMs = null, anyReading = false))
     }
 
     @Test

@@ -268,3 +268,8 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Validation: `:app:assembleDebug` OK (CarPlay npm tasks skipped); `:app:testDebugUnitTest` 1172 run, 11 failed, all unrelated (Windows `/bin/sh`, steering pinned hash); on-car harness 30.2 fps, correct image. Installed-app test not done.
 - 2026-12-08 on-car validation of the installed app: direct mode live; A/B 44.0% → 14.1% total CPU; fixed a durable-log key collision (cbd4445a, not yet installed).
 
+
+## 2026-12-08 — Refuel INFO closes 500 ms later
+
+Owner request: `AFTER_UNLOCK_MS` 4000 → 4500 and the no-reading fallback 5000 → 5500. BACK still
+closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
