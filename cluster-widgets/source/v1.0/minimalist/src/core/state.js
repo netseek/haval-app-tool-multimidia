@@ -151,6 +151,14 @@ var stateManager = new StateManager({
     tripAnalysisScore: null,
     menuFocusArea: 'main',
     focusedAjustesItem: 'ajuste_driving',
+
+    // "Câmera" menu (components/camera). clusterCameraState is pushed by the host.
+    cameraSource: 'avm360',
+    cameraPosition: 'direita',
+    cameraOverMap: 'nao',
+    cameraAlways: 'nao',
+    cameraConfigFocus: 'camera_source',
+    clusterCameraState: 'off',
 });
 
 var getState = function (key) { return stateManager.get(key); };

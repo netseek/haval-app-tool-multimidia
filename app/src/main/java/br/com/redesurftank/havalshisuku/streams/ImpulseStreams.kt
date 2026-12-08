@@ -46,6 +46,22 @@ object ImpulseStreams {
         CameraSource(App.getContext(), fanout) { state -> setState(StreamProtocol.STREAM_CAMERA, state) }
     }
 
+    // ── Camera demand ────────────────────────────────────────────────────────
+
+    /** Who is watching the camera (the hub's clients, the cluster). Main thread only. */
+    private val cameraUsers = HashSet<String>()
+
+    /** Start (or keep) the camera for [user]. Also the retry after it was unavailable. */
+    fun useCamera(user: String) {
+        cameraUsers.add(user)
+        camera.start()
+    }
+
+    /** [user] is done; the camera stops only when nobody else is watching. */
+    fun releaseCamera(user: String) {
+        if (cameraUsers.remove(user) && cameraUsers.isEmpty()) camera.stopSoon()
+    }
+
     // ── States ───────────────────────────────────────────────────────────────
 
     fun state(stream: String): Int = states[stream] ?: StreamProtocol.STATE_UNAVAILABLE

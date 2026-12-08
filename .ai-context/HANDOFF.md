@@ -1411,8 +1411,60 @@ cluster-diagnostics, reverse/AVM/recorder, CPU vs. the old chain.
 2026-12-08: installed (CarPlay session, 07:03) and confirmed live (`camera_stream mode=direct`). A/B with the kill switch,
 same view: all camera-related CPU 44.0% → 14.1% of a core. Resolution is fixed by the host: input 4 offers only 1760x720@30.
 
+## Câmera menu in Minimalist — 2026-12-08
+
+Uncommitted in the main checkout on `feature/new-screen-enhancements-v10`.
+
+Files: `bridge/{IBridgeContext,ThemeBridgeImpl,CompatTranslationLayer}.kt` (+ its test),
+`projectors/{ClusterCameraHost,InstrumentProjector2}.kt`,
+`streams/{GlFanout,ImpulseStreams,ImpulseHubService}.kt`,
+`cluster-widgets/source/v1.0/minimalist/` (`components/camera/`, `mainMenu.js`, `main.js`,
+`state.js`, `night.style.css`, `theme.xml`), `Themes/v1.0/minimalist/{app.html,theme.xml}`,
+`cluster-widgets/{package.json,dev/check-minimalist-camera.mjs}`, THEME_GUIDE and architecture docs.
+
+Risks, all to confirm on the car:
+- Surface order on D3 (camera above the AA/CarPlay map, under the WebView).
+- Stopping and re-requesting the phone map when "Sobrepor mapa" changes (1.2 s debounce).
+- CPU with the camera on the cluster and a map or app running.
+- "Principal" is whatever view the car's AVM has selected (rear by default).
+- A regular app sent to the cluster would have the camera drawn over it.
+
+Next steps: install the debug APK and Minimalist 1.0.17 (renumbered 1.0.10 at commit) on the car (a stale
+`/data/local/tmp/app.html` overrides the theme in debug builds); publish the theme OTA only
+after that check.
+
+### Follow-up, same day
+
+Centro = full XML app area; Ambas added (`ClusterCameraHost` accepts `full`). Note that Minimalist
+overrides the XML area for apps at runtime (`updateAppDimensions`, e.g. x=400 y=0 1120×720 with the
+default mask); the camera follows the XML, as asked. To check on the car: 360° centred is enlarged
+2.7× and shows only the middle 30% of its height; graph labels over a pinned camera may be faint.
+
+### Centred camera area, final
+
+The centred camera follows the map, not the XML rect (this supersedes the note above): theme bar
+insets, and x=1498 on card 0. Not mirrored: the manual `aaClusterMapCustomBounds` preference, which
+no screen in the app writes. With a bar set to "Só com/sem Projeção" the camera follows the bars as
+drawn, since the camera does not count as a projection.
 
 ## 2026-12-08 — Refuel INFO closes 500 ms later
 
 Owner request: `AFTER_UNLOCK_MS` 4000 → 4500 and the no-reading fallback 5000 → 5500. BACK still
 closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
+
+### Installed on the car — 2026-12-08 08:16
+
+Debug APK from v10 `4c2976f6` + the uncommitted camera changes; Minimalist 1.0.17 copied into
+`files/themes/minimalist` (previous `app.html` / `theme.xml` kept as `*.bak-pre-camera`; the car had
+1.0.15). AOT-compiled. Impulse process restarted once so the theme reloaded.
+
+Seen on the car: Câmera item present, 360° on the right live in under a second, Principal centred
+at 1920×720 with the side options, no crash or camera error logged, steering keys working. One CPU
+sample with the camera on: Impulse 89% of one core (no baseline). The owner was testing live; map
+interplay, warnings, the car's card and Ambas are not yet confirmed.
+
+### Version at commit
+
+The owner asked for the preview branch version + 0.0.1: `bobaoapae/preview` ships Minimalist 1.0.9,
+so this is 1.0.10 (it replaces the local 1.0.16/1.0.17 numbering). The car's copy still says 1.0.17
+and will not be offered 1.0.10 as an update; copy the files over when installing.

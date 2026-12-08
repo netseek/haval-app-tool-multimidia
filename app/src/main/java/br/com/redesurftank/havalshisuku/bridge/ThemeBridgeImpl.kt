@@ -542,6 +542,20 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
     }
 
     /**
+     * Theme → native: show or hide the car camera on display 3 (additive, bridge 1.0.4).
+     * [view] is `birdseye` (the 360 top view), `camera` (the view the car's AVM has selected) or
+     * `full` (both side by side).
+     * The rect is in the 1920x720 cluster; the picture sits under the theme, which must leave it
+     * transparent. The host answers with `control('clusterCameraState', off|starting|live|unavailable)`
+     * and hides the camera on its own during warnings, with the main screen off and on page reload.
+     */
+    @JavascriptInterface
+    fun setClusterCamera(visible: Boolean, view: String, x: Int, y: Int, width: Int, height: Int) {
+        Log.w(TAG, "setClusterCamera visible=$visible view=$view rect=($x,$y ${width}x$height)")
+        context.setClusterCamera(visible, view, x, y, width, height)
+    }
+
+    /**
      * Theme → native: show or hide the CarPlay map on display 3 (additive, v1). Same contract as
      * [setAaClusterMapEnabled]: ask on `app.carplay.session` = active; it does not persist across
      * disconnects. The map shows only while CarPlay is guiding and owns navigation.

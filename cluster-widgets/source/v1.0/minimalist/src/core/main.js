@@ -10,6 +10,8 @@ import { createMask } from './components/display/mask.js';
 import { createGraphScreen, graphList } from './components/graphs/graphs.js';
 import { createAjustesMenu } from './components/ajustesMenu.js';
 import { createInfoScreen } from './components/info/infoScreen.js';
+import { createCameraScreen } from './components/camera/cameraScreen.js';
+import { CAMERA_MENU_ID } from './components/camera/cameraLogic.js';
 import { div } from '../../../shared/utils/createElement.js';
 import { logger } from '../../../shared/utils/logger.js';
 import { initializeConstants } from '../utils/constants.js';
@@ -98,6 +100,8 @@ let maskComponent = null;
 let menuWrapper = null;
 let dashboardCleanup = null;
 const screenCache = {};
+// Not in screenCache: a camera pinned to the centre stays whatever the menu shows.
+let cameraScreen = null;
 
 function isProjectionMapDisplayActive() {
     return get('projectionMirrorInDash') === true ||
@@ -384,6 +388,17 @@ function initializeLayout() {
         console.error('[Error] Failed to initialize dashboard info: ', e);
     }
 
+    // After the cached screens, so its texts sit above them.
+    try {
+        if (menuItems.some((item) => item.id === CAMERA_MENU_ID)) {
+            cameraScreen = createCameraScreen(getBarInsets);
+            maskComponent?.background.appendChild(cameraScreen.backdrop);
+            appContainer.querySelector('.dashboard-info-container')?.appendChild(cameraScreen.element);
+        }
+    } catch (e) {
+        console.error('[Error] Failed to create camera screen:', e);
+    }
+
     // Side no-app discs removed — mask-panel L/R gradients cover that role
     logger.leave('initializeLayout');
 }
@@ -583,9 +598,8 @@ function render() {
     logger.leave('render');
 }
 
-function updateAppDimensions() {
-    const effectiveMaskMode = getEffectiveMaskMode();
-
+// The strips the theme's bars take from apps, the map and the camera.
+function getBarInsets() {
     // Vertical insets must match the real mask geometry in night.style.css:
     // .mask-top-bar is 95px and .mask-bottom-bar is 60px. The old flat 62/62
     // left the app 33px under the top bar and 2px past the bottom one.
@@ -594,8 +608,15 @@ function updateAppDimensions() {
 
     // A hidden bar hands its strip back to the app, notch or not — the notch is drawn
     // over the app rather than reserving space, so hiding a bar actually buys room.
-    const topInset = isTopBarVisible() ? TOP_MASK : 0;
-    const bottomInset = isBottomBarVisible() ? BOTTOM_MASK : 0;
+    return {
+        top: isTopBarVisible() ? TOP_MASK : 0,
+        bottom: isBottomBarVisible() ? BOTTOM_MASK : 0
+    };
+}
+
+function updateAppDimensions() {
+    const effectiveMaskMode = getEffectiveMaskMode();
+    const { top: topInset, bottom: bottomInset } = getBarInsets();
 
     let x = 0;
     let y = topInset;
@@ -931,6 +952,10 @@ function handleMainMenuKey(keyName) {
             setState('focusedMenuItem', menuIds[(idx + 1) % menuIds.length]);
         } else if (keyName === 'ENTER') {
             if (focused === 'option_info') return; // Informações is view-only
+            if (focused === CAMERA_MENU_ID) {
+                cameraScreen?.openConfig();
+                return;
+            }
             setState('menuFocusArea', 'sub');
             if (focused === 'option_ajustes') {
                 setState('focusedAjustesItem', 'ajuste_driving');
@@ -968,6 +993,8 @@ function handleMainMenuKey(keyName) {
                 toggleHevReserveIfInHev();
             }
         }
+    } else if (focused === CAMERA_MENU_ID) {
+        cameraScreen?.handleConfigKey(keyName);
     } else if (focused === 'option_7') {
         // Gráficos: cycle the visible graph (pure UI state)
         if (!GRAPH_NAV_IDS.length) return;
@@ -1281,12 +1308,21 @@ async function initMinimalistBridge() {
         }
     }
 
+    function setCarPlayClusterMapEnabled(enabled) {
+        if (window.Android && typeof window.Android.setCarPlayClusterMapEnabled === 'function') {
+            window.Android.setCarPlayClusterMapEnabled(enabled);
+        }
+    }
+
+    // A camera set to cover the map ("Sobrepor mapa") means the map is not asked for.
+    const mapAllowed = () => !cameraScreen?.blocksMap();
+
     let lastAaSession = null;
     function handleAndroidAutoSession(value) {
         const normalized = String(value || '').trim().toLowerCase();
         if (normalized === lastAaSession) return;
         lastAaSession = normalized;
-        setAaClusterMapEnabled(normalized === 'active');
+        setAaClusterMapEnabled(normalized === 'active' && mapAllowed());
     }
 
     // Same request for CarPlay: the host answers with control('carPlayClusterInDash', ...).
@@ -1295,10 +1331,13 @@ async function initMinimalistBridge() {
         const normalized = String(value || '').trim().toLowerCase();
         if (normalized === lastCarPlaySession) return;
         lastCarPlaySession = normalized;
-        if (window.Android && typeof window.Android.setCarPlayClusterMapEnabled === 'function') {
-            window.Android.setCarPlayClusterMapEnabled(normalized === 'active');
-        }
+        setCarPlayClusterMapEnabled(normalized === 'active' && mapAllowed());
     }
+
+    cameraScreen?.onMapBlockChange((blocked) => {
+        if (lastAaSession === 'active') setAaClusterMapEnabled(!blocked);
+        if (lastCarPlaySession === 'active') setCarPlayClusterMapEnabled(!blocked);
+    });
 
     function parseNavigationDirections(raw) {
         if (raw == null || raw === '') return { active: false };
@@ -1350,6 +1389,7 @@ window.cleanup = function () {
     window.removeEventListener('cluster-ac-focus-bridge-ready', rehydrateMockAcFocus);
     try {
         logger.enter('window.cleanup');
+        cameraScreen?.cleanup();
         if (currentComponent && currentComponent.cleanup) {
             currentComponent.cleanup();
         }

@@ -14,11 +14,12 @@ class CompatTranslationLayerTest {
         assertTrue(CompatTranslationLayer.isBridgeVersionSupported("1.0.1"))
         assertTrue(CompatTranslationLayer.isBridgeVersionSupported("1.0.2"))
         assertTrue(CompatTranslationLayer.isBridgeVersionSupported("1.0.3"))
+        assertTrue(CompatTranslationLayer.isBridgeVersionSupported("1.0.4"))
     }
 
     @Test
     fun rejectsFutureOrMalformedBridgeRequirements() {
-        assertFalse(CompatTranslationLayer.isBridgeVersionSupported("1.0.4"))
+        assertFalse(CompatTranslationLayer.isBridgeVersionSupported("1.0.5"))
         assertFalse(CompatTranslationLayer.isBridgeVersionSupported("2.0.0"))
         assertFalse(CompatTranslationLayer.isBridgeVersionSupported("future"))
     }

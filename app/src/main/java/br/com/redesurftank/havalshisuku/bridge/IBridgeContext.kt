@@ -19,6 +19,8 @@ interface IBridgeContext {
     fun saveClusterDisplay(value: String)
     fun updateHeartbeat()
     fun refreshDisplayBounds()
+    /** `setClusterCamera` (bridge 1.0.4): the car camera under the theme, in cluster pixels. */
+    fun setClusterCamera(visible: Boolean, view: String, x: Int, y: Int, width: Int, height: Int) {}
     fun setNativeMaskState(maskName: String, visible: Boolean) {}
     fun setNativeMasksConfig(jsonConfig: String) {}
     fun getExtendedTelemetryValue(key: String): String? = null

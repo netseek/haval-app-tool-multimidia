@@ -18,7 +18,7 @@ Cluster UI is **theme-owned**. The Android host loads a self-contained `app.html
 
 ### Bridge version vs contract version
 
-1. **Bridge** (`minBridgeVersion` / host `CURRENT_BRIDGE_VERSION = "1.0.3"`)
+1. **Bridge** (`minBridgeVersion` / host `CURRENT_BRIDGE_VERSION = "1.0.4"`)
    - Native `@JavascriptInterface` surface on `window.Android` (`subscribe`, `setClusterBackground`, …).
    - Back-compat polyfills: `CompatTranslationLayer.kt`.
 
@@ -86,6 +86,19 @@ card, so every existing theme is unchanged. Design, owner decisions and measurem
 Updated packages are Default 1.4.52, Minimalist 1.0.12 and ApexGT 1.0.21. They still declare
 `minBridgeVersion 1.0.2` and feature-detect the method. Default and Minimalist drop their
 "Exibir Card de Navegação" setting; the Telas switch (`CLUSTER_SHOW_NAVIGATION`) covers every theme.
+
+### Bridge 1.0.4: car camera on the cluster
+
+Adds one optional method, `setClusterCamera(visible, view, x, y, width, height)`, and one
+host → theme `control('clusterCameraState', …)` value. The host draws the camera on a native
+Surface **under** the theme WebView and above the AA/CarPlay map surfaces; the theme leaves
+that rectangle transparent. Authoring:
+[`THEME_GUIDE.md`](../../cluster-widgets/Themes/THEME_GUIDE.md#car-camera-on-the-cluster-104).
+
+Backward compatible: nothing is renamed or removed, existing themes never call the method and
+keep their behavior. Minimalist 1.0.10 uses it for its "Câmera" menu, still declares
+`minBridgeVersion 1.0.2` and hides the menu when the method is missing. On-car behavior is
+**A confirmar na central real**.
 
 ## On-disk layout
 

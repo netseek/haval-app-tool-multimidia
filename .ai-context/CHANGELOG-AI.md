@@ -268,8 +268,49 @@ provided an AR override and did not exercise the controller's Navigation path.
 - Validation: `:app:assembleDebug` OK (CarPlay npm tasks skipped); `:app:testDebugUnitTest` 1172 run, 11 failed, all unrelated (Windows `/bin/sh`, steering pinned hash); on-car harness 30.2 fps, correct image. Installed-app test not done.
 - 2026-12-08 on-car validation of the installed app: direct mode live; A/B 44.0% → 14.1% total CPU; fixed a durable-log key collision (cbd4445a, not yet installed).
 
+## 2026-12-08 — Câmera menu in Minimalist (bridge 1.0.4)
+
+- Added `setClusterCamera` and `ClusterCameraHost`: car camera on a Surface under the theme WebView
+  on D3, fed by the existing `CameraSource` → `GlFanout` path. `GlFanout` accepts surfaces it does
+  not own; the camera is now shared by the stream hub and the cluster.
+- Minimalist 1.0.10 (numbered 1.0.17 while uncommitted): new menu item "Câmera" (360°/Principal, Direita/Centro, Sobrepor mapa,
+  Sempre visível, Voltar). Bridge contract stays v1.0; the item is hidden on older apps.
+- Passed: `dev/check-minimalist-camera.mjs`, `:app:assembleDebug`, theme build, browser simulator
+  (right, centred, config menu, map on/off) with a stand-in picture.
+- `:app:testDebugUnitTest`: 1172 run, 14 failed, 1 skipped. Failures are in `CarPlayBootstrapRootTest`,
+  `CarPlaySafetyPublicationGateTest`, `CarPlayResidentProofTest` (IOException starting a host process
+  on Windows) and `SteeringWheelNativeConfigSourceContractTest` (source hash); none of those sources
+  were changed. Gradle was run with `-x installCarPlayAgentDependencies` (`npm` does not start from
+  Gradle on Windows; `node_modules` already present).
+- `cluster-widgets` `npm run check` stops at `check-ac-focus-themes.mjs` (outdated version pins and
+  CRLF checkout). Its scenarios pass with both normalised.
+- Not tested on the car. Not installed, committed or published.
+
+## 2026-12-08 — Câmera menu follow-up (owner requests)
+
+- Centro now fills theme.xml `AppDefaultPosition` (1920×596): width matched, top and bottom cropped.
+- Centro keeps the options visible on the right (OK moves focus into them); the "OK para config"
+  popup remains only with the camera on the right.
+- Added "Ambas" (360° + Principal side by side, host variant `full`).
+- Passed: `dev/check-minimalist-camera.mjs` (now compares the centred rect with theme.xml),
+  `:app:assembleDebug`, theme build, browser simulator with a stand-in picture. Unit tests not rerun.
+  Not tested on the car.
+
+## 2026-12-08 — Centred camera follows the map area (owner request)
+
+- Replaces the XML `AppDefaultPosition` rect: full width between the theme's bars (1920×720 with the
+  default settings), stopping at x=1498 on the car's own card, with a fade to black at that edge.
+- Theme only. Passed: `dev/check-minimalist-camera.mjs` (keeps 1498 in step with
+  `AaClusterVideoHost`), theme build, browser simulator (bars hidden, bars shown, car card).
+  Not tested on the car.
 
 ## 2026-12-08 — Refuel INFO closes 500 ms later
 
 Owner request: `AFTER_UNLOCK_MS` 4000 → 4500 and the no-reading fallback 5000 → 5500. BACK still
 closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
+
+## 2026-12-08 — Camera menu installed on the car
+
+- `pm install -r -t` of the debug APK, Minimalist 1.0.17 copied over 1.0.15, `compile -m speed`.
+- On-car checks: right 360° and centred Principal screenshots from display 3; `cluster_camera` /
+  `camera_stream mode=direct state=live` events; no crash entries.

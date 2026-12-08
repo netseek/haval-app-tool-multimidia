@@ -132,7 +132,7 @@ The metadata file tells the launcher how to identify and validate your theme:
 </theme>
 ```
 
-* **`<minBridgeVersion>`**: Required. Specifies the minimum Android JavaScript Bridge API version required (`1.0.0` for the baseline standardized bridge, `1.0.1` for per-wheel pressure telemetry and accumulated-trip reset, `1.0.2` for global AC focus, `1.0.3` for the host turn-by-turn card, `0.1.0` for the legacy bridge). Prefer feature detection over raising it for optional methods.
+* **`<minBridgeVersion>`**: Required. Specifies the minimum Android JavaScript Bridge API version required (`1.0.0` for the baseline standardized bridge, `1.0.1` for per-wheel pressure telemetry and accumulated-trip reset, `1.0.2` for global AC focus, `1.0.3` for the host turn-by-turn card, `1.0.4` for the car camera on the cluster, `0.1.0` for the legacy bridge). Prefer feature detection over raising it for optional methods.
 * **`<contractVersion>`**: Required. Specifies the telemetry schema and layout contract (`v1.0`).
 
 ### 2. User Settings (`<configurations>`)
@@ -269,7 +269,7 @@ System overview: [`docs/architecture/themes-contract-v1.md`](../../docs/architec
 
 ## Architectural Separation: Bridge Version vs. Contract Version
 
-* **Bridge Version (`minBridgeVersion` / `CURRENT_BRIDGE_VERSION = "1.0.3"`)**:
+* **Bridge Version (`minBridgeVersion` / `CURRENT_BRIDGE_VERSION = "1.0.4"`)**:
   - Defines the **native Java/Kotlin API capabilities** exposed to WebView JS via `window.Android`.
   - Controls whether methods like `window.Android.subscribe()`, `setClusterBackground()`, or `launchApp()` exist.
   - Backward compatibility is maintained dynamically via JS polyfills in `CompatTranslationLayer.kt`.
@@ -283,7 +283,7 @@ System overview: [`docs/architecture/themes-contract-v1.md`](../../docs/architec
 
 Theme interactions occur via the global `window.Android` namespace and standard reactive hooks.
 
-### Complete Bridge Function Reference (`v1.0` / host `1.0.3`)
+### Complete Bridge Function Reference (`v1.0` / host `1.0.4`)
 
 | Category | Function | Direction | Description |
 | :--- | :--- | :--- | :--- |
@@ -300,6 +300,7 @@ Theme interactions occur via the global `window.Android` namespace and standard 
 | **Wallpaper** | `setClusterBackground(type, val)` | JS → Host | Sets Display-1 cluster background (`THEME`, `PRESET`, `IMAGE_URL`, `FILE`, `COLOR`). |
 | **Android Auto CLUSTER** | `setAaClusterMapEnabled(enabled)` | JS → Host | Additive. Shows/hides the phone CLUSTER map Surface on D3. MAIN AA stays on D0. Missing on older hosts — call only if `typeof window.Android.setAaClusterMapEnabled === 'function'`. |
 | **CarPlay CLUSTER** | `setCarPlayClusterMapEnabled(enabled)` | JS → Host | Additive, the CarPlay twin of the row above. Shows/hides the CarPlay map on D3; CarPlay's main screen stays on D0. Missing on older hosts — call only if `typeof window.Android.setCarPlayClusterMapEnabled === 'function'`. |
+| **Car camera** | `setClusterCamera(visible, view, x, y, width, height)` | JS → Host | Additive (1.0.4). Draws the car camera under the page on D3. See [Car camera on the cluster](#car-camera-on-the-cluster-104). Missing on older hosts. |
 | **Wallpaper** | `setThemeBackground(relativePath)` | JS → Host | Registers theme package wallpaper asset (e.g. `car-bg.png`). |
 | **Preferences** | `savePreference(key, val)` | JS → Host | Persists theme-scoped user configuration. |
 | **Preferences** | `getPreference(key, defaultVal): String` | JS → Host | Reads theme-scoped user configuration. |
@@ -651,3 +652,25 @@ The browser mock shares `haval_mock_cluster_ac_focus` storage. Themes with late 
 injection use a marked, one-shot ready event, removed during cleanup; any earlier AC
 interaction prevents rehydration from changing the next arrow target. This mock is not
 proof of Android disk persistence or behavior on the head unit.
+
+### Car camera on the cluster (`1.0.4`)
+
+`window.Android.setClusterCamera(visible, view, x, y, width, height)`
+
+- `view`: `birdseye` (360° top view, 700×720 source), `camera` (the view the car's AVM has
+  selected, 1056×720 source) or `full` (both side by side, each cropped into its own pane).
+  Other values hide the camera.
+- The rectangle is in 1920×720 cluster pixels and is clamped to it. The source fills it with a
+  centred crop, so keep the source aspect ratio to show the whole picture.
+- The picture is drawn **under** the WebView: leave the rectangle transparent. Anything the page
+  paints there (fades, menus, text) shows over the video. It sits above the AA/CarPlay map.
+- The host answers with `control('clusterCameraState', 'off' | 'starting' | 'live' | 'unavailable')`.
+  Keep the rectangle black until `live`.
+- Call with `visible = false` when done. The host also drops the request on page load, and hides
+  the camera during warnings and while the projector is hidden.
+- The camera runs only while shown. Send a request only when something changes.
+- If the theme wants the camera instead of the phone map, stop asking for the map
+  (`setAaClusterMapEnabled(false)` / `setCarPlayClusterMapEnabled(false)`); never move or
+  restart the projection itself.
+
+Feature-detect with `typeof window.Android?.setClusterCamera === 'function'`.

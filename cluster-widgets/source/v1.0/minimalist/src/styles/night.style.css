@@ -5704,3 +5704,217 @@ body.native-mock-enabled .dev-background,
   0%, 100% { opacity: 0.15; }
   50% { opacity: 1; }
 }
+
+/* ==========================================================================
+   CÂMERA MENU (components/camera). The video is native and sits UNDER this page:
+   .camera-frame stays transparent once live, everything else is drawn around it.
+   ========================================================================== */
+.camera-backdrop {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 51;
+  pointer-events: none;
+}
+
+.camera-ramp,
+.camera-surround,
+.camera-frame {
+  position: absolute;
+}
+
+/* The right fade would darken the picture; the camera brings its own. */
+#app.camera-right-active .mask-panel.right {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+/* Background into black, on the same ease-out curve as .mask-panel. */
+.camera-ramp {
+  background: linear-gradient(to left,
+    rgba(0,0,0,1) 0%,     rgba(0,0,0,.694) 16.6%, rgba(0,0,0,.444) 33.3%,
+    rgba(0,0,0,.250) 50%, rgba(0,0,0,.111) 66.6%, rgba(0,0,0,.028) 83.3%,
+    rgba(0,0,0,0) 100%);
+}
+
+.camera-surround {
+  background: #000;
+}
+
+/* Black until the first frame, so the car's own cluster never shows through. */
+.camera-frame {
+  background: #000;
+  transition: background-color .3s ease .15s;
+}
+
+.camera-backdrop.live .camera-frame {
+  background: transparent;
+}
+
+/* Picture into black on its left side. */
+.camera-frame::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 40%;
+  background: linear-gradient(to right,
+    rgba(0,0,0,1) 0%,     rgba(0,0,0,.694) 16.6%, rgba(0,0,0,.444) 33.3%,
+    rgba(0,0,0,.250) 50%, rgba(0,0,0,.111) 66.6%, rgba(0,0,0,.028) 83.3%,
+    rgba(0,0,0,0) 100%);
+}
+
+/* Keeps the bottom-bar readouts legible over the picture. */
+/* Keeps the readings drawn over the picture legible: odometer above, range and regen below. */
+.camera-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.camera-backdrop.shade-top .camera-frame::after {
+  background: linear-gradient(to bottom, rgba(0,0,0,.75), rgba(0,0,0,0) 90px);
+}
+
+.camera-backdrop.shade-bottom .camera-frame::after {
+  background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,0) 80px);
+}
+
+.camera-backdrop.shade-top.shade-bottom .camera-frame::after {
+  background:
+    linear-gradient(to bottom, rgba(0,0,0,.75), rgba(0,0,0,0) 90px),
+    linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,0) 80px);
+}
+
+/* Both cameras: a short fade, so the top view on the left stays visible. */
+.camera-backdrop.dual .camera-frame::before {
+  width: 80px;
+}
+
+/* Centred: soft shades on both sides for the speed and the menus drawn over the picture. */
+.camera-backdrop.centered .camera-frame::before {
+  left: 0;
+  width: 100%;
+  background:
+    linear-gradient(to right, rgba(0,0,0,.8), rgba(0,0,0,.6) 220px, rgba(0,0,0,0) 480px),
+    linear-gradient(to left, rgba(0,0,0,.8), rgba(0,0,0,.6) 220px, rgba(0,0,0,0) 480px);
+}
+
+/* Beside the car's card the map fades out; the picture goes to black at that edge instead. */
+.camera-backdrop.centered.native-card .camera-frame::before {
+  background:
+    linear-gradient(to right, rgba(0,0,0,.8), rgba(0,0,0,.6) 220px, rgba(0,0,0,0) 480px),
+    linear-gradient(to left, #000, rgba(0,0,0,0) 154px);
+}
+
+.camera-backdrop.centered .camera-ramp,
+.camera-backdrop.centered .camera-surround {
+  display: none;
+}
+
+.camera-overlay {
+  display: none;
+  position: absolute;
+  z-index: 230;
+  pointer-events: none;
+  font-family: 'Khand', sans-serif;
+  color: #fff;
+  text-shadow: 0 0 8px rgba(0, 0, 0, 0.95), 0 2px 4px rgba(0, 0, 0, 0.9);
+}
+
+.camera-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 26px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.camera-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 18px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 24px;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+}
+
+/* A low picture (both cameras on the right): the hint goes under it, not over it. */
+.camera-overlay.short .camera-hint {
+  bottom: -52px;
+}
+
+.camera-hint-key {
+  color: #00ff88;
+  font-weight: 500;
+}
+
+.camera-config {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  flex-direction: column;
+  gap: 6px;
+  width: 360px;
+  padding: 18px 28px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+/* The picture spans the cluster; the options keep to its right side. */
+.camera-overlay.centered .camera-config {
+  left: 1570px;
+}
+
+.camera-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 20px;
+  padding: 4px 0 6px;
+  border-bottom: 2px solid transparent;
+  font-size: 28px;
+  font-weight: 200;
+  white-space: nowrap;
+}
+
+.camera-option-label {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.camera-option-value {
+  font-weight: 300;
+}
+
+.camera-option.focused {
+  border-bottom-color: #00ff88;
+}
+
+.camera-option.focused .camera-option-label {
+  color: #fff;
+  font-weight: 500;
+}
+
+.camera-option.focused .camera-option-value {
+  font-weight: 500;
+}
+
+.camera-option.disabled {
+  opacity: 0.3;
+}
+
+.camera-option-back {
+  justify-content: center;
+}

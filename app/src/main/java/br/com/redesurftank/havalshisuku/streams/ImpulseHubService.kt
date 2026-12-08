@@ -48,12 +48,6 @@ class ImpulseHubService : Service() {
         val maxFps: Int,
     )
 
-    /** The camera runs at the rate its fastest viewer asked for (0 = uncapped counts as 30). */
-    private fun cameraFps(): Int = synchronized(lock) {
-        attachments.values.filter { it.stream == StreamProtocol.STREAM_CAMERA }
-            .maxOfOrNull { if (it.maxFps <= 0) 30 else it.maxFps } ?: 0
-    }
-
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
     private val attachments = HashMap<Int, Attachment>()
@@ -62,7 +56,6 @@ class ImpulseHubService : Service() {
 
     // The sources live in ImpulseStreams (process-wide: the map tee also feeds D3).
     private val fanout get() = ImpulseStreams.fanout
-    private val camera get() = ImpulseStreams.camera
     private val stateListener: (String, Int) -> Unit = { stream, state -> broadcast(stream, state) }
 
     override fun onCreate() {
@@ -125,7 +118,7 @@ class ImpulseHubService : Service() {
             synchronized(lock) { attachments[handle] = Attachment(handle, uid, stream, token, death, fps) }
             fanout.addOutput(handle, stream, surface, v, fps)
             Log.w(TAG, "attach #$handle $stream/$v for $pkg (fps cap $maxFps)")
-            if (stream == StreamProtocol.STREAM_CAMERA) main.post { camera.start(cameraFps()) }
+            if (stream == StreamProtocol.STREAM_CAMERA) main.post { ImpulseStreams.useCamera(CAMERA_USER) }
             // A widget asking for the map is demand: AA is asked for the stream even if the
             // cluster theme is not showing it (AndroidAutoClusterController.streamWanted).
             if (stream == StreamProtocol.STREAM_MAP) ImpulseStreams.mapSubscriberAdded()
@@ -221,10 +214,8 @@ class ImpulseHubService : Service() {
         fanout.removeOutput(handle)
         Log.w(TAG, "detach #$handle ${a.stream} ($why)")
         val cameraLeft = synchronized(lock) { attachments.values.any { it.stream == StreamProtocol.STREAM_CAMERA } }
-        if (a.stream == StreamProtocol.STREAM_CAMERA) {
-            // The last viewer left: stop. Otherwise the rate may come down to what is left.
-            if (cameraLeft) camera.start(cameraFps()) else camera.stopSoon()
-        }
+        // The last hub viewer left: stop, unless the cluster is still watching.
+        if (a.stream == StreamProtocol.STREAM_CAMERA && !cameraLeft) ImpulseStreams.releaseCamera(CAMERA_USER)
         if (a.stream == StreamProtocol.STREAM_MAP) ImpulseStreams.mapSubscriberRemoved()
     }
 
@@ -264,6 +255,7 @@ class ImpulseHubService : Service() {
     companion object {
         // WARN: this head unit drops Log.i/Log.d (persist.log.tag=WARN).
         private const val TAG = "ImpulseHub"
+        private const val CAMERA_USER = "hub"
         private val SHARE_COMPONENT = Pattern.compile("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")
         private val EXPORT_DIR = Pattern.compile("/(storage/emulated/0|sdcard)/HavalH6Viewer/exports")
         private val EXPORT_ZIP = Pattern.compile("viagens-\\d{8}-\\d{6}\\.zip")

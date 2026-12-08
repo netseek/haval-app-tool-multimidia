@@ -50,6 +50,8 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         val surface: Surface,
         @Volatile var variant: String,
         val minIntervalMs: Long,
+        /** False for a surface its owner releases (the cluster camera's SurfaceView). */
+        val ownsSurface: Boolean = true,
     ) {
         var egl: EGLSurface = EGL14.EGL_NO_SURFACE
         var lastDrawAt = 0L
@@ -152,13 +154,14 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
 
     // ── Subscriber outputs ───────────────────────────────────────────────────
 
-    fun addOutput(handle: Int, stream: String, surface: Surface, variant: String, maxFps: Int) {
+    fun addOutput(handle: Int, stream: String, surface: Surface, variant: String, maxFps: Int,
+                  ownsSurface: Boolean = true) {
         val interval = if (maxFps > 0) 1000L / maxFps else 0L
         handler.post {
-            val out = Output(handle, stream, surface, variant, interval)
+            val out = Output(handle, stream, surface, variant, interval, ownsSurface)
             out.egl = windowSurface(surface)
             if (out.egl == EGL14.EGL_NO_SURFACE) {
-                runCatching { surface.release() }
+                if (ownsSurface) runCatching { surface.release() }
                 onOutputLost(handle)
                 return@post
             }
@@ -177,7 +180,21 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     }
 
     fun removeOutput(handle: Int) {
-        handler.post { outputs.remove(handle)?.let { dispose(it.egl, it.surface); it.egl = EGL14.EGL_NO_SURFACE } }
+        handler.post { remove(handle) }
+    }
+
+    /** [removeOutput], returning once the GL thread is done with the surface (bounded wait). */
+    fun removeOutputAndWait(handle: Int, ms: Long = 200) {
+        val done = CountDownLatch(1)
+        handler.post {
+            remove(handle)
+            done.countDown()
+        }
+        done.await(ms, TimeUnit.MILLISECONDS)
+    }
+
+    private fun remove(handle: Int) {
+        outputs.remove(handle)?.let { dispose(it.egl, it.surface, it.ownsSurface); it.egl = EGL14.EGL_NO_SURFACE }
     }
 
     private fun hasFrame(stream: String) =
@@ -510,7 +527,8 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
 
     /** One subscriber output, one frame. */
     private fun draw(out: Output, force: Boolean) {
-        if (!br.com.redesurftank.havalshisuku.diagnostics.PerfSwitches.widgets()) return
+        // The switch is for hub widgets; the cluster's own output (not owned) stays.
+        if (out.ownsSurface && !br.com.redesurftank.havalshisuku.diagnostics.PerfSwitches.widgets()) return
         val now = SystemClock.uptimeMillis()
         // A quarter of slack: frames do not arrive on the exact interval, and a strict test drops
         // every one that is a millisecond early - at a cap equal to the source rate (30 on 30)
@@ -669,15 +687,15 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     private fun lose(out: Output, where: String) {
         Log.w(TAG, "output ${out.handle} (${out.stream}) lost at $where: 0x${Integer.toHexString(EGL14.eglGetError())}")
         outputs.remove(out.handle)
-        dispose(out.egl, out.surface)
+        dispose(out.egl, out.surface, out.ownsSurface)
         out.egl = EGL14.EGL_NO_SURFACE
         onOutputLost(out.handle)
     }
 
-    private fun dispose(egl: EGLSurface, surface: Surface) {
+    private fun dispose(egl: EGLSurface, surface: Surface, release: Boolean = true) {
         makeIdleCurrent()
         if (egl != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, egl)
-        runCatching { surface.release() }
+        if (release) runCatching { surface.release() }
     }
 
     private fun makeIdleCurrent(): Boolean =
