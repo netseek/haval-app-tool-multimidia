@@ -292,7 +292,7 @@ class CameraSource(
                 if (!announced) {
                     announced = true
                     Log.w(TAG, "camera live, direct ${d.width}x${d.height}")
-                    ClusterPersistentEventLogger.log("camera_stream", mapOf("mode" to "direct", "event" to "live"))
+                    ClusterPersistentEventLogger.log("camera_stream", mapOf("mode" to "direct", "state" to "live"))
                     main.post { onState(StreamProtocol.STATE_LIVE) }
                 }
             }

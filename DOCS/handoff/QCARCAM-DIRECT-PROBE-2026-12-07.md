@@ -167,6 +167,18 @@ Not yet validated: the installed app on the car (the binder hand-off between two
 service lifecycle, reverse/AVM switching, and the recorder). That needs an install, which the CarPlay
 session owns.
 
+## Installed-app check — 2026-12-08
+
+Impulse v10 at 6718a1ea was installed by the CarPlay session at 07:03. Results with the camera open:
+
+- cluster-diagnostics shows `camera_stream mode=direct` at 07:05:20 and 07:06:07, with no `qcarcam_test` process.
+- Root side: the `:camera` service, thread `impulse-cam-ais`, used **0.7% of a core** over 20 s. The old service + `qcarcam_test` chain used ~22%.
+- App side, per thread over 20 s: `impulse-streams` 8.2% (GlFanout + its outputs), Adreno driver threads ~4%,
+  `impulse-cam-rea` (socket reader) 0.5%. The app-side cost of the old path with the same outputs was never
+  measured, so this is not yet a like-for-like comparison. The kill switch can produce one.
+- Resolution: input 4 is the only qcarcam input, and it offers a single mode, 1760x720 @ 30 (the host's composed
+  bird's-eye + rear view). The direct path gets the same pixels as `qcarcam_test`; it cannot ask for more.
+
 ## Commands and state left on the car
 
 - `/data/local/tmp/qcarcam_probe` (binary), `/data/local/tmp/qcb/` (bench script, logs) and `/data/local/tmp/nstest/` (namespace test) are left in place. Raw frame dumps were deleted. The probe's tmpfs mount was unmounted by `bench.sh`.
