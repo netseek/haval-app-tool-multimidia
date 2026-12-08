@@ -175,7 +175,19 @@ Impulse v10 at 6718a1ea was installed by the CarPlay session at 07:03. Results w
 - Root side: the `:camera` service, thread `impulse-cam-ais`, used **0.7% of a core** over 20 s. The old service + `qcarcam_test` chain used ~22%.
 - App side, per thread over 20 s: `impulse-streams` 8.2% (GlFanout + its outputs), Adreno driver threads ~4%,
   `impulse-cam-rea` (socket reader) 0.5%. The app-side cost of the old path with the same outputs was never
-  measured, so this is not yet a like-for-like comparison. The kill switch can produce one.
+  measured in this first check; the A/B below gives the like-for-like comparison.
+- **A/B, same view and outputs, ~25 s each, per-thread `/proc` ticks (07:28 direct, 07:29 dump via the kill switch):**
+
+  | Process / thread | direct | dump (old) |
+  |---|---|---|
+  | `:camera` service (`impulse-cam-ais` / `impulse-cam-pump`) | 0.9% | 13.9% |
+  | `qcarcam_test` | none | 7.7% |
+  | app `impulse-streams` (GlFanout) | 6.4% | 10.1% |
+  | app `impulse-cam-rea` (reader) | 0.5% | 4.8% |
+  | app total (incl. main thread, WebView) | 13.3% | 22.4% |
+  | **all three processes** | **14.1%** | **44.0%** |
+
+  The direct path saves ~30 points of a core in total (~21 root side, ~9 app side) while also delivering 30 fps.
 - Resolution: input 4 is the only qcarcam input, and it offers a single mode, 1760x720 @ 30 (the host's composed
   bird's-eye + rear view). The direct path gets the same pixels as `qcarcam_test`; it cannot ask for more.
 

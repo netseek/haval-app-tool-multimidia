@@ -1408,4 +1408,6 @@ Unit tests: 1172 run, 11 fail, all pre-existing/environmental (`/bin/sh` on Wind
 Details: `docs/handoff/QCARCAM-DIRECT-PROBE-2026-12-07.md` § Implementation.
 Next: install on the car (coordinate with the CarPlay session), check `camera_stream mode=direct` in
 cluster-diagnostics, reverse/AVM/recorder, CPU vs. the old chain.
+2026-12-08: installed (CarPlay session, 07:03) and confirmed live (`camera_stream mode=direct`). A/B with the kill switch,
+same view: all camera-related CPU 44.0% → 14.1% of a core. Resolution is fixed by the host: input 4 offers only 1760x720@30.
 
