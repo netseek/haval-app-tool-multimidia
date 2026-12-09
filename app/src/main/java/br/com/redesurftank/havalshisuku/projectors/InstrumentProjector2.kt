@@ -2998,8 +2998,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         if (bootPressesClaimed) return false
         if (currentWarningValue(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value) == null) return false
         bootPressesClaimed = true
-        val presses = ServiceManager.getInstance().claimEarlyBackPresses() ?: return false
-        if (presses.isEmpty()) return false
+        // Logged even with no presses, so every boot shows the replay ran and what it saw
+        // (2026-12-09 17:28: nothing reached the head unit, and the boot left no trace of that).
+        val claimed = ServiceManager.getInstance().claimEarlyBackPresses()
+        val presses = claimed.orEmpty()
         val nowMs = System.currentTimeMillis()
         val cardsTopFirst =
                 unacknowledgedBadgeWarnings().map { ClusterWarningPolicy.cardIdFor(it.first) }.distinct()
@@ -3018,7 +3020,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 "warning_boot_presses_replayed",
                 mapOf(
                         "reason" to reason,
-                        "pressAgesMs" to presses.joinToString("/") { (nowMs - it).toString() },
+                        "presses" to presses.size,
+                        "uptimeMs" to SystemClock.elapsedRealtime(),
+                        "claimedEarlier" to (claimed == null),
+                        "pressAgesMs" to presses.joinToString("/") { (nowMs - it).toString() }.ifEmpty { "none" },
                         "cardsShowing" to cardsTopFirst.joinToString("/").ifEmpty { "none" },
                         "closed" to closed.joinToString("/").ifEmpty { "none" },
                         "alarmList" to alarmListForTrace()
