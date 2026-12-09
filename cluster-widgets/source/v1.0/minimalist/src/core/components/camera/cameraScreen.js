@@ -6,15 +6,20 @@ import {
     SIDE_FADE_TOP_BOTTOM, cameraPlacement, cameraView, effectiveValue, isOptionEnabled, mapArea,
     nextValue, sideFadeAlpha, stepOption
 } from './cameraLogic.js';
+import { createCompactTbt } from './compactTbt.js';
 
 // Scrolling past "Câmera" in the menu must not stop and restart the map.
 const MAP_BLOCK_SETTLE_MS = 1200;
 // "OK para config" is a reminder: it leaves the picture clear after a while.
 const HINT_MS = 5000;
+// "Câmera oculta pelo mapa" is news, not a state: it goes away by itself.
+const NOTICE_MS = 4000;
+const HIDDEN_BY_MAP = 'Câmera oculta pelo mapa';
 
 const STATE_KEYS = [
     'cardId', 'screen', 'focusedMenuItem', 'menuFocusArea', 'clusterEnabled', 'warningActive',
     'warningDismissed', 'cameraSource', 'cameraPosition', 'cameraOverMap', 'cameraAlways',
+    'cameraDirections',
     'cameraConfigFocus', 'clusterCameraState', 'projectionMirrorInDash', 'carPlayInDash',
     'aaClusterInDash', 'carPlayClusterInDash', 'projectionPreparingD3',
     // What moves the theme's bars, and with them the map's area.
@@ -101,8 +106,11 @@ export function createCameraScreen(getInsets) {
         children: [div({ className: 'ajustes-list', children: rows.map((r) => r.row) })]
     });
     const element = div({ className: 'camera-overlay', children: [status, hint] });
+    const compact = createCompactTbt();
 
     let sentRequest = null;
+    let directionsListener = null;
+    let directionsAsked = false;
     let mapBlocked = null;
     let mapBlockTimer = null;
     let mapBlockListener = null;
@@ -171,6 +179,34 @@ export function createCameraScreen(getInsets) {
         if (wanted) hintTimer = setTimeout(() => { hint.style.display = 'none'; }, HINT_MS);
     };
 
+    // A message that fades by itself, once per appearance.
+    let noticeShown = '';
+    let noticeTimer = null;
+    let noticeExpired = false;
+    const showStatus = (message, visible) => {
+        if (message !== noticeShown) {
+            noticeShown = message;
+            noticeExpired = false;
+            clearTimeout(noticeTimer);
+            status.textContent = message;
+            if (message === HIDDEN_BY_MAP) {
+                noticeTimer = setTimeout(() => {
+                    noticeExpired = true;
+                    status.style.display = 'none';
+                }, NOTICE_MS);
+            }
+        }
+        status.style.display = message && visible && !noticeExpired ? 'block' : 'none';
+    };
+
+    // The host draws the usual card; the compact line needs the directions, which a theme with
+    // a host card has not asked for. Said once, when the line is first wanted.
+    const wantDirections = (on) => {
+        if (!on || directionsAsked) return;
+        directionsAsked = true;
+        directionsListener?.();
+    };
+
     const sendRequest = (visible, p) => {
         const key = visible ? [p.variant, p.x, p.y, p.width, p.height].join(',') : 'off';
         if (key === sentRequest) return;
@@ -212,6 +248,7 @@ export function createCameraScreen(getInsets) {
         const area = mapArea(getInsets());
         const placement = cameraPlacement(getState('cameraSource'), position, area);
         const { x, y, width, height } = placement;
+        const overMap = getState('cameraOverMap');
         const focusInConfig = view.selected && getState('menuFocusArea') === 'sub';
         // Centred, the options are a regular menu; with the camera on the right they are a popup.
         const configOpen = centered ? view.selected : focusInConfig;
@@ -222,6 +259,15 @@ export function createCameraScreen(getInsets) {
 
         const app = document.getElementById('app');
         app?.classList.toggle('camera-center-active', view.show && centered);
+
+        // Over the map the turn-by-turn card follows "Direções": hidden (also the compact line's
+        // reason to exist), compact, or left as it is.
+        const directions = view.show && view.coversMap
+            ? effectiveValue(CAMERA_OPTIONS.find((o) => o.id === 'camera_directions'), getState('cameraDirections'), position)
+            : 'padrao';
+        document.documentElement.classList.toggle('camera-tbt-off', directions !== 'padrao');
+        wantDirections(directions === 'compacto');
+        compact.setEnabled(directions === 'compacto');
 
         cutSidePanels(view.show && centered ? placement : null);
         // Only once the picture is there: until then the fade stays whole.
@@ -243,12 +289,11 @@ export function createCameraScreen(getInsets) {
         element.classList.toggle('short', height < 400);
         element.classList.toggle('over-map', view.hiddenByMap);
 
+        // No "loading" text: the picture simply appears once the camera is ready.
         let message = '';
-        if (view.hiddenByMap) message = view.selected ? 'Câmera oculta pelo mapa' : '';
+        if (view.hiddenByMap) message = view.selected ? HIDDEN_BY_MAP : '';
         else if (hostState === 'unavailable') message = 'Câmera indisponível';
-        else if (hostState !== 'live') message = 'Iniciando câmera…';
-        status.textContent = message;
-        status.style.display = message && (centered || !configOpen) ? 'block' : 'none';
+        showStatus(message, centered || !configOpen);
         // A pinned camera hidden by the map leaves nothing behind.
         showHint(view.selected && !centered && !configOpen);
         menu.style.display = configOpen ? 'flex' : 'none';
@@ -258,7 +303,7 @@ export function createCameraScreen(getInsets) {
         rows.forEach(({ option, row, value }) => {
             row.classList.toggle('focused', option.id === focused);
             row.classList.toggle('active-focus', focusInConfig && option.id === focused);
-            row.classList.toggle('disabled', !isOptionEnabled(option, position));
+            row.classList.toggle('disabled', !isOptionEnabled(option, position, overMap));
             if (option.stateKey) {
                 const shown = effectiveValue(option, getState(option.stateKey), position);
                 value.textContent = option.labels[option.values.indexOf(shown)];
@@ -267,15 +312,24 @@ export function createCameraScreen(getInsets) {
     };
 
     const unsubscribers = STATE_KEYS.map((key) => subscribe(key, update));
+    // The directions change about once a second: only the compact line follows them.
+    unsubscribers.push(subscribe('navigationDirections', () => compact.update(getState('navigationDirections'))));
     update();
 
     return {
         element,
         backdrop,
         menu,
+        /** The compact turn-by-turn line, to mount over the dashboard. */
+        compact: compact.element,
         /** True while the theme must not ask for the AA / CarPlay map. */
         blocksMap: () => mapBlocked === true,
         onMapBlockChange: (listener) => { mapBlockListener = listener; },
+        /** Called once, when the compact line is first wanted: the theme then subscribes to the directions. */
+        onDirectionsWanted: (listener) => {
+            directionsListener = listener;
+            if (directionsAsked) listener();
+        },
         /** ENTER on the "Câmera" menu item. */
         openConfig: () => {
             setState('cameraConfigFocus', CAMERA_OPTIONS[0].id);
@@ -286,7 +340,7 @@ export function createCameraScreen(getInsets) {
             const focused = getState('cameraConfigFocus');
             if (keyName === 'UP' || keyName === 'DOWN') {
                 setState('cameraConfigFocus',
-                    stepOption(focused, keyName === 'UP' ? -1 : 1, getState('cameraPosition')));
+                    stepOption(focused, keyName === 'UP' ? -1 : 1, getState('cameraPosition'), getState('cameraOverMap')));
                 return;
             }
             if (keyName !== 'ENTER') return;
@@ -302,6 +356,8 @@ export function createCameraScreen(getInsets) {
         cleanup: () => {
             clearTimeout(mapBlockTimer);
             clearTimeout(hintTimer);
+            clearTimeout(noticeTimer);
+            document.documentElement.classList.remove('camera-tbt-off');
             unsubscribers.forEach((unsubscribe) => unsubscribe());
             sendRequest(false, { variant: '', x: 0, y: 0, width: 0, height: 0 });
         }

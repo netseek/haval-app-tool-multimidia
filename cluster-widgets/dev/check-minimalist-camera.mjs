@@ -9,7 +9,7 @@ import {
 // Defaults are the first value of each option.
 assert.deepEqual(
     CAMERA_OPTIONS.filter((o) => o.stateKey).map((o) => [o.stateKey, o.values[0]]),
-    [['cameraSource', 'avm360'], ['cameraPosition', 'direita'], ['cameraOverMap', 'nao'], ['cameraAlways', 'nao']]
+    [['cameraSource', 'avm360'], ['cameraPosition', 'direita'], ['cameraOverMap', 'nao'], ['cameraDirections', 'ocultar'], ['cameraAlways', 'nao']]
 );
 assert.deepEqual(CAMERA_OPTIONS[0].values, ['avm360', 'principal', 'ambas']);
 assert.equal(CAMERA_OPTIONS.at(-1).id, 'camera_back');
@@ -62,6 +62,11 @@ assert.deepEqual([0, 0.5725, 1].map(sideFadeAlpha), [0, 0.588, 1]);
 assert.equal(stepOption('camera_position', 1, 'direita'), 'camera_back');
 assert.equal(stepOption('camera_position', 1, 'centro'), 'camera_over_map');
 assert.equal(stepOption('camera_over_map', 1, 'centro'), 'camera_always');
+// "Direções" only matters while the camera covers the map.
+assert.equal(stepOption('camera_over_map', 1, 'centro', 'sim'), 'camera_directions');
+assert.equal(stepOption('camera_directions', 1, 'centro', 'sim'), 'camera_always');
+assert.equal(stepOption('camera_position', 1, 'direita', 'sim'), 'camera_back');
+assert.deepEqual(CAMERA_OPTIONS.find((o) => o.id === 'camera_directions').values, ['ocultar', 'compacto', 'padrao']);
 assert.equal(stepOption('camera_source', -1, 'direita'), 'camera_back');
 assert.equal(nextValue(CAMERA_OPTIONS[0], 'principal', 'centro'), 'ambas');
 assert.equal(nextValue(CAMERA_OPTIONS[0], 'ambas', 'centro'), 'avm360');
@@ -91,9 +96,15 @@ for (const overMap of ['nao', 'sim']) {
 // Centred, map and camera are exclusive.
 const centro = { position: 'centro' };
 assert.deepEqual([view({ ...centro, projection: true }).show, view({ ...centro, projection: true }).hiddenByMap], [false, true]);
-assert.deepEqual([view({ ...centro, overMap: 'sim', projection: true }).show, view({ ...centro, overMap: 'sim' }).blocksMap], [true, true]);
-// Leaving the menu gives the map back.
-assert.equal(view({ ...centro, overMap: 'sim', focusedMenuItem: 'option_info' }).blocksMap, false);
+assert.equal(view({ ...centro, overMap: 'sim', projection: true }).show, true);
+assert.equal(view({ ...centro, overMap: 'sim', projection: true }).coversMap, true);
+assert.equal(view({ ...centro, projection: true }).coversMap, false);
+// Passing over the menu item does not stop the map (starting it again takes seconds): only a
+// pinned camera does, and leaving the menu or unpinning gives it back.
+assert.equal(view({ ...centro, overMap: 'sim', projection: true }).blocksMap, false);
+assert.equal(view({ ...centro, overMap: 'sim', always: 'sim', focusedMenuItem: 'option_7' }).blocksMap, true);
+assert.equal(view({ ...centro, overMap: 'sim', always: 'nao', focusedMenuItem: 'option_info' }).blocksMap, false);
+assert.equal(view({ ...centro, overMap: 'nao', always: 'sim', focusedMenuItem: 'option_7' }).blocksMap, false);
 
 // Pinned only when centred.
 const pinned = { position: 'centro', always: 'sim', focusedMenuItem: 'option_7' };

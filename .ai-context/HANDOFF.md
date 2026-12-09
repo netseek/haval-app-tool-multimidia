@@ -1495,6 +1495,21 @@ back (car log: side rect, then the centred rect 76–250 ms later, on every ENTE
 restarted once. Not yet confirmed by the owner pressing the keys. Risk: none outside Minimalist key
 handling (debounce is only longer by the handling time).
 
+### Camera tweaks from the owner — 2026-12-09 (theme only, on the car, not committed)
+
+- No "Iniciando câmera…" text: the picture appears when the host reports `live` ("Câmera indisponível" stays).
+- "Câmera oculta pelo mapa" fades after 4 s (once per appearance).
+- New option "Direções" (after "Sobrepor mapa", enabled only for Centro + Sobrepor mapa = Sim): `ocultar`
+  (default) hides the host's TBT card while the camera covers the map (`html.camera-tbt-off` hides
+  `#impulse-tbt-host` and the theme's own `.dashboard-tbt-strip`), `compacto` shows a one-line TBT at the top
+  (`camera/compactTbt.js`, theme-drawn, subscribes to `app.navigation.directions` only when first wanted),
+  `padrao` leaves the card alone. No bridge, contract or Kotlin change.
+- Map no longer stops when merely selecting "Câmera" with Sobrepor mapa = Sim: `blocksMap` is true only
+  while the camera is pinned (Sempre visível = Sim). The slow return of the map came from that stop
+  (AA/CarPlay slot restart). Unpinning still restarts the map; blocking nothing at all would be a one-line change.
+- Theme md5 `be12467905e61407097451eeb3be0507` on the car (backup `app.html.bak-camera-r6`). Simulator-tested
+  (host card stand-in, notice timer, option cycling, `dev/check-minimalist-camera.mjs`). Not yet seen on the car.
+
 ### Second round installed on the car — 2026-12-08 09:11
 
 Debug APK (v10 `f9db2c8d` + the uncommitted second round) via `adb push` + `pm install -r -t`;

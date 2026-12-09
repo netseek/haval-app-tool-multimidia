@@ -313,6 +313,13 @@ provided an AR override and did not exercise the controller's Navigation path.
   `dev/check-minimalist-camera.mjs`, theme build. On the car: theme copied (md5 0b67083e…), Impulse
   restarted; the owner has not confirmed the keys yet.
 
+## 2026-12-09 — Camera: no loading text, timed notice, "Direções", map kept running
+
+- Minimalist: loading text removed; "oculta pelo mapa" fades after 4 s; option "Direções" (ocultar /
+  compacto / padrão) for Centro + Sobrepor mapa; the map is stopped only while the camera is pinned.
+- Theme only (no bridge/contract/Kotlin change). Passed: `dev/check-minimalist-camera.mjs`, theme build,
+  simulator. On the car (md5 be124679…), not yet confirmed by the owner.
+
 ## 2026-12-08 — Refuel INFO closes 500 ms later
 
 Owner request: `AFTER_UNLOCK_MS` 4000 → 4500 and the no-reading fallback 5000 → 5500. BACK still

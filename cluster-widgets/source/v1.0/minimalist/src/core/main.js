@@ -395,6 +395,7 @@ function initializeLayout() {
             maskComponent?.background.appendChild(cameraScreen.backdrop);
             appContainer.querySelector('.dashboard-info-container')?.appendChild(cameraScreen.element);
             menuWrapper?.appendChild(cameraScreen.menu);
+            appContainer.querySelector('.dashboard-info-container')?.appendChild(cameraScreen.compact);
         }
     } catch (e) {
         console.error('[Error] Failed to create camera screen:', e);
@@ -1383,6 +1384,17 @@ async function initMinimalistBridge() {
         setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
         setState('radarAlert', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
     }
+
+    // The camera's compact turn-by-turn line (Direções = Compacto) needs the directions. A theme
+    // that draws its own card has them already; with the host's card they are asked for only
+    // when that choice is first used, so nobody else pays for a feed it does not show.
+    cameraScreen?.onDirectionsWanted(() => {
+        if (!hostTurnByTurn) return;
+        bridge.subscribe([KEYS.APP_NAVIGATION_DIRECTIONS], (key, value) => {
+            setState('navigationDirections', parseNavigationDirections(value));
+        });
+        setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
+    });
 
     // Seed One-Pedal / HEV reserve from the live cache so the first paint matches
     // the car even before card-entry control() or a subscribe echo arrives.

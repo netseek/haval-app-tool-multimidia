@@ -5831,6 +5831,67 @@ body.native-mock-enabled .dev-background,
   font-weight: 500;
 }
 
+/* "Direções" while the camera covers the map: the usual card (the host's, or the theme's own on an
+   older host) steps aside for "Ocultar" and "Compacto"; the compact line is this theme's own. */
+.camera-tbt-off #impulse-tbt-host,
+.camera-tbt-off .dashboard-tbt-strip {
+  display: none !important;
+}
+
+.camera-tbt-compact {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 74px;
+  transform: translateX(-50%);
+  z-index: 231;
+  max-width: 760px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 22px 4px 14px;
+  border-radius: 14px;
+  background: rgba(8, 12, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: 'Khand', sans-serif;
+  color: #fff;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.camera-tbt-glyph {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  font-size: 34px;
+  line-height: 38px;
+  text-align: center;
+}
+
+.camera-tbt-glyph svg {
+  width: 38px;
+  height: 38px;
+  display: block;
+  fill: currentColor;
+}
+
+.camera-tbt-distance {
+  flex: 0 0 auto;
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.camera-tbt-street {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1.1;
+  opacity: 0.92;
+}
+
 /* Options: an Ajustes list (same slot); a popup box only with the camera on the right. */
 .camera-menu .ajustes-item {
   white-space: nowrap;

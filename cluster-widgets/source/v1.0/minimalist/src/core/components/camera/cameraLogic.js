@@ -8,6 +8,9 @@ export const CAMERA_OPTIONS = [
     { id: 'camera_source', label: 'Câmera', stateKey: 'cameraSource', values: ['avm360', 'principal', 'ambas'], labels: ['360°', 'Principal', 'Ambas'] },
     { id: 'camera_position', label: 'Posição', stateKey: 'cameraPosition', values: ['direita', 'centro'], labels: ['Direita', 'Centro'] },
     { id: 'camera_over_map', label: 'Sobrepor mapa', stateKey: 'cameraOverMap', values: ['nao', 'sim'], labels: ['Não', 'Sim'], onlyCentered: true },
+    // What the turn-by-turn card does while the camera covers the map (only then: it is the map's
+    // companion): hidden, one compact line at the top (drawn by this theme), or the usual card.
+    { id: 'camera_directions', label: 'Direções', stateKey: 'cameraDirections', values: ['ocultar', 'compacto', 'padrao'], labels: ['Ocultar', 'Compacto', 'Padrão'], onlyCentered: true, onlyOverMap: true },
     { id: 'camera_always', label: 'Sempre visível', stateKey: 'cameraAlways', values: ['nao', 'sim'], labels: ['Não', 'Sim'], onlyCentered: true },
     { id: 'camera_back', label: 'Voltar' }
 ];
@@ -80,13 +83,14 @@ export function cameraPlacement(source, position, area) {
     return { variant, x, y, width, height };
 }
 
-export function isOptionEnabled(option, position) {
-    return !option.onlyCentered || position === 'centro';
+export function isOptionEnabled(option, position, overMap) {
+    if (option.onlyCentered && position !== 'centro') return false;
+    return !option.onlyOverMap || overMap === 'sim';
 }
 
 /** Next enabled option above (-1) or below (+1), wrapping. */
-export function stepOption(currentId, step, position) {
-    const ids = CAMERA_OPTIONS.filter((o) => isOptionEnabled(o, position)).map((o) => o.id);
+export function stepOption(currentId, step, position, overMap) {
+    const ids = CAMERA_OPTIONS.filter((o) => isOptionEnabled(o, position, overMap)).map((o) => o.id);
     const index = ids.indexOf(currentId);
     if (index === -1) return ids[0];
     return ids[(index + step + ids.length) % ids.length];
@@ -101,8 +105,10 @@ export function nextValue(option, current, position) {
 /**
  * On the right the camera always shows, over a running map too.
  * Centred it takes the map's area, so only one of them is up; "Sobrepor mapa" decides who wins:
- *  - sim: the camera does, and the theme does not ask for the map meanwhile;
+ *  - sim: the camera does, drawn over the map;
  *  - nao: the map does, and the camera steps aside while one is on the cluster.
+ * The theme stops asking for the map only while the camera is pinned ("Sempre visível"): merely
+ * passing over the menu item must not stop it, since starting it again takes seconds.
  */
 export function cameraView(s) {
     const selected = Number(s.cardId) === 1 && s.screen === 'main_menu' && s.focusedMenuItem === CAMERA_MENU_ID;
@@ -116,6 +122,8 @@ export function cameraView(s) {
         wanted,
         hiddenByMap,
         show: wanted && !hiddenByMap,
-        blocksMap: wanted && centered && s.overMap === 'sim'
+        // The camera covers the map: the turn-by-turn card follows the "Direções" option.
+        coversMap: wanted && centered && s.overMap === 'sim',
+        blocksMap: wanted && pinned && s.overMap === 'sim'
     };
 }
