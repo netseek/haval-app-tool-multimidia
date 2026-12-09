@@ -14,6 +14,7 @@ import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.streams.ImpulseStreams
 import br.com.redesurftank.havalshisuku.streams.StreamProtocol
 import java.lang.ref.WeakReference
+import kotlin.math.abs
 
 /**
  * The car camera on display 3, asked for by the theme (`window.Android.setClusterCamera`,
@@ -24,8 +25,11 @@ import java.lang.ref.WeakReference
  * [ImpulseStreams.fanout] draws the frames into it, so camera frames never redraw the projector
  * window. The camera only runs while the view is wanted.
  *
- * The theme decides where and when. The projector can only take it away: warnings, projector
- * hidden, main screen off. All state is main-thread; public calls may come from any thread.
+ * The theme decides where and when. The projector can only take away: the whole view (projector
+ * hidden, main screen off, a warning over a side picture), or, for the full-screen picture (a
+ * rectangle centred on the cluster), what lies under the car's card or a warning - faded out there
+ * like the map, without moving or resizing the picture. All state is main-thread; public calls may
+ * come from any thread.
  */
 object ClusterCameraHost {
     private const val TAG = "ClusterCamera"
@@ -34,6 +38,8 @@ object ClusterCameraHost {
     private const val PANEL_HEIGHT = 720
     private const val MIN_SIZE = 64
     private const val RETRY_MS = 3000L
+    private const val SIDE_FADE_LEFT = 0.45f
+    private const val SIDE_FADE_TOP_BOTTOM = 48
 
     const val STATE_OFF = "off"
     const val STATE_STARTING = "starting"
@@ -45,11 +51,16 @@ object ClusterCameraHost {
     private val main = Handler(Looper.getMainLooper())
     private var parentRef: WeakReference<FrameLayout>? = null
     private var belowRef: WeakReference<View>? = null
+    private var masksRef: WeakReference<View>? = null
     private var listener: ((String) -> Unit)? = null
     private var view: SurfaceView? = null
     private var request: Request? = null
     private var warningShown = false
+    private var nativeCardShown = false
     private var projectorVisible = true
+    /** Where the view is now, and whether its right side fades out for the car's card. */
+    private var shownRect: Rect? = null
+    private var edgeFaded = false
     private var running = false
     private var reportedState = STATE_OFF
     private var handle = 0
@@ -71,11 +82,15 @@ object ClusterCameraHost {
         }
     }
 
-    /** Hosts the camera in [parent] directly below [below] (the theme WebView). Main thread. */
-    fun attachParent(parent: FrameLayout, below: View?, onState: (String) -> Unit) {
+    /**
+     * Hosts the camera in [parent] directly below [below] (the theme WebView). [masks] are the
+     * native masks, drawn under the card-edge fade. Main thread.
+     */
+    fun attachParent(parent: FrameLayout, below: View?, masks: View?, onState: (String) -> Unit) {
         if (parentRef?.get() !== parent) detachParent()
         parentRef = WeakReference(parent)
         belowRef = below?.let { WeakReference(it) }
+        masksRef = masks?.let { WeakReference(it) }
         listener = onState
         ImpulseStreams.addStateListener(streamListener)
         apply()
@@ -85,6 +100,7 @@ object ClusterCameraHost {
         listener = null
         request = null
         warningShown = false
+        nativeCardShown = false
         projectorVisible = true
         apply()
         ImpulseStreams.removeStateListener(streamListener)
@@ -92,6 +108,7 @@ object ClusterCameraHost {
         view = null
         parentRef = null
         belowRef = null
+        masksRef = null
         reportedState = STATE_OFF
     }
 
@@ -115,9 +132,11 @@ object ClusterCameraHost {
         apply()
     }
 
-    fun setWarningShown(shown: Boolean) = onMain {
-        if (warningShown != shown) {
-            warningShown = shown
+    /** [nativeCard]: the car's card or a warning holds the right side. [warning]: a warning does. */
+    fun setCarArea(nativeCard: Boolean, warning: Boolean) = onMain {
+        if (nativeCardShown != nativeCard || warningShown != warning) {
+            nativeCardShown = nativeCard
+            warningShown = warning
             apply()
         }
     }
@@ -144,7 +163,10 @@ object ClusterCameraHost {
 
     private fun apply() {
         val parent = parentRef?.get()
-        val wanted = request?.takeIf { parent != null && !warningShown && projectorVisible }
+        // A side picture would sit on the warning; the full-screen one only gives up its right part.
+        val wanted = request?.takeIf {
+            parent != null && projectorVisible && (!warningShown || isFullScreen(it.rect))
+        }
         if (wanted == null || parent == null) {
             view?.visibility = View.GONE
             if (running) {
@@ -158,6 +180,10 @@ object ClusterCameraHost {
         }
         val surfaceView = view ?: create(parent)
         val rect = wanted.rect
+        val faded = nativeCardShown && isFullScreen(rect) && rect.right > AaClusterVideoHost.NATIVE_CARD_LEFT
+        if (faded != edgeFaded) event("card_edge", "faded" to faded, "rect" to rect.toShortString())
+        shownRect = rect
+        edgeFaded = faded
         val params = surfaceView.layoutParams as FrameLayout.LayoutParams
         if (params.width != rect.width() || params.height != rect.height() ||
             params.leftMargin != rect.left || params.topMargin != rect.top
@@ -168,7 +194,10 @@ object ClusterCameraHost {
             params.topMargin = rect.top
             surfaceView.layoutParams = params
         }
-        if (handle != 0) ImpulseStreams.fanout.setVariant(handle, wanted.variant)
+        if (handle != 0) {
+            ImpulseStreams.fanout.setVariant(handle, wanted.variant)
+            applyEdge()
+        }
         surfaceView.visibility = View.VISIBLE
         if (!running) {
             running = true
@@ -179,10 +208,41 @@ object ClusterCameraHost {
         report()
     }
 
+    private fun isFullScreen(rect: Rect) = abs(rect.left - (PANEL_WIDTH - rect.right)) <= 2
+
+    /**
+     * A side picture has no hard edge: it comes in from its left over [SIDE_FADE_LEFT] of its width
+     * and softens at the top and bottom, so the wallpaper (or the map) shows through. The
+     * full-screen one gets the fade and insets of the map beside the car's card: out over
+     * [AaClusterVideoHost.CARD_EDGE_FADE_WIDTH] px from [AaClusterVideoHost.NATIVE_CARD_LEFT], and
+     * nothing but the insets beyond.
+     */
+    private fun applyEdge() {
+        val rect = shownRect ?: return
+        val masks = masksRef?.get()
+        val line = AaClusterVideoHost.NATIVE_CARD_LEFT
+        when {
+            !isFullScreen(rect) -> ImpulseStreams.fanout.setFade(
+                handle,
+                softLeft = (rect.width() * SIDE_FADE_LEFT).toInt(),
+                softTopBottom = SIDE_FADE_TOP_BOTTOM,
+                insets = MapInsetFade.capture(masks, rect)
+            )
+            edgeFaded -> ImpulseStreams.fanout.setFade(
+                handle,
+                start = line - rect.left,
+                width = AaClusterVideoHost.CARD_EDGE_FADE_WIDTH,
+                insets = MapInsetFade.capture(masks, Rect(line, rect.top, rect.right, rect.bottom))
+            )
+            else -> ImpulseStreams.fanout.setFade(handle)
+        }
+    }
+
     private fun create(parent: FrameLayout): SurfaceView {
         val created = SurfaceView(parent.context).apply {
             setZOrderMediaOverlay(true)
-            holder.setFormat(PixelFormat.OPAQUE)
+            // Translucent for the soft edges and the card-edge fade.
+            holder.setFormat(PixelFormat.TRANSLUCENT)
             visibility = View.GONE
         }
         created.holder.addCallback(SurfaceCallback(created))
@@ -203,6 +263,7 @@ object ClusterCameraHost {
             ImpulseStreams.fanout.addOutput(
                 handle, StreamProtocol.STREAM_CAMERA, holder.surface, variant, 0, ownsSurface = false
             )
+            applyEdge()
         }
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {

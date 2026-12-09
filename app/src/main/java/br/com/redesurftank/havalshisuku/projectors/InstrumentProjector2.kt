@@ -1615,7 +1615,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         // cover the map, so the map needs no mask hole.
         AaClusterVideoHost.attachParent(root, above = nativeMaskContainer)
         CarPlayClusterVideoHost.attachParent(root, above = nativeMaskContainer)
-        ClusterCameraHost.attachParent(root, below = webView) { state ->
+        ClusterCameraHost.attachParent(root, below = webView, masks = nativeMaskContainer) { state ->
             evaluateJsIfReady(webView, "control('clusterCameraState', '$state')")
         }
         cardFrost = ClusterCardFrost(root, { webView }) {
@@ -2719,10 +2719,15 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         CarPlayClusterVideoHost.setNativeCardShown(
                 currentCard == ClusterCardIds.NATIVE_CARD || (isWarningActive && !isWarningDismissed)
         )
-        ClusterCameraHost.setWarningShown(isWarningActive && !isWarningDismissed)
+        syncClusterCameraArea()
         // The CarPlay map's eligibility reads the same warning/card state; nothing re-checked it
         // when that state changed, so a dismissed warning never let the map in.
         CarPlayCleanMapCoordinator.inputsChanged()
+    }
+
+    private fun syncClusterCameraArea() {
+        val warning = isWarningActive && !isWarningDismissed
+        ClusterCameraHost.setCarArea(currentCard == ClusterCardIds.NATIVE_CARD || warning, warning)
     }
 
     private fun applyWarningState(active: Boolean, reason: String) {

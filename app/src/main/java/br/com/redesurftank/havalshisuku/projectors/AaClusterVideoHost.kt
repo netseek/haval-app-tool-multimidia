@@ -50,7 +50,7 @@ object AaClusterVideoHost {
     internal const val PANEL_WIDTH = 1920
     private const val PANEL_HEIGHT = 720
     /** Same 70% line apps on D3 clear while the native card or a warning is up. */
-    private const val NATIVE_CARD_LEFT = (PANEL_WIDTH * 0.7f).toInt()
+    internal const val NATIVE_CARD_LEFT = (PANEL_WIDTH * 0.7f).toInt()
 
     @Volatile private var nativeCardShown = false
 

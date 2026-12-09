@@ -1,5 +1,6 @@
 package br.com.redesurftank.havalshisuku.streams
 
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.hardware.HardwareBuffer
 import android.opengl.EGL14
@@ -9,6 +10,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
+import android.opengl.GLUtils
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -55,6 +57,12 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     ) {
         var egl: EGLSurface = EGL14.EGL_NO_SURFACE
         var lastDrawAt = 0L
+        /** [setFade]: the right-edge fade, or the soft left/top/bottom edges, and what shows under. */
+        var fadeStart = 0
+        var fadeWidth = 0
+        var softLeft = 0
+        var softTopBottom = 0
+        var insetTex = 0
     }
 
     /** A D3 cluster view: drawn on every map frame, uncapped, with the whole coded frame. */
@@ -88,6 +96,9 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     private var program2dBgr = 0
     private var cameraBpp = 4
     private var programOes = 0
+    private var programFade = 0
+    private var programSoft = 0
+    private var programInset = 0
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val identity = FloatArray(16).also { android.opengl.Matrix.setIdentityM(it, 0) }
 
@@ -179,6 +190,41 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         }
     }
 
+    /**
+     * Makes part of the picture of [handle] transparent, one of two ways (all zero turns both off):
+     *  - [width] > 0: fades out over [width] px from surface column [start] and leaves nothing right
+     *    of that, as the cluster map does beside the car's card (ClusterMapRenderer);
+     *  - [softLeft] > 0: comes in from the left edge over [softLeft] px, on the curve of the themes'
+     *    side masks, and softens [softTopBottom] px at the top and bottom.
+     * [insets] are the cluster's native masks under the faded area (from [start] to the right edge,
+     * or the whole surface), which show through. Takes ownership of the bitmap.
+     */
+    fun setFade(handle: Int, start: Int = 0, width: Int = 0, softLeft: Int = 0,
+                softTopBottom: Int = 0, insets: Bitmap? = null) {
+        handler.post {
+            val out = outputs[handle]
+            if (out != null && makeIdleCurrent()) {
+                dropInset(out)
+                out.fadeStart = start
+                out.fadeWidth = width
+                out.softLeft = softLeft
+                out.softTopBottom = softTopBottom
+                if ((width > 0 || softLeft > 0) && insets != null) {
+                    out.insetTex = newTexture(GLES20.GL_TEXTURE_2D)
+                    GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, insets, 0)
+                }
+                if (hasFrame(out.stream)) draw(out, force = true)
+            }
+            insets?.recycle()
+        }
+    }
+
+    private fun dropInset(out: Output) {
+        if (out.insetTex == 0) return
+        GLES20.glDeleteTextures(1, intArrayOf(out.insetTex), 0)
+        out.insetTex = 0
+    }
+
     fun removeOutput(handle: Int) {
         handler.post { remove(handle) }
     }
@@ -194,7 +240,11 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     }
 
     private fun remove(handle: Int) {
-        outputs.remove(handle)?.let { dispose(it.egl, it.surface, it.ownsSurface); it.egl = EGL14.EGL_NO_SURFACE }
+        outputs.remove(handle)?.let {
+            dispose(it.egl, it.surface, it.ownsSurface)
+            it.egl = EGL14.EGL_NO_SURFACE
+            dropInset(it)
+        }
     }
 
     private fun hasFrame(stream: String) =
@@ -564,6 +614,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
                 MAP_CODED_W.toFloat(), MAP_CODED_H.toFloat(), ow, oh, contain = false, flipV = true)
             drawQuad(programOes, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mapTex, mapMatrix)
         }
+        if (out.fadeWidth > 0) fadeEdge(out, ow, oh) else if (out.softLeft > 0) softenEdges(out, ow, oh)
 
         if (!EGL14.eglSwapBuffers(display, out.egl)) {
             lose(out, "swap")
@@ -592,6 +643,53 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         GLES20.glViewport(left + gap, 0, right, oh)
         fillQuad(cx0, 0f, cx1, h, tw, h, right, oh, contain = false, flipV = false)
         drawCameraQuad()
+        GLES20.glViewport(0, 0, ow, oh)
+    }
+
+    /** A quad over the whole viewport, uv (0,0) at its top left. */
+    private fun wholeQuad() {
+        quad.position(0)
+        quad.put(floatArrayOf(-1f, 1f, 0f, 0f, -1f, -1f, 0f, 1f, 1f, 1f, 1f, 0f, 1f, -1f, 1f, 1f))
+    }
+
+    /** See [setFade]: scale the alpha by the soft-edge shape, put the insets under. */
+    private fun softenEdges(out: Output, ow: Int, oh: Int) {
+        wholeQuad()
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_ZERO, GLES20.GL_SRC_ALPHA)
+        GLES20.glUseProgram(programSoft)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(programSoft, "uSoft"),
+            out.softLeft.toFloat() / ow, maxOf(1, out.softTopBottom).toFloat() / oh)
+        drawQuad(programSoft, GLES20.GL_TEXTURE_2D, 0, identity)
+        if (out.insetTex != 0) {
+            GLES20.glBlendFunc(GLES20.GL_ONE_MINUS_DST_ALPHA, GLES20.GL_ONE)
+            drawQuad(programInset, GLES20.GL_TEXTURE_2D, out.insetTex, identity)
+        }
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    /** See [setFade]: ramp the alpha to 0, clear what is past it, put the insets under both. */
+    private fun fadeEdge(out: Output, ow: Int, oh: Int) {
+        val start = out.fadeStart.coerceIn(0, ow)
+        val end = start + out.fadeWidth
+        GLES20.glViewport(start, 0, out.fadeWidth, oh)
+        wholeQuad()
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_ZERO, GLES20.GL_SRC_ALPHA)
+        drawQuad(programFade, GLES20.GL_TEXTURE_2D, 0, identity)
+        if (end < ow) {
+            GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+            GLES20.glScissor(end, 0, ow - end, oh)
+            GLES20.glClearColor(0f, 0f, 0f, 0f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        }
+        if (out.insetTex != 0 && start < ow) {
+            GLES20.glViewport(start, 0, ow - start, oh)
+            GLES20.glBlendFunc(GLES20.GL_ONE_MINUS_DST_ALPHA, GLES20.GL_ONE)
+            drawQuad(programInset, GLES20.GL_TEXTURE_2D, out.insetTex, identity)
+        }
+        GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glViewport(0, 0, ow, oh)
     }
 
@@ -689,6 +787,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         outputs.remove(out.handle)
         dispose(out.egl, out.surface, out.ownsSurface)
         out.egl = EGL14.EGL_NO_SURFACE
+        dropInset(out)
         onOutputLost(out.handle)
     }
 
@@ -746,6 +845,20 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
             "#extension GL_OES_EGL_image_external : require\n" +
                 "precision mediump float; uniform samplerExternalOES uTex; varying vec2 vUv;" +
                 "void main(){ gl_FragColor = vec4(texture2D(uTex, vUv).bgr, 1.0); }")
+        programFade = buildProgram(vs,
+            "precision mediump float; varying vec2 vUv;" +
+                "void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - vUv.x); }")
+        // The left ramp is the themes' .mask-panel gradient (quadratic to .588 at 57%, then
+        // straight to 1), read from the clear end.
+        programSoft = buildProgram(vs,
+            "precision mediump float; uniform vec2 uSoft; varying vec2 vUv;" +
+                "void main(){ float t = clamp(vUv.x / uSoft.x, 0.0, 1.0); float q = t / 0.5725;" +
+                "float a = t < 0.5725 ? 0.588 * q * q : mix(0.588, 1.0, (t - 0.5725) / 0.4275);" +
+                "a *= clamp(min(vUv.y, 1.0 - vUv.y) / uSoft.y, 0.0, 1.0);" +
+                "gl_FragColor = vec4(0.0, 0.0, 0.0, a); }")
+        programInset = buildProgram(vs,
+            "precision mediump float; uniform sampler2D uTex; varying vec2 vUv;" +
+                "void main(){ gl_FragColor = texture2D(uTex, vUv); }")
         Log.w(TAG, "GL ready: EGL ${version[0]}.${version[1]}")
     }
 

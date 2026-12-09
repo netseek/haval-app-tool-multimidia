@@ -314,3 +314,45 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - `pm install -r -t` of the debug APK, Minimalist 1.0.17 copied over 1.0.15, `compile -m speed`.
 - On-car checks: right 360° and centred Principal screenshots from display 3; `cluster_camera` /
   `camera_stream mode=direct state=live` events; no crash entries.
+
+## 2026-12-08 — Camera menu, second round (owner requests)
+
+- Minimalist (still 1.0.10): centred camera gets black side bars and deeper fades; the options use the
+  Ajustes slot and classes (plain menu when centred, popup box when on the right); "Sobrepor mapa"
+  applies only to Centro, the right camera always shows and never stops the map.
+- A warning no longer removes the centred camera: the app ends it at x=1498 and fades it out over the
+  native masks like the map (`ClusterCameraHost.setCarArea`, `GlFanout.setEdgeFade`, camera surface
+  now translucent).
+- Passed: `dev/check-minimalist-camera.mjs`, theme build, `:app:assembleDebug`, browser simulator.
+  `:app:testDebugUnitTest`: 1172 run, the same 14 Windows failures as before, 1 skipped.
+  Not committed, not installed on the car.
+
+## 2026-12-08 09:11 — Camera second round installed on the car
+
+- APK + Minimalist 1.0.10. Camera live; full-screen crop/fade follows card 0 in the logs; wheel keys ok.
+  Warning, right-over-map and popup not checked on the car. Dexopt left at `quicken` (see HANDOFF).
+
+## 2026-12-08 evening — Camera sizing (owner, after seeing it on the car)
+
+- Full screen was cropped too much at the top: the centred picture is now whole, at the full height of
+  the map area, in the middle, with black sides it fades into. Right position: narrower column
+  (560 px) with black above and below. "Ambas" is offered only for Centro.
+- App: the full-screen picture is recognised by being centred; beside the car's card / a warning it
+  fades out between x=1344 and 1498 without being resized.
+- Passed: `dev/check-minimalist-camera.mjs`, theme build, browser simulator. APK built in a temporary
+  copy (another session had unfinished edits in the checkout). Theme not copied to the car; the app
+  changes reached it through another session's 21:33 install.
+- ~21:42: theme copied to the car (md5 match), camera live.
+
+## 2026-12-08 night — Soft edges for the side camera (owner request)
+
+- Direita: nothing black painted around the picture; the app fades it to transparent on its left
+  (the theme mask's curve) and 48 px at top and bottom. Centro unchanged.
+- Passed: `dev/check-minimalist-camera.mjs`, theme build, simulator DOM check of both positions, the
+  new shader compiled and sampled in WebGL, `:app:assembleDebug` (APK md5 7f950b69...). Unit tests:
+  1172 run, 14 failed (the CarPlay / steering-wheel ones that already fail on Windows), 1 skipped.
+  Not installed on the car (installed 21:55, below).
+- 21:55 app and theme installed. 22:00 theme fix after the owner looked: the theme's right-hand black
+  fade is back, with the picture coming out of it; "OK para config" hides 5 s after arriving.
+  Checked in the simulator (stand-in picture, hint timing) and `dev/check-minimalist-camera.mjs`;
+  on the car the camera is live. Warning fade over the full-screen camera still not seen.

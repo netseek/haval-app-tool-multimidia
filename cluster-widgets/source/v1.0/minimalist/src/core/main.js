@@ -394,6 +394,7 @@ function initializeLayout() {
             cameraScreen = createCameraScreen(getBarInsets);
             maskComponent?.background.appendChild(cameraScreen.backdrop);
             appContainer.querySelector('.dashboard-info-container')?.appendChild(cameraScreen.element);
+            menuWrapper?.appendChild(cameraScreen.menu);
         }
     } catch (e) {
         console.error('[Error] Failed to create camera screen:', e);

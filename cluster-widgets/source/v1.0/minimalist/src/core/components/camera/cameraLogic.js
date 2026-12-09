@@ -7,7 +7,7 @@ export const CAMERA_MENU_ID = 'option_camera';
 export const CAMERA_OPTIONS = [
     { id: 'camera_source', label: 'Câmera', stateKey: 'cameraSource', values: ['avm360', 'principal', 'ambas'], labels: ['360°', 'Principal', 'Ambas'] },
     { id: 'camera_position', label: 'Posição', stateKey: 'cameraPosition', values: ['direita', 'centro'], labels: ['Direita', 'Centro'] },
-    { id: 'camera_over_map', label: 'Sobrepor mapa', stateKey: 'cameraOverMap', values: ['nao', 'sim'], labels: ['Não', 'Sim'] },
+    { id: 'camera_over_map', label: 'Sobrepor mapa', stateKey: 'cameraOverMap', values: ['nao', 'sim'], labels: ['Não', 'Sim'], onlyCentered: true },
     { id: 'camera_always', label: 'Sempre visível', stateKey: 'cameraAlways', values: ['nao', 'sim'], labels: ['Não', 'Sim'], onlyCentered: true },
     { id: 'camera_back', label: 'Voltar' }
 ];
@@ -16,40 +16,66 @@ export const CAMERA_OPTIONS = [
 const SOURCES = {
     avm360: { variant: 'birdseye', aspect: 700 / 720 },
     principal: { variant: 'camera', aspect: 1056 / 720 },
-    // Both, side by side; the app gives each its own pane.
+    // Both, side by side; the app gives each its own pane. Centred only: too small on the right.
     ambas: { variant: 'full', aspect: (700 + 1056) / 720 }
 };
 
-// Where the theme's right fade lives.
-const RIGHT_BOX = { x: 1120, y: 0, width: 800, height: 720 };
+// A narrow column on the right, clear of the odometer above and the range and regen readings
+// below. The app softens its edges (ClusterCameraHost).
+const RIGHT_BOX = { x: 1360, y: 95, width: 560, height: 565 };
+// The soft edges the app gives a side picture (ClusterCameraHost, GlFanout), as a share of its
+// width and in px; dev/check-minimalist-camera.mjs keeps them in step.
+export const SIDE_FADE_LEFT = 0.45;
+export const SIDE_FADE_TOP_BOTTOM = 48;
+
+/** How much of a side picture shows at [t] (0..1) along its left fade: the side masks' curve. */
+export function sideFadeAlpha(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    if (t < 0.5725) return 0.588 * (t / 0.5725) ** 2;
+    return 0.588 + 0.412 * ((t - 0.5725) / 0.4275);
+}
+
 // Where the app stops the AA / CarPlay map for the car's own card (AaClusterVideoHost:
 // NATIVE_CARD_LEFT + CARD_EDGE_FADE_WIDTH); dev/check-minimalist-camera.mjs keeps them in step.
 export const NATIVE_CARD_MAP_RIGHT = 1498;
+export const NATIVE_CARD_FADE_WIDTH = 154;
 
-/**
- * The area the map takes: full width (short of the car's card when that is up), between the
- * theme's bars. [insets] are the ones the theme gives setAppDefaultDimensions.
- */
-export function mapArea(insets, nativeCard) {
+/** The area the map takes between the theme's bars ([insets], as given to setAppDefaultDimensions). */
+export function mapArea(insets) {
+    return { x: 0, y: insets.top, width: 1920, height: 720 - insets.top - insets.bottom };
+}
+
+/** The whole picture, as large as [box] allows. */
+function fit(aspect, box) {
     return {
-        x: 0,
-        y: insets.top,
-        width: nativeCard ? NATIVE_CARD_MAP_RIGHT : 1920,
-        height: 720 - insets.top - insets.bottom
+        width: Math.round(Math.min(box.width, box.height * aspect)),
+        height: Math.round(Math.min(box.height, box.width / aspect))
     };
 }
 
+/** The camera values on offer at [position]; other options have the same everywhere. */
+export function optionValues(option, position) {
+    if (option.stateKey !== 'cameraSource' || position === 'centro') return option.values;
+    return option.values.filter((value) => value !== 'ambas');
+}
+
+/** What an option shows and uses: a saved "Ambas" stands for 360° while the camera is on the right. */
+export function effectiveValue(option, current, position) {
+    return optionValues(option, position).includes(current) ? current : option.values[0];
+}
+
 /**
- * Centred: the map's [area]. The app matches the width and crops top and bottom.
- * Right: the whole picture, uncropped, against the right edge.
+ * Never cropped. Centred: the full height of the map's [area], in the middle of the cluster (the
+ * theme paints black beside it). Right: against the right edge, nothing painted around it.
+ * The app tells the two apart by the rectangle being centred or not.
  */
 export function cameraPlacement(source, position, area) {
-    const { variant, aspect } = SOURCES[source] || SOURCES.avm360;
-    if (position === 'centro') return { variant, ...area };
-    const box = RIGHT_BOX;
-    const width = Math.round(Math.min(box.width, box.height * aspect));
-    const height = Math.round(Math.min(box.height, box.width / aspect));
-    const x = box.x + box.width - width;
+    const { variant, aspect } = SOURCES[effectiveValue(CAMERA_OPTIONS[0], source, position)];
+    const centered = position === 'centro';
+    const box = centered ? area : RIGHT_BOX;
+    const { width, height } = fit(aspect, box);
+    const x = centered ? box.x + Math.round((box.width - width) / 2) : box.x + box.width - width;
     const y = box.y + Math.round((box.height - height) / 2);
     return { variant, x, y, width, height };
 }
@@ -66,26 +92,30 @@ export function stepOption(currentId, step, position) {
     return ids[(index + step + ids.length) % ids.length];
 }
 
-export function nextValue(option, current) {
-    const index = option.values.indexOf(current);
-    return option.values[(index + 1) % option.values.length];
+export function nextValue(option, current, position) {
+    const values = optionValues(option, position);
+    const index = values.indexOf(effectiveValue(option, current, position));
+    return values[(index + 1) % values.length];
 }
 
 /**
- * Map and camera are mutually exclusive. "Sobrepor mapa" decides who wins:
+ * On the right the camera always shows, over a running map too.
+ * Centred it takes the map's area, so only one of them is up; "Sobrepor mapa" decides who wins:
  *  - sim: the camera does, and the theme does not ask for the map meanwhile;
  *  - nao: the map does, and the camera steps aside while one is on the cluster.
  */
 export function cameraView(s) {
     const selected = Number(s.cardId) === 1 && s.screen === 'main_menu' && s.focusedMenuItem === CAMERA_MENU_ID;
-    const pinned = s.position === 'centro' && s.always === 'sim';
-    const wanted = !s.warning && s.clusterEnabled !== false && (selected || pinned);
-    const hiddenByMap = wanted && s.overMap !== 'sim' && !!s.projection;
+    const centered = s.position === 'centro';
+    const pinned = centered && s.always === 'sim';
+    // A warning takes the right side: a side picture goes, a centred one is cut short of it.
+    const wanted = (!s.warning || centered) && s.clusterEnabled !== false && (selected || pinned);
+    const hiddenByMap = wanted && centered && s.overMap !== 'sim' && !!s.projection;
     return {
         selected: selected && wanted,
         wanted,
         hiddenByMap,
         show: wanted && !hiddenByMap,
-        blocksMap: wanted && s.overMap === 'sim'
+        blocksMap: wanted && centered && s.overMap === 'sim'
     };
 }

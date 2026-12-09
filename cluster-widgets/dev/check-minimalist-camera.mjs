@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-    CAMERA_OPTIONS, NATIVE_CARD_MAP_RIGHT, cameraPlacement, cameraView, mapArea, stepOption, nextValue
+    CAMERA_OPTIONS, NATIVE_CARD_FADE_WIDTH, NATIVE_CARD_MAP_RIGHT, SIDE_FADE_LEFT, SIDE_FADE_TOP_BOTTOM,
+    cameraPlacement, cameraView, mapArea, stepOption, nextValue, effectiveValue, sideFadeAlpha
 } from '../source/v1.0/minimalist/src/core/components/camera/cameraLogic.js';
 
 // Defaults are the first value of each option.
@@ -13,18 +14,32 @@ assert.deepEqual(
 assert.deepEqual(CAMERA_OPTIONS[0].values, ['avm360', 'principal', 'ambas']);
 assert.equal(CAMERA_OPTIONS.at(-1).id, 'camera_back');
 
-// Right: the whole picture against the right edge.
-assert.deepEqual(cameraPlacement('avm360', 'direita'), { variant: 'birdseye', x: 1220, y: 0, width: 700, height: 720 });
-assert.deepEqual(cameraPlacement('principal', 'direita'), { variant: 'camera', x: 1120, y: 88, width: 800, height: 545 });
-assert.deepEqual(cameraPlacement('ambas', 'direita'), { variant: 'full', x: 1120, y: 196, width: 800, height: 328 });
+// Right: the whole picture in a narrow column against the right edge, clear of the readings above and below.
+const side = { variant: 'birdseye', x: 1371, y: 95, width: 549, height: 565 };
+assert.deepEqual(cameraPlacement('avm360', 'direita'), side);
+assert.deepEqual(cameraPlacement('principal', 'direita'), { variant: 'camera', x: 1360, y: 187, width: 560, height: 382 });
+// No "Ambas" there: a saved one shows as 360°, and comes back when centred.
+assert.deepEqual(cameraPlacement('ambas', 'direita'), side);
+assert.equal(effectiveValue(CAMERA_OPTIONS[0], 'ambas', 'direita'), 'avm360');
+assert.equal(effectiveValue(CAMERA_OPTIONS[0], 'ambas', 'centro'), 'ambas');
 
-// Centred: the map's area, for every camera.
-const bare = mapArea({ top: 0, bottom: 0 }, false);
+// Centred: the whole picture at the full height of the map's area, in the middle.
+const bare = mapArea({ top: 0, bottom: 0 });
 assert.deepEqual(bare, { x: 0, y: 0, width: 1920, height: 720 });
-assert.deepEqual(mapArea({ top: 95, bottom: 60 }, false), { x: 0, y: 95, width: 1920, height: 565 });
-assert.deepEqual(mapArea({ top: 0, bottom: 0 }, true), { x: 0, y: 0, width: 1498, height: 720 });
-for (const [source, variant] of [['avm360', 'birdseye'], ['principal', 'camera'], ['ambas', 'full']]) {
-    assert.deepEqual(cameraPlacement(source, 'centro', bare), { variant, ...bare });
+const barred = mapArea({ top: 95, bottom: 60 });
+assert.deepEqual(barred, { x: 0, y: 95, width: 1920, height: 565 });
+assert.deepEqual(cameraPlacement('avm360', 'centro', bare), { variant: 'birdseye', x: 610, y: 0, width: 700, height: 720 });
+assert.deepEqual(cameraPlacement('principal', 'centro', bare), { variant: 'camera', x: 432, y: 0, width: 1056, height: 720 });
+assert.deepEqual(cameraPlacement('ambas', 'centro', bare), { variant: 'full', x: 82, y: 0, width: 1756, height: 720 });
+// The app reads "centred rectangle" as the full-screen picture; a side one must not look like it.
+for (const source of ['avm360', 'principal', 'ambas']) {
+    for (const area of [bare, barred]) {
+        const c = cameraPlacement(source, 'centro', area);
+        assert.ok(Math.abs(c.x - (1920 - c.x - c.width)) <= 2);
+        assert.deepEqual([c.y, c.height], [area.y, area.height]);
+        const r = cameraPlacement(source, 'direita', area);
+        assert.ok(Math.abs(r.x - (1920 - r.x - r.width)) > 2);
+    }
 }
 
 // Same line as the app's map beside the car's card.
@@ -33,13 +48,25 @@ const panel = Number(host.match(/PANEL_WIDTH = (\d+)/)[1]);
 const share = Number(host.match(/NATIVE_CARD_LEFT = \(PANEL_WIDTH \* ([\d.]+)f\)/)[1]);
 const fade = Number(host.match(/CARD_EDGE_FADE_WIDTH = (\d+)/)[1]);
 assert.equal(NATIVE_CARD_MAP_RIGHT, Math.trunc(panel * share) + fade);
+assert.equal(NATIVE_CARD_FADE_WIDTH, fade);
 
-// "Sempre visível" is skipped unless centred.
-assert.equal(stepOption('camera_over_map', 1, 'direita'), 'camera_back');
+// Same soft edges as the app draws on a side picture.
+const camera = fs.readFileSync(new URL('../../app/src/main/java/br/com/redesurftank/havalshisuku/projectors/ClusterCameraHost.kt', import.meta.url), 'utf8');
+assert.equal(SIDE_FADE_LEFT, Number(camera.match(/SIDE_FADE_LEFT = ([\d.]+)f/)[1]));
+assert.equal(SIDE_FADE_TOP_BOTTOM, Number(camera.match(/SIDE_FADE_TOP_BOTTOM = (\d+)/)[1]));
+const shader = fs.readFileSync(new URL('../../app/src/main/java/br/com/redesurftank/havalshisuku/streams/GlFanout.kt', import.meta.url), 'utf8');
+assert.ok(shader.includes('0.588 * q * q : mix(0.588, 1.0, (t - 0.5725) / 0.4275)'));
+assert.deepEqual([0, 0.5725, 1].map(sideFadeAlpha), [0, 0.588, 1]);
+
+// "Sobrepor mapa" and "Sempre visível" are skipped unless centred.
+assert.equal(stepOption('camera_position', 1, 'direita'), 'camera_back');
+assert.equal(stepOption('camera_position', 1, 'centro'), 'camera_over_map');
 assert.equal(stepOption('camera_over_map', 1, 'centro'), 'camera_always');
 assert.equal(stepOption('camera_source', -1, 'direita'), 'camera_back');
-assert.equal(nextValue(CAMERA_OPTIONS[0], 'principal'), 'ambas');
-assert.equal(nextValue(CAMERA_OPTIONS[0], 'ambas'), 'avm360');
+assert.equal(nextValue(CAMERA_OPTIONS[0], 'principal', 'centro'), 'ambas');
+assert.equal(nextValue(CAMERA_OPTIONS[0], 'ambas', 'centro'), 'avm360');
+assert.equal(nextValue(CAMERA_OPTIONS[0], 'principal', 'direita'), 'avm360');
+assert.equal(nextValue(CAMERA_OPTIONS[0], 'ambas', 'direita'), 'principal');
 
 const base = {
     cardId: 1, screen: 'main_menu', focusedMenuItem: 'option_camera', clusterEnabled: true,
@@ -55,18 +82,28 @@ assert.equal(view({ cardId: 3, screen: 'aircon' }).show, false);
 assert.equal(view({ warning: true }).wanted, false);
 assert.equal(view({ clusterEnabled: false }).wanted, false);
 
-// Map and camera are exclusive.
-assert.deepEqual([view({ projection: true }).show, view({ projection: true }).hiddenByMap], [false, true]);
-assert.deepEqual([view({ overMap: 'sim', projection: true }).show, view({ overMap: 'sim' }).blocksMap], [true, true]);
+// On the right the camera shows with or without a map, and never stops it.
+for (const overMap of ['nao', 'sim']) {
+    const right = view({ overMap, projection: true });
+    assert.deepEqual([right.show, right.hiddenByMap, right.blocksMap], [true, false, false]);
+}
+
+// Centred, map and camera are exclusive.
+const centro = { position: 'centro' };
+assert.deepEqual([view({ ...centro, projection: true }).show, view({ ...centro, projection: true }).hiddenByMap], [false, true]);
+assert.deepEqual([view({ ...centro, overMap: 'sim', projection: true }).show, view({ ...centro, overMap: 'sim' }).blocksMap], [true, true]);
 // Leaving the menu gives the map back.
-assert.equal(view({ overMap: 'sim', focusedMenuItem: 'option_info' }).blocksMap, false);
+assert.equal(view({ ...centro, overMap: 'sim', focusedMenuItem: 'option_info' }).blocksMap, false);
 
 // Pinned only when centred.
 const pinned = { position: 'centro', always: 'sim', focusedMenuItem: 'option_7' };
 assert.equal(view(pinned).show, true);
 assert.equal(view({ ...pinned, cardId: 3, screen: 'aircon' }).show, true);
 assert.equal(view({ ...pinned, cardId: 0 }).show, true);
-assert.equal(view({ ...pinned, warning: true }).show, false);
+// A warning leaves the centred picture up (cut short of it), not the side one.
+assert.equal(view({ ...pinned, warning: true }).show, true);
+assert.equal(view({ position: 'centro', warning: true }).show, true);
+assert.equal(view({ ...pinned, clusterEnabled: false }).show, false);
 assert.equal(view({ ...pinned, position: 'direita' }).show, false);
 
 console.log('minimalist camera: ok');

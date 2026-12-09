@@ -665,9 +665,16 @@ proof of Android disk persistence or behavior on the head unit.
 - The picture is drawn **under** the WebView: leave the rectangle transparent. Anything the page
   paints there (fades, menus, text) shows over the video. It sits above the AA/CarPlay map.
 - The host answers with `control('clusterCameraState', 'off' | 'starting' | 'live' | 'unavailable')`.
-  Keep the rectangle black until `live`.
-- Call with `visible = false` when done. The host also drops the request on page load, and hides
-  the camera during warnings and while the projector is hidden.
+  For the full-screen picture (below), keep the rectangle black until `live`.
+- Call with `visible = false` when done. The host also drops the request on page load, and hides the camera while the projector is hidden. Warnings: see below.
+- A rectangle centred on the cluster (`x` within 2 px of `1920 - x - width`) counts as the
+  full-screen picture. While the car's card or a warning holds the right side, the host keeps it in
+  place, fades it to transparent over the native masks between x=1344 and x=1498, as it does for the
+  map, and shows nothing of it further right; do not paint over that part.
+- Any other rectangle is a side picture. The host gives it soft edges: it comes in from the left
+  over 45 % of its width, on the curve of Minimalist's side masks, and fades 48 px at the top and
+  bottom, so the wallpaper or the map shows through. The theme needs to paint nothing around it.
+  A side picture is hidden while a warning shows.
 - The camera runs only while shown. Send a request only when something changes.
 - If the theme wants the camera instead of the phone map, stop asking for the map
   (`setAaClusterMapEnabled(false)` / `setCarPlayClusterMapEnabled(false)`); never move or

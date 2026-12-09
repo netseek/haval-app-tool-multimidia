@@ -92,7 +92,9 @@ Updated packages are Default 1.4.52, Minimalist 1.0.12 and ApexGT 1.0.21. They s
 Adds one optional method, `setClusterCamera(visible, view, x, y, width, height)`, and one
 host → theme `control('clusterCameraState', …)` value. The host draws the camera on a native
 Surface **under** the theme WebView and above the AA/CarPlay map surfaces; the theme leaves
-that rectangle transparent. Authoring:
+that rectangle transparent. A full-screen picture (a centred rectangle) is faded out beside the car's
+card or a warning like the map; other pictures get soft left, top and bottom edges from the host and
+are hidden during warnings. Authoring:
 [`THEME_GUIDE.md`](../../cluster-widgets/Themes/THEME_GUIDE.md#car-camera-on-the-cluster-104).
 
 Backward compatible: nothing is renamed or removed, existing themes never call the method and

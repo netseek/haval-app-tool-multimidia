@@ -2,11 +2,15 @@ import { getState, setState, subscribe } from '../../state.js';
 import { div, span } from '../../../../../shared/utils/createElement.js';
 import { loadPrefIn, savePref } from '../../../../../shared/utils/preferences.js';
 import {
-    CAMERA_OPTIONS, cameraPlacement, cameraView, isOptionEnabled, mapArea, nextValue, stepOption
+    CAMERA_OPTIONS, NATIVE_CARD_FADE_WIDTH, NATIVE_CARD_MAP_RIGHT, SIDE_FADE_LEFT,
+    SIDE_FADE_TOP_BOTTOM, cameraPlacement, cameraView, effectiveValue, isOptionEnabled, mapArea,
+    nextValue, sideFadeAlpha, stepOption
 } from './cameraLogic.js';
 
 // Scrolling past "Câmera" in the menu must not stop and restart the map.
 const MAP_BLOCK_SETTLE_MS = 1200;
+// "OK para config" is a reminder: it leaves the picture clear after a while.
+const HINT_MS = 5000;
 
 const STATE_KEYS = [
     'cardId', 'screen', 'focusedMenuItem', 'menuFocusArea', 'clusterEnabled', 'warningActive',
@@ -25,6 +29,37 @@ export function isCameraSupported() {
     return !!hostCamera() || process.env.NODE_ENV === 'development';
 }
 
+/**
+ * A CSS mask for the right side panel ([width] px, against the right edge): opaque, except where
+ * the app lets a side picture at [hole] show, and thinned by exactly that much.
+ */
+function sidePanelMask(width, hole) {
+    const picture = document.createElement('canvas');
+    picture.width = hole.width;
+    picture.height = hole.height;
+    const p = picture.getContext('2d');
+    const across = p.createLinearGradient(0, 0, hole.width * SIDE_FADE_LEFT, 0);
+    for (let i = 0; i <= 12; i++) across.addColorStop(i / 12, `rgba(0,0,0,${sideFadeAlpha(i / 12)})`);
+    p.fillStyle = across;
+    p.fillRect(0, 0, hole.width, hole.height);
+    p.globalCompositeOperation = 'destination-in';
+    const edge = SIDE_FADE_TOP_BOTTOM / hole.height;
+    const down = p.createLinearGradient(0, 0, 0, hole.height);
+    [[0, 0], [edge, 1], [1 - edge, 1], [1, 0]].forEach(([at, a]) => down.addColorStop(at, `rgba(0,0,0,${a})`));
+    p.fillStyle = down;
+    p.fillRect(0, 0, hole.width, hole.height);
+
+    const mask = document.createElement('canvas');
+    mask.width = width;
+    mask.height = 720;
+    const m = mask.getContext('2d');
+    m.fillStyle = '#000';
+    m.fillRect(0, 0, width, 720);
+    m.globalCompositeOperation = 'destination-out';
+    m.drawImage(picture, hole.x - (1920 - width), hole.y);
+    return mask.toDataURL();
+}
+
 function restoreSettings() {
     CAMERA_OPTIONS.filter((o) => o.stateKey).forEach((o) => {
         setState(o.stateKey, loadPrefIn(o.stateKey, o.values, o.values[0]));
@@ -33,18 +68,19 @@ function restoreSettings() {
 
 /**
  * The native camera sits UNDER the WebView, so the theme only leaves a hole for it and draws
- * around and on top: the fade (backdrop, in the mask layer) and the texts and config menu
- * (element, above the dashboard). [getInsets] returns the {top, bottom} the theme's bars take.
+ * around and on top: the fade (backdrop, in the mask layer), the texts (element, above the
+ * dashboard) and the options (menu, in the same slot as Ajustes and Informações).
+ * [getInsets] returns the {top, bottom} the theme's bars take.
  */
 export function createCameraScreen(getInsets) {
     restoreSettings();
     setState('cameraConfigFocus', CAMERA_OPTIONS[0].id);
 
-    const ramp = div({ className: 'camera-ramp' });
-    const above = div({ className: 'camera-surround' });
-    const below = div({ className: 'camera-surround' });
+    // Black left and right of a centred picture; on the right nothing is painted around it.
+    const before = div({ className: 'camera-surround' });
+    const after = div({ className: 'camera-surround' });
     const frame = div({ className: 'camera-frame' });
-    const backdrop = div({ className: 'camera-backdrop', children: [ramp, above, below, frame] });
+    const backdrop = div({ className: 'camera-backdrop', children: [before, after, frame] });
 
     const status = div({ className: 'camera-status' });
     const hint = div({
@@ -52,15 +88,19 @@ export function createCameraScreen(getInsets) {
         children: [span({ className: 'camera-hint-key', children: ['OK'] }), ' para config']
     });
     const rows = CAMERA_OPTIONS.map((option) => {
-        const value = span({ className: 'camera-option-value', children: [''] });
+        const value = span({ className: 'ajustes-item-value', children: [''] });
         const row = div({
-            className: `camera-option ${option.stateKey ? '' : 'camera-option-back'}`,
-            children: [span({ className: 'camera-option-label', children: [option.label] }), value]
+            className: 'ajustes-item',
+            children: [span({ className: 'ajustes-item-label', children: [option.label] }), value]
         });
         return { option, row, value };
     });
-    const config = div({ className: 'camera-config', children: rows.map((r) => r.row) });
-    const element = div({ className: 'camera-overlay', children: [status, config, hint] });
+    // Ajustes' own classes, so position and look stay the same as the other menus.
+    const menu = div({
+        className: 'ajustes-screen camera-menu',
+        children: [div({ className: 'ajustes-list', children: rows.map((r) => r.row) })]
+    });
+    const element = div({ className: 'camera-overlay', children: [status, hint] });
 
     let sentRequest = null;
     let mapBlocked = null;
@@ -72,6 +112,15 @@ export function createCameraScreen(getInsets) {
         node.style.top = `${y}px`;
         node.style.width = `${width}px`;
         node.style.height = `${height}px`;
+    };
+
+    // Beside the car's card or a warning, fade out along the same line as the map; [left] is
+    // where the node starts. The app does the same to the picture itself.
+    const fadeAtCard = (node, left, on) => {
+        const end = NATIVE_CARD_MAP_RIGHT - left;
+        node.style.webkitMaskImage = on
+            ? `linear-gradient(to right, #000 ${end - NATIVE_CARD_FADE_WIDTH}px, transparent ${end}px)`
+            : '';
     };
 
     // The theme's side fades would black out much of a centred picture: cut them out there and
@@ -96,6 +145,30 @@ export function createCameraScreen(getInsets) {
         if (right) right.style.clipPath = rightClip;
     };
 
+    // On the right the theme keeps its side fade, and the picture comes out of it.
+    let shadeKey = '';
+    const shadeSidePanel = (hole) => {
+        const panel = document.querySelector('.mask-panel.right');
+        if (!panel) return;
+        const width = panel.offsetWidth || 800;
+        const key = hole ? [width, hole.x, hole.y, hole.width, hole.height].join(',') : '';
+        if (key === shadeKey) return;
+        shadeKey = key;
+        panel.style.webkitMaskImage = hole ? `url(${sidePanelMask(width, hole)})` : '';
+        panel.style.webkitMaskSize = hole ? '100% 100%' : '';
+    };
+
+    // Each time the hint would appear (on arriving, or back from the options) it gets HINT_MS.
+    let hintWanted = false;
+    let hintTimer = null;
+    const showHint = (wanted) => {
+        if (wanted === hintWanted) return;
+        hintWanted = wanted;
+        clearTimeout(hintTimer);
+        hint.style.display = wanted ? 'block' : 'none';
+        if (wanted) hintTimer = setTimeout(() => { hint.style.display = 'none'; }, HINT_MS);
+    };
+
     const sendRequest = (visible, p) => {
         const key = visible ? [p.variant, p.x, p.y, p.width, p.height].join(',') : 'off';
         if (key === sentRequest) return;
@@ -118,12 +191,13 @@ export function createCameraScreen(getInsets) {
 
     const update = () => {
         const position = getState('cameraPosition');
+        const warning = getState('warningActive') === true && getState('warningDismissed') !== true;
         const view = cameraView({
             cardId: getState('cardId'),
             screen: getState('screen'),
             focusedMenuItem: getState('focusedMenuItem'),
             clusterEnabled: getState('clusterEnabled'),
-            warning: getState('warningActive') === true && getState('warningDismissed') !== true,
+            warning,
             position,
             always: getState('cameraAlways'),
             overMap: getState('cameraOverMap'),
@@ -131,11 +205,13 @@ export function createCameraScreen(getInsets) {
                 'carPlayClusterInDash', 'projectionPreparingD3'].some((k) => getState(k) === true)
         });
         const centered = position === 'centro';
-        const nativeCard = Number(getState('cardId')) === 0;
-        const placement = cameraPlacement(getState('cameraSource'), position, mapArea(getInsets(), nativeCard));
+        // The car's card or a warning holds the right side, as for the map.
+        const nativeCard = Number(getState('cardId')) === 0 || warning;
+        const area = mapArea(getInsets());
+        const placement = cameraPlacement(getState('cameraSource'), position, area);
         const { x, y, width, height } = placement;
         const focusInConfig = view.selected && getState('menuFocusArea') === 'sub';
-        // Centred, the options stay on the right; with the camera on the right they are a popup.
+        // Centred, the options are a regular menu; with the camera on the right they are a popup.
         const configOpen = centered ? view.selected : focusInConfig;
         const hostState = hostCamera() ? getState('clusterCameraState') : 'live';
 
@@ -143,26 +219,24 @@ export function createCameraScreen(getInsets) {
         applyMapBlock(view.blocksMap);
 
         const app = document.getElementById('app');
-        app?.classList.toggle('camera-right-active', view.show && !centered);
         app?.classList.toggle('camera-center-active', view.show && centered);
 
         cutSidePanels(view.show && centered ? placement : null);
+        // Only once the picture is there: until then the fade stays whole.
+        shadeSidePanel(view.show && !centered && hostState === 'live' ? placement : null);
         backdrop.style.display = view.show ? 'block' : 'none';
         backdrop.classList.toggle('centered', centered);
         backdrop.classList.toggle('dual', placement.variant === 'full');
         backdrop.classList.toggle('live', hostState === 'live');
-        // Shade only the edges where the picture reaches the readings.
-        backdrop.classList.toggle('shade-top', y === 0);
-        backdrop.classList.toggle('shade-bottom', !centered || y + height >= 720);
         backdrop.classList.toggle('native-card', centered && nativeCard);
-        place(ramp, x - 240, 0, 240, 720);
-        place(above, x, 0, 1920 - x, y);
-        place(below, x, y + height, 1920 - x, 720 - y - height);
+        place(before, 0, area.y, x, area.height);
+        place(after, x + width, area.y, 1920 - x - width, area.height);
         place(frame, x, y, width, height);
+        fadeAtCard(frame, x, centered && nativeCard);
+        fadeAtCard(after, x + width, centered && nativeCard);
 
         element.style.display = view.wanted ? 'block' : 'none';
         place(element, x, y, width, height);
-        element.classList.toggle('config-open', configOpen);
         element.classList.toggle('centered', centered);
         element.classList.toggle('short', height < 400);
         element.classList.toggle('over-map', view.hiddenByMap);
@@ -174,16 +248,18 @@ export function createCameraScreen(getInsets) {
         status.textContent = message;
         status.style.display = message && (centered || !configOpen) ? 'block' : 'none';
         // A pinned camera hidden by the map leaves nothing behind.
-        hint.style.display = view.selected && !centered && !configOpen ? 'block' : 'none';
-        config.style.display = configOpen ? 'flex' : 'none';
+        showHint(view.selected && !centered && !configOpen);
+        menu.style.display = configOpen ? 'flex' : 'none';
+        menu.classList.toggle('popup', !centered);
 
         const focused = getState('cameraConfigFocus');
         rows.forEach(({ option, row, value }) => {
-            row.classList.toggle('focused', focusInConfig && option.id === focused);
+            row.classList.toggle('focused', option.id === focused);
+            row.classList.toggle('active-focus', focusInConfig && option.id === focused);
             row.classList.toggle('disabled', !isOptionEnabled(option, position));
             if (option.stateKey) {
-                const index = Math.max(0, option.values.indexOf(getState(option.stateKey)));
-                value.textContent = option.labels[index];
+                const shown = effectiveValue(option, getState(option.stateKey), position);
+                value.textContent = option.labels[option.values.indexOf(shown)];
             }
         });
     };
@@ -194,6 +270,7 @@ export function createCameraScreen(getInsets) {
     return {
         element,
         backdrop,
+        menu,
         /** True while the theme must not ask for the AA / CarPlay map. */
         blocksMap: () => mapBlocked === true,
         onMapBlockChange: (listener) => { mapBlockListener = listener; },
@@ -216,12 +293,13 @@ export function createCameraScreen(getInsets) {
                 setState('menuFocusArea', 'main');
                 return;
             }
-            const value = nextValue(option, getState(option.stateKey));
+            const value = nextValue(option, getState(option.stateKey), getState('cameraPosition'));
             savePref(option.stateKey, value);
             setState(option.stateKey, value);
         },
         cleanup: () => {
             clearTimeout(mapBlockTimer);
+            clearTimeout(hintTimer);
             unsubscribers.forEach((unsubscribe) => unsubscribe());
             sendRequest(false, { variant: '', x: 0, y: 0, width: 0, height: 0 });
         }
