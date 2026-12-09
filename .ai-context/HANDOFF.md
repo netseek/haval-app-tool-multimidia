@@ -1511,6 +1511,13 @@ reach about 09:13 (PC back on the home Wi-Fi).
 - With "Sobrepor mapa = Sim" the AA cluster stream was still `streaming=true` (no map shown on D3 and
   no theme `setAaClusterMapEnabled` call seen in logcat). Who asked for it: A confirmar.
 
+## 2026-12-08 — Overscan reverted while the car is off
+
+- Files: `services/BottomBarService.kt`, `broadcastReceivers/BottomBarBootReceiver.kt`. Not committed.
+- Car check: power off, confirm `wm overscan` is 0 and `bottom_bar_overscan_power screenOn=false` is in cluster-diagnostics; power on, no inset before the bar, bar overscan back after.
+- Risks: engine_state 10 (ACC) and 14 count as screen off, so apps run under the bar there. If the head unit loses power without an off event, or Shizuku is down then, the saved overscan stays.
+- Installed on the car 2026-12-08 21:33 (debug, includes the uncommitted camera changes), AOT compiled. Bar service running, D0 overscan (0,0,0,10) with the screen on. Power cycle not yet checked.
+
 ### Camera sizing, 2026-12-08 evening (uncommitted; app on the car, theme not)
 
 Replaces the "match width, crop top and bottom" rule for the centred camera (owner). The theme asks
@@ -1567,3 +1574,18 @@ Report: `DOCS/handoff/CAMERA-DETECTION-PROBE-2026-12-08.md`; code `scripts/exper
 - Car state: `/data/local/tmp/detp/` (~140 MB of probe binaries, models and frames); `/data/local/tmp/det/` deleted.
 - Commands: `tfl_detect` / `benchmark_model` / `mirage_probe` / `zdce_bench` on stored frames; `qcarcam_probe -n 3 -d`
   only at 07:51 with the camera idle. No Gradle build, no unit tests (no app code touched).
+
+### Update 2026-12-09 17:50 — boot BACK replay: no press reached the head unit (06ad73cd)
+
+Owner: after power-on, BACK took a long time to clear WARN again. Car (home LAN 192.168.1.69) runs the
+12-08 21:55 camera build; its pulled base.apk contains `warning_boot_presses_replayed`,
+`wallpaper-cache`, `cluster-mask-build`. Boot 17:28 (cluster-events-20261209): Impulse 13.9 s,
+`aa_early_mount result=1`, `carplay_early_mount CP_EARLY`, input listener 18.6 s, boot prestart trace
+(18.7–20 s) has NO `keyevent_notify`, warnings read 29.1 s (belt + TPMS), page finished 32.3 s; first
+`cluster_input_key BACK` at 17:35:14 (closed belt), 17:35:16 (closed TPMS, WARN off). So the owner's
+early presses (likely < ~18 s) never reached the head unit; the cluster gets the wheel keys directly.
+No HU signal of the car closing a card is known (alarm list unchanged) — a confirmar.
+
+Change: the replay now logs once per boot even with no presses (`presses`, `uptimeMs`,
+`claimedEarlier`). Validation: hmask worktree (origin 7bd40d3d + this file): assembleDebug +
+ClusterWarningPolicyTest 23 pass. Not installed.
