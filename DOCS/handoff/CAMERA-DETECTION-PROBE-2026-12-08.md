@@ -169,7 +169,7 @@ readback per detection. GPU contention with the cluster WebView and the other Gl
 
 ## Commands and state left behind
 
-- **Car:** `/data/local/tmp/detp/` (shell-owned, about 80 MB) holds `tfl_detect`, `mirage_probe`, `zdce_bench`, `bm`
+- **Car:** `/data/local/tmp/detp/` (shell-owned, about 140 MB) holds `tfl_detect`, `mirage_probe`, `zdce_bench`, `bm`
   (`benchmark_model`), the TFLite 2.16.1 `.so`s, `mirage.cact`, the `c_yolo*` and EfficientDet models, and the 3 day frames, the synthetic night frame and night1 as raw files.
   `/data/local/tmp/det/` (root raw dumps) was deleted. Impulse was not touched.
 - **PC:** the PyTorch/TensorFlow venv and its caches (about 3 GB, all in the session scratchpad) were deleted after the export.

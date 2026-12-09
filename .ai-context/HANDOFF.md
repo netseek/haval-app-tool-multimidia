@@ -1551,6 +1551,6 @@ Report: `DOCS/handoff/CAMERA-DETECTION-PROBE-2026-12-08.md`; code `scripts/exper
   GPU contention with the WebView cluster not measured.
 - Next: people/animals behind the car (day and night) with the camera free; GL readback → detector → shader overlay
   prototype in GlFanout per the report's recommendation.
-- Car state: `/data/local/tmp/detp/` (~80 MB of probe binaries, models and frames); `/data/local/tmp/det/` deleted.
+- Car state: `/data/local/tmp/detp/` (~140 MB of probe binaries, models and frames); `/data/local/tmp/det/` deleted.
 - Commands: `tfl_detect` / `benchmark_model` / `mirage_probe` / `zdce_bench` on stored frames; `qcarcam_probe -n 3 -d`
   only at 07:51 with the camera idle. No Gradle build, no unit tests (no app code touched).
