@@ -1482,6 +1482,19 @@ To confirm on the car (none of it run there):
 - readability of the speed and menu with the new side bars; "Ambas" keeps a shorter left fade so
   the top view stays visible.
 
+### Posição Centro → Direita did nothing on the car — 2026-12-09 (fixed, theme only)
+
+Cause: `handleSteeringWheelKey` runs twice per wheel key (`window.onKeyEvent` plus
+`bridge.subscribeKeys`); its 50 ms debounce drops the copy only if the first run ends in time. The new
+side-shade canvases made that run take longer on the car, so the copy toggled the position straight
+back (car log: side rect, then the centred rect 76–250 ms later, on every ENTER). Fix in
+`minimalist/src/core/main.js`: the debounce window also starts when handling ends (`finally`);
+`cameraScreen.js` keeps drawn shade masks in a Map. Reproduced in the simulator with a 150 ms
+`toDataURL` and each key sent twice; after the fix each ENTER toggles once. Built theme md5
+`0b67083edc9c32351243326cdcc6abf0` copied to the car (previous kept `app.html.bak-camera-r5`), Impulse
+restarted once. Not yet confirmed by the owner pressing the keys. Risk: none outside Minimalist key
+handling (debounce is only longer by the handling time).
+
 ### Second round installed on the car — 2026-12-08 09:11
 
 Debug APK (v10 `f9db2c8d` + the uncommitted second round) via `adb push` + `pm install -r -t`;

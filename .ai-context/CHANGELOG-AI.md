@@ -304,6 +304,15 @@ provided an AR override and did not exercise the controller's Navigation path.
   `AaClusterVideoHost`), theme build, browser simulator (bars hidden, bars shown, car card).
   Not tested on the car.
 
+## 2026-12-09 — Camera position could not leave Centro on the car
+
+- Wheel keys reach `handleSteeringWheelKey` twice; the 50 ms debounce stopped covering the copy once
+  the right-hand shade made the first call slow, so ENTER toggled the position twice. Debounce now also
+  restarts at the end of the handler; shade masks cached per rect.
+- Theme only (Minimalist main.js, cameraScreen.js). Passed: simulator with slow mask + doubled keys,
+  `dev/check-minimalist-camera.mjs`, theme build. On the car: theme copied (md5 0b67083e…), Impulse
+  restarted; the owner has not confirmed the keys yet.
+
 ## 2026-12-08 — Refuel INFO closes 500 ms later
 
 Owner request: `AFTER_UNLOCK_MS` 4000 → 4500 and the no-reading fallback 5000 → 5500. BACK still

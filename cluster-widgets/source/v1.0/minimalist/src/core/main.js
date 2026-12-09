@@ -1116,6 +1116,13 @@ function handleSteeringWheelKey(keyName) {
         }
     } catch (e) {
         console.error('[Error] Bridge onKeyEvent failed:', e);
+    } finally {
+        // Each key reaches this handler twice (window.onKeyEvent and bridge.subscribeKeys, a
+        // few microseconds apart). The debounce above absorbs the copy, but only if the first
+        // call finished inside KEY_DEBOUNCE_MS: a key that does heavy work (camera position
+        // redraws the side shade) took longer, the copy got through and undid the change. So
+        // the window also starts when handling ends.
+        lastKeyTimeMs = Date.now();
     }
 }
 window.onKeyEvent = handleSteeringWheelKey;

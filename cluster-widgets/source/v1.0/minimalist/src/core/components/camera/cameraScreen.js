@@ -147,6 +147,7 @@ export function createCameraScreen(getInsets) {
 
     // On the right the theme keeps its side fade, and the picture comes out of it.
     let shadeKey = '';
+    const shadeMasks = new Map(); // drawing one takes tens of ms on the car: keep what was drawn
     const shadeSidePanel = (hole) => {
         const panel = document.querySelector('.mask-panel.right');
         if (!panel) return;
@@ -154,7 +155,8 @@ export function createCameraScreen(getInsets) {
         const key = hole ? [width, hole.x, hole.y, hole.width, hole.height].join(',') : '';
         if (key === shadeKey) return;
         shadeKey = key;
-        panel.style.webkitMaskImage = hole ? `url(${sidePanelMask(width, hole)})` : '';
+        if (hole && !shadeMasks.has(key)) shadeMasks.set(key, sidePanelMask(width, hole));
+        panel.style.webkitMaskImage = hole ? `url(${shadeMasks.get(key)})` : '';
         panel.style.webkitMaskSize = hole ? '100% 100%' : '';
     };
 
