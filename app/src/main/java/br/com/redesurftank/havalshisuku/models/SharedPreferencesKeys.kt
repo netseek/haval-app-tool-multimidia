@@ -82,6 +82,9 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
             "disableAvmCarStopped",
             "Desativar camera AVM quando o carro está parado"
     ),
+    // ===== Câmera: realce noturno e detecção (CameraVision; ambos desligados por padrão) =====
+    CAMERA_ENHANCE("cameraEnhance", "Realçar imagem da câmera no escuro (brilho, contraste e ofuscamento)"),
+    CAMERA_DETECT("cameraDetect", "Destacar pessoas, animais e veículos na câmera de ré"),
     // ===== Debloat: desativa apps do sistema (OEM) que rodam e consomem RAM/CPU da multimídia =====
     // Reversível (pm install-existing) e reaplicado no boot por ServiceManager.ensureDebloatedSystemApps().
     DISABLE_NATIVE_NAVIGATION("disableNativeNavigation", "Desativar navegador GPS nativo (Neusoft)"),

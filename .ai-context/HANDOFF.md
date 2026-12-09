@@ -1589,3 +1589,26 @@ No HU signal of the car closing a card is known (alarm list unchanged) — a con
 Change: the replay now logs once per boot even with no presses (`presses`, `uptimeMs`,
 `claimedEarlier`). Validation: hmask worktree (origin 7bd40d3d + this file): assembleDebug +
 ClusterWarningPolicyTest 23 pass. Not installed.
+
+## 2026-12-09 — Camera vision options (enhancer + detector)
+
+- **Done, pushed to v10:** the two options and their implementation; design in `docs/architecture/camera-vision.md`; numbers and images in `DOCS/handoff/CAMERA-DETECTION-PROBE-2026-12-08.md` (addendum).
+- **Files:**
+  - `streams/GlFanout.kt` (effects programs, `visionTick`, labels);
+  - new `streams/CameraVisionSettings.kt`, `CameraToneCurves.kt`, `CameraDetections.kt`, `CameraDetector.kt`;
+  - `SharedPreferencesKeys` (2 keys), `BasicSettingsScreen` (2 toggles);
+  - `app/build.gradle.kts` (TFLite deps, arm64-only TFLite libs, `noCompress tflite`);
+  - `assets/camera_detect/` and `assets/licenses/camera-detect/NOTICE`;
+  - `CameraVisionMathTest`;
+  - harness `scripts/experimental/camera-detection-probe/harness/`.
+- **Not done:** install and a look with the live camera, day and night (Impulse not installed by this session, per the CarPlay session's rule).
+- **Risks:**
+  - GPU contention with the WebView cluster and the projections (the app-freeze history in libgsl/hab);
+  - GPU memory held while the detector option is on;
+  - a run over 2 s parks the detector until the next process start (durable event `camera_detect kind=stalled`);
+  - night tuning was only checked on cluster screenshots.
+- **Next:**
+  - install, turn both options on, and watch reverse at night;
+  - check `cluster-diagnostics` `camera_detect` (ready/stats);
+  - tune the `CameraToneCurves` constants if the look is too strong.
+- **Car state:** `/data/local/tmp/fxh/` (harness dex) and `/data/local/tmp/detp/` (probe files, GPU cache). The 189 MB harness APK copy was deleted.

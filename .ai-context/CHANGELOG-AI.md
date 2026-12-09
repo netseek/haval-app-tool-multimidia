@@ -373,3 +373,10 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Measured on the car with real frames: YOLOv8n/YOLO11n at 320/416 on GPU/CPU/NNAPI, EfficientDet-Lite0, Mirage,
   LUT vs Zero-DCE++. Validation = these on-car runs plus PC cross-checks (TFLite output vs PyTorch; C vs numpy Zero-DCE++).
 - No app code, no install, no Gradle build or unit tests (nothing in the app changed).
+
+## 2026-12-09 — Camera: night enhancer + people/animal/vehicle highlight (options, off by default)
+
+- New options in Configurações → Segurança: `cameraEnhance` and `cameraDetect` (`CameraVisionSettings`). Both off by default; off, GlFanout draws as before.
+- Enhancer (`CameraToneCurves` + GlFanout effects shader): per-tile curves (gamma by darkness, local equalisation, soft knee against bloom, black point), ~3 Hz from a 160 × 64 readback, smoothed.
+- Detector (`CameraDetector`, `CameraDetections`): YOLOv8n-seg 320 fp16 on the TFLite 2.16.1 GPU delegate, ≤10 Hz, tracker 2-of-3 + 350 ms hold. Mask tint + brighten + outline, label chips "pessoa 82%". Rear pane only. Model in the APK (6.9 MB, AGPL-3.0 notice); APK +11.7 MB.
+- Validation: `:app:assembleDebug` and `CameraVisionMathTest` (9 tests) passed. On the car via the off-app harness (stored frames, no install, no camera): GPU = CPU output; 1800 runs at 10 Hz with no hang; +25 % of one core with both options on; model load 2.0–2.4 s with the GPU cache (14.6 s cold); day frame unchanged. **Not installed; not seen with the live camera.**

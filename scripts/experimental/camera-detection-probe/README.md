@@ -31,3 +31,18 @@ GPU delegate rejects. Ultralytics' own TFLite export is Linux/macOS-only.
 Frames come from `scripts/experimental/qcarcam-direct-probe/qcarcam_probe -n 3 -d file` (root), only when Impulse's
 `:camera` process has no `impulse-cam-ais` thread and nobody is using the camera/AVM. Otherwise use `screencap -d 4` of
 the cluster (display 3) while it shows the camera. The detector binaries never open the camera.
+
+## Harness: the app's own GlFanout on the car, no install, no camera
+
+`harness/FxMain.java` + `harness/FxHarness.java` load the debug APK in an app_process classloader, as
+`qcarcam-direct-probe/harness` does, and drive `GlFanout` with a stored BGR frame at 30 fps into an ImageReader. The
+options are forced (`CameraVisionSettings.overrideForHarness`) and the model comes from a file
+(`CameraDetector.modelFileForHarness`). The run prints the whole process's CPU and writes the last output frame as RGBA.
+
+```
+javac -source 8 -target 8 -cp "android.jar;app/build/tmp/kotlin-classes/debug;kotlin-stdlib.jar" harness/*.java   # then d8 → classes.dex
+app_process -Djava.class.path=fx.dex /system/bin FxMain /data/local/tmp/fxh/impulse.apk fx.dex \
+    <frame.raw 1760x720 BGR> <out.rgba> off|enhance|detect|both <model.tflite> <seconds> camera|full|birdseye [w h]
+```
+The output is 1054 × 720 by default (pass `1760 720` for `full`). The APK path must be absolute, or its native libraries are
+not found. The first detector load writes the GPU program cache next to the model.

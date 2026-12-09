@@ -339,6 +339,12 @@ fun BasicSettingsTab() {
                         prefs.getBoolean(SharedPreferencesKeys.DISABLE_AVM_CAR_STOPPED.key, false)
                 )
         }
+        var cameraEnhance by remember {
+                mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CAMERA_ENHANCE.key, false))
+        }
+        var cameraDetect by remember {
+                mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CAMERA_DETECT.key, false))
+        }
         var closeWindowOnPowerOff by remember {
                 mutableStateOf(
                         prefs.getBoolean(SharedPreferencesKeys.CLOSE_WINDOW_ON_POWER_OFF.key, false)
@@ -2395,6 +2401,33 @@ fun BasicSettingsTab() {
                                                                 .key,
                                                         it
                                                 )
+                                        }
+                                }
+                        ),
+                        // CameraVision (GlFanout): both off by default; read live, no restart.
+                        SettingItem(
+                                title = "Realçar câmera no escuro",
+                                group = SettingsGroups.SAFETY,
+                                description =
+                                        "Clareia sombras e segura o ofuscamento de faróis e postes, com contraste por região da imagem",
+                                checked = cameraEnhance,
+                                onCheckedChange = {
+                                        cameraEnhance = it
+                                        prefs.edit {
+                                                putBoolean(SharedPreferencesKeys.CAMERA_ENHANCE.key, it)
+                                        }
+                                }
+                        ),
+                        SettingItem(
+                                title = "Destacar pessoas, animais e veículos",
+                                group = SettingsGroups.SAFETY,
+                                description =
+                                        "Câmera de ré: realça o contorno do que for detectado, com nome e confiança. Usa a GPU (~20% de um núcleo)",
+                                checked = cameraDetect,
+                                onCheckedChange = {
+                                        cameraDetect = it
+                                        prefs.edit {
+                                                putBoolean(SharedPreferencesKeys.CAMERA_DETECT.key, it)
                                         }
                                 }
                         ),

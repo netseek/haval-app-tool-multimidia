@@ -182,3 +182,52 @@ readback per detection. GPU contention with the cluster WebView and the other Gl
   ./mirage_probe mirage.cact day1.raw -n 3
   ./zdce_bench zdce_weights.bin day1.raw -s 12 -n 8
   ```
+
+---
+
+## Addendum 2026-12-09: in the app, behind two options (both off by default)
+
+Marcel asked for both features as user options, for brightness that also keeps contrast and holds bloom down, and for a
+highlight of the object's outline (colour + brightening) with label and confidence instead of a box. Built and checked on the
+car through an off-app harness (Impulse's own `GlFanout` from the new APK, stored frames, shell uid, **no install, no camera**).
+**Not yet seen in the installed app with the live camera.** Design: [docs/architecture/camera-vision.md](../../docs/architecture/camera-vision.md).
+
+**Options** (Configurações → Segurança): "Realçar câmera no escuro" (`cameraEnhance`) and "Destacar pessoas, animais e
+veículos" (`cameraDetect`). With both off, GlFanout draws with the same programs as before and runs nothing new.
+
+**Detector:** YOLOv8n-**seg** 320, fp16 (Ultralytics official `yolov8n-seg.pt` → ONNX → onnx2tf 1.28.8), 6.9 MB, in the APK.
+The repo is AGPL-3.0-or-later, so the AGPL-3.0 weights fit (notice in `assets/licenses/camera-detect/NOTICE`). That settles the
+licence point above.
+
+| Car GPU (Adreno 640), 320 | Result |
+|---|---|
+| `tfl_detect`, seg model, back-to-back | invoke 23.4 ms (detection-only v8n: 16–17 ms) |
+| GPU vs CPU output | same top-10 scores; boxes within 0.2 px, mask coefs within 0.011 |
+| 10 Hz soak, 1800 runs (3 min) | no hang; 21.7 % of one core, 14.7 % in invoke |
+| In GlFanout (harness), steady state | 8.7 runs/s; invoke 27 ms, whole run 32 ms |
+| Whole process, both options on vs off, 75 s | 45 % vs 20 % of one core → **+25 %** (the 20 % is the harness's own frame upload) |
+| Enhancer alone vs off | +2–4 % of one core |
+| Model load | 14.6 s cold → **2.0–2.4 s** with the GPU program cache (`setSerializationParams`) |
+
+![Full view: detections on the rear pane only](camera-detection-probe/app-detect-full-day2.jpg)
+
+The person at the left edge (black clothes, ~10 m) is still missed at 320, as in the probe.
+
+**Enhancer:** per-tile curves (10 × 4 tiles, CLAHE-like) from a 160 × 64 luma readback at ~3 Hz, smoothed over ~1 s. The
+curves do four things:
+- gamma toward a 0.42 mean, as far as the frame is dark (day frames come out identical, 133.2 → 133.0 mean);
+- clipped local equalisation;
+- a soft knee above 0.72 against bloom;
+- a black point at the darkest 0.5 %, which avoids the grey haze of the first version.
+
+Night results:
+- **Synthetic night:** mean 37 → 90, p1–p99 9–65 → 24–224.
+- **Real night (cluster screenshots):** mean 39 → 93, p1–p99 2–148 → 12–226.
+
+![Night: off | on (synthetic night; two real night cluster frames)](camera-detection-probe/app-enhance-night-sheet.jpg)
+
+**Still open (A confirmar):**
+- the look on the live camera at night, inside the installed app (tuning constants are in `CameraToneCurves`);
+- people and animals at night;
+- GPU contention with the WebView cluster and the projections in real use;
+- GPU memory held while the option is on.

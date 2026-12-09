@@ -163,6 +163,13 @@ android {
 
     packaging {
         jniLibs.excludes += "**/libcarplay_video_bridge.so"
+        // CameraDetector's TFLite: the head unit is arm64 only (+~12 MB per extra ABI otherwise).
+        jniLibs.excludes += listOf("armeabi-v7a", "x86", "x86_64").map { "lib/$it/libtensorflowlite*" }
+    }
+
+    // CameraDetector memory-maps its model straight from the APK.
+    androidResources {
+        noCompress += "tflite"
     }
 }
 
@@ -198,6 +205,10 @@ dependencies {
     // TLS 1.3 for the radar data downloads only (RadarUpdater): Android 9 stops at TLS 1.2 and
     // overpass-api.de refuses it (checked 2026-10-17). Not installed as the global provider.
     implementation("org.conscrypt:conscrypt-android:2.5.2")
+    // Rear camera detector (CameraDetector): the version measured on the car (probe 2026-12-08).
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    implementation("org.tensorflow:tensorflow-lite-gpu:2.16.1")
+    implementation("org.tensorflow:tensorflow-lite-gpu-api:2.16.1")
     annotationProcessor(libs.annotation.processor)
     compileOnly(libs.annotation)
     testImplementation(libs.junit)
