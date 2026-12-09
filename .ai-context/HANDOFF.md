@@ -1535,3 +1535,22 @@ After the restart the camera was live. Owner confirmed on the car: the right sid
 Still to see: the warning / card-0 fade over the full-screen camera, and the side camera over a
 running map. Rounds two to four are committed together on v10 (the "uncommitted" notes above are
 how they stood at the time).
+
+## Camera detection + night enhancement probe — 2026-12-08 (probe only)
+
+Report: `DOCS/handoff/CAMERA-DETECTION-PROBE-2026-12-08.md`; code `scripts/experimental/camera-detection-probe/`
+(force-added; the folder is gitignored). No app code changed, nothing installed.
+
+- Real-time detection works with **YOLOv8n 320 on the TFLite GPU delegate**: 16–17 ms per frame,
+  ~18–20 % of one core at 10 Hz. Cars found reliably; a partly hidden person ~10 m away scored 0.30–0.39.
+- Not usable: NNAPI (no vendor driver), YOLO11n on the GPU (wrong output, TFLite 2.16.1), anything at 416 on the GPU
+  (hangs in `hab_msg_dequeue` after 3–16 frames), Mirage for live boxes (1.1–1.9 s per frame; fine as a scene describer).
+- Night: a tone-curve LUT (0.2 ms build, per-pixel step in the shader) is as good as Zero-DCE++ (22 ms CNN at 87x60) on these frames.
+- Night frames are cluster screenshots (`screencap -d 4`), not raw qcarcam frames: Impulse's camera stream was open all evening.
+- Risks: Ultralytics weights are AGPL-3.0 (A confirmar); the 416 hang may affect other GPU clients (A confirmar);
+  GPU contention with the WebView cluster not measured.
+- Next: people/animals behind the car (day and night) with the camera free; GL readback → detector → shader overlay
+  prototype in GlFanout per the report's recommendation.
+- Car state: `/data/local/tmp/detp/` (~80 MB of probe binaries, models and frames); `/data/local/tmp/det/` deleted.
+- Commands: `tfl_detect` / `benchmark_model` / `mirage_probe` / `zdce_bench` on stored frames; `qcarcam_probe -n 3 -d`
+  only at 07:51 with the camera idle. No Gradle build, no unit tests (no app code touched).

@@ -356,3 +356,11 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
   fade is back, with the picture coming out of it; "OK para config" hides 5 s after arriving.
   Checked in the simulator (stand-in picture, hint timing) and `dev/check-minimalist-camera.mjs`;
   on the car the camera is live. Warning fade over the full-screen camera still not seen.
+
+## 2026-12-08 — Camera detection + night enhancement probe (probe only)
+
+- Added `scripts/experimental/camera-detection-probe/` (TFLite detector runner, Mirage runner, Zero-DCE++/LUT bench,
+  PyTorch-free Zero-DCE++ loader, render helpers) and `DOCS/handoff/CAMERA-DETECTION-PROBE-2026-12-08.md` with images.
+- Measured on the car with real frames: YOLOv8n/YOLO11n at 320/416 on GPU/CPU/NNAPI, EfficientDet-Lite0, Mirage,
+  LUT vs Zero-DCE++. Validation = these on-car runs plus PC cross-checks (TFLite output vs PyTorch; C vs numpy Zero-DCE++).
+- No app code, no install, no Gradle build or unit tests (nothing in the app changed).
