@@ -401,3 +401,5 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Owner: recordings must keep the raw camera (effects, if ever, as post-processing); show that detection is loading.
 - `GlFanout`: enhancement, mask and labels only on outputs Impulse does not own (the cluster's `ClusterCameraHost` surface); hub subscribers (impulse-home widgets, recorder) get the plain camera; nothing computed while only subscribers watch. "Detecção iniciando" chip (pulsing, top right of the rear picture) while the model loads (`CameraDetector.ready` / `failed`).
 - Validation: harness on the car with `FX_SUB=1`: cluster output has chip at 1 s and the outline at 8 s, subscriber output identical in both runs and plain. Installed 10:06 (clean worktree build), no crash; not yet seen live.
+
+- 2026-12-10 13:43: detection loading chip moved to the bottom centre of the picture, above the theme bottom bar (was hidden at the top right). Harness-checked, installed.

@@ -1666,3 +1666,9 @@ picture gets them (`Output.effects` = not owned). Post-processing for recordings
 player, not started. While the model loads, the cluster picture shows a pulsing "Detecção iniciando" chip. Harness: `FX_SUB=1`
 adds a subscriber output (`<out>.sub.rgba`), checked plain. Installed 10:06 while parked (owner was in the Avançado popup);
 detection still off on the car (theme default) until the owner turns it on.
+
+### Update 13:43 — loading chip moved
+
+Owner: the chip at the top right was mostly hidden. It is now centred at the bottom of the rear picture, 96 px (of 720) up so it
+clears Minimalist's bottom bar, or above a side picture's soft edge. Harness-checked on the car, installed 13:43 while parked.
+Owner dropped recording post-processing (no follow-up).

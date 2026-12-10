@@ -624,15 +624,17 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     }
 
     /** On a rear picture with detection on: the label chips, or the loading chip. */
-    private fun drawDetectionOverlay(vw: Int, vh: Int) {
-        if (detectLoading) drawLoadingChip(vw, vh) else drawLabels(vw, vh)
+    private fun drawDetectionOverlay(vw: Int, vh: Int, bottomPx: Int) {
+        if (detectLoading) drawLoadingChip(vw, vh, bottomPx) else drawLabels(vw, vh)
     }
 
     /**
-     * "Detecção iniciando": a small chip at the top right of the picture, gently pulsing, while
-     * the model loads (2-9 s on the car). Mapped through the last [fillQuad] window, like the labels.
+     * "Detecção iniciando": a small chip centred at the bottom of the picture, gently pulsing,
+     * while the model loads (2-9 s on the car). The top right was mostly under Minimalist's side
+     * shading (owner, 2026-12-10); the bottom of a centred picture sits on the theme's bottom bar.
+     * [bottomPx]: what to keep clear at the bottom (the soft edge a side picture gets).
      */
-    private fun drawLoadingChip(vw: Int, vh: Int) {
+    private fun drawLoadingChip(vw: Int, vh: Int, bottomPx: Int) {
         if (loadingTex == 0) {
             val h = CameraDetector.LABEL_H
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -658,14 +660,16 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         val chipPx = (vh * 0.06f).coerceIn(16f, 36f)
         val hN = 2f * chipPx / vh
         val wN = 2f * chipPx * loadingW / CameraDetector.LABEL_H / vw
-        // Clear of the soft top edge a side picture gets (48 px) and of the right edge.
-        val right = qNx - 2f * (chipPx * 0.6f) / vw
-        val top = qNy - 2f * maxOf(chipPx * 0.6f, 56f * vh / 720f) / vh
+        val left = -wN / 2f
+        val right = wN / 2f
+        // A centred picture runs under the theme's bottom bar (Minimalist: ~65 px of 720): sit above it.
+        val clear = maxOf(bottomPx + 8f, 96f * vh / 720f)
+        val top = -qNy + 2f * clear / vh + hN
         val pulse = 0.55f + 0.35f * (0.5f + 0.5f * kotlin.math.sin(SystemClock.uptimeMillis() * (2f * Math.PI.toFloat() / 1400f)))
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         quad.position(0)
-        quad.put(floatArrayOf(right - wN, top, 0f, 0f, right - wN, top - hN, 0f, 1f, right, top, 1f, 0f, right, top - hN, 1f, 1f))
+        quad.put(floatArrayOf(left, top, 0f, 0f, left, top - hN, 0f, 1f, right, top, 1f, 0f, right, top - hN, 1f, 1f))
         GLES20.glUseProgram(programLabel)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(programLabel, "uAlpha"), pulse)
         drawQuad(programLabel, GLES20.GL_TEXTURE_2D, loadingTex, identity)
@@ -910,13 +914,13 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
         if (out.stream == StreamProtocol.STREAM_CAMERA && out.variant == StreamProtocol.VARIANT_FULL) {
-            drawCameraPanes(ow, oh, out.effects)
+            drawCameraPanes(ow, oh, out.effects, out.softTopBottom)
         } else if (out.stream == StreamProtocol.STREAM_CAMERA) {
             val (x0, x1) = cameraRegion(out.variant)
             fillQuad(x0, 0f, x1, cameraH.toFloat(), cameraW.toFloat(), cameraH.toFloat(), ow, oh,
                 contain = false, flipV = false)
             drawCameraQuad(out.effects)
-            if (out.effects && out.variant != StreamProtocol.VARIANT_BIRDSEYE) drawDetectionOverlay(ow, oh)
+            if (out.effects && out.variant != StreamProtocol.VARIANT_BIRDSEYE) drawDetectionOverlay(ow, oh, out.softTopBottom)
         } else if (cpActive) {
             // The phone draws the car at the centre of its safe area; a centred crop keeps it.
             fillQuad(0f, 0f, cpW.toFloat(), cpH.toFloat(), cpW.toFloat(), cpH.toFloat(), ow, oh,
@@ -944,7 +948,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
      * own widths, so both get the same crop. The whole AVM screen letterboxed into a wide card left
      * black bars on both sides of a 3x1 (seen on the car 2026-11-24).
      */
-    private fun drawCameraPanes(ow: Int, oh: Int, fx: Boolean) {
+    private fun drawCameraPanes(ow: Int, oh: Int, fx: Boolean, bottomPx: Int) {
         val (bx0, bx1) = cameraRegion(StreamProtocol.VARIANT_BIRDSEYE)
         val (cx0, cx1) = cameraRegion(StreamProtocol.VARIANT_CAMERA)
         val gap = maxOf(2, ow / 400)
@@ -958,7 +962,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         GLES20.glViewport(left + gap, 0, right, oh)
         fillQuad(cx0, 0f, cx1, h, tw, h, right, oh, contain = false, flipV = false)
         drawCameraQuad(fx)
-        if (fx) drawDetectionOverlay(right, oh)
+        if (fx) drawDetectionOverlay(right, oh, bottomPx)
         GLES20.glViewport(0, 0, ow, oh)
     }
 

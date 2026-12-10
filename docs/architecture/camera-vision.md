@@ -29,7 +29,7 @@ keep the raw image (owner, 2026-12-10: enhancement/detection for recordings, if 
 Nothing is computed while only subscribers watch.
 
 While detection is on for a shown rear picture and the model is still loading (2-9 s), GlFanout draws a small pulsing
-"Detecção iniciando" chip at the top right of the picture (`drawLoadingChip`, `CameraDetector.ready` / `failed`).
+"Detecção iniciando" chip centred at the bottom of the picture, above the theme's bottom bar (`drawLoadingChip`, `CameraDetector.ready` / `failed`).
 
 Model: `assets/camera_detect/yolov8n_seg_320_f16.tflite`. It is stored uncompressed (`noCompress "tflite"`) and memory-mapped.
 Its GPU program is cached under `codeCacheDir`, token `MODEL_TOKEN`: change the token when the model changes. Only the arm64
