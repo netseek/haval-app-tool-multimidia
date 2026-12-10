@@ -63,6 +63,12 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         var softLeft = 0
         var softTopBottom = 0
         var insetTex = 0
+        /**
+         * Night enhancement and detection are drawn only on the cluster's own picture (the one
+         * output Impulse does not own). Hub subscribers - widgets and impulse-home's recorder -
+         * get the plain camera: a recording keeps the raw image (owner, 2026-12-10).
+         */
+        val effects get() = !ownsSurface
     }
 
     /** A D3 cluster view: drawn on every map frame, uncapped, with the whole coded frame. */
@@ -158,6 +164,10 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     private var labelTex = 0
     private var labelSeq = -1
     private var detItems: List<CameraDetector.Item> = emptyList()
+    /** Detection is on for a shown rear picture but the model is still loading (seconds). */
+    private var detectLoading = false
+    private var loadingTex = 0
+    private var loadingW = 0
     /** The last [fillQuad]'s source window (texture px) and its NDC half-size: maps boxes to the output. */
     private var qU0 = 0f
     private var qU1 = 1f
@@ -476,10 +486,11 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
 
     /** After each camera frame: refresh the curves (a few Hz) and feed / read the detector. */
     private fun visionTick() {
-        val enhance = CameraVisionSettings.enhance
-        val detect = CameraVisionSettings.detect && outputs.values.any {
-            it.stream == StreamProtocol.STREAM_CAMERA && it.variant != StreamProtocol.VARIANT_BIRDSEYE
-        }
+        // Only for the cluster's picture: nothing to compute while only subscribers watch.
+        val shown = outputs.values.filter { it.effects && it.stream == StreamProtocol.STREAM_CAMERA }
+        val enhance = CameraVisionSettings.enhance && shown.isNotEmpty()
+        val detect = CameraVisionSettings.detect && shown.any { it.variant != StreamProtocol.VARIANT_BIRDSEYE }
+        detectLoading = detect && !detector.ready && !detector.failed
         if (!enhance && lutReady) {
             lutReady = false
             curvesFirst = true
@@ -610,6 +621,55 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, labels, 0)
         }
         maskOn = detItems.isNotEmpty()
+    }
+
+    /** On a rear picture with detection on: the label chips, or the loading chip. */
+    private fun drawDetectionOverlay(vw: Int, vh: Int) {
+        if (detectLoading) drawLoadingChip(vw, vh) else drawLabels(vw, vh)
+    }
+
+    /**
+     * "Detecção iniciando": a small chip at the top right of the picture, gently pulsing, while
+     * the model loads (2-9 s on the car). Mapped through the last [fillQuad] window, like the labels.
+     */
+    private fun drawLoadingChip(vw: Int, vh: Int) {
+        if (loadingTex == 0) {
+            val h = CameraDetector.LABEL_H
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = h * 0.5f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL)
+                color = 0xE6FFFFFF.toInt()
+            }
+            val text = "Detecção iniciando"
+            val w = (paint.measureText(text) + h * 1.3f).toInt()
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0x99000000.toInt() }
+            canvas.drawRoundRect(android.graphics.RectF(0f, 4f, w.toFloat(), h - 4f), h / 2f - 4f, h / 2f - 4f, bg)
+            val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF28C8FF.toInt() }
+            canvas.drawCircle(h * 0.5f, h / 2f, h * 0.12f, dot)
+            canvas.drawText(text, h * 0.85f, h * 0.67f, paint)
+            loadingTex = newTexture(GLES20.GL_TEXTURE_2D)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, loadingTex)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+            loadingW = w
+            bmp.recycle()
+        }
+        val chipPx = (vh * 0.06f).coerceIn(16f, 36f)
+        val hN = 2f * chipPx / vh
+        val wN = 2f * chipPx * loadingW / CameraDetector.LABEL_H / vw
+        // Clear of the soft top edge a side picture gets (48 px) and of the right edge.
+        val right = qNx - 2f * (chipPx * 0.6f) / vw
+        val top = qNy - 2f * maxOf(chipPx * 0.6f, 56f * vh / 720f) / vh
+        val pulse = 0.55f + 0.35f * (0.5f + 0.5f * kotlin.math.sin(SystemClock.uptimeMillis() * (2f * Math.PI.toFloat() / 1400f)))
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        quad.position(0)
+        quad.put(floatArrayOf(right - wN, top, 0f, 0f, right - wN, top - hN, 0f, 1f, right, top, 1f, 0f, right, top - hN, 1f, 1f))
+        GLES20.glUseProgram(programLabel)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(programLabel, "uAlpha"), pulse)
+        drawQuad(programLabel, GLES20.GL_TEXTURE_2D, loadingTex, identity)
+        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     /**
@@ -850,13 +910,13 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
         if (out.stream == StreamProtocol.STREAM_CAMERA && out.variant == StreamProtocol.VARIANT_FULL) {
-            drawCameraPanes(ow, oh)
+            drawCameraPanes(ow, oh, out.effects)
         } else if (out.stream == StreamProtocol.STREAM_CAMERA) {
             val (x0, x1) = cameraRegion(out.variant)
             fillQuad(x0, 0f, x1, cameraH.toFloat(), cameraW.toFloat(), cameraH.toFloat(), ow, oh,
                 contain = false, flipV = false)
-            drawCameraQuad()
-            if (out.variant != StreamProtocol.VARIANT_BIRDSEYE) drawLabels(ow, oh)
+            drawCameraQuad(out.effects)
+            if (out.effects && out.variant != StreamProtocol.VARIANT_BIRDSEYE) drawDetectionOverlay(ow, oh)
         } else if (cpActive) {
             // The phone draws the car at the centre of its safe area; a centred crop keeps it.
             fillQuad(0f, 0f, cpW.toFloat(), cpH.toFloat(), cpW.toFloat(), cpH.toFloat(), ow, oh,
@@ -884,7 +944,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
      * own widths, so both get the same crop. The whole AVM screen letterboxed into a wide card left
      * black bars on both sides of a 3x1 (seen on the car 2026-11-24).
      */
-    private fun drawCameraPanes(ow: Int, oh: Int) {
+    private fun drawCameraPanes(ow: Int, oh: Int, fx: Boolean) {
         val (bx0, bx1) = cameraRegion(StreamProtocol.VARIANT_BIRDSEYE)
         val (cx0, cx1) = cameraRegion(StreamProtocol.VARIANT_CAMERA)
         val gap = maxOf(2, ow / 400)
@@ -893,12 +953,12 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         val tw = cameraW.toFloat()
         GLES20.glViewport(0, 0, left, oh)
         fillQuad(bx0, 0f, bx1, h, tw, h, left, oh, contain = false, flipV = false)
-        drawCameraQuad()
+        drawCameraQuad(fx)
         val right = ow - left - gap
         GLES20.glViewport(left + gap, 0, right, oh)
         fillQuad(cx0, 0f, cx1, h, tw, h, right, oh, contain = false, flipV = false)
-        drawCameraQuad()
-        drawLabels(right, oh)
+        drawCameraQuad(fx)
+        if (fx) drawDetectionOverlay(right, oh)
         GLES20.glViewport(0, 0, ow, oh)
     }
 

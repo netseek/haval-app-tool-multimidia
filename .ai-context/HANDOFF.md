@@ -1658,3 +1658,11 @@ Risks / next:
 Commands: `./gradlew :app:testDebugUnitTest --tests "*CameraVisionMathTest*"`, `node cluster-widgets/dev/check-minimalist-camera.mjs`,
 `npm run build` (Minimalist), worktree `assembleDebug -x installCarPlayAgentDependencies -x generateCarPlayBridgeAssetsDebug`,
 harness `FxMain … suv.raw … detect`, push + `pm install -r -t`.
+
+### Update 10:06 — effects on the cluster only, loading chip (installed)
+
+Recordings (impulse-home's recorder is a hub subscriber) had the enhancement and detection burnt in; now only the cluster's own
+picture gets them (`Output.effects` = not owned). Post-processing for recordings is a possible future feature in impulse-home's
+player, not started. While the model loads, the cluster picture shows a pulsing "Detecção iniciando" chip. Harness: `FX_SUB=1`
+adds a subscriber output (`<out>.sub.rgba`), checked plain. Installed 10:06 while parked (owner was in the Avançado popup);
+detection still off on the car (theme default) until the owner turns it on.

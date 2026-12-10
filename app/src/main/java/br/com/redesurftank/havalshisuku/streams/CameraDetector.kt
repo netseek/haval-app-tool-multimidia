@@ -50,6 +50,13 @@ class CameraDetector private constructor() {
     @Volatile var latest: Result? = null
         private set
 
+    /** The model is loaded (the GL thread shows a loading chip until then). */
+    @Volatile var ready = false
+        private set
+
+    /** Gave up (init or run failed, or stalled): no loading chip for a model that is not coming. */
+    val failed get() = broken || initFailed
+
     private val thread = HandlerThread("impulse-cam-detect", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     private val handler = Handler(thread.looper)
     private val busy = AtomicBoolean(false)
@@ -69,7 +76,7 @@ class CameraDetector private constructor() {
     private var channels = 0
     private var anchors = 0
     private var maskCoefs = 0
-    private var initFailed = false
+    @Volatile private var initFailed = false
     private val tracker = CameraDetections.Tracker()
     private var seq = 0
     private var labelsSeq = 0
@@ -185,6 +192,7 @@ class CameraDetector private constructor() {
             inputFloats = ByteBuffer.allocateDirect(n * n * 3 * 4).order(ByteOrder.nativeOrder())
             gpu = delegate
             interpreter = interp
+            ready = true
             event("ready", "ms" to (SystemClock.uptimeMillis() - t0), "channels" to channels,
                 "anchors" to anchors, "maskCoefs" to maskCoefs)
             statsSince = SystemClock.uptimeMillis()
@@ -297,6 +305,7 @@ class CameraDetector private constructor() {
         runCatching { gpu?.close() }
         interpreter = null
         gpu = null
+        ready = false
         tracker.clear()
         lastMask = null
         latest = null

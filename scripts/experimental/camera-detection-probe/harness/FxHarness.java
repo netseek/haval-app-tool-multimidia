@@ -17,6 +17,9 @@ import kotlin.Unit;
  * ImageReader, CameraVision options forced on/off, and writes the last output frame as raw RGBA.
  * No camera, no install, shell uid.
  *   FxHarness <frame.raw 1760x720 BGR> <out.rgba> <off|enhance|detect|both> <model.tflite> <seconds> <variant> [w h]
+ * Output 1 stands for the cluster's picture (not owned: gets the effects). With FX_SUB=1 in the
+ * environment a second output stands for a hub subscriber (widget, recorder: plain camera) and
+ * its last frame goes to <out.rgba>.sub.rgba.
  */
 public class FxHarness {
     public static void run(String[] a) throws Exception {
@@ -32,6 +35,9 @@ public class FxHarness {
             mode.equals("detect") || mode.equals("both"));
         ImageReader reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3);
         f.addOutput(1, "camera", reader.getSurface(), variant, 0, false);
+        ImageReader sub = "1".equals(System.getenv("FX_SUB")) ? ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3) : null;
+        if (sub != null) f.addOutput(2, "camera", sub.getSurface(), variant, 0, true);
+        byte[] subLast = null;
         long t0 = SystemClock.uptimeMillis(), cpu0 = cpuMs(), frames = 0;
         byte[] last = null; int stride = 0;
         while (SystemClock.uptimeMillis() - t0 < seconds * 1000L) {
@@ -47,6 +53,13 @@ public class FxHarness {
                 b.get(last);
                 img.close();
             }
+            Image si = sub != null ? sub.acquireLatestImage() : null;
+            if (si != null) {
+                ByteBuffer b = si.getPlanes()[0].getBuffer();
+                subLast = new byte[b.remaining()];
+                b.get(subLast);
+                si.close();
+            }
         }
         long wall = SystemClock.uptimeMillis() - t0, cpu = cpuMs() - cpu0;
         System.out.println("mode=" + mode + " variant=" + variant + " frames=" + frames + " wall=" + wall
@@ -56,6 +69,12 @@ public class FxHarness {
                 for (int y = 0; y < h; y++) o.write(last, y * stride, w * 4);
             }
             System.out.println("wrote " + a[1] + " " + w + "x" + h);
+            if (subLast != null) {
+                try (FileOutputStream o = new FileOutputStream(a[1] + ".sub.rgba")) {
+                    for (int y = 0; y < h; y++) o.write(subLast, y * stride, w * 4);
+                }
+                System.out.println("wrote " + a[1] + ".sub.rgba");
+            }
         } else System.out.println("no frame came out");
     }
 

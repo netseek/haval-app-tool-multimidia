@@ -44,5 +44,6 @@ javac -source 8 -target 8 -cp "android.jar;app/build/tmp/kotlin-classes/debug;ko
 app_process -Djava.class.path=fx.dex /system/bin FxMain /data/local/tmp/fxh/impulse.apk fx.dex \
     <frame.raw 1760x720 BGR> <out.rgba> off|enhance|detect|both <model.tflite> <seconds> camera|full|birdseye [w h]
 ```
-The output is 1054 × 720 by default (pass `1760 720` for `full`). The APK path must be absolute, or its native libraries are
+With `FX_SUB=1` a second output stands for a hub subscriber (widget, recorder) and its frame goes to `<out>.sub.rgba`: it
+must stay plain. The output is 1054 × 720 by default (pass `1760 720` for `full`). The APK path must be absolute, or its native libraries are
 not found. The first detector load writes the GPU program cache next to the model.
