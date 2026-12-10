@@ -3,16 +3,27 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
     CAMERA_OPTIONS, NATIVE_CARD_FADE_WIDTH, NATIVE_CARD_MAP_RIGHT, SIDE_FADE_LEFT, SIDE_FADE_TOP_BOTTOM,
-    cameraPlacement, cameraView, mapArea, stepOption, nextValue, effectiveValue, sideFadeAlpha
+    cameraPlacement, cameraView, isOptionEnabled, mapArea, pageOptions, stepOption, nextValue, effectiveValue,
+    sideFadeAlpha
 } from '../source/v1.0/minimalist/src/core/components/camera/cameraLogic.js';
 
 // Defaults are the first value of each option.
 assert.deepEqual(
     CAMERA_OPTIONS.filter((o) => o.stateKey).map((o) => [o.stateKey, o.values[0]]),
-    [['cameraSource', 'avm360'], ['cameraPosition', 'direita'], ['cameraOverMap', 'nao'], ['cameraDirections', 'ocultar'], ['cameraAlways', 'nao']]
+    [['cameraSource', 'avm360'], ['cameraPosition', 'direita'], ['cameraAlways', 'nao'], ['cameraOverMap', 'nao'],
+        ['cameraDirections', 'ocultar'], ['cameraNight', 'sim'], ['cameraDetect', 'nao']]
 );
 assert.deepEqual(CAMERA_OPTIONS[0].values, ['avm360', 'principal', 'ambas']);
-assert.equal(CAMERA_OPTIONS.at(-1).id, 'camera_back');
+// Main list: no Voltar (BACK leaves it); Avançado opens the popup, which ends with Voltar.
+const ids = (page, position, overMap, vision) => pageOptions(page, position, overMap, vision).map((o) => o.id);
+assert.deepEqual(ids('main', 'centro'), ['camera_source', 'camera_position', 'camera_always', 'camera_advanced']);
+assert.deepEqual(ids('advanced', 'centro', 'sim'),
+    ['camera_over_map', 'camera_directions', 'camera_night', 'camera_detect', 'camera_back']);
+assert.equal(CAMERA_OPTIONS.find((o) => o.id === 'camera_advanced').opens, 'advanced');
+assert.equal(CAMERA_OPTIONS.find((o) => o.id === 'camera_back').opens, 'main');
+// The image options need the app's bridge 1.0.5.
+assert.equal(isOptionEnabled(CAMERA_OPTIONS.find((o) => o.id === 'camera_night'), 'direita', 'nao', false), false);
+assert.deepEqual(ids('advanced', 'direita', 'nao', false), ['camera_back']);
 
 // Right: the whole picture in a narrow column against the right edge, clear of the readings above and below.
 const side = { variant: 'birdseye', x: 1371, y: 95, width: 549, height: 565 };
@@ -59,15 +70,16 @@ assert.ok(shader.includes('0.588 * q * q : mix(0.588, 1.0, (t - 0.5725) / 0.4275
 assert.deepEqual([0, 0.5725, 1].map(sideFadeAlpha), [0, 0.588, 1]);
 
 // "Sobrepor mapa" and "Sempre visível" are skipped unless centred.
-assert.equal(stepOption('camera_position', 1, 'direita'), 'camera_back');
-assert.equal(stepOption('camera_position', 1, 'centro'), 'camera_over_map');
-assert.equal(stepOption('camera_over_map', 1, 'centro'), 'camera_always');
+assert.equal(stepOption('camera_position', 1, 'direita'), 'camera_advanced');
+assert.equal(stepOption('camera_position', 1, 'centro'), 'camera_always');
+assert.equal(stepOption('camera_always', 1, 'centro'), 'camera_advanced');
+assert.equal(stepOption('camera_advanced', 1, 'centro'), 'camera_source');
+assert.equal(stepOption('camera_source', -1, 'direita'), 'camera_advanced');
 // "Direções" only matters while the camera covers the map.
-assert.equal(stepOption('camera_over_map', 1, 'centro', 'sim'), 'camera_directions');
-assert.equal(stepOption('camera_directions', 1, 'centro', 'sim'), 'camera_always');
-assert.equal(stepOption('camera_position', 1, 'direita', 'sim'), 'camera_back');
+assert.equal(stepOption('camera_over_map', 1, 'centro', 'nao', 'advanced'), 'camera_night');
+assert.equal(stepOption('camera_over_map', 1, 'centro', 'sim', 'advanced'), 'camera_directions');
+assert.equal(stepOption('camera_back', 1, 'direita', 'sim', 'advanced'), 'camera_night');
 assert.deepEqual(CAMERA_OPTIONS.find((o) => o.id === 'camera_directions').values, ['ocultar', 'compacto', 'padrao']);
-assert.equal(stepOption('camera_source', -1, 'direita'), 'camera_back');
 assert.equal(nextValue(CAMERA_OPTIONS[0], 'principal', 'centro'), 'ambas');
 assert.equal(nextValue(CAMERA_OPTIONS[0], 'ambas', 'centro'), 'avm360');
 assert.equal(nextValue(CAMERA_OPTIONS[0], 'principal', 'direita'), 'avm360');

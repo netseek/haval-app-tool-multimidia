@@ -1103,6 +1103,8 @@ function handleSteeringWheelKey(keyName) {
                 return;
             }
             if (screen === 'main_menu' && get('menuFocusArea') === 'sub') {
+                // The camera's "Avançado" popup steps back to its main list first.
+                if (get('focusedMenuItem') === CAMERA_MENU_ID && cameraScreen?.handleBack()) return;
                 setState('menuFocusArea', 'main');
             } else if (screen !== 'main_menu' && screen !== 'aircon') {
                 setState('screen', 'main_menu');

@@ -29,8 +29,13 @@ object CameraDetections {
 
     fun isVulnerable(cls: Int) = cls in VULNERABLE
 
-    /** Per-class score to be considered at all (probe 2026-12-08: a person at ~10 m scored 0.30-0.39). */
-    fun threshold(cls: Int) = if (isVulnerable(cls)) 0.30f else 0.40f
+    /**
+     * Score to be considered at all, every class. Probe 2026-12-08: a person at ~10 m scored
+     * 0.30-0.39. Car 2026-12-10: a dark SUV parked ~8 m behind scored 0.32-0.44, so the old 0.40
+     * for vehicles lost it. The tracker's 2-of-3 rule keeps one-run false hits off the screen.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun threshold(cls: Int) = 0.30f
 
     class Det(val cls: Int, val score: Float, val x1: Float, val y1: Float, val x2: Float, val y2: Float,
               val coef: FloatArray? = null) {
@@ -96,6 +101,8 @@ object CameraDetections {
     }
 
     const val HOLD_MS = 350L
+    /** Share of a new box taken per run (~9 runs/s): follows within ~0.3 s, drops the jitter. */
+    const val BOX_EASE = 0.6f
 
     class Tracker {
         private val tracks = ArrayList<Track>()
@@ -117,7 +124,7 @@ object CameraDetections {
                 t.history = t.history shl 1
                 if (best >= 0) {
                     used[best] = true
-                    t.det = dets[best]
+                    t.det = smoothed(t.det, dets[best])
                     t.lastSeenMs = nowMs
                     t.hits++
                     t.history = t.history or 1
@@ -131,59 +138,134 @@ object CameraDetections {
             }
         }
 
+        /**
+         * The new sighting, its box eased toward the last one: the box crops the mask, and a box
+         * that jumped a few px each run made the outline shiver.
+         */
+        private fun smoothed(old: Det, new: Det): Det {
+            fun ease(a: Float, b: Float) = a + (b - a) * BOX_EASE
+            return Det(new.cls, new.score, ease(old.x1, new.x1), ease(old.y1, new.y1),
+                ease(old.x2, new.x2), ease(old.y2, new.y2), new.coef)
+        }
+
         /** Car/truck/bus swap labels on the same object from run to run. */
         private fun sameKind(a: Int, b: Int) = a in VEHICLES && b in VEHICLES
         private val VEHICLES = setOf(2, 5, 7)
     }
 
     /**
-     * Paints the tracks into an [MASK] x [MASK] RGBA mask (premultiplied-free: rgb = tint, a =
-     * strength), in input space. With protos ([protoW] x [protoW] x nm, NHWC, input/4 resolution),
-     * the instance mask sigmoid(coef . proto) inside the box; without, a soft ellipse in the box.
+     * Paints the tracks into an [MASK] x [MASK] RGBA mask, in input space: rgb = the class tint
+     * times the track's fade (0..1); a = how surely the pixel is the object, 0.5 on its edge.
+     * The shader draws the outline where a crosses 0.5 and gets the fade back as max(rgb).
+     * With protos ([protoW] x [protoW] x nm, NHWC, input/4 resolution): the instance logit
+     * coef . proto, interpolated between proto cells (it is linear in them, so this is exact)
+     * and so not stepped, inside the box. Without: a soft ellipse in the box.
+     * [prev], the last mask, is blended in by [MASK_KEEP] so the edge does not shimmer.
      */
     fun paintMask(tracks: List<Pair<Track, Float>>, protos: FloatArray?, protoW: Int, nm: Int,
-                  out: ByteArray = ByteArray(MASK * MASK * 4)): ByteArray {
+                  out: ByteArray = ByteArray(MASK * MASK * 4), prev: ByteArray? = null): ByteArray {
         out.fill(0)
         val k = INPUT.toFloat() / MASK
+        var logits = FloatArray(0)
         for ((t, alpha) in tracks) {
             val d = t.det
             val tint = if (isVulnerable(d.cls)) TINT_VULNERABLE else TINT_VEHICLE
-            val x0 = max(0, (d.x1 / k).toInt())
-            val x1 = min(MASK - 1, (d.x2 / k).toInt())
-            val y0 = max(0, (d.y1 / k).toInt())
-            val y1 = min(MASK - 1, (d.y2 / k).toInt())
+            // A little past the box: its edges are often a touch tight, and a cut exactly on
+            // them leaves straight lines in the outline.
+            val bx1 = d.x1 - BOX_PAD
+            val bx2 = d.x2 + BOX_PAD
+            val by1 = d.y1 - BOX_PAD
+            val by2 = d.y2 + BOX_PAD
+            val x0 = max(0, (bx1 / k).toInt())
+            val x1 = min(MASK - 1, (bx2 / k).toInt())
+            val y0 = max(0, (by1 / k).toInt())
+            val y1 = min(MASK - 1, (by2 / k).toInt())
+            if (x1 < x0 || y1 < y0) continue
             val coef = d.coef
-            for (y in y0..y1) for (x in x0..x1) {
-                val m = if (protos != null && coef != null && protoW > 0) {
-                    val px = min(protoW - 1, (x * protoW) / MASK)
-                    val py = min(protoW - 1, (y * protoW) / MASK)
+            val seg = protos != null && coef != null && protoW > 1
+            // The logits of the proto cells under the box, one cell around it to interpolate.
+            val cell = INPUT.toFloat() / max(1, protoW)
+            var cx0 = 0; var cy0 = 0; var cx1 = 0; var cy1 = 0
+            if (seg) {
+                cx0 = max(0, (x0 * k / cell).toInt() - 1)
+                cy0 = max(0, (y0 * k / cell).toInt() - 1)
+                cx1 = min(protoW - 1, ((x1 + 1) * k / cell).toInt() + 1)
+                cy1 = min(protoW - 1, ((y1 + 1) * k / cell).toInt() + 1)
+                if (cx1 <= cx0) cx0 = cx1 - 1 // a box past the last cell: still two to blend
+                if (cy1 <= cy0) cy0 = cy1 - 1
+            }
+            val lw = cx1 - cx0 + 1
+            if (seg) {
+                val need = lw * (cy1 - cy0 + 1)
+                if (logits.size < need) logits = FloatArray(need)
+                for (py in cy0..cy1) for (px in cx0..cx1) {
                     val base = (py * protoW + px) * nm
                     var acc = 0f
-                    for (c in 0 until nm) acc += coef[c] * protos[base + c]
-                    // Soft edge (0.3..0.7) rather than the hard 0.5 cut: the GPU's bilinear
-                    // upscale of the 80 x 80 mask then gives a smooth contour, not 13 px steps.
-                    val s = 1f / (1f + exp(-acc))
-                    ((s - 0.3f) / 0.4f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-                } else {
-                    val cx = (x0 + x1) / 2f
-                    val cy = (y0 + y1) / 2f
-                    val rx = max(1f, (x1 - x0) / 2f)
-                    val ry = max(1f, (y1 - y0) / 2f)
-                    val r = ((x - cx) / rx).let { it * it } + ((y - cy) / ry).let { it * it }
-                    (1f - r).coerceIn(0f, 1f).let { min(1f, it * 2f) }
+                    for (c in 0 until nm) acc += coef!![c] * protos!![base + c]
+                    logits[(py - cy0) * lw + (px - cx0)] = acc
                 }
-                val a = (m * alpha * 255f).toInt()
-                val o = (y * MASK + x) * 4
-                if (a > (out[o + 3].toInt() and 0xff)) {
-                    out[o] = tint[0]; out[o + 1] = tint[1]; out[o + 2] = tint[2]; out[o + 3] = a.toByte()
+            }
+            val r = ((tint[0].toInt() and 0xff) * alpha).toInt().toByte()
+            val g = ((tint[1].toInt() and 0xff) * alpha).toInt().toByte()
+            val b = ((tint[2].toInt() and 0xff) * alpha).toInt().toByte()
+            val ecx = (d.x1 + d.x2) / 2f
+            val ecy = (d.y1 + d.y2) / 2f
+            val erx = max(1f, (d.x2 - d.x1) / 2f)
+            val ery = max(1f, (d.y2 - d.y1) / 2f)
+            for (y in y0..y1) {
+                val iy = (y + 0.5f) * k
+                if (iy < by1 || iy > by2) continue
+                for (x in x0..x1) {
+                    val ix = (x + 0.5f) * k
+                    if (ix < bx1 || ix > bx2) continue
+                    val m = if (seg) {
+                        // Cell centres sit at (i + 0.5) * cell.
+                        val fx = (ix / cell - 0.5f).coerceIn(cx0.toFloat(), cx1.toFloat())
+                        val fy = (iy / cell - 0.5f).coerceIn(cy0.toFloat(), cy1.toFloat())
+                        val gx = min(fx.toInt(), cx1 - 1)
+                        val gy = min(fy.toInt(), cy1 - 1)
+                        val wx = fx - gx
+                        val wy = fy - gy
+                        val o0 = (gy - cy0) * lw + (gx - cx0)
+                        val top = logits[o0] + (logits[o0 + 1] - logits[o0]) * wx
+                        val bot = logits[o0 + lw] + (logits[o0 + lw + 1] - logits[o0 + lw]) * wx
+                        val logit = top + (bot - top) * wy
+                        // 0.5 exactly where the model puts the edge (logit 0), steep around it,
+                        // so the GPU's linear filtering gives a thin, smooth contour.
+                        ((logit + EDGE_LOGIT) / (2f * EDGE_LOGIT)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+                    } else {
+                        val q = ((ix - ecx) / erx).let { it * it } + ((iy - ecy) / ery).let { it * it }
+                        ((1.25f - q) / 0.5f).coerceIn(0f, 1f) // 0.5 on the ellipse
+                    }
+                    val a = (m * 255f).toInt()
+                    val o = (y * MASK + x) * 4
+                    if (a > (out[o + 3].toInt() and 0xff)) {
+                        out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = a.toByte()
+                    }
                 }
+            }
+        }
+        if (prev != null && prev.size == out.size) {
+            for (i in out.indices) {
+                val n = out[i].toInt() and 0xff
+                val p = prev[i].toInt() and 0xff
+                out[i] = (n + (p - n) * MASK_KEEP + 0.5f).toInt().toByte()
             }
         }
         return out
     }
 
-    /** Mask resolution: the seg model's prototypes are input/4 = 80. */
-    const val MASK = 80
+    /**
+     * Mask resolution: twice the seg model's prototypes (input/4 = 80), the logit interpolated
+     * between them. One texel is ~6.6 px on the cluster, so the outline can be a few px wide.
+     */
+    const val MASK = 160
+    /** Input px the mask may pass the box by. */
+    const val BOX_PAD = 3f
+    /** |logit| at which a pixel counts as surely in or out (sigmoid 0.12 / 0.88). */
+    const val EDGE_LOGIT = 2f
+    /** Share of the last mask kept each run. */
+    const val MASK_KEEP = 0.4f
     private val TINT_VULNERABLE = byteArrayOf(255.toByte(), 70, 60)
     private val TINT_VEHICLE = byteArrayOf(40, 200.toByte(), 255.toByte())
     fun tintArgb(cls: Int): Int = if (isVulnerable(cls)) 0xFFFF463C.toInt() else 0xFF28C8FF.toInt()

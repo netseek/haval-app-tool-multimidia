@@ -132,7 +132,7 @@ The metadata file tells the launcher how to identify and validate your theme:
 </theme>
 ```
 
-* **`<minBridgeVersion>`**: Required. Specifies the minimum Android JavaScript Bridge API version required (`1.0.0` for the baseline standardized bridge, `1.0.1` for per-wheel pressure telemetry and accumulated-trip reset, `1.0.2` for global AC focus, `1.0.3` for the host turn-by-turn card, `1.0.4` for the car camera on the cluster, `0.1.0` for the legacy bridge). Prefer feature detection over raising it for optional methods.
+* **`<minBridgeVersion>`**: Required. Specifies the minimum Android JavaScript Bridge API version required (`1.0.0` for the baseline standardized bridge, `1.0.1` for per-wheel pressure telemetry and accumulated-trip reset, `1.0.2` for global AC focus, `1.0.3` for the host turn-by-turn card, `1.0.4` for the car camera on the cluster, `1.0.5` for the camera's image options, `0.1.0` for the legacy bridge). Prefer feature detection over raising it for optional methods.
 * **`<contractVersion>`**: Required. Specifies the telemetry schema and layout contract (`v1.0`).
 
 ### 2. User Settings (`<configurations>`)
@@ -269,7 +269,7 @@ System overview: [`docs/architecture/themes-contract-v1.md`](../../docs/architec
 
 ## Architectural Separation: Bridge Version vs. Contract Version
 
-* **Bridge Version (`minBridgeVersion` / `CURRENT_BRIDGE_VERSION = "1.0.4"`)**:
+* **Bridge Version (`minBridgeVersion` / `CURRENT_BRIDGE_VERSION = "1.0.5"`)**:
   - Defines the **native Java/Kotlin API capabilities** exposed to WebView JS via `window.Android`.
   - Controls whether methods like `window.Android.subscribe()`, `setClusterBackground()`, or `launchApp()` exist.
   - Backward compatibility is maintained dynamically via JS polyfills in `CompatTranslationLayer.kt`.
@@ -283,7 +283,7 @@ System overview: [`docs/architecture/themes-contract-v1.md`](../../docs/architec
 
 Theme interactions occur via the global `window.Android` namespace and standard reactive hooks.
 
-### Complete Bridge Function Reference (`v1.0` / host `1.0.4`)
+### Complete Bridge Function Reference (`v1.0` / host `1.0.5`)
 
 | Category | Function | Direction | Description |
 | :--- | :--- | :--- | :--- |
@@ -301,6 +301,7 @@ Theme interactions occur via the global `window.Android` namespace and standard 
 | **Android Auto CLUSTER** | `setAaClusterMapEnabled(enabled)` | JS → Host | Additive. Shows/hides the phone CLUSTER map Surface on D3. MAIN AA stays on D0. Missing on older hosts — call only if `typeof window.Android.setAaClusterMapEnabled === 'function'`. |
 | **CarPlay CLUSTER** | `setCarPlayClusterMapEnabled(enabled)` | JS → Host | Additive, the CarPlay twin of the row above. Shows/hides the CarPlay map on D3; CarPlay's main screen stays on D0. Missing on older hosts — call only if `typeof window.Android.setCarPlayClusterMapEnabled === 'function'`. |
 | **Car camera** | `setClusterCamera(visible, view, x, y, width, height)` | JS → Host | Additive (1.0.4). Draws the car camera under the page on D3. See [Car camera on the cluster](#car-camera-on-the-cluster-104). Missing on older hosts. |
+| **Camera image options** | `setClusterCameraVision(enhance, detect)` | JS → Host | Additive (1.0.5). Night enhancement and the rear camera's people/animal/vehicle highlight, on every camera picture Impulse draws. See [Camera image options](#camera-image-options-105). Missing on older hosts. |
 | **Wallpaper** | `setThemeBackground(relativePath)` | JS → Host | Registers theme package wallpaper asset (e.g. `car-bg.png`). |
 | **Preferences** | `savePreference(key, val)` | JS → Host | Persists theme-scoped user configuration. |
 | **Preferences** | `getPreference(key, defaultVal): String` | JS → Host | Reads theme-scoped user configuration. |
@@ -681,3 +682,19 @@ proof of Android disk persistence or behavior on the head unit.
   restart the projection itself.
 
 Feature-detect with `typeof window.Android?.setClusterCamera === 'function'`.
+
+### Camera image options (`1.0.5`)
+
+`window.Android.setClusterCameraVision(enhance, detect)`
+
+- `enhance`: night enhancement (brightness and local contrast, holding back glare). `detect`: on the rear camera
+  (`camera` view and the rear pane of `full`), highlight people, animals and vehicles with a tinted outline and a
+  label with the confidence.
+- The host saves both and applies them to every camera picture it draws, not only the theme's. Send the theme's
+  saved values once when the page loads and again whenever the driver changes them; both are off until a theme sends
+  them.
+- Detection costs about a quarter of one CPU core while a rear picture is shown, and takes a few seconds to start the
+  first time it is turned on.
+
+Feature-detect with `typeof window.Android?.setClusterCameraVision === 'function'`; without it, hide or grey out
+the options.

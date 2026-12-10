@@ -70,7 +70,7 @@ class CameraVisionMathTest {
     @Test fun decodeKeepsWantedClassesAboveThresholdsWithNms() {
         val out = output(6,
             floatArrayOf(0f, 0.35f, 100f, 160f, 40f, 80f),   // person 0.35: kept (>= 0.30)
-            floatArrayOf(2f, 0.35f, 200f, 160f, 60f, 40f),   // car 0.35: dropped (< 0.40)
+            floatArrayOf(2f, 0.25f, 200f, 160f, 60f, 40f),   // car 0.25: dropped (< 0.30)
             floatArrayOf(2f, 0.90f, 250f, 150f, 60f, 40f),   // car 0.90: kept
             floatArrayOf(2f, 0.80f, 252f, 151f, 60f, 40f),   // same car, lower: NMS
             floatArrayOf(39f, 0.95f, 50f, 50f, 20f, 20f),    // bottle: not a shown class
@@ -107,9 +107,38 @@ class CameraVisionMathTest {
         t.update(listOf(d), 0)
         val shown = t.update(listOf(d), 100)
         val mask = CameraDetections.paintMask(shown, null, 0, 0)
-        val centre = ((40 * CameraDetections.MASK) + 30) * 4
+        val k = CameraDetections.INPUT / CameraDetections.MASK
+        fun at(x: Int, y: Int) = ((y / k) * CameraDetections.MASK + x / k) * 4
+        val centre = at(120, 160)
         assertTrue((mask[centre + 3].toInt() and 0xff) > 200)
-        assertEquals(255, mask[centre].toInt() and 0xff) // person: red tint
-        assertEquals(0, mask[((5 * CameraDetections.MASK) + 5) * 4 + 3].toInt())
+        assertEquals(255, mask[centre].toInt() and 0xff) // person: red tint, full fade
+        assertEquals(0, mask[at(10, 10) + 3].toInt())
+        // Out of the box (+pad): nothing.
+        assertEquals(0, mask[at(120, 250) + 3].toInt())
+    }
+
+    /** Seg masks: the edge (a = 0.5) sits where the logit crosses 0, between proto cells too. */
+    @Test fun segMaskEdgeFollowsTheLogitSmoothly() {
+        val protoW = 80
+        // One proto channel: logit = cell - 40, so the edge is at input x = (40 + 0.5) * 4 = 162.
+        val protos = FloatArray(protoW * protoW) { (it % protoW) - 40f }
+        val d = CameraDetections.Det(2, 0.9f, 100f, 100f, 260f, 200f, floatArrayOf(1f))
+        val t = CameraDetections.Tracker()
+        t.update(listOf(d), 0)
+        val shown = t.update(listOf(d), 100)
+        val mask = CameraDetections.paintMask(shown, protos, protoW, 1)
+        val k = CameraDetections.INPUT / CameraDetections.MASK
+        val row = (150 / k) * CameraDetections.MASK
+        fun a(x: Int) = mask[(row + x / k) * 4 + 3].toInt() and 0xff
+        assertEquals(0, a(140))
+        assertEquals(255, a(190))
+        // Rises steadily across the edge, through ~0.5 at x = 160..164.
+        val ramp = (150..180 step k).map { a(it) }
+        assertTrue(ramp.zipWithNext().all { (p, q) -> q >= p })
+        assertTrue(a(162) in 80..180)
+        // Blending with the last mask keeps MASK_KEEP of it.
+        val blended = CameraDetections.paintMask(shown, protos, protoW, 1, prev = ByteArray(mask.size))
+        val kept = blended[(row + 190 / k) * 4 + 3].toInt() and 0xff
+        assertTrue(kotlin.math.abs(kept - (255 * (1 - CameraDetections.MASK_KEEP)).toInt()) <= 1)
     }
 }

@@ -158,6 +158,9 @@ var stateManager = new StateManager({
     cameraOverMap: 'nao',
     cameraAlways: 'nao',
     cameraDirections: 'ocultar',
+    cameraNight: 'sim',
+    cameraDetect: 'nao',
+    cameraConfigPage: 'main',
     cameraConfigFocus: 'camera_source',
     clusterCameraState: 'off',
 });

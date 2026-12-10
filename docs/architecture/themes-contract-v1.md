@@ -18,7 +18,7 @@ Cluster UI is **theme-owned**. The Android host loads a self-contained `app.html
 
 ### Bridge version vs contract version
 
-1. **Bridge** (`minBridgeVersion` / host `CURRENT_BRIDGE_VERSION = "1.0.4"`)
+1. **Bridge** (`minBridgeVersion` / host `CURRENT_BRIDGE_VERSION = "1.0.5"`)
    - Native `@JavascriptInterface` surface on `window.Android` (`subscribe`, `setClusterBackground`, …).
    - Back-compat polyfills: `CompatTranslationLayer.kt`.
 
@@ -101,6 +101,17 @@ Backward compatible: nothing is renamed or removed, existing themes never call t
 keep their behavior. Minimalist 1.0.10 uses it for its "Câmera" menu, still declares
 `minBridgeVersion 1.0.2` and hides the menu when the method is missing. On-car behavior is
 **A confirmar na central real**.
+
+### Bridge 1.0.5: camera image options
+
+Adds one optional method, `setClusterCameraVision(enhance, detect)`: night enhancement and the rear
+camera's people/animal/vehicle highlight, saved by the host and applied to every camera picture it draws.
+The two switches it replaces leave the app's Configurações screen. Authoring:
+[`THEME_GUIDE.md`](../../cluster-widgets/Themes/THEME_GUIDE.md#camera-image-options-105).
+
+Backward compatible: nothing is renamed or removed. A theme that never calls it leaves both options off,
+as they were by default. Minimalist 1.0.11 uses it (Câmera > Avançado), still declares
+`minBridgeVersion 1.0.2` and greys the options out when the method is missing.
 
 ## On-disk layout
 

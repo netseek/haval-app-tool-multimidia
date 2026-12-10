@@ -387,3 +387,11 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Enhancer (`CameraToneCurves` + GlFanout effects shader): per-tile curves (gamma by darkness, local equalisation, soft knee against bloom, black point), ~3 Hz from a 160 × 64 readback, smoothed.
 - Detector (`CameraDetector`, `CameraDetections`): YOLOv8n-seg 320 fp16 on the TFLite 2.16.1 GPU delegate, ≤10 Hz, tracker 2-of-3 + 350 ms hold. Mask tint + brighten + outline, label chips "pessoa 82%". Rear pane only. Model in the APK (6.9 MB, AGPL-3.0 notice); APK +11.7 MB.
 - Validation: `:app:assembleDebug` and `CameraVisionMathTest` (9 tests) passed. On the car via the off-app harness (stored frames, no install, no camera): GPU = CPU output; 1800 runs at 10 Hz with no hang; +25 % of one core with both options on; model load 2.0–2.4 s with the GPU cache (14.6 s cold); day frame unchanged. **Not installed; not seen with the live camera.**
+
+## 2026-12-10 — Camera vision v2: SUV found, thin outline, options in Minimalist
+
+- Owner on the car: a dark SUV not highlighted; border too thick and noisy; wants the options in the theme only.
+- Detector input shrunk with 4 bilinear taps per pixel (`camDet` programs): on the owner's frame one tap scored the SUV 0.32, four taps 0.44. Score cut-off 0.30 for every class (vehicles were 0.40).
+- Mask 160 × 160: the instance logit interpolated between the 80 × 80 protos, 0.5 on the edge; 40 % of the last mask kept; boxes eased 0.6 per run; box crop padded 3 input px. Shader: thin outline where the mask crosses 0.5, fade carried in rgb.
+- Bridge 1.0.5 `setClusterCameraVision(enhance, detect)` (additive); the two switches leave Configurações. Minimalist 1.0.11: Câmera / Posição / Sempre visível / Avançado; Avançado popup = Sobrepor mapa, Direções, Melhoria noturna (Sim), Detecção de objetos (Não), Voltar; BACK leaves the popup first. "OK para config" no longer sticks when centred.
+- Validation: `CameraVisionMathTest` 9/9; `dev/check-minimalist-camera.mjs` ok; Minimalist dev preview (keys driven); harness on the car with the new APK: SUV now "carro 40%" with the thin outline (`DOCS/handoff/camera-detection-probe/app-detect-v2-suv.png`). Installed 09:37 (clean worktree build) + theme 1.0.11; theme sent enhance=true detect=false. Not yet seen live with detection on.

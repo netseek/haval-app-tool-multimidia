@@ -4,7 +4,7 @@ import { loadPrefIn, savePref } from '../../../../../shared/utils/preferences.js
 import {
     CAMERA_OPTIONS, NATIVE_CARD_FADE_WIDTH, NATIVE_CARD_MAP_RIGHT, SIDE_FADE_LEFT,
     SIDE_FADE_TOP_BOTTOM, cameraPlacement, cameraView, effectiveValue, isOptionEnabled, mapArea,
-    nextValue, sideFadeAlpha, stepOption
+    nextValue, pageOptions, sideFadeAlpha, stepOption
 } from './cameraLogic.js';
 import { createCompactTbt } from './compactTbt.js';
 
@@ -19,7 +19,7 @@ const HIDDEN_BY_MAP = 'Câmera oculta pelo mapa';
 const STATE_KEYS = [
     'cardId', 'screen', 'focusedMenuItem', 'menuFocusArea', 'clusterEnabled', 'warningActive',
     'warningDismissed', 'cameraSource', 'cameraPosition', 'cameraOverMap', 'cameraAlways',
-    'cameraDirections',
+    'cameraDirections', 'cameraNight', 'cameraDetect', 'cameraConfigPage',
     'cameraConfigFocus', 'clusterCameraState', 'projectionMirrorInDash', 'carPlayInDash',
     'aaClusterInDash', 'carPlayClusterInDash', 'projectionPreparingD3',
     // What moves the theme's bars, and with them the map's area.
@@ -28,6 +28,22 @@ const STATE_KEYS = [
 
 const hostCamera = () =>
     typeof window.Android?.setClusterCamera === 'function' ? window.Android : null;
+
+/** The image options (night, detection) are the app's from bridge 1.0.5. */
+const hostVision = () =>
+    typeof window.Android?.setClusterCameraVision === 'function' ? window.Android : null;
+const visionSupported = () => !!hostVision() || process.env.NODE_ENV === 'development';
+
+/** Tells the app the saved image options; it keeps them, so once per load and on each change. */
+let sentVision = '';
+function sendVision() {
+    const night = getState('cameraNight') === 'sim';
+    const detect = getState('cameraDetect') === 'sim';
+    const key = `${night},${detect}`;
+    if (key === sentVision || !hostVision()) return;
+    sentVision = key;
+    hostVision().setClusterCameraVision(night, detect);
+}
 
 /** The camera under the theme exists from bridge 1.0.4; the simulator fakes it. */
 export function isCameraSupported() {
@@ -93,17 +109,24 @@ export function createCameraScreen(getInsets) {
         children: [span({ className: 'camera-hint-key', children: ['OK'] }), ' para config']
     });
     const rows = CAMERA_OPTIONS.map((option) => {
-        const value = span({ className: 'ajustes-item-value', children: [''] });
+        const value = span({ className: 'ajustes-item-value', children: [option.opens === 'advanced' ? '›' : ''] });
         const row = div({
             className: 'ajustes-item',
             children: [span({ className: 'ajustes-item-label', children: [option.label] }), value]
         });
         return { option, row, value };
     });
+    const pageRows = (page) => rows.filter((r) => r.option.page === page).map((r) => r.row);
     // Ajustes' own classes, so position and look stay the same as the other menus.
+    const mainList = div({ className: 'ajustes-list', children: pageRows('main') });
+    // "Avançado": a popup box in the same slot, over the main list.
+    const advancedList = div({
+        className: 'ajustes-list camera-advanced',
+        children: [div({ className: 'camera-menu-title', children: ['Avançado'] }), ...pageRows('advanced')]
+    });
     const menu = div({
         className: 'ajustes-screen camera-menu',
-        children: [div({ className: 'ajustes-list', children: rows.map((r) => r.row) })]
+        children: [mainList, advancedList]
     });
     const element = div({ className: 'camera-overlay', children: [status, hint] });
     const compact = createCompactTbt();
@@ -169,6 +192,8 @@ export function createCameraScreen(getInsets) {
     };
 
     // Each time the hint would appear (on arriving, or back from the options) it gets HINT_MS.
+    // Hidden until wanted: the first update may not want it, and would then leave it on.
+    hint.style.display = 'none';
     let hintWanted = false;
     let hintTimer = null;
     const showHint = (wanted) => {
@@ -252,6 +277,8 @@ export function createCameraScreen(getInsets) {
         const focusInConfig = view.selected && getState('menuFocusArea') === 'sub';
         // Centred, the options are a regular menu; with the camera on the right they are a popup.
         const configOpen = centered ? view.selected : focusInConfig;
+        const advanced = focusInConfig && getState('cameraConfigPage') === 'advanced';
+        const vision = visionSupported();
         const hostState = hostCamera() ? getState('clusterCameraState') : 'live';
 
         sendRequest(view.show, placement);
@@ -297,13 +324,15 @@ export function createCameraScreen(getInsets) {
         // A pinned camera hidden by the map leaves nothing behind.
         showHint(view.selected && !centered && !configOpen);
         menu.style.display = configOpen ? 'flex' : 'none';
-        menu.classList.toggle('popup', !centered);
+        menu.classList.toggle('popup', !centered || advanced);
+        mainList.style.display = advanced ? 'none' : '';
+        advancedList.style.display = advanced ? '' : 'none';
 
         const focused = getState('cameraConfigFocus');
         rows.forEach(({ option, row, value }) => {
             row.classList.toggle('focused', option.id === focused);
             row.classList.toggle('active-focus', focusInConfig && option.id === focused);
-            row.classList.toggle('disabled', !isOptionEnabled(option, position, overMap));
+            row.classList.toggle('disabled', !isOptionEnabled(option, position, overMap, vision));
             if (option.stateKey) {
                 const shown = effectiveValue(option, getState(option.stateKey), position);
                 value.textContent = option.labels[option.values.indexOf(shown)];
@@ -311,7 +340,16 @@ export function createCameraScreen(getInsets) {
         });
     };
 
+    // Focus [focusId] on [page], or its first option that can be focused.
+    const openPage = (page, focusId) => {
+        setState('cameraConfigPage', page);
+        const first = pageOptions(page, getState('cameraPosition'), getState('cameraOverMap'), visionSupported())[0];
+        setState('cameraConfigFocus', focusId || first?.id || CAMERA_OPTIONS[0].id);
+    };
+
     const unsubscribers = STATE_KEYS.map((key) => subscribe(key, update));
+    unsubscribers.push(subscribe('cameraNight', sendVision), subscribe('cameraDetect', sendVision));
+    sendVision();
     // The directions change about once a second: only the compact line follows them.
     unsubscribers.push(subscribe('navigationDirections', () => compact.update(getState('navigationDirections'))));
     update();
@@ -332,23 +370,33 @@ export function createCameraScreen(getInsets) {
         },
         /** ENTER on the "Câmera" menu item. */
         openConfig: () => {
+            setState('cameraConfigPage', 'main');
             setState('cameraConfigFocus', CAMERA_OPTIONS[0].id);
             setState('menuFocusArea', 'sub');
+        },
+        /** BACK in the options: Avançado goes back to the main list (true); else not ours. */
+        handleBack: () => {
+            if (getState('cameraConfigPage') !== 'advanced') return false;
+            openPage('main', 'camera_advanced');
+            return true;
         },
         /** Wheel keys while the config menu is open. */
         handleConfigKey: (keyName) => {
             const focused = getState('cameraConfigFocus');
+            const page = getState('cameraConfigPage');
             if (keyName === 'UP' || keyName === 'DOWN') {
-                setState('cameraConfigFocus',
-                    stepOption(focused, keyName === 'UP' ? -1 : 1, getState('cameraPosition'), getState('cameraOverMap')));
+                setState('cameraConfigFocus', stepOption(focused, keyName === 'UP' ? -1 : 1,
+                    getState('cameraPosition'), getState('cameraOverMap'), page, visionSupported()));
                 return;
             }
             if (keyName !== 'ENTER') return;
             const option = CAMERA_OPTIONS.find((o) => o.id === focused);
-            if (!option?.stateKey) {
-                setState('menuFocusArea', 'main');
+            if (!option) return;
+            if (option.opens) {
+                openPage(option.opens, option.opens === 'main' ? 'camera_advanced' : null);
                 return;
             }
+            if (!isOptionEnabled(option, getState('cameraPosition'), getState('cameraOverMap'), visionSupported())) return;
             const value = nextValue(option, getState(option.stateKey), getState('cameraPosition'));
             savePref(option.stateKey, value);
             setState(option.stateKey, value);

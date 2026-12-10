@@ -115,7 +115,7 @@ class CameraDetector private constructor() {
     /** The detector was switched off or the camera closed: drop what is on screen. */
     fun reset() {
         latest = null
-        handler.post { tracker.clear() }
+        handler.post { tracker.clear(); lastMask = null }
     }
 
     private fun run() {
@@ -236,7 +236,10 @@ class CameraDetector private constructor() {
             var k = 0
             for (y in p.indices) for (x in p[y].indices) { System.arraycopy(p[y][x], 0, pf, k, maskCoefs); k += maskCoefs }
         }
-        val mask = CameraDetections.paintMask(shown, if (protoW > 0) pf else null, protoW, maskCoefs)
+        // A new array each run: the GL thread may still be uploading the last one (read only here).
+        val mask = CameraDetections.paintMask(shown, if (protoW > 0) pf else null, protoW, maskCoefs,
+            prev = lastMask)
+        lastMask = if (shown.isEmpty()) null else mask
         val texts = shown.map { (t, _) -> "${CameraDetections.LABELS[t.det.cls]} ${(t.det.score * 20f).toInt() * 5}%" }
         val key = texts.joinToString("|")
         val widths = IntArray(texts.size)
@@ -253,6 +256,7 @@ class CameraDetector private constructor() {
     }
 
     private var lastWidths = IntArray(0)
+    private var lastMask: ByteArray? = null
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = LABEL_H * 0.62f
@@ -294,6 +298,7 @@ class CameraDetector private constructor() {
         interpreter = null
         gpu = null
         tracker.clear()
+        lastMask = null
         latest = null
         if (had) event("released", "why" to why)
     }

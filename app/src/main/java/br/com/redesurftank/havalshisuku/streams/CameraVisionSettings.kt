@@ -6,10 +6,12 @@ import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 
 /**
- * The two camera options (Configurações > Segurança), read live by [GlFanout]'s GL thread:
+ * The two camera options, read live by [GlFanout]'s GL thread:
  *  - [enhance]: night tone curves in the camera shader ([CameraToneCurves]);
  *  - [detect]: the rear camera's people/animal/vehicle highlight ([CameraDetector]).
- * Both default off. With both off GlFanout draws exactly as before (same programs, no readback).
+ * Set by the cluster theme (`window.Android.setClusterCameraVision`, bridge 1.0.5: Minimalist's
+ * Câmera > Avançado), not in the app's settings. Both off until a theme says otherwise, and with
+ * both off GlFanout draws exactly as before (same programs, no readback).
  */
 object CameraVisionSettings {
     @Volatile var enhance = false
@@ -34,6 +36,17 @@ object CameraVisionSettings {
         // On at boot: load the detector once the boot rush is over (it costs seconds of CPU).
         if (detect) CameraDetector.shared.warmUp(BOOT_WARMUP_DELAY_MS)
         p.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    /** From the theme: saved, and taken up through the listener (no-op when unchanged). */
+    fun set(enhance: Boolean, detect: Boolean) {
+        val p = prefs ?: runCatching {
+            App.getDeviceProtectedContext().getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+        }.getOrNull() ?: return
+        p.edit()
+            .putBoolean(SharedPreferencesKeys.CAMERA_ENHANCE.key, enhance)
+            .putBoolean(SharedPreferencesKeys.CAMERA_DETECT.key, detect)
+            .apply()
     }
 
     /** Off-app harness only (no prefs there): scripts/experimental/camera-detection-probe/harness. */

@@ -5906,3 +5906,28 @@ body.native-mock-enabled .dev-background,
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.72);
 }
+
+/* "Avançado": a popup box over the main list, wide enough for its longer labels. */
+.camera-menu .camera-advanced {
+  width: auto;
+  min-width: 360px;
+  padding: 14px 28px 18px;
+  gap: 6px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.78);
+}
+
+.camera-menu .camera-advanced .ajustes-item {
+  max-width: none;
+}
+
+.camera-menu-title {
+  align-self: flex-start;
+  padding-bottom: 4px;
+  font-family: 'Khand', sans-serif;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}

@@ -134,6 +134,7 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     /** Per camera source kind ([camKind]): the effects program and the luma-readback program. */
     private val camFx = IntArray(3)
     private val camLuma = IntArray(3)
+    private val camDet = IntArray(3)
     private var programLabel = 0
     private var lutTex = 0
     private var lutReady = false
@@ -572,7 +573,13 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         val (x0, x1) = cameraRegion(StreamProtocol.VARIANT_CAMERA)
         fillQuad(x0, 0f, x1, cameraH.toFloat(), cameraW.toFloat(), cameraH.toFloat(), n, content,
             contain = false, flipV = false)
-        drawCameraQuad(fx = false)
+        // Taps a quarter of an output pixel off centre, in texture units.
+        val kind = camKind()
+        val p = camDet[kind]
+        GLES20.glUseProgram(p)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uStep"),
+            0.25f * (x1 - x0) / n / cameraW.coerceAtLeast(1), 0.25f / content)
+        drawQuad(p, cameraTarget(kind), cameraTexture(kind), identity)
         d.input.rewind()
         GLES20.glReadPixels(0, 0, n, n, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, d.input)
         d.input.rewind()
@@ -1118,6 +1125,12 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
             camFx[kind] = buildProgram(vs, cameraFs(kind, FX_BODY))
             camLuma[kind] = buildProgram(vs, cameraFs(kind,
                 "void main(){ float y = dot(cam(), vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(y, y, y, 1.0); }"))
+            // The detector's input is ~3.3x smaller than the camera: one bilinear tap per pixel
+            // aliases, which cost a dark SUV 0.44 -> 0.32 (car, 2026-12-10). Four taps spread
+            // over the pixel average ~16 source texels.
+            camDet[kind] = buildProgram(vs, cameraFs(kind,
+                "uniform vec2 uStep; void main(){ gl_FragColor = vec4(0.25 * (camAt(vUv - uStep) +" +
+                    " camAt(vUv + uStep) + camAt(vUv + vec2(uStep.x, -uStep.y)) + camAt(vUv + vec2(-uStep.x, uStep.y))), 1.0); }"))
         }
         programLabel = buildProgram(vs,
             "precision mediump float; uniform sampler2D uTex; uniform float uAlpha; varying vec2 vUv;" +
@@ -1126,12 +1139,13 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         Log.w(TAG, "GL ready: EGL ${version[0]}.${version[1]}")
     }
 
-    /** A camera fragment shader for source [kind]: `cam()` is the pixel, in RGB. */
+    /** A camera fragment shader for source [kind]: `cam()` is the pixel, `camAt(uv)` any, in RGB. */
     private fun cameraFs(kind: Int, body: String): String {
         val oes = kind == KIND_OES_BGR
         return (if (oes) "#extension GL_OES_EGL_image_external : require\n" else "") +
             "precision highp float; uniform ${if (oes) "samplerExternalOES" else "sampler2D"} uTex; varying vec2 vUv;" +
-            "vec3 cam(){ return texture2D(uTex, vUv).${if (kind == KIND_2D_RGBA) "rgb" else "bgr"}; }" + body
+            "vec3 camAt(vec2 p){ return texture2D(uTex, p).${if (kind == KIND_2D_RGBA) "rgb" else "bgr"}; }" +
+            "vec3 cam(){ return camAt(vUv); }" + body
     }
 
     private fun buildProgram(vs: String, fs: String): Int {
@@ -1191,14 +1205,18 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
                 " }" +
                 " if (uMaskOn > 0.5 && vUv.x >= uRear.x) {" +
                 "  vec2 m = vec2((vUv.x - uRear.x) / (1.0 - uRear.x), uRear.y + vUv.y * uRear.z);" +
-                "  float d = 0.4 / 80.0;" +
+                "  float d = 1.0 / ${CameraDetections.MASK}.0;" +
                 "  vec4 k = texture2D(uMask, m);" +
-                "  vec4 l = texture2D(uMask, m - vec2(d, 0.0)); vec4 r = texture2D(uMask, m + vec2(d, 0.0));" +
-                "  vec4 u = texture2D(uMask, m - vec2(0.0, d)); vec4 n = texture2D(uMask, m + vec2(0.0, d));" +
-                "  vec3 tint = max(max(k.rgb, l.rgb), max(max(r.rgb, u.rgb), n.rgb));" +
-                "  float e = smoothstep(0.15, 0.6, abs(r.a - l.a) + abs(n.a - u.a));" +
-                "  c = mix(c, min(c * 1.45 + 0.10, vec3(1.0)), k.a * 0.85);" +
-                "  c = mix(c, tint, k.a * 0.18 + e * 0.75);" +
+                // rgb = tint x fade, and 0 just outside the object: take the neighbours' too.
+                "  vec3 t = max(max(k.rgb, texture2D(uMask, m - vec2(d, 0.0)).rgb), max(texture2D(uMask, m + vec2(d, 0.0)).rgb," +
+                "   max(texture2D(uMask, m - vec2(0.0, d)).rgb, texture2D(uMask, m + vec2(0.0, d)).rgb)));" +
+                "  float f = max(t.r, max(t.g, t.b));" +
+                "  vec3 tint = t / max(f, 0.004);" +
+                "  float a = smoothstep(0.35, 0.65, k.a) * f;" +
+                // A thin line where a crosses 0.5 (the model's edge): a few px on the cluster.
+                "  float e = (1.0 - smoothstep(0.0, 0.2, abs(k.a - 0.5))) * f;" +
+                "  c = mix(c, min(c * 1.35 + 0.06, vec3(1.0)), a * 0.8);" +
+                "  c = mix(c, tint, a * 0.14 + e * 0.9);" +
                 " }" +
                 " gl_FragColor = vec4(c, 1.0); }"
     }

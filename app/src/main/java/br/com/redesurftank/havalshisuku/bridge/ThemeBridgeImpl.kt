@@ -556,6 +556,18 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
     }
 
     /**
+     * Theme → native: the camera's image options (additive, bridge 1.0.5). [enhance]: night
+     * enhancement (brightness, contrast and glare); [detect]: highlight people, animals and
+     * vehicles on the rear camera. They apply to every camera picture Impulse draws and persist;
+     * a theme sends its saved values when it loads and whenever the driver changes them.
+     */
+    @JavascriptInterface
+    fun setClusterCameraVision(enhance: Boolean, detect: Boolean) {
+        Log.w(TAG, "setClusterCameraVision enhance=$enhance detect=$detect")
+        br.com.redesurftank.havalshisuku.streams.CameraVisionSettings.set(enhance, detect)
+    }
+
+    /**
      * Theme → native: show or hide the CarPlay map on display 3 (additive, v1). Same contract as
      * [setAaClusterMapEnabled]: ask on `app.carplay.session` = active; it does not persist across
      * disconnects. The map shows only while CarPlay is guiding and owns navigation.

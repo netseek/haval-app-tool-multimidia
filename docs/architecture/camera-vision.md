@@ -1,13 +1,16 @@
 # Camera vision: night enhancer + rear detector
 
-Two user options on the camera stream drawn by `streams/GlFanout.kt`. Both are **off by default**. Off, GlFanout uses its
-original programs and does no readback. Measurements: `DOCS/handoff/CAMERA-DETECTION-PROBE-2026-12-08.md`, addendum 2026-12-09.
+Two options on the camera stream drawn by `streams/GlFanout.kt`. They are set by the cluster theme through
+`window.Android.setClusterCameraVision(enhance, detect)` (bridge 1.0.5); the app's own settings no longer show them
+(removed 2026-12-10). Minimalist 1.0.11 has them under Câmera > Avançado: "Melhoria noturna" (default Sim) and
+"Detecção de objetos" (default Não), and sends its saved values each time it loads. Until a theme sends them both are
+off, and GlFanout then uses its original programs and does no readback. Measurements: `DOCS/handoff/CAMERA-DETECTION-PROBE-2026-12-08.md`, addendum 2026-12-09.
 
 | Piece | File | What it does |
 |---|---|---|
-| Options | `streams/CameraVisionSettings.kt` | `cameraEnhance` / `cameraDetect` in `haval_prefs`, read live. Warms the detector up when turned on (45 s after start if it is already on at boot) and releases it when turned off. |
+| Options | `streams/CameraVisionSettings.kt` | `cameraEnhance` / `cameraDetect` in `haval_prefs`, written by `set()` (bridge), read live. Warms the detector up when turned on (45 s after start if it is already on at boot) and releases it when turned off. |
 | Curves | `streams/CameraToneCurves.kt` | Pure maths: 10 × 4 tile curves (64 bins) from a luma readback. |
-| Detector maths | `streams/CameraDetections.kt` | YOLOv8(-seg) decode, per-class NMS, IoU tracker (2 of 3 runs, 350 ms hold), 80 × 80 mask painting. |
+| Detector maths | `streams/CameraDetections.kt` | YOLOv8(-seg) decode (score ≥ 0.30, every class), per-class NMS, IoU tracker (2 of 3 runs, 350 ms hold, box eased 0.6 per run), 160 × 160 mask: the instance logit interpolated between the 80 × 80 protos, 0.5 on the edge, 40 % of the last mask kept. |
 | Detector | `streams/CameraDetector.kt` | TFLite 2.16.1 + GPU delegate on thread `impulse-cam-detect`, at most 10 Hz. Label chips drawn with Canvas. Durable `camera_detect` events: `ready`, `stats` every 60 s, `stalled`, `init_failed`, `run_failed`, `released`. |
 | Drawing | `streams/GlFanout.kt` | `visionTick()` after each camera frame. It does three things: updates the curves (~3 Hz), reads the rear crop back into the detector's 320 input when it is idle, and uploads the newest mask and label textures. `drawCameraQuad()` switches to the effects program only when an option is on. `drawLabels()` maps boxes through the last `fillQuad` window. |
 
@@ -15,7 +18,10 @@ Rules kept:
 - the GL thread never waits on the detector;
 - a run longer than 2 s parks the detector for the process;
 - the bird's-eye view never gets the mask (the shader masks only `x >= rear crop`);
-- the detector reads the **raw** camera, not the enhanced one.
+- the detector reads the **raw** camera, not the enhanced one, shrunk with 4 bilinear taps per pixel (`camDet`): one tap
+  aliased, which cost a dark SUV 0.44 → 0.32 (car frame, 2026-12-10);
+- the shader tints and brightens inside the mask and draws a thin outline where the mask crosses 0.5; the track's fade
+  rides in the mask's rgb (tint × fade).
 
 The effects go to every camera output: the cluster card and the hub widgets.
 

@@ -1627,3 +1627,34 @@ ClusterWarningPolicyTest 23 pass. Not installed.
   - check `cluster-diagnostics` `camera_detect` (ready/stats);
   - tune the `CameraToneCurves` constants if the look is too strong.
 - **Car state:** `/data/local/tmp/fxh/` (harness dex) and `/data/local/tmp/detp/` (probe files, GPU cache). The 189 MB harness APK copy was deleted.
+
+## 2026-12-10 — Camera vision v2 (detector tuning + options moved to Minimalist)
+
+Installed on the car 09:37 (parked): debug APK from a clean worktree (HEAD + this change only, CarPlay assets copied in, same
+file list as the usual build) and Minimalist 1.0.11 copied into `files/themes/minimalist` (old files `*.bak-camera-r7`). Theme
+reloaded and logged `setClusterCameraVision enhance=true detect=false` (its defaults: the keys are new), so **detection is off
+until the owner turns on Câmera > Avançado > Detecção de objetos**. Direct camera path confirmed this morning
+(`camera_stream mode=direct state=live`, 08:36/08:46/09:06).
+
+Changes:
+- Missed car: the detector's 320 input aliased (one bilinear tap for a 3.3× shrink). Owner's frame: SUV 0.32 → 0.44 with
+  four taps (`GlFanout.camDet`). Threshold 0.30 for every class (was 0.40 for vehicles).
+- Outline: mask 160 × 160 from the interpolated logit (`CameraDetections.paintMask`, `EDGE_LOGIT`, `BOX_PAD`, `MASK_KEEP`),
+  box easing (`BOX_EASE`), shader line where the mask crosses 0.5 (`FX_BODY`).
+- Options: bridge 1.0.5 `setClusterCameraVision` → `CameraVisionSettings.set`; removed from `BasicSettingsScreen`. Minimalist
+  menu restructured (`cameraLogic.js` pages, `cameraScreen.js` popup + `handleBack`, `main.js` BACK hook, CSS
+  `.camera-advanced`). The "OK para config" hint was never hidden at start (visible when centred on the car): fixed.
+
+Validation: unit tests 9/9, camera rules check ok, dev preview key flow, harness on the car (`suv.raw` made from the owner's
+08:49 cluster screenshot; old overlays are baked into it, the new SUV outline is the thin one). Harness CPU with detect only:
+45 % of one core for the harness process (same as before).
+
+Risks / next:
+- Threshold 0.30 for vehicles may add false "carro" hits; the 2-of-3 tracker should keep one-offs off. Watch on the car.
+- `MASK_KEEP` 0.4 lags the outline ~0.1 s behind a moving object.
+- Live check needed: turn detection on, reverse near parked cars, screenshot `screencap -d 4`.
+- Publishing Minimalist 1.0.11 to the catalog is not done (bobaoapae/preview).
+
+Commands: `./gradlew :app:testDebugUnitTest --tests "*CameraVisionMathTest*"`, `node cluster-widgets/dev/check-minimalist-camera.mjs`,
+`npm run build` (Minimalist), worktree `assembleDebug -x installCarPlayAgentDependencies -x generateCarPlayBridgeAssetsDebug`,
+harness `FxMain … suv.raw … detect`, push + `pm install -r -t`.
