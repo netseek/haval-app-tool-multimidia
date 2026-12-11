@@ -14,8 +14,8 @@ import kotlin.math.min
  * shader then takes the veil out of the pixel's luma (`(y - v) / (1 - v)`, applied as a gain so
  * colour stays) before the tone curve, so the lift no longer brightens the glow itself.
  *
- * Tuned on owner recordings of 2026-12-09 19:43–20:08 (DOCS/handoff/camera-night-debloom/).
- * Scaled by the frame's darkness: a daylight frame gets no veil, as before.
+ * Tuned on owner recordings of 2026-12-09 19:43–20:08 (DOCS/handoff/camera-night-debloom-before-after.jpg).
+ * Scaled by [night]: a daylight frame gets no veil, as before. At night SCI follows ([CameraSci]).
  */
 object CameraVeil {
     const val W = CameraToneCurves.SAMPLE_W
@@ -28,8 +28,16 @@ object CameraVeil {
     const val SIGMA = 3f
 
     /**
+     * How much a frame counts as night: 0 at mean luma >= [CameraToneCurves.DAY_MEAN] (0.32), 1 at
+     * <= 0.24. This camera auto-exposes, so a real night street reads ~0.22 (owner recordings
+     * 2026-12-09); [CameraToneCurves.darkness] (1 only at 0.08) would apply ~40 % there.
+     */
+    fun night(mean: Float): Float = ((CameraToneCurves.DAY_MEAN - mean) / NIGHT_SPAN).coerceIn(0f, 1f)
+    const val NIGHT_SPAN = 0.08f
+
+    /**
      * [dark]: min(r, g, b) per readback cell (0..255), W x H row-major from the top. [darkness]:
-     * [CameraToneCurves.darkness] of the frame. Returns the veil per cell in 0..MAX_VEIL.
+     * [night] of the frame. Returns the veil per cell in 0..MAX_VEIL.
      */
     fun build(dark: ByteArray, darkness: Float, out: FloatArray = FloatArray(W * H)): FloatArray {
         require(dark.size >= W * H)

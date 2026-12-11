@@ -431,3 +431,5 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Traces duráveis: `max_ac_startup_check`, `max_ac_activate`, `max_ac_skip` (reason `below_threshold` / `already_active` / `temp_unavailable`).
 - Validação: `:app:assembleDebug` ok; instalado no carro (push + `pm install -r -t`, compile speed). No carro: `max_ac_startup_check ready=true` e `max_ac_skip insideTemp=25.0 reason=below_threshold threshold=35.0`. Ativação real não exercitada (cabine abaixo do limite). Testes unitários não rodados.
 - Cortina do teto 11/12 10:12: não é bug — janela de fechar 09:00–18:00 ativa, abrir usa o padrão 18:00–09:00.
+
+- 2026-12-11 17:31: SCI (CVPR 2022, MIT) on the night camera after the de-bloom, luma gain, night-gated; tests 11/11, harness on car, installed.

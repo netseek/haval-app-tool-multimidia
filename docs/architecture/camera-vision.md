@@ -14,6 +14,7 @@ off, and GlFanout then uses its original programs and does no readback. Measurem
 |---|---|---|
 | Options | `streams/CameraVisionSettings.kt` | `cameraEnhance` / `cameraDetect` in `haval_prefs`, written by `set()` (bridge), read live. Warms the detector up when turned on (45 s after start if it is already on at boot) and releases it when turned off. |
 | De-bloom | `streams/CameraVeil.kt` | Pure maths: the lamp-glow veil per readback cell (dark channel, local min, blur), scaled by darkness. |
+| SCI | `streams/CameraSci.kt` | SCI's illumination network (CVPR 2022, MIT, "easy" weights, BN folded) as GLSL: conv1 pass + conv2/conv3 in the picture shader. |
 | Curves | `streams/CameraToneCurves.kt` | Pure maths: 10 × 4 tile curves (64 bins) from a luma readback. |
 | Detector maths | `streams/CameraDetections.kt` | YOLOv8(-seg) decode (score ≥ 0.30, every class), per-class NMS, IoU tracker (2 of 3 runs, 350 ms hold, box eased 0.6 per run), 160 × 160 mask: the instance logit interpolated between the 80 × 80 protos, 0.5 on the edge, 40 % of the last mask kept. |
 | Detector | `streams/CameraDetector.kt` | TFLite 2.16.1 + GPU delegate on thread `impulse-cam-detect`, at most 10 Hz. Label chips drawn with Canvas. Durable `camera_detect` events: `ready`, `stats` every 60 s, `stalled`, `init_failed`, `run_failed`, `released`. |
@@ -62,5 +63,24 @@ Daylight frames have darkness 0, so no veil: the day picture is as before. Tuned
 `DOCS/handoff/camera-night-debloom-before-after.jpg`. Checked on the car with the harness on those frames (old vs new
 shader, same frames). Offline prototype: numpy, kept in the session scratchpad only.
 
-Not done: noise in a big lamp's glow grows with the gain (capped at 1 / (1 - 0.65) ≈ 2.9×). Next candidate: a tiny
-low-light model (SCI) on the readback producing the curve map; only if it clearly beats this.
+Not done: noise in a big lamp's glow grows with the gain (capped at 1 / (1 - 0.65) ≈ 2.9×).
+
+## SCI on top of the de-bloom (2026-12-11, owner chose it)
+
+SCI (Self-Calibrated Illumination, Ma et al. CVPR 2022, github.com/vis-opt-group/SCI, MIT; weights CVPR/weights/easy.pt)
+is at inference three 3×3 convolutions on RGB. Alone it overshoots on this camera (it auto-exposes; SCI was trained on
+near-black photos): 2-3× brighter, bigger glow, colour shift. On the de-bloomed pixel and used as a **luma gain only** it
+gives deeper blacks and crisper local contrast (`DOCS/handoff/camera-night-sci-compare.jpg`).
+
+- `CameraVeil.night(mean)`: 1 at mean luma ≤ 0.24, 0 at ≥ 0.32. Scales the veil and the SCI mix (`uNight`). It
+  replaces `darkness()` for the veil, which only reached 1 at 0.08 (≈ 40 % on real night frames, mean ~0.22).
+- `GlFanout.updateSci()`: every camera frame while enhancing at night, conv1 of the de-bloomed camera into a
+  camera-sized RGBA8 texture (f1 × 2.5; 8-bit packing < 2/255 off). Drawn with `flipV = true` so its t equals the
+  camera's v (unflipped: upside-down ghost, seen on the car).
+- The picture shader (`fxBody`): conv2 (BN folded) at the 3×3 from f1's 5×5 (25 fetches), conv3, sigmoid,
+  `illum + x`, `r = x / illum`; `c *= mix(1, luma(r) / y, night)`. With SCI active the tone curves are skipped; until the
+  first SCI pass exists they are the fallback.
+- Day: night = 0, no veil, gain 1: unchanged picture.
+- Checked: harness on the car on 3 night frames matches the numpy prototype; harness frame rate unchanged (74-79 vs
+  75-81 frames in 3 s), CPU unchanged. GPU time not measured on its own. Installed 2026-12-11 17:31 (parked); live
+  daytime picture fine. Not yet seen live at night.

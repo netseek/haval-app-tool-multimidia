@@ -1739,3 +1739,9 @@ Não verificado: a ativação de fato (precisa cabine ≥ limite) e o tempo de 2
 aceitar comandos tão cedo. Risco: se o app reiniciar com o carro ligado e a cabine quente, o
 Max AC liga de novo (intencional). Próximo passo: num dia quente, conferir `max_ac_activate`
 em `cluster-diagnostics`; o dono pode baixar o limite (padrão 35 °C, não configurado).
+
+### Update 2026-12-11 17:31 — SCI on the camera
+
+- Owner chose SCI after the offline compare (DOCS/handoff/camera-night-sci-compare.jpg). New `streams/CameraSci.kt` (weights + GLSL, MIT notice inside), `GlFanout.updateSci()` (conv1 pass per frame, flipV=true) and fxBody (conv2/conv3, luma gain mixed by `CameraVeil.night`). Veil now scaled by `night()` (0.32→0.24 mean) instead of darkness().
+- Validation: CameraVisionMathTest 11/11; harness on car matches prototype after fixing an upside-down f1 texture; frame rate/CPU unchanged in harness; installed 17:31 parked, live day picture OK. Not seen live at night yet.
+- Risk: extra GPU work per frame (one camera-sized pass + 25 fetches/pixel), unmeasured as GPU time.

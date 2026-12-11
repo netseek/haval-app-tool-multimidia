@@ -66,6 +66,18 @@ class CameraVisionMathTest {
         assertEquals(20f, (c[50 * CameraVeil.W + 10].toInt() and 0xff).toFloat(), 6f)
     }
 
+    @Test fun nightAmountAndSciShaderShape() {
+        assertEquals(0f, CameraVeil.night(0.40f), 0f)
+        assertEquals(1f, CameraVeil.night(0.22f), 0f)
+        assertEquals(0.5f, CameraVeil.night(0.28f), 1e-4f)
+        assertEquals(81, CameraSci.W1.size)
+        assertEquals(81, CameraSci.W2.size)
+        assertEquals(81, CameraSci.W3.size)
+        val p2 = CameraSci.pass2Glsl()
+        assertEquals(25, Regex("texture2D\\(uF1").findAll(p2).count())
+        assertEquals(9, Regex("deb\\(").findAll(CameraSci.pass1Glsl()).count())
+    }
+
     @Test fun smoothingMovesPartWay() {
         val state = FloatArray(3)
         CameraToneCurves.smooth(state, floatArrayOf(1f, 1f, 1f), 0.3f, first = true)
