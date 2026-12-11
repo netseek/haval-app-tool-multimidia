@@ -1722,3 +1722,20 @@ as "Sempre". Not yet tried: any triggered mode on the car (owner's setting left 
 - Tuned on owner recordings 2026-12-09 19:43-20:08 (USB stick, /mnt/media_rw/1878-31DF/Android/data/com.havalh6.viewer/files/recordings, root via telnet to read). Before/after: DOCS/handoff/camera-night-debloom-before-after.jpg.
 - Validation: CameraVisionMathTest 10/10; harness on the car with the new APK on 3 night frames (old vs new shader); installed 2026-12-11 10:59 parked (P), no crash, theme sent enhance=true detect=false. Not yet seen live at night.
 - Risk: noise grows inside big lamp glows (gain cap 2.9x). Next: try SCI (tiny low-light model) offline on the same frames.
+
+## Max AC na partida a frio — 2026-12-11
+
+Arquivo: `app/src/main/java/br/com/redesurftank/havalshisuku/managers/ServiceManager.java`
+(`scheduleMaxAcStartupCheck`, `traceMaxAc`, `enableMaxAcOn(String trigger)`). O Max AC não
+rodava nunca na partida a frio porque só ouvia a transição de `driving_ready`, que acontece
+antes do app subir. Agora há uma leitura ao vivo 20 s após o init, como a cortina já fazia.
+
+Comandos: `gradlew :app:assembleDebug -x installCarPlayAgentDependencies` (ok); push +
+`pm install -r -t` + `cmd package compile -m speed -f` no carro (192.168.1.69). O APK incluiu
+alterações locais não commitadas de outras sessões (bottom bar, câmera Minimalist etc.).
+
+Verificado no carro: o check roda e decide (`max_ac_skip below_threshold`, 25 °C < 35 °C).
+Não verificado: a ativação de fato (precisa cabine ≥ limite) e o tempo de 20 s contra o HVAC
+aceitar comandos tão cedo. Risco: se o app reiniciar com o carro ligado e a cabine quente, o
+Max AC liga de novo (intencional). Próximo passo: num dia quente, conferir `max_ac_activate`
+em `cluster-diagnostics`; o dono pode baixar o limite (padrão 35 °C, não configurado).

@@ -510,6 +510,9 @@ public class ServiceManager {
     private final Map<String, String> previousAcState = new HashMap<>();
     private boolean isMaxAcActive = false;
     private Runnable maxAcTimeoutRunnable;
+    // Leitura ao vivo do driving_ready após o init (ver scheduleMaxAcStartupCheck). Uma vez por processo.
+    private static final long MAX_AC_READY_CHECK_DELAY_MS = 20000L;
+    private boolean maxAcStartupCheckScheduled = false;
 
     /**
      * Dispatch a ServiceManager event without holding the caller's thread.
@@ -1370,6 +1373,7 @@ public class ServiceManager {
                 armStartupCurtainAutomation();
             }
         }
+        scheduleMaxAcStartupCheck();
         scheduleStartupReportReconciliations();
         // HEV Prioritário: no boot o carro costuma resetar o % (ex.: 45->80) e o app pode subir
         // depois do evento -> reaplica o valor salvo no init e depois monitora continuamente.
@@ -2842,7 +2846,7 @@ public class ServiceManager {
                     restoreBluetoothIfWasDisabled("POWER_ON_EVENT");
                     restoreWifiTetherIfWasDisabled();
                     if (sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_MAX_AC_ON_UNLOCK.getKey(), false)) {
-                        if (!isMaxAcActive) enableMaxAcOn();
+                        if (!isMaxAcActive) enableMaxAcOn("driving_ready_event");
                     }
                     // Ao ligar o carro, reaplica o % de bateria do HEV Prioritario (o carro costuma resetar).
                     applyHevSocTargetIfActive("POWER_ON");
@@ -4106,28 +4110,75 @@ public class ServiceManager {
         return isMaxAcActive;
     }
 
-    private void enableMaxAcOn() {
-        enableMaxAcOnWithRetry(0);
+    /**
+     * O Max AC só era avaliado na TRANSIÇÃO de driving_ready p/ ligado. Na partida a frio o app
+     * sobe (~13 s) com o carro já pronto, a transição não chega (cluster-diagnostics de 09-11/12:
+     * todo boot a cortina dispara por driving_ready_poll) e o Max AC nunca rodava. Mesma solução
+     * da cortina: uma leitura ao vivo depois do init; se o carro já está pronto, avalia.
+     * Se a transição vier depois, o evento avalia de novo — o guard !isMaxAcActive evita duplicar.
+     */
+    private void scheduleMaxAcStartupCheck() {
+        if (backgroundHandler == null || maxAcStartupCheckScheduled) return;
+        if (!sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_MAX_AC_ON_UNLOCK.getKey(), false)) return;
+        maxAcStartupCheckScheduled = true;
+        backgroundHandler.postDelayed(() -> {
+            String readyState = getUpdatedData(CarConstants.CAR_BASIC_DRIVING_READY_STATE.getValue());
+            boolean ready = isVehicleReadyStateOn(readyState);
+            traceMaxAc("max_ac_startup_check", "readyState", readyState, "ready", ready, "active", isMaxAcActive);
+            if (ready && !isMaxAcActive
+                    && sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_MAX_AC_ON_UNLOCK.getKey(), false)) {
+                enableMaxAcOn("startup_ready_poll");
+            }
+        }, MAX_AC_READY_CHECK_DELAY_MS);
     }
 
-    private void enableMaxAcOnWithRetry(int retryCount) {
+    private void traceMaxAc(String event, Object... keyValues) {
+        Map<String, Object> details = new HashMap<>();
+        for (int i = 0; i + 1 < keyValues.length; i += 2) {
+            details.put(String.valueOf(keyValues[i]), keyValues[i + 1]);
+        }
+        ClusterPersistentEventLogger.log(event, details);
+    }
+
+    private void enableMaxAcOn(String trigger) {
+        enableMaxAcOnWithRetry(0, trigger);
+    }
+
+    private void enableMaxAcOnWithRetry(int retryCount, String trigger) {
         try {
             String tempStr = getUpdatedData(CarConstants.CAR_BASIC_INSIDE_TEMP.getValue());
-            if (tempStr == null) return;
-            float currentTemp = Float.parseFloat(tempStr);
+            float currentTemp = Float.NaN;
+            if (tempStr != null && !tempStr.trim().isEmpty()) {
+                try {
+                    currentTemp = Float.parseFloat(tempStr.trim());
+                } catch (NumberFormatException ignored) {
+                }
+            }
 
-            if (currentTemp >= 85.0f || currentTemp <= -40.0f) {
+            // Sem leitura ou leitura fora da faixa física: no boot o dado ainda não chegou / vem sentinela.
+            if (Float.isNaN(currentTemp) || currentTemp >= 85.0f || currentTemp <= -40.0f) {
                 if (retryCount < 5) {
-                    Log.w(TAG, "Invalid temp " + currentTemp + " at startup, delaying Max AC check... retry: " + retryCount);
-                    backgroundHandler.postDelayed(() -> enableMaxAcOnWithRetry(retryCount + 1), 1000);
+                    Log.w(TAG, "Invalid temp " + tempStr + " at startup, delaying Max AC check... retry: " + retryCount);
+                    backgroundHandler.postDelayed(() -> enableMaxAcOnWithRetry(retryCount + 1, trigger), 1000);
                 } else {
-                    Log.e(TAG, "Invalid temp " + currentTemp + " after max retries, aborting Max AC activation");
+                    Log.e(TAG, "Invalid temp " + tempStr + " after max retries, aborting Max AC activation");
+                    traceMaxAc("max_ac_skip", "trigger", trigger, "reason", "temp_unavailable", "raw", tempStr);
                 }
                 return;
             }
 
             float threshold = sharedPreferences.getFloat(SharedPreferencesKeys.MAX_AC_ON_UNLOCK_THRESHOLD.getKey(), 35.0f);
-            if (currentTemp >= threshold && !isMaxAcActive) {
+            if (isMaxAcActive) {
+                traceMaxAc("max_ac_skip", "trigger", trigger, "reason", "already_active", "insideTemp", currentTemp);
+                return;
+            }
+            if (currentTemp < threshold) {
+                traceMaxAc("max_ac_skip", "trigger", trigger, "reason", "below_threshold",
+                        "insideTemp", currentTemp, "threshold", threshold);
+                return;
+            }
+            traceMaxAc("max_ac_activate", "trigger", trigger, "insideTemp", currentTemp, "threshold", threshold);
+            {
 
                 tryRestoreMaxAcState();
                 if (previousAcState.isEmpty()) {

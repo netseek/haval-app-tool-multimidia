@@ -422,3 +422,12 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Validation: `node cluster-widgets/dev/check-minimalist-camera.mjs` ok; browser simulator (doubled keys, fake car values) ok; `npm run build` ok.
 
 - 2026-12-11: camera detection parked (DETECTION_ENABLED=false); night enhancer de-bloom (CameraVeil, curves EQ off, target 0.30, unsharp). Tests 10/10, harness on car, installed 10:59.
+
+## 2026-12-11 — Max AC na partida a frio
+
+- Causa: o Max AC só era avaliado na transição de `driving_ready` para ligado; o app sobe (~13 s) com o carro já pronto, então a transição nunca chegava (cluster-diagnostics de 09–11/12: toda partida a cortina dispara por `driving_ready_poll`).
+- `ServiceManager.scheduleMaxAcStartupCheck()`: leitura ao vivo de `driving_ready` 20 s após o init; se ligado, avalia o Max AC (uma vez por processo). O evento continua avaliando; `!isMaxAcActive` evita duplicar.
+- `inside_temp` nulo/não numérico agora reentra no mesmo retry (5×1 s) em vez de sair calado.
+- Traces duráveis: `max_ac_startup_check`, `max_ac_activate`, `max_ac_skip` (reason `below_threshold` / `already_active` / `temp_unavailable`).
+- Validação: `:app:assembleDebug` ok; instalado no carro (push + `pm install -r -t`, compile speed). No carro: `max_ac_startup_check ready=true` e `max_ac_skip insideTemp=25.0 reason=below_threshold threshold=35.0`. Ativação real não exercitada (cabine abaixo do limite). Testes unitários não rodados.
+- Cortina do teto 11/12 10:12: não é bug — janela de fechar 09:00–18:00 ativa, abrir usa o padrão 18:00–09:00.
