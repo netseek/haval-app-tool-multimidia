@@ -40,6 +40,8 @@ object ClusterCameraHost {
     private const val RETRY_MS = 3000L
     private const val SIDE_FADE_LEFT = 0.45f
     private const val SIDE_FADE_TOP_BOTTOM = 48
+    /** The masks settle (layout, mask composite) a frame or two after they change. */
+    private const val INSETS_REFRESH_MS = 150L
 
     const val STATE_OFF = "off"
     const val STATE_STARTING = "starting"
@@ -70,6 +72,18 @@ object ClusterCameraHost {
         if (stream == StreamProtocol.STREAM_CAMERA) report()
     }
 
+    /**
+     * The insets are copied when the picture is placed. A camera asked for while the theme is
+     * still loading (a warning already up at boot) copies none, since the masks only appear with
+     * the theme, and the car's own gauges then show through the card-edge fade. [masksChanged]
+     * copies them again.
+     */
+    private val refreshInsets = Runnable {
+        val rect = shownRect ?: return@Runnable
+        if (!running || handle == 0 || view?.visibility != View.VISIBLE) return@Runnable
+        if (!isFullScreen(rect) || edgeFaded) applyEdge()
+    }
+
     /** CameraSource gives up when Shizuku is not up yet (boot); ask again while still wanted. */
     private val retry = object : Runnable {
         override fun run() {
@@ -96,7 +110,15 @@ object ClusterCameraHost {
         apply()
     }
 
+    /** The native masks changed (theme live, mask composite landed): copy the insets again. Any thread. */
+    fun masksChanged() = onMain {
+        if (!running) return@onMain
+        main.removeCallbacks(refreshInsets)
+        main.postDelayed(refreshInsets, INSETS_REFRESH_MS)
+    }
+
     fun detachParent() {
+        main.removeCallbacks(refreshInsets)
         listener = null
         request = null
         warningShown = false
@@ -228,14 +250,43 @@ object ClusterCameraHost {
                 softTopBottom = SIDE_FADE_TOP_BOTTOM,
                 insets = MapInsetFade.capture(masks, rect)
             )
-            edgeFaded -> ImpulseStreams.fanout.setFade(
-                handle,
-                start = line - rect.left,
-                width = AaClusterVideoHost.CARD_EDGE_FADE_WIDTH,
-                insets = MapInsetFade.capture(masks, Rect(line, rect.top, rect.right, rect.bottom))
-            )
+            edgeFaded -> {
+                val band = Rect(line, rect.top, rect.right, rect.bottom)
+                val insets = MapInsetFade.capture(masks, band)
+                logInsets(masks, band, insets)
+                ImpulseStreams.fanout.setFade(
+                    handle,
+                    start = line - rect.left,
+                    width = AaClusterVideoHost.CARD_EDGE_FADE_WIDTH,
+                    insets = insets
+                )
+            }
             else -> ImpulseStreams.fanout.setFade(handle)
         }
+    }
+
+    /** What the card-edge insets hold: how much of the bottom strip (range gauge) and the rest is opaque. */
+    private fun logInsets(masks: View?, band: Rect, insets: android.graphics.Bitmap?) {
+        var bottom = -1
+        var rest = -1
+        if (insets != null) {
+            val stripTop = (653 - band.top).coerceIn(0, insets.height - 1)
+            var bottomHit = 0
+            var bottomAll = 0
+            var restHit = 0
+            var restAll = 0
+            for (y in 0 until insets.height step 6) for (x in 0 until insets.width step 6) {
+                val opaque = android.graphics.Color.alpha(insets.getPixel(x, y)) >= 250
+                if (y >= stripTop) { bottomAll++; if (opaque) bottomHit++ } else { restAll++; if (opaque) restHit++ }
+            }
+            bottom = if (bottomAll == 0) -1 else bottomHit * 100 / bottomAll
+            rest = if (restAll == 0) -1 else restHit * 100 / restAll
+        }
+        event(
+            "insets", "masks" to (masks != null), "shown" to (masks?.isShown == true),
+            "size" to (insets?.let { "${it.width}x${it.height}" } ?: "none"),
+            "bottomOpaquePct" to bottom, "restOpaquePct" to rest
+        )
     }
 
     private fun create(parent: FrameLayout): SurfaceView {
