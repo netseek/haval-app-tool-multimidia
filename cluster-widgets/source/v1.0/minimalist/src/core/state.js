@@ -161,7 +161,6 @@ var stateManager = new StateManager({
     cameraBlindSpot: false,
     cameraDirections: 'ocultar',
     cameraNight: 'sim',
-    cameraDetect: 'nao',
     cameraConfigPage: 'main',
     cameraConfigFocus: 'camera_source',
     clusterCameraState: 'off',

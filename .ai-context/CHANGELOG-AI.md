@@ -433,3 +433,5 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Cortina do teto 11/12 10:12: não é bug — janela de fechar 09:00–18:00 ativa, abrir usa o padrão 18:00–09:00.
 
 - 2026-12-11 17:31: SCI (CVPR 2022, MIT) on the night camera after the de-bloom, luma gain, night-gated; tests 11/11, harness on car, installed.
+
+- 2026-12-11 18:01: Minimalist 1.0.12: "Detecção de objetos" row removed, always sends detect=false; check script ok; on the car (theme files + reinstall of the same APK to reload), theme sent enhance=true detect=false.

@@ -14,14 +14,14 @@ import {
 assert.deepEqual(
     CAMERA_OPTIONS.filter((o) => o.stateKey).map((o) => [o.stateKey, o.values[0]]),
     [['cameraSource', 'avm360'], ['cameraPosition', 'direita'], ['cameraShow', 'menu'], ['cameraOverMap', 'nao'],
-        ['cameraDirections', 'ocultar'], ['cameraNight', 'sim'], ['cameraDetect', 'nao']]
+        ['cameraDirections', 'ocultar'], ['cameraNight', 'sim']]
 );
 assert.deepEqual(CAMERA_OPTIONS[0].values, ['avm360', 'principal', 'ambas']);
 // Main list: no Voltar (BACK leaves it); Avançado opens the popup, which ends with Voltar.
 const ids = (page, position, overMap, vision) => pageOptions(page, position, overMap, vision).map((o) => o.id);
 assert.deepEqual(ids('main', 'centro'), ['camera_source', 'camera_position', 'camera_show', 'camera_advanced']);
 assert.deepEqual(ids('advanced', 'centro', 'sim'),
-    ['camera_over_map', 'camera_directions', 'camera_night', 'camera_detect', 'camera_back']);
+    ['camera_over_map', 'camera_directions', 'camera_night', 'camera_back']);
 assert.equal(CAMERA_OPTIONS.find((o) => o.id === 'camera_advanced').opens, 'advanced');
 assert.equal(CAMERA_OPTIONS.find((o) => o.id === 'camera_back').opens, 'main');
 // The image options need the app's bridge 1.0.5.

@@ -21,7 +21,7 @@ const STATE_KEYS = [
     'cardId', 'screen', 'focusedMenuItem', 'menuFocusArea', 'clusterEnabled', 'warningActive',
     'warningDismissed', 'cameraSource', 'cameraPosition', 'cameraOverMap', 'cameraShow',
     'cameraCurve', 'cameraBlindSpot',
-    'cameraDirections', 'cameraNight', 'cameraDetect', 'cameraConfigPage',
+    'cameraDirections', 'cameraNight', 'cameraConfigPage',
     'cameraConfigFocus', 'clusterCameraState', 'projectionMirrorInDash', 'carPlayInDash',
     'aaClusterInDash', 'carPlayClusterInDash', 'projectionPreparingD3',
     // What moves the theme's bars, and with them the map's area.
@@ -31,7 +31,7 @@ const STATE_KEYS = [
 const hostCamera = () =>
     typeof window.Android?.setClusterCamera === 'function' ? window.Android : null;
 
-/** The image options (night, detection) are the app's from bridge 1.0.5. */
+/** The image options are the app's from bridge 1.0.5 (only the night one now: detection is parked). */
 const hostVision = () =>
     typeof window.Android?.setClusterCameraVision === 'function' ? window.Android : null;
 const visionSupported = () => !!hostVision() || process.env.NODE_ENV === 'development';
@@ -40,11 +40,11 @@ const visionSupported = () => !!hostVision() || process.env.NODE_ENV === 'develo
 let sentVision = '';
 function sendVision() {
     const night = getState('cameraNight') === 'sim';
-    const detect = getState('cameraDetect') === 'sim';
-    const key = `${night},${detect}`;
+    const key = `${night}`;
     if (key === sentVision || !hostVision()) return;
     sentVision = key;
-    hostVision().setClusterCameraVision(night, detect);
+    // Detection is parked (owner 2026-12-11): always off; a value saved before stays unused.
+    hostVision().setClusterCameraVision(night, false);
 }
 
 /** The camera under the theme exists from bridge 1.0.4; the simulator fakes it. */
@@ -373,7 +373,7 @@ export function createCameraScreen(getInsets) {
     };
 
     const unsubscribers = STATE_KEYS.map((key) => subscribe(key, update));
-    unsubscribers.push(subscribe('cameraNight', sendVision), subscribe('cameraDetect', sendVision));
+    unsubscribers.push(subscribe('cameraNight', sendVision));
     sendVision();
     // The directions change about once a second: only the compact line follows them.
     unsubscribers.push(subscribe('navigationDirections', () => compact.update(getState('navigationDirections'))));

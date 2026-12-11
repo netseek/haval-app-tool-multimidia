@@ -18,7 +18,6 @@ export const CAMERA_OPTIONS = [
     { id: 'camera_directions', page: 'advanced', label: 'Turn-by-turn', stateKey: 'cameraDirections', values: ['ocultar', 'compacto', 'padrao'], labels: ['Ocultar', 'Compacto', 'Padrão'], onlyCentered: true, onlyOverMap: true },
     // Drawn by the app on every camera picture (bridge 1.0.5, setClusterCameraVision).
     { id: 'camera_night', page: 'advanced', label: 'Melhoria noturna', stateKey: 'cameraNight', values: ['sim', 'nao'], labels: ['Sim', 'Não'], vision: true },
-    { id: 'camera_detect', page: 'advanced', label: 'Detecção de objetos', stateKey: 'cameraDetect', values: ['nao', 'sim'], labels: ['Não', 'Sim'], vision: true },
     { id: 'camera_back', page: 'advanced', label: 'Voltar', opens: 'main' }
 ];
 

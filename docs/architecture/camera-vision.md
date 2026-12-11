@@ -1,8 +1,8 @@
 # Camera vision: night enhancer + rear detector
 
 > **2026-12-11:** detection is parked (owner: unreliable at speed). `CameraVisionSettings.DETECTION_ENABLED = false`
-> ignores what the theme sends; the code, model and Minimalist's "Detecção de objetos" row are still there (the row
-> does nothing). The night enhancer gained a de-bloom step, see "De-bloom" below.
+> ignores what the theme sends; the code and model are still there. Minimalist 1.0.12 dropped its "Detecção de objetos"
+> row and always sends `detect = false`. The night enhancer gained a de-bloom step, see "De-bloom" below.
 
 Two options on the camera stream drawn by `streams/GlFanout.kt`. They are set by the cluster theme through
 `window.Android.setClusterCameraVision(enhance, detect)` (bridge 1.0.5); the app's own settings no longer show them
