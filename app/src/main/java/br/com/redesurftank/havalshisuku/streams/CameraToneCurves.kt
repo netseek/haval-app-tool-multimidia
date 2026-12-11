@@ -14,8 +14,8 @@ import kotlin.math.pow
  * entries, and the shader blends the four nearest tiles' curves per pixel (as CLAHE does):
  *  - brightness: a gamma that pulls the frame's mean luma toward [TARGET_MEAN], only as far as
  *    the frame is dark ([darkness]); a daylight frame keeps an identity curve;
- *  - local contrast: the tile's clipped-histogram equalisation, mixed in by darkness, so a car
- *    in the dark half of the picture gets contrast of its own;
+ *  - local contrast: the tile's clipped-histogram equalisation, mixed in by darkness ([EQ_MIX],
+ *    0 since the de-bloom: local contrast now comes from taking the veil out, [CameraVeil]);
  *  - bloom: a soft knee above [KNEE] squeezes the brightest part (headlights, street lamps and
  *    the halo around them) so the lift above does not wash the picture around a light out, and
  *    the equalisation spends its range on what is not glare;
@@ -23,6 +23,7 @@ import kotlin.math.pow
  *    so the lift does not turn the night into grey haze (seen on the car 2026-12-09);
  *  - noise: the gain is capped ([MAX_GAIN]) and the curve is smoothed in time ([smooth]) so it
  *    never flickers.
+ * Built from the luma with the veil already taken out ([CameraVeil.clear]).
  * Tile order is row-major from the top left of the texture, as the shader reads it.
  */
 object CameraToneCurves {
@@ -33,13 +34,18 @@ object CameraToneCurves {
     const val SAMPLE_W = TILES_X * 16
     const val SAMPLE_H = TILES_Y * 16
 
-    const val TARGET_MEAN = 0.42f
+    /** Lower than before the de-bloom (0.42): the veil is gone, so less lift reads as bright. */
+    const val TARGET_MEAN = 0.30f
     const val MAX_GAIN = 5f
     const val KNEE = 0.72f
     /** Mean luma at or above which the frame counts as day (identity), and the fully dark one. */
     const val DAY_MEAN = 0.32f
     const val NIGHT_MEAN = 0.08f
-    const val EQ_MIX = 0.45f
+    /**
+     * Tile equalisation, off since the de-bloom (was 0.45): on the owner's night recordings it
+     * re-stretched every lamp's glow back up in its tile ([CameraVeil]). Kept for tuning.
+     */
+    const val EQ_MIX = 0f
     /** Histogram clip, in multiples of the mean bin height (CLAHE's clip limit). */
     const val CLIP = 3f
     const val BLACK_PERCENTILE = 0.005f

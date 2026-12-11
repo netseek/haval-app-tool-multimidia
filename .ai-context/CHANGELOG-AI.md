@@ -420,3 +420,5 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Em curvas: turn light (ignored with hazards) or wheel >= 60 deg (off below 40). Ponto cego: `bsdLeft`/`bsdRight`. Both stay 3 s after the cause ends. A called side camera hides the screen in the right slot.
 - App: four read-only keys added to `ThemeBridgeImpl.getAvailableKeys()` (turn lights, hazard, steering angle); contract doc and THEME_GUIDE updated.
 - Validation: `node cluster-widgets/dev/check-minimalist-camera.mjs` ok; browser simulator (doubled keys, fake car values) ok; `npm run build` ok.
+
+- 2026-12-11: camera detection parked (DETECTION_ENABLED=false); night enhancer de-bloom (CameraVeil, curves EQ off, target 0.30, unsharp). Tests 10/10, harness on car, installed 10:59.

@@ -149,6 +149,12 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
     private val lumaBuf: ByteBuffer = ByteBuffer.allocateDirect(CameraToneCurves.SAMPLE_W * CameraToneCurves.SAMPLE_H * 4)
         .order(ByteOrder.nativeOrder())
     private val lumaBytes = ByteArray(CameraToneCurves.SAMPLE_W * CameraToneCurves.SAMPLE_H)
+    private val darkBytes = ByteArray(CameraToneCurves.SAMPLE_W * CameraToneCurves.SAMPLE_H)
+    private val clearBytes = ByteArray(CameraToneCurves.SAMPLE_W * CameraToneCurves.SAMPLE_H)
+    private val veil = FloatArray(CameraVeil.W * CameraVeil.H)
+    private val veilNext = FloatArray(veil.size)
+    private val veilBytes = ByteArray(veil.size)
+    private var veilTex = 0
     private val curves = FloatArray(CameraToneCurves.TILES_X * CameraToneCurves.TILES_Y * CameraToneCurves.BINS)
     private val curvesNext = FloatArray(curves.size)
     private val lutBytes = ByteArray(curves.size)
@@ -465,8 +471,13 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTex)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, maskTex)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, veilTex)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uLut"), 1)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uMask"), 2)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uVeil"), 3)
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(p, "uTexel"),
+            1f / cameraW.coerceAtLeast(1), 1f / cameraH.coerceAtLeast(1))
         GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uEnh"), if (enhance) 1f else 0f)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(p, "uMaskOn"), if (mask) 1f else 0f)
         val rearX = cameraRegion(StreamProtocol.VARIANT_CAMERA).first / cameraW.coerceAtLeast(1)
@@ -555,9 +566,25 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         // glReadPixels starts at the bottom row; the curves want the top first.
         for (y in 0 until h) {
             val src = (h - 1 - y) * w * 4
-            for (x in 0 until w) lumaBytes[y * w + x] = lumaBuf.get(src + x * 4)
+            for (x in 0 until w) {
+                lumaBytes[y * w + x] = lumaBuf.get(src + x * 4)
+                darkBytes[y * w + x] = lumaBuf.get(src + x * 4 + 1)
+            }
         }
-        CameraToneCurves.build(lumaBytes, curvesNext)
+        // De-bloom first: the curves are built from what the shader will tone (veil taken out).
+        var sum = 0L
+        for (v in lumaBytes) sum += v.toInt() and 0xff
+        val darkness = CameraToneCurves.darkness(sum.toFloat() / lumaBytes.size / 255f)
+        CameraVeil.build(darkBytes, darkness, veilNext)
+        CameraToneCurves.smooth(veil, veilNext, CURVE_SMOOTHING, curvesFirst)
+        CameraVeil.toBytes(veil, veilBytes)
+        if (veilTex == 0) veilTex = newTexture(GLES20.GL_TEXTURE_2D)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, veilTex)
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, CameraVeil.W, CameraVeil.H, 0,
+            GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, ByteBuffer.wrap(veilBytes))
+        CameraVeil.clear(lumaBytes, veil, clearBytes)
+        CameraToneCurves.build(clearBytes, curvesNext)
         CameraToneCurves.smooth(curves, curvesNext, CURVE_SMOOTHING, curvesFirst)
         curvesFirst = false
         CameraToneCurves.toBytes(curves, lutBytes)
@@ -1188,7 +1215,9 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         for (kind in 0..2) {
             camFx[kind] = buildProgram(vs, cameraFs(kind, FX_BODY))
             camLuma[kind] = buildProgram(vs, cameraFs(kind,
-                "void main(){ float y = dot(cam(), vec3(0.299, 0.587, 0.114)); gl_FragColor = vec4(y, y, y, 1.0); }"))
+                // r: luma (curves), g: darkest channel (de-bloom veil, [CameraVeil]).
+                "void main(){ vec3 c = cam(); float y = dot(c, vec3(0.299, 0.587, 0.114));" +
+                    " gl_FragColor = vec4(y, min(c.r, min(c.g, c.b)), y, 1.0); }"))
             // The detector's input is ~3.3x smaller than the camera: one bilinear tap per pixel
             // aliases, which cost a dark SUV 0.44 -> 0.32 (car, 2026-12-10). Four taps spread
             // over the pixel average ~16 source texels.
@@ -1248,23 +1277,37 @@ class GlFanout(private val onOutputLost: (handle: Int) -> Unit) {
         /** Curves refresh: ~3 Hz, smoothed (~1 s to settle) so the picture never pumps. */
         private const val LUMA_INTERVAL_MS = 300L
         private const val CURVE_SMOOTHING = 0.3f
+        /** Night sharpening: unsharp amount, and the luma step below which it does nothing. */
+        private const val SHARPEN = "0.35"
+        private const val SHARPEN_THRESHOLD = "0.02"
 
         /**
-         * The camera with effects. Enhancer: the pixel's luma through the four nearest tiles'
-         * curves ([CameraToneCurves], one LUT row per tile), applied as a gain so colour stays.
+         * The camera with effects. Enhancer: light sharpening, the lamp-glow veil taken out
+         * ([CameraVeil]), then the luma through the four nearest tiles' curves ([CameraToneCurves],
+         * one LUT row per tile), all applied as one gain so colour stays.
          * Detector: inside the mask (rear crop -> letterboxed 320 input), brighten and tint, plus an
          * outline from the mask's gradient.
          */
         private const val FX_BODY =
-            "uniform sampler2D uLut; uniform sampler2D uMask; uniform float uEnh; uniform float uMaskOn; uniform vec3 uRear;" +
+            "uniform sampler2D uLut; uniform sampler2D uMask; uniform sampler2D uVeil; uniform vec2 uTexel;" +
+                " uniform float uEnh; uniform float uMaskOn; uniform vec3 uRear;" +
                 "float tone(vec2 t, float y){ return texture2D(uLut, vec2((y * 63.0 + 0.5) / 64.0, (t.y * 10.0 + t.x + 0.5) / 40.0)).r; }" +
+                "float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }" +
                 "void main(){ vec3 c = cam();" +
                 " if (uEnh > 0.5) {" +
-                "  float y = dot(c, vec3(0.299, 0.587, 0.114));" +
+                "  float y = luma(c);" +
+                // Light sharpening (unsharp, 1 px, small differences ignored so noise is not grown).
+                "  float n = 0.25 * (luma(camAt(vUv - vec2(uTexel.x, 0.0))) + luma(camAt(vUv + vec2(uTexel.x, 0.0)))" +
+                "   + luma(camAt(vUv - vec2(0.0, uTexel.y))) + luma(camAt(vUv + vec2(0.0, uTexel.y))));" +
+                "  float hp = y - n; hp = sign(hp) * max(abs(hp) - ${SHARPEN_THRESHOLD}, 0.0);" +
+                "  float ys = clamp(y + ${SHARPEN} * hp, 0.0, 1.0);" +
+                // De-bloom: the lamp glow's veil out of the luma ([CameraVeil]), then the tone curve.
+                "  float v = texture2D(uVeil, vUv).r;" +
+                "  float yd = clamp((ys - v) / max(1.0 - v, 0.05), 0.0, 1.0);" +
                 "  vec2 f = clamp(vUv * vec2(10.0, 4.0) - 0.5, vec2(0.0), vec2(9.0, 3.0));" +
                 "  vec2 i0 = floor(f); vec2 w = f - i0; vec2 i1 = min(i0 + 1.0, vec2(9.0, 3.0));" +
-                "  float a = mix(tone(i0, y), tone(vec2(i1.x, i0.y), y), w.x);" +
-                "  float b = mix(tone(vec2(i0.x, i1.y), y), tone(i1, y), w.x);" +
+                "  float a = mix(tone(i0, yd), tone(vec2(i1.x, i0.y), yd), w.x);" +
+                "  float b = mix(tone(vec2(i0.x, i1.y), yd), tone(i1, yd), w.x);" +
                 "  c = clamp(c * (mix(a, b, w.y) / max(y, 0.004)), 0.0, 1.0);" +
                 " }" +
                 " if (uMaskOn > 0.5 && vUv.x >= uRear.x) {" +

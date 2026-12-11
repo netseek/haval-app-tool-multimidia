@@ -1714,3 +1714,11 @@ Risks / not verified:
 Installed 2026-12-11 10:38 (parked): worktree build of d957a848 + the `ThemeBridgeImpl.kt` lines, theme copied (backup
 `app.html.bak-camera-r8`). On the car the four keys are listed and readable (0/0/0/-11) and the saved "Sempre visível = Sim" shows
 as "Sempre". Not yet tried: any triggered mode on the car (owner's setting left at Sempre).
+
+### Update 2026-12-11 — detection parked, night de-bloom
+
+- Owner: detection unreliable at speed, so parked: `CameraVisionSettings.DETECTION_ENABLED = false` (theme value ignored; Minimalist's row still shows but does nothing; another session was editing Minimalist camera files, so the row was left).
+- Night enhancer de-bloom: `CameraVeil.kt` (dark-channel veil at 160x64), curves built after it, tile equalisation off, target 0.30, light unsharp. Day unchanged (scaled by darkness).
+- Tuned on owner recordings 2026-12-09 19:43-20:08 (USB stick, /mnt/media_rw/1878-31DF/Android/data/com.havalh6.viewer/files/recordings, root via telnet to read). Before/after: DOCS/handoff/camera-night-debloom-before-after.jpg.
+- Validation: CameraVisionMathTest 10/10; harness on the car with the new APK on 3 night frames (old vs new shader); installed 2026-12-11 10:59 parked (P), no crash, theme sent enhance=true detect=false. Not yet seen live at night.
+- Risk: noise grows inside big lamp glows (gain cap 2.9x). Next: try SCI (tiny low-light model) offline on the same frames.

@@ -59,11 +59,15 @@ object CameraVisionSettings {
     private fun read(p: SharedPreferences) {
         enhance = p.getBoolean(SharedPreferencesKeys.CAMERA_ENHANCE.key, false)
         val was = detect
-        detect = p.getBoolean(SharedPreferencesKeys.CAMERA_DETECT.key, false)
+        // Off for now (owner 2026-12-11: unreliable at speed). The saved choice is kept but ignored.
+        detect = DETECTION_ENABLED && p.getBoolean(SharedPreferencesKeys.CAMERA_DETECT.key, false)
         if (prefs != null && was != detect) {
             if (detect) CameraDetector.shared.warmUp() else CameraDetector.shared.release()
         }
     }
 
     private const val BOOT_WARMUP_DELAY_MS = 45_000L
+
+    /** Rear-camera detection is parked: false turns it off whatever the theme sends. */
+    const val DETECTION_ENABLED = false
 }

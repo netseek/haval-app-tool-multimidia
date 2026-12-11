@@ -49,6 +49,23 @@ class CameraVisionMathTest {
         assertTrue(CameraToneCurves.softKnee(1f, 1f) < 0.95f)
     }
 
+    @Test fun veilIsZeroByDayAndRisesInALampGlow() {
+        // Dark street (min channel 6) with a lamp glow (min channel 150) in the top middle.
+        val dark = frame { x, y -> if (x in 60..100 && y < 24) 150 else 6 }
+        assertEquals(0f, CameraVeil.build(dark, 0f).max(), 0f)
+        val v = CameraVeil.build(dark, 1f)
+        val glow = v[10 * CameraVeil.W + 80]
+        val street = v[50 * CameraVeil.W + 10]
+        assertTrue(glow > 0.3f)
+        assertTrue(street < 0.03f)
+        assertTrue(v.max() <= CameraVeil.MAX_VEIL)
+        // Taking it out: the glow's luma drops a lot, the street's only a little.
+        val luma = frame { x, y -> if (x in 60..100 && y < 24) 170 else 20 }
+        val c = CameraVeil.clear(luma, v)
+        assertTrue((c[10 * CameraVeil.W + 80].toInt() and 0xff) < 120)
+        assertEquals(20f, (c[50 * CameraVeil.W + 10].toInt() and 0xff).toFloat(), 6f)
+    }
+
     @Test fun smoothingMovesPartWay() {
         val state = FloatArray(3)
         CameraToneCurves.smooth(state, floatArrayOf(1f, 1f, 1f), 0.3f, first = true)
