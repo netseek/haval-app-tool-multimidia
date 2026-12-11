@@ -5,7 +5,7 @@ import {
 
 /**
  * One-line turn-by-turn for the top of the cluster: the "Compacto" choice of the camera's
- * "Direções" option, used while the camera covers the map. Same data and icons as the shared
+ * "Turn-by-turn" option, used while the camera covers the map. Same data and icons as the shared
  * card (the host draws that one), without lanes, trip figures or radar. Stateless like it: the
  * caller hands over the directions.
  */

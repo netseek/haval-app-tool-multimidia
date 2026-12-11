@@ -1,12 +1,13 @@
 import { getState, setState, subscribe } from '../../state.js';
 import { div, span } from '../../../../../shared/utils/createElement.js';
-import { loadPrefIn, savePref } from '../../../../../shared/utils/preferences.js';
+import { loadPref, loadPrefIn, savePref } from '../../../../../shared/utils/preferences.js';
 import {
     CAMERA_OPTIONS, NATIVE_CARD_FADE_WIDTH, NATIVE_CARD_MAP_RIGHT, SIDE_FADE_LEFT,
     SIDE_FADE_TOP_BOTTOM, cameraPlacement, cameraView, effectiveValue, isOptionEnabled, mapArea,
     nextValue, pageOptions, sideFadeAlpha, stepOption
 } from './cameraLogic.js';
 import { createCompactTbt } from './compactTbt.js';
+import { createCameraTriggers } from './cameraTriggers.js';
 
 // Scrolling past "Câmera" in the menu must not stop and restart the map.
 const MAP_BLOCK_SETTLE_MS = 1200;
@@ -18,7 +19,8 @@ const HIDDEN_BY_MAP = 'Câmera oculta pelo mapa';
 
 const STATE_KEYS = [
     'cardId', 'screen', 'focusedMenuItem', 'menuFocusArea', 'clusterEnabled', 'warningActive',
-    'warningDismissed', 'cameraSource', 'cameraPosition', 'cameraOverMap', 'cameraAlways',
+    'warningDismissed', 'cameraSource', 'cameraPosition', 'cameraOverMap', 'cameraShow',
+    'cameraCurve', 'cameraBlindSpot',
     'cameraDirections', 'cameraNight', 'cameraDetect', 'cameraConfigPage',
     'cameraConfigFocus', 'clusterCameraState', 'projectionMirrorInDash', 'carPlayInDash',
     'aaClusterInDash', 'carPlayClusterInDash', 'projectionPreparingD3',
@@ -83,7 +85,11 @@ function sidePanelMask(width, hole) {
 
 function restoreSettings() {
     CAMERA_OPTIONS.filter((o) => o.stateKey).forEach((o) => {
-        setState(o.stateKey, loadPrefIn(o.stateKey, o.values, o.values[0]));
+        // "Mostrar" replaces "Sempre visível": a pinned camera stays pinned.
+        const fallback = o.stateKey === 'cameraShow' && loadPref('cameraAlways', 'nao') === 'sim'
+            ? 'sempre'
+            : o.values[0];
+        setState(o.stateKey, loadPrefIn(o.stateKey, o.values, fallback));
     });
 }
 
@@ -134,6 +140,10 @@ export function createCameraScreen(getInsets) {
     let sentRequest = null;
     let directionsListener = null;
     let directionsAsked = false;
+    let curveListener = null;
+    let curveAsked = false;
+    const triggers = createCameraTriggers((cause, on) =>
+        setState(cause === 'curve' ? 'cameraCurve' : 'cameraBlindSpot', on));
     let mapBlocked = null;
     let mapBlockTimer = null;
     let mapBlockListener = null;
@@ -232,6 +242,14 @@ export function createCameraScreen(getInsets) {
         directionsListener?.();
     };
 
+    // Turn lights and steering angle are asked for only once a mode uses them (the angle changes
+    // all the time while driving).
+    const wantCurves = (mode) => {
+        if (curveAsked || (mode !== 'curvas' && mode !== 'ambos')) return;
+        curveAsked = true;
+        curveListener?.();
+    };
+
     const sendRequest = (visible, p) => {
         const key = visible ? [p.variant, p.x, p.y, p.width, p.height].join(',') : 'off';
         if (key === sentRequest) return;
@@ -262,7 +280,9 @@ export function createCameraScreen(getInsets) {
             clusterEnabled: getState('clusterEnabled'),
             warning,
             position,
-            always: getState('cameraAlways'),
+            mode: getState('cameraShow'),
+            curve: getState('cameraCurve'),
+            blindSpot: getState('cameraBlindSpot'),
             overMap: getState('cameraOverMap'),
             projection: ['projectionMirrorInDash', 'carPlayInDash', 'aaClusterInDash',
                 'carPlayClusterInDash', 'projectionPreparingD3'].some((k) => getState(k) === true)
@@ -281,13 +301,14 @@ export function createCameraScreen(getInsets) {
         const vision = visionSupported();
         const hostState = hostCamera() ? getState('clusterCameraState') : 'live';
 
+        wantCurves(getState('cameraShow'));
         sendRequest(view.show, placement);
         applyMapBlock(view.blocksMap);
 
         const app = document.getElementById('app');
         app?.classList.toggle('camera-center-active', view.show && centered);
 
-        // Over the map the turn-by-turn card follows "Direções": hidden (also the compact line's
+        // Over the map the turn-by-turn card follows "Turn-by-turn": hidden (also the compact line's
         // reason to exist), compact, or left as it is.
         const directions = view.show && view.coversMap
             ? effectiveValue(CAMERA_OPTIONS.find((o) => o.id === 'camera_directions'), getState('cameraDirections'), position)
@@ -295,6 +316,10 @@ export function createCameraScreen(getInsets) {
         document.documentElement.classList.toggle('camera-tbt-off', directions !== 'padrao');
         wantDirections(directions === 'compacto');
         compact.setEnabled(directions === 'compacto');
+
+        // A side camera that came up by itself takes the slot from the screen that is in it.
+        document.documentElement.classList.toggle('camera-side-called',
+            view.show && !centered && !view.selected && hostState === 'live');
 
         cutSidePanels(view.show && centered ? placement : null);
         // Only once the picture is there: until then the fade stays whole.
@@ -352,6 +377,9 @@ export function createCameraScreen(getInsets) {
     sendVision();
     // The directions change about once a second: only the compact line follows them.
     unsubscribers.push(subscribe('navigationDirections', () => compact.update(getState('navigationDirections'))));
+    // The app already tells the theme about the blind spot (its arrows).
+    ['bsdLeft', 'bsdRight'].forEach((key) => unsubscribers.push(subscribe(key,
+        () => triggers.setBlindSpot(getState('bsdLeft'), getState('bsdRight')))));
     update();
 
     return {
@@ -363,6 +391,13 @@ export function createCameraScreen(getInsets) {
         /** True while the theme must not ask for the AA / CarPlay map. */
         blocksMap: () => mapBlocked === true,
         onMapBlockChange: (listener) => { mapBlockListener = listener; },
+        /** Takes the turn lights' and the wheel's car values, once asked for with onCurvesWanted. */
+        triggers,
+        /** Called once, when "Mostrar" first needs curves: the theme then subscribes to the car. */
+        onCurvesWanted: (listener) => {
+            curveListener = listener;
+            if (curveAsked) listener();
+        },
         /** Called once, when the compact line is first wanted: the theme then subscribes to the directions. */
         onDirectionsWanted: (listener) => {
             directionsListener = listener;
@@ -405,7 +440,8 @@ export function createCameraScreen(getInsets) {
             clearTimeout(mapBlockTimer);
             clearTimeout(hintTimer);
             clearTimeout(noticeTimer);
-            document.documentElement.classList.remove('camera-tbt-off');
+            triggers.cleanup();
+            document.documentElement.classList.remove('camera-tbt-off', 'camera-side-called');
             unsubscribers.forEach((unsubscribe) => unsubscribe());
             sendRequest(false, { variant: '', x: 0, y: 0, width: 0, height: 0 });
         }

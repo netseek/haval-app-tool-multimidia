@@ -652,6 +652,11 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "car.basic.tire_pressure_front_right",
             "car.basic.tire_pressure_rear_left",
             "car.basic.tire_pressure_rear_right",
+            // Read-only: lets a theme react to a turn (Minimalist's camera "Em curvas").
+            "car.basic.left_turn_light_status",
+            "car.basic.right_turn_light_status",
+            "car.basic.hazard_light_status",
+            "car.basic.steering_wheel_angle",
             "car.ev_info.cur_battery_power_percentage",
             "car.ev_info.fuel_mode_remain_odometer",
             "car.ev_info.electric_mode_remain_odometer",

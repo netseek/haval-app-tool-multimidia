@@ -113,6 +113,17 @@ Backward compatible: nothing is renamed or removed. A theme that never calls it 
 as they were by default. Minimalist 1.0.11 uses it (Câmera > Avançado), still declares
 `minBridgeVersion 1.0.2` and greys the options out when the method is missing.
 
+### Additive read keys: turn lights and steering wheel (v1.0)
+
+Themes may now read and subscribe to `car.basic.left_turn_light_status`,
+`car.basic.right_turn_light_status`, `car.basic.hazard_light_status` (`"1"` = lamp lit, so a turn
+signal alternates while blinking) and `car.basic.steering_wheel_angle` (signed degrees, about 0 going
+straight; the host rounds to whole degrees). Read-only: none is writable by a theme.
+
+Backward compatible: only additions, no method or bridge version change. On an older host the
+subscription is refused (`hasKey` is false), so a theme simply gets no values. Minimalist uses them
+for its camera's "Mostrar > Em curvas".
+
 ## On-disk layout
 
 ```text

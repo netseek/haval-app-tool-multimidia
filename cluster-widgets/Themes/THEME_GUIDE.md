@@ -363,6 +363,18 @@ focused. Themes using pressure telemetry or this action must declare
 Existing `1.0.0` themes remain compatible: no prior key, payload, method signature, writable
 allowlist, steering event or layout boundary changed.
 
+### Turn lights and steering wheel
+
+Optional, read-only keys. Check `getAvailableKeys()` first: an older host refuses them.
+
+| Key | Value |
+| :--- | :--- |
+| `car.basic.left_turn_light_status` / `car.basic.right_turn_light_status` | `"1"` while the lamp is lit, so it alternates while the signal blinks: hold your reaction for a moment after `"0"` |
+| `car.basic.hazard_light_status` | `"1"` while the hazard lights are on (both sides blink) |
+| `car.basic.steering_wheel_angle` | Signed whole degrees, about `0` going straight |
+
+Subscribe to the steering angle only while you use it: it changes all the time while driving.
+
 ### Lifecycle Execution Sequence
 
 ```mermaid

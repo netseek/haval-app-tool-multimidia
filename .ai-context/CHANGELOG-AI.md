@@ -414,3 +414,9 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - `BottomBarService`: all its `wm overscan` writes go through `writeOverscan`; 0 while `car.basic.engine_state` means main screen off, restored when it is on. Durable event `bottom_bar_overscan_power`.
 - `BottomBarBootReceiver`: no longer writes overscan at boot; the service does it once the bar is up.
 - Validation: `:app:assembleDebug` passed. `:app:testDebugUnitTest`: 1172 run, 11 failed (CarPlayBootstrapRoot / CarPlaySafetyPublicationGate: no `/bin/sh` on Windows and shell transport; SteeringWheelNativeConfigSourceContract: hash mismatch), none in the changed code. Not installed or tested on the car. Gradle run with `-x installCarPlayAgentDependencies`.
+
+## 2026-12-11 — Minimalist camera "Mostrar"; "Turn-by-turn" label
+- "Sempre visível" -> "Mostrar": Neste menu (default) / Em curvas / Ponto cego / Ambos / Sempre (Centro only). A saved "Sempre visível = Sim" becomes "Sempre". "Direções" renamed "Turn-by-turn".
+- Em curvas: turn light (ignored with hazards) or wheel >= 60 deg (off below 40). Ponto cego: `bsdLeft`/`bsdRight`. Both stay 3 s after the cause ends. A called side camera hides the screen in the right slot.
+- App: four read-only keys added to `ThemeBridgeImpl.getAvailableKeys()` (turn lights, hazard, steering angle); contract doc and THEME_GUIDE updated.
+- Validation: `node cluster-widgets/dev/check-minimalist-camera.mjs` ok; browser simulator (doubled keys, fake car values) ok; `npm run build` ok.

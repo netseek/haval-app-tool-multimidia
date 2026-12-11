@@ -1701,3 +1701,16 @@ help if Waze sends cluster video (A confirmar).
 
 - Inset before the bar at boot: the APK on the car (installed 2026-12-10 13:43) has neither `startOverscanPowerMonitoring` nor `bottom_bar_overscan_power`, and still writes overscan in the boot receiver. The fix is uncommitted, so a build made outside the main checkout drops it.
 - Next: commit `BottomBarService.kt` + `BottomBarBootReceiver.kt`, install, test a power cycle.
+
+## 2026-12-11 — Minimalist camera "Mostrar"
+Files: minimalist `camera/{cameraLogic,cameraScreen,cameraTriggers(new),compactTbt}.js`, `core/{main,state}.js`, `styles/night.style.css`,
+shared `car/carConstants.js`, `runtime/clusterRuntime.js`, `bridge/ThemeBridgeImpl.kt`, `dev/check-minimalist-camera.mjs`,
+THEME_GUIDE, themes-contract-v1, built `Themes/v1.0/minimalist/app.html`. Theme version left at 1.0.11.
+Commands: check script, `npm run build`, preview `minimalist-theme-dev`.
+Risks / not verified:
+- Turn-light and hazard values only seen at rest ("0") on the car; the 60/40 deg and 3 s thresholds are guesses to tune while driving.
+- The camera may take a moment to start when called (it stays warm only 5 s after release): measure for the blind spot.
+- Centro with "Sobrepor mapa = Não" and a map running: a called camera stays hidden by the map (existing rule).
+Installed 2026-12-11 10:38 (parked): worktree build of d957a848 + the `ThemeBridgeImpl.kt` lines, theme copied (backup
+`app.html.bak-camera-r8`). On the car the four keys are listed and readable (0/0/0/-11) and the saved "Sempre visível = Sim" shows
+as "Sempre". Not yet tried: any triggered mode on the car (owner's setting left at Sempre).

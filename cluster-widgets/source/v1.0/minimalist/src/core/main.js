@@ -1387,7 +1387,7 @@ async function initMinimalistBridge() {
         setState('radarAlert', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
     }
 
-    // The camera's compact turn-by-turn line (Direções = Compacto) needs the directions. A theme
+    // The camera's compact turn-by-turn line (Turn-by-turn = Compacto) needs the directions. A theme
     // that draws its own card has them already; with the host's card they are asked for only
     // when that choice is first used, so nobody else pays for a feed it does not show.
     cameraScreen?.onDirectionsWanted(() => {
@@ -1396,6 +1396,23 @@ async function initMinimalistBridge() {
             setState('navigationDirections', parseNavigationDirections(value));
         });
         setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
+    });
+
+    // The camera's "Em curvas": the turn lights and the steering wheel (declared to themes by
+    // the app next to this option; an older app refuses them and only the blind spot works).
+    cameraScreen?.onCurvesWanted(() => {
+        const handlers = {
+            [KEYS.LEFT_TURN_LIGHT]: (v) => cameraScreen.triggers.setTurnLight('left', v),
+            [KEYS.RIGHT_TURN_LIGHT]: (v) => cameraScreen.triggers.setTurnLight('right', v),
+            [KEYS.HAZARD_LIGHT]: (v) => cameraScreen.triggers.setHazard(v),
+            [KEYS.STEERING_ANGLE]: (v) => cameraScreen.triggers.setSteeringAngle(v)
+        };
+        const keys = Object.keys(handlers);
+        bridge.subscribe(keys, (key, value) => handlers[key]?.(value));
+        keys.forEach((key) => {
+            const raw = readCarDataRaw(key);
+            if (raw !== '') handlers[key](raw);
+        });
     });
 
     // Seed One-Pedal / HEV reserve from the live cache so the first paint matches

@@ -6,14 +6,16 @@ export const CAMERA_MENU_ID = 'option_camera';
 // First value of each option is its default. Two pages: the main list, and "Avançado", a popup
 // opened from it ([opens] moves between them; BACK also leaves Avançado).
 export const CAMERA_OPTIONS = [
-    { id: 'camera_source', page: 'main', label: 'Câmera', stateKey: 'cameraSource', values: ['avm360', 'principal', 'ambas'], labels: ['360°', 'Principal', 'Ambas'] },
+    { id: 'camera_source', page: 'main', label: 'Câmera', stateKey: 'cameraSource', values: ['avm360', 'principal', 'ambas'], labels: ['360°', 'Principal', 'Ambas'], centeredOnly: ['ambas'] },
     { id: 'camera_position', page: 'main', label: 'Posição', stateKey: 'cameraPosition', values: ['direita', 'centro'], labels: ['Direita', 'Centro'] },
-    { id: 'camera_always', page: 'main', label: 'Sempre visível', stateKey: 'cameraAlways', values: ['nao', 'sim'], labels: ['Não', 'Sim'], onlyCentered: true },
+    // When the camera is up: on its own menu item, also on its own while turning or with a car in
+    // the blind spot (cameraTriggers.js), or pinned. Pinned only centred ([centeredOnly]).
+    { id: 'camera_show', page: 'main', label: 'Mostrar', stateKey: 'cameraShow', values: ['menu', 'curvas', 'pontocego', 'ambos', 'sempre'], labels: ['Neste menu', 'Em curvas', 'Ponto cego', 'Ambos', 'Sempre'], centeredOnly: ['sempre'] },
     { id: 'camera_advanced', page: 'main', label: 'Avançado', opens: 'advanced' },
     { id: 'camera_over_map', page: 'advanced', label: 'Sobrepor mapa', stateKey: 'cameraOverMap', values: ['nao', 'sim'], labels: ['Não', 'Sim'], onlyCentered: true },
     // What the turn-by-turn card does while the camera covers the map (only then: it is the map's
     // companion): hidden, one compact line at the top (drawn by this theme), or the usual card.
-    { id: 'camera_directions', page: 'advanced', label: 'Direções', stateKey: 'cameraDirections', values: ['ocultar', 'compacto', 'padrao'], labels: ['Ocultar', 'Compacto', 'Padrão'], onlyCentered: true, onlyOverMap: true },
+    { id: 'camera_directions', page: 'advanced', label: 'Turn-by-turn', stateKey: 'cameraDirections', values: ['ocultar', 'compacto', 'padrao'], labels: ['Ocultar', 'Compacto', 'Padrão'], onlyCentered: true, onlyOverMap: true },
     // Drawn by the app on every camera picture (bridge 1.0.5, setClusterCameraVision).
     { id: 'camera_night', page: 'advanced', label: 'Melhoria noturna', stateKey: 'cameraNight', values: ['sim', 'nao'], labels: ['Sim', 'Não'], vision: true },
     { id: 'camera_detect', page: 'advanced', label: 'Detecção de objetos', stateKey: 'cameraDetect', values: ['nao', 'sim'], labels: ['Não', 'Sim'], vision: true },
@@ -62,13 +64,16 @@ function fit(aspect, box) {
     };
 }
 
-/** The camera values on offer at [position]; other options have the same everywhere. */
+/** The values on offer at [position]: some exist only for a centred camera. */
 export function optionValues(option, position) {
-    if (option.stateKey !== 'cameraSource' || position === 'centro') return option.values;
-    return option.values.filter((value) => value !== 'ambas');
+    if (!option.centeredOnly || position === 'centro') return option.values;
+    return option.values.filter((value) => !option.centeredOnly.includes(value));
 }
 
-/** What an option shows and uses: a saved "Ambas" stands for 360° while the camera is on the right. */
+/**
+ * What an option shows and uses: on the right a saved "Ambas" stands for 360°, and a saved
+ * "Sempre" for "Neste menu".
+ */
 export function effectiveValue(option, current, position) {
     return optionValues(option, position).includes(current) ? current : option.values[0];
 }
@@ -119,22 +124,28 @@ export function nextValue(option, current, position) {
  * Centred it takes the map's area, so only one of them is up; "Sobrepor mapa" decides who wins:
  *  - sim: the camera does, drawn over the map;
  *  - nao: the map does, and the camera steps aside while one is on the cluster.
- * The theme stops asking for the map only while the camera is pinned ("Sempre visível"): merely
- * passing over the menu item must not stop it, since starting it again takes seconds.
+ * "Mostrar" adds to the menu item: [curve] and [blindSpot] (already held for a while after they
+ * end) bring it up in their modes, "sempre" pins it.
+ * The theme stops asking for the map only while the camera is pinned: merely passing over the
+ * menu item, or a curve, must not stop it, since starting it again takes seconds.
  */
 export function cameraView(s) {
     const selected = Number(s.cardId) === 1 && s.screen === 'main_menu' && s.focusedMenuItem === CAMERA_MENU_ID;
     const centered = s.position === 'centro';
-    const pinned = centered && s.always === 'sim';
+    const pinned = centered && s.mode === 'sempre';
+    const triggered = (!!s.curve && (s.mode === 'curvas' || s.mode === 'ambos'))
+        || (!!s.blindSpot && (s.mode === 'pontocego' || s.mode === 'ambos'));
+    // On the car's own card its content holds the right side: no side picture of its own there.
+    const called = triggered && (centered || Number(s.cardId) !== 0);
     // A warning takes the right side: a side picture goes, a centred one is cut short of it.
-    const wanted = (!s.warning || centered) && s.clusterEnabled !== false && (selected || pinned);
+    const wanted = (!s.warning || centered) && s.clusterEnabled !== false && (selected || pinned || called);
     const hiddenByMap = wanted && centered && s.overMap !== 'sim' && !!s.projection;
     return {
         selected: selected && wanted,
         wanted,
         hiddenByMap,
         show: wanted && !hiddenByMap,
-        // The camera covers the map: the turn-by-turn card follows the "Direções" option.
+        // The camera covers the map: the turn-by-turn card follows the "Turn-by-turn" option.
         coversMap: wanted && centered && s.overMap === 'sim',
         blocksMap: wanted && pinned && s.overMap === 'sim'
     };
