@@ -96,9 +96,9 @@ class CarPlayHudPolicyTest {
         assertTrue(directions.active)
         assertEquals(CarPlayHudPolicy.textDirections(raw(1)).street, directions.street)
         assertEquals(CarPlayHudPolicy.textDirections(raw(1)).distance, directions.distance)
-        // Still never without the complete maneuver.
+        // Still never without the road; without the distance it is a route with no distance.
         assertFalse(CarPlayHudPolicy.textDirections(raw(6).copy(mAfterManeuverRoadName = "")).active)
-        assertFalse(CarPlayHudPolicy.textDirections(raw(6).copy(mDistanceBetweenManeuverDisplayStr = null)).active)
+        assertTrue(CarPlayHudPolicy.textDirections(raw(6).copy(mDistanceBetweenManeuverDisplayStr = null)).active)
     }
 
     @Test fun arrivalWithStaleRoadAndDistanceStillClearsGuidance() {
@@ -109,13 +109,32 @@ class CarPlayHudPolicyTest {
         assertFalse(policy.snapshot(101).active)
     }
 
-    @Test fun missingRoadDistanceAndUnsupportedUnitFailClosed() {
-        for (value in listOf(raw().copy(mAfterManeuverRoadName = " "),
-            raw().copy(mDistanceBetweenManeuverDisplayStr = null),
-            raw().copy(mDistanceBetweenManeuverDisplayUnits = 999),
-            raw().copy(mDistanceBetweenManeuverDisplayUnits = 1))) {
+    @Test fun missingRoadFailsClosed() {
+        for (value in listOf(raw().copy(mAfterManeuverRoadName = " "), raw().copy(mAfterManeuverRoadName = null))) {
             assertFalse(CarPlayHudPolicy.textDirections(value).active)
         }
+    }
+
+    @Test fun roadAndManeuverWithoutDistanceIsARouteWithNoDistance() {
+        // Google Maps (reported 12-08): road and maneuver, no distance. A missing value or an
+        // unknown unit both publish the route without a distance, never a guessed one.
+        for (value in listOf(raw().copy(mDistanceBetweenManeuverDisplayStr = null),
+            raw().copy(mDistanceBetweenManeuverDisplayStr = " "),
+            raw().copy(mDistanceBetweenManeuverDisplayUnits = 999),
+            raw().copy(mDistanceBetweenManeuverDisplayUnits = 1))) {
+            val directions = CarPlayHudPolicy.textDirections(value)
+            assertTrue(directions.active)
+            assertEquals("Via de teste", directions.street)
+            assertEquals("", directions.distance)
+            assertNull(directions.distanceM)
+            assertEquals("ROUNDABOUT", directions.turn)
+            assertEquals(5, directions.exitNumber)
+        }
+        // An unmapped maneuver with no distance stays a text-only route.
+        val textOnly = CarPlayHudPolicy.textDirections(raw().copy(mDistanceBetweenManeuverDisplayStr = null, mManeuverType = 999))
+        assertTrue(textOnly.active)
+        assertEquals("", textOnly.turn)
+        assertNull(textOnly.distanceM)
     }
 
     @Test fun kilometersPreserveLocalizedDisplayWithoutGuessingNumbers() {
