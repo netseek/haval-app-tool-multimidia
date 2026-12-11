@@ -1696,3 +1696,8 @@ Open: needs an iPhone route with Google Maps — check `carplay_guidance_trace k
 only sends cluster video if the app supports the CarPlay cluster display: A confirmar). Waze: nothing
 to do on our side if it really sends no route; an always-on map while CarPlay is linked would only
 help if Waze sends cluster video (A confirmar).
+
+## 2026-12-11 — Overscan fix missing from the car build
+
+- Inset before the bar at boot: the APK on the car (installed 2026-12-10 13:43) has neither `startOverscanPowerMonitoring` nor `bottom_bar_overscan_power`, and still writes overscan in the boot receiver. The fix is uncommitted, so a build made outside the main checkout drops it.
+- Next: commit `BottomBarService.kt` + `BottomBarBootReceiver.kt`, install, test a power cycle.
