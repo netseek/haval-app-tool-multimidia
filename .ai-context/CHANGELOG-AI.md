@@ -233,6 +233,11 @@ provided an AR override and did not exercise the controller's Navigation path.
 - `InstrumentProjector2`: `refuelInfoJob` polls the % only while the INFO is up; ends with `immediate = true`; cancelled on BACK and teardown.
 - Docs: `refuel-ready-alert.md` updated with the % signal and a "future own notifications" section.
 
+## 2026-12-11 — CarPlay: route guidance without a maneuver distance
+
+- `CarPlayHudPolicy.textDirections`: a guiding state with a road is a route even with no distance (or an unknown unit); published with an empty distance, never a guessed one. Aims at Google Maps over CarPlay (reported to send road + maneuver only). Arrows and the D3 map request now follow such a route.
+- Validated: CarPlay guidance/map/HUD unit tests (82) + assembleDebug. Not tested with Google Maps on an iPhone.
+
 ## 2026-12-07 — AA map: retry a dropped or never-live D3 stream
 
 - AndroidAutoClusterController re-requests the CLUSTER stream when the Service leaves LIVE mid-route, when a stall restart does not come back, or when a request is not LIVE 10 s after delivery; 5 s/10 s first, backing off to once a minute while the map is still wanted (AaClusterStallPolicy.dropRetryDelayMs).

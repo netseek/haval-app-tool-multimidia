@@ -1672,3 +1672,27 @@ detection still off on the car (theme default) until the owner turns it on.
 Owner: the chip at the top right was mostly hidden. It is now centred at the bottom of the rear picture, 96 px (of 720) up so it
 clears Minimalist's bottom bar, or above a side picture's soft edge. Harness-checked on the car, installed 13:43 while parked.
 Owner dropped recording post-processing (no follow-up).
+
+## CarPlay guidance without a maneuver distance — 2026-12-11 (399153ec)
+
+Owner question: can CarPlay with Google Maps / Waze give arrows and the D3 map? A report from another
+car (not measured on ours: this car has no CarPlay route since 12-07, only `carplay_session stopped`
+and silent-stream restarts) said Apple Maps sends state + road + maneuver + distance; Google Maps sent
+road + maneuver with no distance; Waze sent only state 0 (no route).
+
+Code before: `CarPlayHudPolicy.textDirections` needed a guiding state AND road AND distance AND a known
+unit, else inactive → no arrows and no cluster map (`CarPlayMapDemandPolicy` needs `navigating`).
+
+Change: guiding state (ROUTE_SET / PROCEED_TO_ROUTE) + road = active. No distance or an unknown unit →
+`distance=""`, `distanceM=null` (never guessed); the mapped turn/exit still go out; unmapped maneuver
+stays text-only. Road still required; other states unchanged. HUD already handles an arrow with no
+distance (AA does it too); theme contract unchanged (same fields, empty distance).
+
+Validation: CarPlayHudPolicyTest 25 (new: roadAndManeuverWithoutDistance…, missingRoadFailsClosed;
+updated proceedToRoute), CarPlayGuidanceTest 18, CarPlayGuidanceReaderTest 5, CarPlayMapDemandPolicyTest 6,
+HudOverlayModelTest 28 pass; assembleDebug OK (build worktree C:/pr152lf/pwr). Not on the car.
+Open: needs an iPhone route with Google Maps — check `carplay_guidance_trace kind=sample`
+(hasDistance=false hasRoad=true active=true) and whether `carplay_cluster_video` follows (the phone
+only sends cluster video if the app supports the CarPlay cluster display: A confirmar). Waze: nothing
+to do on our side if it really sends no route; an always-on map while CarPlay is linked would only
+help if Waze sends cluster video (A confirmar).
