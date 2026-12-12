@@ -491,6 +491,7 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
     RADAR_SHOW_THEME("radarShowTheme", "Alerta de radar: mostrar no tema do cluster"),
     RADAR_HUD_ONLY_OVER_LIMIT("radarHudOnlyOverLimit", "Alerta de radar: HUD só acima do limite"),
     RADAR_THEME_ONLY_OVER_LIMIT("radarThemeOnlyOverLimit", "Alerta de radar: painel só acima do limite"),
+    RADAR_CONTRAN_MARGIN("radarContranMargin", "Alerta de radar: margem de tolerância CONTRAN"),
     RADAR_APPROACH_M("radarApproachM", "Alerta de radar: distância do aviso de aproximação (m)"),
     RADAR_NEAR_M("radarNearM", "Alerta de radar: distância do alerta próximo (m)"),
     RADAR_APPROACH_SOUND("radarApproachSound", "Alerta de radar: som da aproximação"),

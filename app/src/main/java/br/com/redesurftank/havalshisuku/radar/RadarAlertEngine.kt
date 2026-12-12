@@ -31,7 +31,8 @@ class RadarAlertEngine {
 
     data class Config(
         val approachM: Int = 500,
-        val nearM: Int = 150
+        val nearM: Int = 150,
+        val contranMargin: Boolean = false
     )
 
     enum class Phase { APPROACH, NEAR }
@@ -208,7 +209,7 @@ class RadarAlertEngine {
         }
         val t = target ?: return Update(null, event, trace?.finish())
         val limit = t.camera.limitKmh
-        val over = limit != null && carSpeedKmh != null && carSpeedKmh > limit
+        val over = RadarSpeedPolicy.isOverLimit(carSpeedKmh, limit, config.contranMargin)
         if (over && !t.over && event == null) event = Event.OVERSPEED
         // One OVERSPEED per camera; the alert itself still shows the live state.
         if (over) t.over = true
