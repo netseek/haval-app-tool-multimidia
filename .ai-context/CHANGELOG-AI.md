@@ -1,3 +1,9 @@
+## 2026-12-19 — PR #178 review: speed, camera view in R, camera recovery, Android Auto map
+
+- Speed: a frozen SDK value no longer overrules a moving gauge. Camera view: R or a closed screen cancels a running request. Camera stream: reopened when frames stop; frame arrays no longer leak; "unavailable" at boot is asked again. Android Auto: D3 takes over a stream already running for the MAPA widget.
+- Files: `SpeedSelection.kt`, `CameraViewSelector.kt`, `CameraViewTool.java`, `CameraSource.kt`, `CameraStreamPolicy.kt` (new), `ImpulseStreams.kt`, `ForegroundService.java`, `AaClusterDemandPolicy.kt`, `AndroidAutoClusterController.kt`. No theme, bridge or contract change.
+- Validated: 20 new tests; the three frozen-SDK ones fail on the old code. `:app:testDebugUnitTest` 1291 tests, 11 failed (the same Windows-only ones as the entry below), 1 skipped; `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`). Not tried on the car.
+
 ## 2026-12-18 — ApexGT navigation card below its header; two stale CI tests
 
 - `TbtHostCardPolicy`: Topo takes the theme's `<TurnByTurn x/y>` (ApexGT 130, the others 80). Tests: `check-cluster-visibility.mjs` loads `getBarInsets`; `MainScreenGate` fake and assertion in `scripts/virtual-cluster-tests`.

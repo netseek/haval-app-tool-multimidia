@@ -2,6 +2,7 @@ package br.com.redesurftank.havalshisuku.managers;
 
 import android.os.IBinder;
 
+import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -14,6 +15,10 @@ import java.lang.reflect.Method;
  * (side-by-side on/off). {@code expected} is the {@code HAP_FD2_SIGVIEWINDCN} value to wait for, -1 not to wait.
  * Measured on the car 2026-12-11/12: sel 1..4 → 9..12, soft 1 → 20, soft 0 → back to the previous view.
  * Only works while the car's 360° screen is open.
+ *
+ * <p>Optional 4th argument: a file the app creates the moment R is engaged or the screen closes. It is checked
+ * right before every write, because starting this process and waiting for the camera unit take ~1-3 s and the
+ * gear can change meanwhile. Nothing is written once it exists.
  */
 public final class CameraViewTool {
     /** HUT6_SGL_VIEW_SEL (Read_Write). */
@@ -25,6 +30,41 @@ public final class CameraViewTool {
     static final int SIDES_INDICATION = 20;
 
     private CameraViewTool() {}
+
+    /** The camera unit, as {@link #request} sees it. */
+    interface Unit360 {
+        void write(int id, int value) throws Exception;
+        int indication() throws Exception;
+        void pause(long ms) throws Exception;
+        /** The request no longer applies: R engaged or the 360° screen closed. */
+        boolean cancelled();
+        /** Whether {@link #cancelled} can be trusted to notice; without it nothing is written twice. */
+        boolean canCancel();
+    }
+
+    /** Asks for the view and returns the last readback. */
+    static int request(Unit360 unit, boolean sel, int value, int expected) throws Exception {
+        int id = sel ? SEL : SOFT;
+        if (unit.cancelled()) return unit.indication();
+        if (sel && SIDES_INDICATION == unit.indication()) {
+            // A single camera from side-by-side: leave it first (soft 0), as the OEM button release does.
+            unit.write(SOFT, 0);
+            unit.pause(300);
+        }
+        int before = unit.indication();
+        if (unit.cancelled()) return before;
+        unit.write(id, value);
+        int ind = unit.indication();
+        // The camera unit answered within ~0.3-1.5 s on the car; one rewrite if it missed the first. Not if the
+        // view moved to something else meanwhile: then the car chose it.
+        for (int i = 0; expected >= 0 && ind != expected && i < 30; i++) {
+            unit.pause(100);
+            if (unit.cancelled()) return unit.indication();
+            if (i == 15 && unit.canCancel() && ind == before) unit.write(id, value);
+            ind = unit.indication();
+        }
+        return ind;
+    }
 
     public static void main(String[] args) {
         int code = 1;
@@ -47,20 +87,18 @@ public final class CameraViewTool {
             Method val = v.getMethod("getValue");
             Constructor<?> mk = v.getConstructor(int.class, int.class, Object.class);
 
-            int id = sel ? SEL : SOFT;
-            if (sel && SIDES_INDICATION == read(prop, get, val)) {
-                // A single camera from side-by-side: leave it first (soft 0), as the OEM button release does.
-                set.invoke(prop, mk.newInstance(SOFT, 0, 0));
-                Thread.sleep(300);
-            }
-            set.invoke(prop, mk.newInstance(id, 0, value));
-            int ind = read(prop, get, val);
-            // The camera unit answered within ~0.3-1.5 s on the car; one rewrite if it missed the first.
-            for (int i = 0; expected >= 0 && ind != expected && i < 30; i++) {
-                Thread.sleep(100);
-                if (i == 15) set.invoke(prop, mk.newInstance(id, 0, value));
-                ind = read(prop, get, val);
-            }
+            File cancel = args.length > 3 ? new File(args[3]) : null;
+            boolean canCancel = cancel != null && cancel.getParentFile() != null && cancel.getParentFile().isDirectory();
+            Unit360 unit = new Unit360() {
+                @Override public void write(int id, int v360) throws Exception { set.invoke(prop, mk.newInstance(id, 0, v360)); }
+                @Override public int indication() throws Exception { return read(prop, get, val); }
+                @Override public void pause(long ms) throws Exception { Thread.sleep(ms); }
+                @Override public boolean cancelled() { return canCancel && cancel.exists(); }
+                @Override public boolean canCancel() { return canCancel; }
+            };
+            int ind = request(unit, sel, value, expected);
+            if (unit.cancelled()) System.out.println("CV_CANCELLED");
+            if (cancel != null && !canCancel) System.out.println("CV_NO_CANCEL");
             System.out.println("CV_IND=" + ind);
             code = 0;
         } catch (InvocationTargetException e) {

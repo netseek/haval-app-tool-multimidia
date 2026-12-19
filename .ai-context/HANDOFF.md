@@ -1,3 +1,14 @@
+# PR #178 review: four fixes — 2026-12-19
+
+- Source: another developer's review of PR #178 at `0dfebe8f`, checked against the code. The owner asked for its four main fronts (A-D). Branch `fix/v10-review-speed-camera-map`, for v10.
+- A, speed: `SpeedSelection` ignores the SDK for the cross-check once it has been silent for 2 s and the gauge moved after its last value. A gauge stuck while the SDK moved is still rejected. With both sources dead the last number stays, as before.
+- B, 360° view: the root helper repeated its write after ~1.6 s without looking at the gear. R or a closed screen now creates a cancel file that it checks before each write. See `docs/avm-camera-commands.md`.
+- C, camera: watchdog for a stream with no frames, frame arrays given back after an interruption, and the hub asks again when Shizuku comes up (`ImpulseStreams.onShizukuReady`).
+- D, Android Auto: with the MAPA widget already streaming, a route starting got no new LIVE, so D3 stayed without the map and without retries. D3 now takes over the running stream (`aa_cluster_state`, reason `d3_adopted_*`). When the route ends with the widget open, D3 also gives up its "map shown" flag.
+- Tests: pure logic only (see `CHANGELOG-AI.md`). The wiring (telnet, Shizuku, Android Auto Service, GL) is not covered by them.
+- Next, on the car: MAPA widget open, then start and end a route; wheel-button view, then R at once (parked, foot on the brake; `camera_view` should log `cancelled=true`); Launcher camera widget right after a cold boot; normal speed at 60/100.
+- Left from the review, not done: Minimalist camera over the map (radar alert hidden, map blocked while unavailable), ApexGT graph 94 vs dial 100, max A/C over a manual change in the first 20 s, bottom bar start latch, CarPlay widget with the screen off. Owner to decide: key alert in dealer mode.
+
 # ApexGT navigation card position; two stale CI tests — 2026-12-18
 
 - Draft PR v10 -> `bobaoapae/preview`: #178. Its images live on the fork branch `pr-assets/v10-preview`; keep that branch.

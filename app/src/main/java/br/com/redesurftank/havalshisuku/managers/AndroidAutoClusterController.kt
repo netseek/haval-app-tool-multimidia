@@ -46,6 +46,7 @@ object AndroidAutoClusterController {
             // Frames reach the decoder's output (the D3 view, or with the GPU tee its input).
             val streaming = state == AaClusterProtocol.LIVE && streamWanted() &&
                 AaClusterVideoHost.peekSurface()?.isValid == true
+            streamLive = streaming
             // ...and D3 is what wants them. Unchanged meaning for everything D3-side.
             val live = streaming && wantsOutput()
             // Our own resets clear surfaceAttached first, so only the Service leaving LIVE reads as a drop.
@@ -62,6 +63,14 @@ object AndroidAutoClusterController {
     }
 
     @Volatile private var lastClientState = -1
+    /** The delivered output is getting frames, whoever wants them. Main thread. */
+    private var streamLive = false
+
+    /** A new output (or none) starts over: LIVE has to be announced again. Main thread. */
+    private fun deliver(surface: ClusterSurfaceOutput?) {
+        streamLive = false
+        client.setOutput(surface)
+    }
 
     /**
      * Durable: which state the Service reported and why, and - when the map leaves D3 - every demand
@@ -366,13 +375,14 @@ object AndroidAutoClusterController {
         if (!streamWanted()) {
             surfaceAttached.set(false)
             notifyHostProjectionFlag(false)
-            if (deliveredGeneration != -1L) client.setOutput(null)
+            if (deliveredGeneration != -1L) deliver(null)
             deliveredGeneration = -1L
             AaClusterVideoHost.hide()
             return
         }
         if (!wantsOutput()) {
             // Only a hub widget wants the map: the stream runs into the tee, D3 stays hidden.
+            if (surfaceAttached.getAndSet(false)) notifyHostProjectionFlag(false)
             AaClusterVideoHost.hide()
         } else if (!AaClusterVideoHost.isShown()) {
             surfaceAttached.set(false)
@@ -392,6 +402,32 @@ object AndroidAutoClusterController {
         AaClusterVideoHost.peekOutput()?.let {
             onSurfaceAvailable(it, AaClusterVideoHost.surfaceGeneration())
         }
+        if (wantsOutput() && AaClusterVideoHost.isShown()) syncD3WithStream(source)
+    }
+
+    /** Main thread. See [AaClusterDemandPolicy.onD3Shown]. */
+    private fun syncD3WithStream(source: String) {
+        val action = AaClusterDemandPolicy.onD3Shown(
+            attached = surfaceAttached.get(),
+            delivered = deliveredGeneration != -1L,
+            streamLive = streamLive && AaClusterVideoHost.peekSurface()?.isValid == true,
+            recoveryArmed = dropSinceMs != 0L
+        )
+        when (action) {
+            AaClusterDemandPolicy.D3Action.NONE -> Unit
+            AaClusterDemandPolicy.D3Action.WATCH_START ->
+                armDropRecovery("start", AaClusterStallPolicy.START_TIMEOUT_MS)
+            AaClusterDemandPolicy.D3Action.ADOPT_RUNNING_STREAM -> {
+                Log.w(TAG, "CLUSTER D3 takes over the running stream ($source)")
+                ClusterPersistentEventLogger.log("aa_cluster_state", mapOf(
+                    "state" to lastClientState, "reason" to "d3_adopted_$source", "streaming" to true, "live" to true))
+                surfaceAttached.set(true)
+                AaClusterVideoHost.setLive(true)
+                notifyHostProjectionFlag(true)
+                // Starts the stall watchdog, as a LIVE from the Service does.
+                onLiveChanged(live = true, wasLive = false)
+            }
+        }
     }
 
     /** The client borrows the owned consumer until an authenticated terminal release. */
@@ -403,13 +439,13 @@ object AndroidAutoClusterController {
         if (streamWanted() && surface.isAvailable) {
             deliveredGeneration = generation
             deliveredDemandEpoch = epoch
-            client.setOutput(surface)
+            deliver(surface)
             // Field 2026-12-06 18:20: AA owned navigation for 3 min and the map never went LIVE
             // (normally ~2 s). A request that is not LIVE in time is retried like a drop.
             if (wantsOutput() && dropSinceMs == 0L) armDropRecovery("start", AaClusterStallPolicy.START_TIMEOUT_MS)
         } else {
             deliveredGeneration = -1L
-            client.setOutput(null)
+            deliver(null)
         }
     }
 
@@ -417,7 +453,7 @@ object AndroidAutoClusterController {
         deliveredGeneration = -1L
         surfaceAttached.set(false)
         notifyHostProjectionFlag(false)
-        client.setOutput(null)
+        deliver(null)
     }
 
     internal fun onHostAvailable() {
@@ -479,7 +515,7 @@ object AndroidAutoClusterController {
         // Same as a stall restart: release the decoder, then ask again for a fresh stream.
         deliveredGeneration = -1L
         surfaceAttached.set(false)
-        client.setOutput(null)
+        deliver(null)
         mainHandler.postDelayed({ reconcileOutput("drop_restart") }, STALL_RESTART_GAP_MS)
         dropRetries++
         mainHandler.postDelayed(
@@ -526,7 +562,7 @@ object AndroidAutoClusterController {
         // keeps its last frame on screen meanwhile (setLive(false) does not fade it out).
         deliveredGeneration = -1L
         surfaceAttached.set(false)
-        client.setOutput(null)
+        deliver(null)
         mainHandler.postDelayed({ reconcileOutput("stall_restart") }, STALL_RESTART_GAP_MS)
         // If the fresh stream does not come back LIVE, keep asking as for a drop.
         armDropRecovery("stall", STALL_RESTART_GAP_MS + AaClusterStallPolicy.dropRetryDelayMs(0))

@@ -111,4 +111,48 @@ class SpeedSelectionTest {
         assertEquals("SDK", read(1100, f).source)
         assertEquals("FDBUS", read(1200, feed(1200)).source)
     }
+
+    /** [sdkMs]: when the SDK last called back. [read] always passes "now", so it cannot see a frozen SDK. */
+    private fun readSdkAt(ms: Long, input: GaugeFeed, raw: Double, sdkMs: Long) =
+        selector.select(ms * 1_000_000L, input, raw, sdkMs * 1_000_000L)
+
+    @Test fun frozenSdkDoesNotHoldAnOldSpeedWhileTheGaugeStops() {
+        // PR #178 review: SDK stuck at 80 (85 on the gauge), the car brakes to 0 in 1.5 s.
+        assertEquals(85, readSdkAt(100, feed(100, 8500), 80.0, 100).kmh)
+        for (ms in 200L..1600L step 100) readSdkAt(ms, feed(ms, 8500 * (1600 - ms) / 1500), 80.0, 100)
+        // The gauge stays at 0: only other fields arrive, so there is no new speed sample.
+        var f = feed(1600, 0)
+        for (ms in 1700L..2100L step 100) {
+            f = f.heartbeat(ms * 1_000_000L)
+            readSdkAt(ms, f, 80.0, 100)
+        }
+        for (ms in 2200L..60_000L step 100) {
+            f = f.heartbeat(ms * 1_000_000L)
+            assertEquals("$ms ms", 0, readSdkAt(ms, f, 80.0, 100).kmh)
+        }
+    }
+
+    @Test fun frozenSdkDoesNotHoldAnOldSpeedWhileTheGaugeClimbs() {
+        readSdkAt(100, feed(100, 0), 0.0, 100)
+        for (ms in 200L..10_000L step 100) {
+            val decision = readSdkAt(ms, feed(ms, ms), 0.0, 100)
+            if (ms > 2200) assertEquals("$ms ms", (ms / 100).toInt(), decision.kmh)
+        }
+    }
+
+    @Test fun frozenGaugeIsStillRejectedWhenTheSdkMovedLast() {
+        // The SDK only reports changes: it went to 98 and then cruised, while the gauge keeps repeating 100.
+        for (ms in 100L..1000L step 100) readSdkAt(ms, feed(ms, 10000), 94.0, 100)
+        readSdkAt(1100, feed(1100, 10000), 110.0, 1100)
+        for (ms in 1200L..10_000L step 100) {
+            val decision = readSdkAt(ms, feed(ms, 10000), 110.0, 1100)
+            if (ms > 1600) assertEquals("$ms ms", "SDK", decision.source)
+        }
+    }
+
+    @Test fun sdkThatComesBackIsCheckedAgain() {
+        readSdkAt(100, feed(100, 8500), 80.0, 100)
+        assertEquals("FDBUS", readSdkAt(5000, feed(5000, 4000), 80.0, 100).source)
+        assertEquals("DISAGREEMENT", readSdkAt(5100, feed(5100, 4000), 80.0, 5100).reason)
+    }
 }

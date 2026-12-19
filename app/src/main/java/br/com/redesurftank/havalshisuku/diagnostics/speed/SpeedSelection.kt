@@ -25,6 +25,9 @@ internal class SpeedSelection {
     private var currentSample = -1L
     private var currentSpeed = -1L
     private var sdkAtSample: Double? = null
+    private var lastGaugeSpeed = -1L
+    /** When the gauge last showed a different speed. */
+    private var gaugeMovedNs = -1L
 
     fun select(now: Long, feed: GaugeFeed, sdk: Double?, sdkNs: Long?): SpeedDecision {
         val raw = sdk?.takeIf { it in 0.0..300.0 }
@@ -41,10 +44,20 @@ internal class SpeedSelection {
         }
         if (sample == null) {
             currentSpeed = -1L
+            lastGaugeSpeed = -1L
             return useSdk("NO_SAMPLE")
         }
         val time = sample.receiptNs
-        if (time <= rejectedThrough) return useSdk(rejection)
+        if (sample.speedRaw != lastGaugeSpeed) {
+            lastGaugeSpeed = sample.speedRaw
+            gaugeMovedNs = time
+        }
+        // The SDK went quiet and the gauge moved after its last word: the SDK value is an old one, so it
+        // may not overrule the gauge. An SDK that moved last keeps its say, however long ago that was.
+        val sdkFrozen = raw != null && sdkNs != null && now - sdkNs > SDK_QUIET_NS && gaugeMovedNs > sdkNs
+        // A gauge that has stopped moving sends no new sample: take back the one the frozen SDK rejected.
+        val readmitted = sdkFrozen && time == rejectedThrough && rejection in CROSSCHECK_REJECTIONS
+        if (time <= rejectedThrough && !readmitted) return useSdk(rejection)
         if (!sample.valid)
             return useSdk("INVALID_GAUGE")
         if (time > feed.activityNs || now - feed.activityNs !in 0L..GaugeFeed.SILENCE_NS)
@@ -61,6 +74,8 @@ internal class SpeedSelection {
         val indicated = (sample.speedRaw / 100L).toInt()
         if (raw == null || calibrated == null) {
             if (now - time > 1_000_000_000L) return useSdk("NO_CROSSCHECK")
+        } else if (sdkFrozen) {
+            divergenceSince = null
         } else {
             if (sdkAtSample == null) sdkAtSample = raw
             val difference = abs(calibrated - indicated)
@@ -81,5 +96,10 @@ internal class SpeedSelection {
         }
         return SpeedDecision(indicated, "FDBUS", if (now - time > 500_000_000L) "HELD" else "FRESH",
             raw, calibrated, sample, time, now, sdkNs, feed.activityNs, calibrated)
+    }
+
+    private companion object {
+        const val SDK_QUIET_NS = 2_000_000_000L
+        val CROSSCHECK_REJECTIONS = setOf("STOP", "DISAGREEMENT", "SDK_CHANGED")
     }
 }

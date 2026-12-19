@@ -196,3 +196,10 @@ Impulse v10 at 6718a1ea was installed by the CarPlay session at 07:03. Results w
 - `/data/local/tmp/qcarcam_probe` (binary), `/data/local/tmp/qcb/` (bench script, logs) and `/data/local/tmp/nstest/` (namespace test) are left in place. Raw frame dumps were deleted. The probe's tmpfs mount was unmounted by `bench.sh`.
 - Impulse was not reinstalled or touched; its camera service ran normally throughout.
 - Harness files are in `/data/local/tmp/camh/` (harness.dex, the debug APK copy (not installed), out.rgba).
+
+## Addendum 2026-12-19: a stream that goes quiet
+
+`RET_TIMEOUT` from `get_frame` is not an error, so a camera that stops giving frames left the loop, the socket and
+the app's reader all waiting, with the last picture up as "live". `CameraSource.stallCheck` now closes and reopens
+the stream (direct or dump) after 3 s without a frame, or 8 s without a first one. With no first frame the retry
+slows down from 6 to 30 s. Event: `camera_stream` with `state=stalled`. Never seen on the car; found in review.

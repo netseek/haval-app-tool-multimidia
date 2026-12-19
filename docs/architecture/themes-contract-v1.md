@@ -32,6 +32,8 @@ Cluster UI is **theme-owned**. The Android host loads a self-contained `app.html
 
 `VehicleSpeed` is the only speed the app shows: the car's own gauge speed, read over FDBus, with an
 old 1.07 formula on the SDK speed while that signal is missing or late. "Ajuste de velocidade" was removed.
+The SDK speed also cross-checks the gauge, but only while it is alive: once it has been silent for 2 s and the
+gauge moved after its last value, the gauge wins (`SpeedSelection`, 2026-12-19).
 
 `v1.0` themes multiply `car.basic.vehicle_speed` by about 1.07 (`getAdjustedSpeed`). The bridge
 therefore sends the value for which that formula ends on the gauge speed

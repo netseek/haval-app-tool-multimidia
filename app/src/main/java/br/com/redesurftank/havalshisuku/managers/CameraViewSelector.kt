@@ -10,6 +10,7 @@ import br.com.redesurftank.havalshisuku.models.CameraView
 import br.com.redesurftank.havalshisuku.models.CarConstants
 import br.com.redesurftank.havalshisuku.streams.ImpulseStreams
 import br.com.redesurftank.havalshisuku.utils.TelnetClientWrapper
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
@@ -38,6 +39,12 @@ object CameraViewSelector {
     /** Side-by-side was switched on by us and not let go yet. */
     @Volatile private var sidesHeld = false
     private var scheduled: Runnable? = null
+    /** R as last reported to [onGear]; set before [cancelFile] so a write starting now sees one or the other. */
+    @Volatile private var inReverse = false
+    /** [apply] is running; only then is there something to cancel. */
+    @Volatile private var writing = false
+    /** Exists once a view request no longer applies; the root helper checks it before each write. */
+    private val cancelFile by lazy { File(App.getDeviceProtectedContext().filesDir, "camera-view-cancel") }
 
     /** The wheel button is about to open the screen and wants [view] (DEFAULT = leave the car's view). */
     @JvmStatic
@@ -49,6 +56,7 @@ object CameraViewSelector {
     /** ServiceManager: `sys.avm.preview_status` changed. */
     @JvmStatic
     fun onAvmPreviewStatus(value: String?) {
+        if (value != "1") cancelRunningWrite()
         main.post {
             scheduled?.let { main.removeCallbacks(it) }
             scheduled = null
@@ -72,10 +80,18 @@ object CameraViewSelector {
     /** ServiceManager: `car.basic.gear_status` changed. */
     @JvmStatic
     fun onGear(value: String?) {
-        if (value != CameraView.GEAR_REVERSE) return
+        inReverse = value == CameraView.GEAR_REVERSE
+        if (!inReverse) return
+        cancelRunningWrite()
         // At once: the rear view must never be drawn as a side-by-side one.
         showSides(false)
         if (sidesHeld) worker.execute { release("reverse") }
+    }
+
+    /** A view request may be between its gear check and its write, or waiting to repeat it: stop it there. */
+    private fun cancelRunningWrite() {
+        if (!writing) return
+        runCatching { cancelFile.createNewFile() }.onFailure { Log.w(TAG, "cancel file", it) }
     }
 
     /** Tells the cluster camera whether the picture is the side-by-side one. */
@@ -103,10 +119,21 @@ object CameraViewSelector {
     }
 
     private fun apply(view: CameraView, reason: String): Boolean {
-        // The world may have moved on during the settle delay.
-        if (!screenOpen() || gear() == CameraView.GEAR_REVERSE) return false
+        // From here on R or a close creates the file; what happened before it is caught by the check below.
+        writing = true
+        try {
+            runCatching { cancelFile.delete() }
+            // The world may have moved on during the settle delay.
+            if (!screenOpen() || inReverse || gear() == CameraView.GEAR_REVERSE) return false
+            return write(view, reason)
+        } finally {
+            writing = false
+        }
+    }
+
+    private fun write(view: CameraView, reason: String): Boolean {
         val ok = if (view == CameraView.SIDES) {
-            run("soft 1 ${view.indication}", view.indication, view, reason).also {
+            run("soft 1 ${view.indication} $cancelFile", view.indication, view, reason).also {
                 if (it) {
                     sidesHeld = true
                     // The screen may have closed or R engaged while the write ran.
@@ -114,7 +141,7 @@ object CameraViewSelector {
                 }
             }
         } else {
-            run("sel ${view.sel} ${view.indication}", view.indication, view, reason).also {
+            run("sel ${view.sel} ${view.indication} $cancelFile", view.indication, view, reason).also {
                 if (it) {
                     sidesHeld = false
                     showSides(false)
@@ -148,7 +175,8 @@ object CameraViewSelector {
         val ok = if (expected < 0) ind != null else ind == expected.toString()
         Log.w(TAG, "camera view $args ($reason): ${if (ok) "ok" else out.lines().lastOrNull()}")
         ClusterPersistentEventLogger.log("camera_view", mapOf(
-            "view" to (view?.key ?: "release"), "args" to args, "indication" to ind, "ok" to ok, "reason" to reason))
+            "view" to (view?.key ?: "release"), "args" to args, "indication" to ind, "ok" to ok, "reason" to reason,
+            "cancelled" to ("CV_CANCELLED" in out), "canCancel" to ("CV_NO_CANCEL" !in out)))
         return ok
     }
 }

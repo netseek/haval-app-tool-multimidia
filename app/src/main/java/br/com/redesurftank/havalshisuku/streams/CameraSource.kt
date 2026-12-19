@@ -22,7 +22,6 @@ import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.FileInputStream
 import java.io.IOException
-import java.util.concurrent.ArrayBlockingQueue
 
 /**
  * Producer for [StreamProtocol.STREAM_CAMERA]: runs [CameraFeedService] (root, via Shizuku) only
@@ -44,6 +43,9 @@ import java.util.concurrent.ArrayBlockingQueue
  *  - dump (fallback): qcarcam_test's frame dumps, read and piped as pixels ([readLoop]).
  * A direct open that fails, or a direct stream that ends before its first frame, switches to the
  * dump path for [DIRECT_RETRY_MS]; both outcomes are logged durably (cluster-diagnostics).
+ *
+ * A stream that stays open but stops giving frames is closed and opened again ([stallCheck]): neither side gets
+ * an error for that, and the last picture would stay up as if it were live.
  */
 class CameraSource(
     private val context: Context,
@@ -69,8 +71,41 @@ class CameraSource(
     private var opening = false
 
     /** Frame arrays in flight between the reader and the GL thread; a frame is dropped when all are busy. */
-    private val pool = ArrayBlockingQueue<ByteArray>(POOL_SIZE)
-    @Volatile private var poolAllocated = 0
+    private val pool = FramePool(POOL_SIZE)
+
+    /** uptimeMillis of the open stream's last frame (of its open, before the first one). */
+    @Volatile private var lastFrameMs = 0L
+    @Volatile private var anyFrame = false
+    /** Streams in a row that never gave a frame. Main thread. */
+    private var emptyStreams = 0
+
+    private val stallCheck = object : Runnable {
+        override fun run() {
+            if (reader == null) return
+            val quietMs = SystemClock.uptimeMillis() - lastFrameMs
+            if (!CameraStreamPolicy.stalled(quietMs, anyFrame)) {
+                if (anyFrame) emptyStreams = 0
+                main.postDelayed(this, CameraStreamPolicy.CHECK_MS)
+                return
+            }
+            val direct = directStream != null
+            Log.w(TAG, "camera gave no frame for $quietMs ms (direct=$direct anyFrame=$anyFrame); reopening")
+            ClusterPersistentEventLogger.log("camera_stream", mapOf("mode" to if (direct) "direct" else "dump",
+                "state" to "stalled", "quietMs" to quietMs, "anyFrame" to anyFrame))
+            if (!anyFrame) {
+                emptyStreams++
+                if (direct) directOff("no first frame")
+            }
+            closeStreamAndRetry(CameraStreamPolicy.retryDelayMs(emptyStreams))
+        }
+    }
+
+    /** Reader threads, per frame. */
+    private fun frameArrived() {
+        if (reader !== Thread.currentThread()) return
+        lastFrameMs = SystemClock.uptimeMillis()
+        anyFrame = true
+    }
 
     /** Can this unit and this Impulse serve the camera at all right now? */
     fun available(): Boolean = CameraFeedService.supported() && shizukuReady()
@@ -192,8 +227,12 @@ class CameraSource(
                 openEvery = every
                 Log.w(TAG, if (direct != null) "camera open, direct" else "camera open at " + (30 / every) + " fps")
                 val t = Thread({ if (direct != null) readLoopDirect(direct) else readLoop(pfd) }, "impulse-cam-read")
+                anyFrame = false
+                lastFrameMs = SystemClock.uptimeMillis()
                 reader = t
                 t.start()
+                main.removeCallbacks(stallCheck)
+                main.postDelayed(stallCheck, CameraStreamPolicy.CHECK_MS)
                 // The rate changed while this open was in flight: reopen at the new one.
                 if (wantEvery != every) main.post { if (wanted) start() }
             }
@@ -201,6 +240,7 @@ class CameraSource(
     }
 
     private fun closeStream() {
+        main.removeCallbacks(stallCheck)
         val pfd = stream
         val direct = directStream
         stream = null
@@ -288,6 +328,7 @@ class CameraSource(
                 if (input.readInt() != AisCamera.MAGIC_BUFFER) throw IOException("bad frame record")
                 val buffer = input.readInt()
                 val seq = input.readInt()
+                frameArrived()
                 fanout.submitCameraBuffer(buffer, seq)
                 if (!announced) {
                     announced = true
@@ -314,10 +355,10 @@ class CameraSource(
     }
 
     /** Main thread: drop the current stream and open again (the next open picks the mode). */
-    private fun closeStreamAndRetry() {
+    private fun closeStreamAndRetry(delayMs: Long = RETRY_MS) {
         closeStream()
         onState(StreamProtocol.STATE_AVAILABLE)
-        if (wanted) main.postDelayed({ if (wanted && reader == null) start() }, RETRY_MS)
+        if (wanted) main.postDelayed({ if (wanted && reader == null) start() }, delayMs)
     }
 
     private fun readLoop(pfd: ParcelFileDescriptor) {
@@ -336,24 +377,16 @@ class CameraSource(
                     val h = input.readInt()
                     if (w <= 0 || h <= 0 || w > 4096 || h > 4096) throw IOException("bad frame size")
                     val size = w * h * bpp
-                    var buf = pool.poll()
-                    if (buf != null && buf.size != size) {
-                        // The frame size changed: retire the old array so a new one can take its slot.
-                        buf = null
-                        poolAllocated--
-                    }
-                    if (buf == null && poolAllocated < POOL_SIZE) {
-                        buf = ByteArray(size)
-                        poolAllocated++
-                    }
+                    val buf = pool.takeAndFill(size) { input.readFully(it) }
                     if (buf == null) {
                         // GL is behind: consume this frame and drop it.
                         if (scratch.size != size) scratch = ByteArray(size)
                         input.readFully(scratch)
+                        frameArrived()
                         continue
                     }
-                    input.readFully(buf)
-                    fanout.submitCameraFrame(buf, w, h, bpp) { pool.offer(it) }
+                    frameArrived()
+                    fanout.submitCameraFrame(buf, w, h, bpp) { pool.give(it) }
                     if (!announced) {
                         announced = true
                         Log.w(TAG, "camera live ${w}x$h")
@@ -397,7 +430,7 @@ class CameraSource(
         private const val POOL_SIZE = 3
         private const val STOP_GRACE_MS = 5000L
         private const val UNBIND_IDLE_MS = 60_000L
-        private const val RETRY_MS = 3000L
+        private const val RETRY_MS = CameraStreamPolicy.RETRY_MS
         /** After a direct-mode failure, the dump path is used for this long before direct is tried again. */
         private const val DIRECT_RETRY_MS = 10 * 60_000L
     }

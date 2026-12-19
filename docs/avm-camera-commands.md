@@ -6,6 +6,9 @@
 > itself, the car's view is kept (owner, 2026-12-13; the general "Vista da câmera 360° ao abrir" setting of
 > 2026-12-12 was removed). Never in R; side-by-side is released (soft switch 0) when the screen closes or the car
 > goes into R. Events: cluster-diagnostics `camera_view`.
+> Since 2026-12-19 R or a closed screen also cancels a request already running: the app creates
+> `files/camera-view-cancel` (device-protected storage) and the helper checks it before every write. The single
+> repeat (~1.6 s) is also skipped if the view changed by itself. Log: `cancelled`, `canCancel`. Not yet tried on the car.
 
 Last checked 2026-12-11 on the owner's car (H6, head unit `msmnile_gvmq_for_arm64`). Each command
 below says whether it was **tested on the car**, only **seen in code**, or **read only**. Nothing in

@@ -650,6 +650,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
         }
 
         Log.w(TAG, "Shizuku initialized/bypassed, starting services...");
+        br.com.redesurftank.havalshisuku.streams.ImpulseStreams.onShizukuReady();
         scheduleAndroidAutoPatchAutoMount("shizuku-ready");
         scheduleSelfCompileAfterUpdate();
         scheduleCarPlayPatchAutoMount("shizuku-ready");
