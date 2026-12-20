@@ -1,7 +1,10 @@
-# VectorGT 1.0.19
+# VectorGT 1.0.20
 
 A BMW-inspired v1.0 instrument theme for the 1920 × 720 cluster. Minimum bridge 1.0.2.
 The centre holds the instrument menu below host guidance. During projection the menu moves to the right and the gear moves up. The host owns card selection.
+With a map the speed unit sits below the digits. Gear, auxiliary power and the
+menu share a centre at x=1498. Auxiliary power sits above the menu to leave the
+climate controls and steering hints unobstructed. Card 0 retains its own aperture.
 The right dial reports battery electrical power (voltage × current / 1000), not engine output.
 The right gauge uses G20 reference limits of 140 kW for 100% discharge and
 50 kW for 100% recovery. Recovery is negative. The percentage saturates at

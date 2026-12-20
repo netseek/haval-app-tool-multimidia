@@ -1,3 +1,8 @@
+## VectorGT 1.0.20
+
+- Compared eight cards with and without map and two day views. Verified unit alignment within half a pixel after strict equality failed. Local dist/comparativo.html and 1.0.20 zip checked. Next iteration per user: animate menu changes and moving readings, stagger mirrored facet opacity, test a centre reveal on projection changes and verify host timing for map exit. Preserve warnings and reduced motion.
+- VectorGT source and package, dev/check-ac-focus-themes.mjs and AI logs. npm run build, npm run check (theme and cluster-widgets), Chrome preview, git diff --check. Commit and push to netseek/feature/new-screen-enhancements-v11. Check on hardware next.
+
 ## VectorGT 1.0.19
 
 - Centre EV cue under Power and keep map and other cards clear using the odometer notch. Includes accumulated VectorGT updates since 1.0.1.

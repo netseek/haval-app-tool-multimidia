@@ -105,11 +105,34 @@
 .g20-metric span{font-size:22px}
 #g20-menu dt,#g20-menu dd,.g20-row{font-size:22px}
 #g20-menu footer{font-size:19px}
-.is-projecting #g20-menu{left:1310px;top:185px}
+/* Reserve the centre for the map and keep rows off the route marker. */
+.is-projecting #g20-menu{
+    left:1358px;top:195px;background:radial-gradient(ellipse at center,#020811cc,transparent)
+}
+.is-projecting .g20-speed{
+    left:382px;width:300px;height:200px;flex-direction:column;align-items:center;justify-content:flex-start
+}
+.is-projecting .g20-speed::before{
+    content:"";position:absolute;inset:-46px -36px;z-index:-1;
+    background:radial-gradient(ellipse closest-side,#02060dee 30%,#02060da8 65%,transparent)
+}
+.is-projecting .g20-speed>span{
+    margin-top:-13px;color:#eff7ff
+}
+.g20-metric-graph,.g20-metric-trip,.is-projecting .g20-metric-rpm{
+    display:flex;align-items:center;justify-content:center
+}
+.g20-metric-graph span,.g20-metric-trip span,.is-projecting .g20-metric-rpm span{
+    position:static;margin-left:10px
+}
+.is-projecting .g20-metric-kw::before{left:35px}
+.is-projecting .g20-metric-kw{color:var(--g20-light)}
+.is-projecting .is-regen .g20-metric-kw{color:var(--g20-regen)}
 [data-drive="SPORT"] #g20-gear,[data-drive="ECO"] #g20-gear,
 .is-projecting #g20-gear,.card-native #g20-gear,.is-warning #g20-gear{
     left:1365px;top:20px;font-size:64px;line-height:76px;height:76px;letter-spacing:0
 }
+#g20.is-projecting:not(.card-native):not(.is-warning) #g20-gear{left:1423px}
 /* Give the custom centre card an opaque backing over the native lane drawing.
  * The projection, native card and warning retain their own apertures. */
 #g20:not(.is-projecting):not(.card-native):not(.is-warning){
@@ -122,7 +145,7 @@
 }
 #g20:not(.is-projecting) [data-page="power"]{display:flex;justify-content:center;align-items:baseline}
 #g20:not(.is-projecting) [data-page="power"] .g20-metric{
-    display:flex;align-items:center;margin:25px 26px 0;height:auto
+    display:flex;align-items:center;margin:14px 22px 0;height:auto
 }
 #g20:not(.is-projecting) [data-page="power"] span{position:static;margin-left:10px;text-align:left}
 #g20:not(.is-projecting) .g20-metric-kw::before{display:none}
@@ -134,8 +157,12 @@
     content:"";position:absolute;top:161px;left:0;width:280px;height:5px;transform:skewX(-34deg);
     background:linear-gradient(90deg,var(--g20-primary) 3%,transparent 3%,transparent 5%,#99cfff 5%,#ebefff 29%,var(--g20-light) 76%,#9ab6d6)
 }
-.is-projecting #vector-power{right:272px;top:539px;font-size:27px}
-.is-projecting #g20-menu{background:radial-gradient(ellipse at center,#020811cc,transparent)}
+/* Separate the extra power reading from the projected menu footer. */
+.is-projecting:not(.card-native) #vector-power{
+    right:312px;top:96px;width:220px;font-size:27px;line-height:36px;white-space:nowrap
+}
+.is-projecting #vector-power small{display:inline-block;margin-left:10px}
+.is-projecting.card-native #vector-power small{display:block;margin-left:0}
 .g20-tire{font-size:35px}
 
 /* Pigment darkens the glass grain once, then a single screen blend per
@@ -243,7 +270,6 @@
 
 
 /* Centre each unit against its own reading, including the large Sport value. */
-#g20.is-projecting .g20-metric-rpm span{top:50%;bottom:auto;transform:translateY(-50%)}
 #g20 #g20-menu [data-page="power"] .g20-metric-kw{
     display:block;text-align:center;min-width:146px;line-height:26px;white-space:nowrap
 }

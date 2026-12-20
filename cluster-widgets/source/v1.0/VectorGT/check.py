@@ -442,6 +442,24 @@ with sync_playwright() as pw:
     frame()
     assert page.locator("#g20-menu").is_visible()
     assert run("document.querySelector('#g20').classList.contains('is-projecting')")
+    def centre(selector):
+        box = page.locator(selector).bounding_box()
+        return box["x"] + box["width"] / 2
+    assert centre("#g20-menu") == centre("#g20-gear") == 1498
+    delta = abs(centre(".g20-speed strong") - centre(".g20-speed > span"))
+    assert delta < .5, delta
+    assert page.locator(".g20-speed > span").bounding_box()["y"] > 370
+    run("""() => {
+        onDataChanged("car.ev_setting.power_model_config", 3);
+        onDataChanged("car.ev_info.cur_charge_current", 20);
+        onCardChanged(3);
+    }""")
+    frame()
+    aux = page.locator("#vector-power").bounding_box()
+    assert centre("#vector-power") == centre("#g20-menu")
+    assert aux["y"] >= 96 and aux["y"] + aux["height"] < 142
+    assert hint.bounding_box()["y"] >= 650
+    assert page.locator('[data-page="ac"]').is_visible()
     run("control('clusterEnabled', false)")
     assert run("getComputedStyle(document.documentElement).opacity") == "0"
     run("control('clusterEnabled', true); cleanup(); cleanup(); onDataChanged('car.basic.vehicle_speed', 10)")
