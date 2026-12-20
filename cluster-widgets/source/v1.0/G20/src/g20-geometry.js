@@ -25,6 +25,11 @@
     var PIVOT = { x: 418, y: 390 };
     var NEEDLE_DEPTH = 47;
 
+    // Frame around the car's own card (card 0). Its top and bottom are the dial's inner line, carried on
+    // straight to the white edge; two diagonals close it on the left, with the corner below the middle.
+    // The card lies within radius 196 of x, y; the car's ring runs from 222 to 231.
+    var CARD = { x: 1633, y: 420, line: [[1676, 192], [1500, 164], [1408, 478], [1490, 644], [1692, 644]], corners: [0, 28, 44, 28, 0] };
+
     var MENU_GAP = 120;     // from the contour to the menu: band, scale numbers and some air
     var MENU_WIDTH = 298;     // "Regeneração" beside "One-Pedal", the widest row
     var MENU_EDGE = 5;
@@ -102,6 +107,21 @@
         };
     }
 
+    function cardFrame() {
+        var points = CARD.line;
+        var line = points.map(function (p, i) {
+            var corner = CARD.corners[i];
+            if (!corner) return (i ? "L" : "M") + p.join(" ");
+            function towards(other) {
+                var t = corner / Math.hypot(other[0] - p[0], other[1] - p[1]);
+                return (p[0] + (other[0] - p[0]) * t).toFixed(1) + " " + (p[1] + (other[1] - p[1]) * t).toFixed(1);
+            }
+            return "L" + towards(points[i - 1]) + "Q" + p.join(" ") + " " + towards(points[i + 1]);
+        }).join("");
+        // The area runs on past the white edge, where the page is black anyway.
+        return { line: line, area: line + "L1900 644L1900 192Z" };
+    }
+
     function dial(mirror) {
         var line = flatten(DIAL_OUTER, same, mirror), innerPoints = inset(line, BAND_WIDTH, mirror);
         var outer = walker(line);
@@ -129,7 +149,16 @@
                 var tip = outer(ratio), tail = inward(ratio, NEEDLE_DEPTH);
                 return { x1: tail.x, y1: tail.y, x2: tip.x, y2: tip.y };
             },
-            inward: inward
+            inward: inward,
+            // A line that keeps one depth between two places of the scale.
+            along: function (from, to, depth) {
+                var line = "";
+                for (var i = 0; i <= 8; i++) {
+                    var p = inward(from + (to - from) * i / 8, depth);
+                    line += (i ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1);
+                }
+                return line;
+            }
         };
     }
 
@@ -205,8 +234,13 @@
         return ZERO_POWER + (1 - ZERO_POWER) * clamp(power / MAX_POWER, 0, 1);
     }
 
+    // Share of the scale in use, -100 to 100: the same end points as the needle.
+    function powerPercent(kw) {
+        return kw === null ? null : 100 * clamp(kw < 0 ? kw / MAX_REGEN : kw / MAX_POWER, -1, 1);
+    }
+
     window.G20Geometry = {
         ZERO_POWER: ZERO_POWER, MAX_POWER: MAX_POWER, MAX_REGEN: MAX_REGEN,
-        dial: dial, side: side, menuItem: menuItem, band: band, speedRatio: speedRatio, powerRatio: powerRatio, sideY: sideY
+        CARD: CARD, cardFrame: cardFrame, dial: dial, side: side, menuItem: menuItem, band: band, speedRatio: speedRatio, powerRatio: powerRatio, powerPercent: powerPercent, sideY: sideY
     };
 })();

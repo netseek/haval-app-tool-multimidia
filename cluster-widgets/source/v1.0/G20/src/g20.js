@@ -139,6 +139,9 @@
         return state.voltage === null || state.current === null ? null : state.voltage * state.current / 1000;
     }
 
+    // Share of the dial's power scale. VectorGT has its own dial and shows kW only.
+    function powerPercent() { return window.G20Geometry ? window.G20Geometry.powerPercent(power()) : null; }
+
     function warningVisible() { return Boolean(flags.warningActive && !flags.warningDismissed); }
 
     var elements = Object.create(null);
@@ -148,19 +151,29 @@
     var colors = window.G20Colors.create({ root: root, onChange: function () { if (menu) menu.render(); } });
     menu = window.G20Menu.create({
         root: root, mount: elements["g20-menu"], state: state, colors: colors,
-        speed: shownSpeed, power: power, warning: warningVisible
+        speed: shownSpeed, power: power, powerPercent: powerPercent, warning: warningVisible
     });
 
     // Optional readings with their own settings. VectorGT runs this file without them.
     var status = window.G20Status ? window.G20Status.create({ root: root, state: state, power: power }) : null;
 
-    // Impulse draws the turn-by-turn card (<TurnByTurn owner="host"/>). Only on an app older
-    // than bridge 1.0.3 does the theme mount the shared one itself.
+    // Turn-by-turn. G20 draws its own (<TurnByTurn owner="theme"/>): the shared card's logic inside
+    // #g20-tbt, with the look in g20.css. VectorGT leaves it to Impulse and mounts the shared card
+    // only on an app older than bridge 1.0.3. If the driver gives the card to Impulse, so do we.
     var tbt = null;
     if (!shared.hostOwnsTurnByTurn(window.Android)) {
         tbt = shared.createTbtCard();
-        tbt.element.classList.add("g20-tbt");
-        root.appendChild(tbt.element);
+        if (!elements["g20-tbt"]) tbt.element.classList.add("g20-tbt");
+        (elements["g20-tbt"] || root).appendChild(tbt.element);
+    }
+
+    // With a route or a speed camera to show, the gear makes room: small, under the card and its lanes.
+    function showRoute() {
+        if (!elements["g20-tbt"]) return;
+        var lanes = tbt.element.querySelector(".dashboard-tbt-lanes");
+        root.classList.toggle("has-route", tbt.element.style.display !== "none");
+        root.classList.toggle("has-lanes", lanes.style.display !== "none");
+        root.classList.toggle("is-speeding", tbt.element.classList.contains("is-over"));
     }
 
     function text(id, value) {
@@ -178,6 +191,7 @@
         text("g20-speed", whole(speed));
         root.classList.toggle("speed-three", speed !== null && Math.round(speed) >= 100);
         gauges.set(speed, power());
+        if (gauges.setRpm) gauges.setRpm(state.rpm);
         gauges.setLevels(state.fuel, state.battery);
         text("g20-fuel", state.fuel === null ? "--" : whole(state.fuel) + "%");
         text("g20-battery", state.battery === null ? "--" : whole(state.battery) + "%");
@@ -189,12 +203,16 @@
         text("g20-propulsion", state.propulsion === null ? "--" : ENUMS.propulsion[state.propulsion]);
         text("g20-outside", state.outsideTemp === null ? "--" : whole(state.outsideTemp) + (state.tempUnit === 1 ? "°F" : "°C"));
         text("g20-odometer", whole(state.odometer));
+        var kilowatts = power(), recovering = kilowatts !== null && Math.round(kilowatts) < 0;
+        if (elements["g20-kw"]) {
+            text("g20-kw", whole(kilowatts) + " kW");
+            elements["g20-kw"].classList.toggle("is-regen", recovering);
+        }
         // The right dial gives way to the car's card, so its two readings move beside it.
         if (elements["g20-aside"]) {
-            var kilowatts = power();
             text("g20-aside-rpm", state.rpm === null ? "--" : (state.rpm / 1000).toFixed(1).replace(".", ","));
-            text("g20-aside-kw", whole(kilowatts));
-            elements["g20-aside"].classList.toggle("is-regen", kilowatts !== null && Math.round(kilowatts) < 0);
+            text("g20-aside-percent", whole(powerPercent()));
+            elements["g20-aside"].classList.toggle("is-regen", recovering);
             elements["g20-aside"].classList.toggle("is-engine-off", !(state.rpm > 0));
         }
         // With a map or app below, the sides fade into it; otherwise they cover the car's dials.
@@ -227,8 +245,8 @@
             schedule();
             return;
         }
-        if (tbt && key === TBT.directions) { received[key] = true; tbt.update(shared.parseNavigationDirections(value)); return; }
-        if (tbt && key === TBT.radar) { received[key] = true; tbt.setRadar(shared.parseRadarAlert(value)); return; }
+        if (tbt && key === TBT.directions) { received[key] = true; tbt.update(shared.parseNavigationDirections(value) || {}); showRoute(); return; }
+        if (tbt && key === TBT.radar) { received[key] = true; tbt.setRadar(shared.parseRadarAlert(value)); showRoute(); return; }
         if (FLAGS[key]) {
             received[key] = true;
             var on = truthy(value) || (key === "appInDash" && (value === "left" || value === "right"));

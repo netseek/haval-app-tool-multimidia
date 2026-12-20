@@ -7,6 +7,8 @@
     var NS = "http://www.w3.org/2000/svg";
     var FRAME_MS = 33;      // 30 fps is enough for a needle and halves the WebView work
     var EASE_MS = 160;
+    // One bar per 1000 rpm along the power part of the right dial, behind its numbers.
+    var RPM_BARS = 7, RPM_FROM = 0.318, RPM_TO = 0.955, RPM_DEPTH = 61, RPM_GAP = 0.012;
     var LABEL_INSET = 65;   // scale numbers sit inside the band, as in the real cluster
 
     function node(name, attributes, parent, text) {
@@ -56,17 +58,39 @@
         var blur = node("filter", { id: "g20-glow", x: "-20%", y: "-20%", width: "140%", height: "140%" }, defs);
         node("feGaussianBlur", { stdDeviation: 7 }, blur);
 
-        // Over a map (g20.css shows these only then): black outside the dial, and a soft shadow that
-        // hugs the inside of its curve. The rest of the dial is the map.
-        node("feGaussianBlur", { stdDeviation: 26 }, node("filter", { id: "g20-hug", filterUnits: "userSpaceOnUse", x: 0, y: 0, width: 1920, height: 720 }, defs));
+        // Over a map (g20.css shows these only then): black outside the dial, and a shadow that is dark
+        // at its curve and clears towards the middle. The rest of the dial is the map.
+        [[0, 22], [1, 48]].forEach(function (entry) {
+            node("feGaussianBlur", { stdDeviation: entry[1] }, node("filter", { id: "g20-hug-" + entry[0], filterUnits: "userSpaceOnUse", x: 0, y: 0, width: 1920, height: 720 }, defs));
+        });
         [left, right].forEach(function (dial, index) {
             var edge = index ? 1920 : 0, way = index ? -1 : 1;
             var fade = node("linearGradient", { id: "g20-outside-" + index, gradientUnits: "userSpaceOnUse", x1: edge + way * 330, y1: 0, x2: edge + way * 655, y2: 0 }, defs);
             [["0%", 1], ["30%", 0.82], ["50%", 0.5], ["70%", 0.18], ["100%", 0]].forEach(function (stop) { node("stop", { offset: stop[0], "stop-color": "#000", "stop-opacity": stop[1] }, fade); });
             var sides = node("g", { "class": "g20-map-side" + (index ? " g20-yields-live" : "") }, back);
             node("path", { d: dial.outside, fill: "url(#g20-outside-" + index + ")", "fill-rule": "evenodd" }, sides);
-            node("path", { d: dial.contour, "class": "g20-hug", filter: "url(#g20-hug)" }, sides);
+            node("path", { d: dial.contour, "class": "g20-hug is-wide", filter: "url(#g20-hug-1)" }, sides);
+            node("path", { d: dial.contour, "class": "g20-hug", filter: "url(#g20-hug-0)" }, sides);
         });
+
+        // Card 0: black outside the dial and around the frame of the car's card, enough to hide the car's
+        // ring. It clears before the two readings on the left, which stand on the map itself.
+        var card = G.CARD, outline = G.cardFrame();
+        function around(id, stops) {
+            var fill = node("radialGradient", { id: id, gradientUnits: "userSpaceOnUse", cx: card.x, cy: card.y, r: 320 }, defs);
+            stops.forEach(function (stop) { node("stop", { offset: stop[0], "stop-color": "#000", "stop-opacity": stop[1] }, fill); });
+        }
+        around("g20-halo", [["0%", 1], ["74%", 1], ["80%", 0.72], ["88%", 0.28], ["94%", 0.07], ["100%", 0]]);
+        // Inside the frame: clear over the card, black from just before the car's ring (197 to 211).
+        around("g20-card-dark", [["0%", 0], ["61.5%", 0], ["66%", 1], ["100%", 1]]);
+        var lens = node("g", { "class": "g20-card" }, back);
+        node("path", { d: "M1300 90H1920V720H1300Z" + outline.area, fill: "url(#g20-halo)", "fill-rule": "evenodd" }, lens);
+        node("path", { d: right.outside, fill: "url(#g20-outside-1)", "fill-rule": "evenodd" }, lens);
+        var veil = node("linearGradient", { id: "g20-veil", gradientUnits: "userSpaceOnUse", x1: 1432, y1: 0, x2: 1480, y2: 0 }, defs);
+        [["0%", 0.85], ["50%", 0.4], ["100%", 0]].forEach(function (stop) { node("stop", { offset: stop[0], "stop-color": "#000", "stop-opacity": stop[1] }, veil); });
+        node("path", { d: outline.area, fill: "url(#g20-veil)", "class": "g20-card-rim" }, lens);
+        node("path", { d: outline.area, fill: "url(#g20-card-dark)" }, lens);
+        node("path", { d: "M1590 650H1800L1740 690H1590Z" }, lens);
 
         [left, right].forEach(function (dial, index) {
             var group = node("g", index ? { "class": "g20-yields" } : {}, back);
@@ -83,15 +107,17 @@
         // Inner shadow: a blurred dark outline of the band, cut to the band. It lies over the moving
         // fill but never changes itself, so it is rasterised once.
         var topDefs = node("defs", {}, top);
-        // The car's own card sits in a ring at 1633,420. While it shows, the right dial keeps its white
-        // edge; everything marked g20-yields dissolves into this hole (g20.css).
+        // While the car's own card shows, the right dial keeps its white edge; everything marked g20-yields ends at the frame, or dissolves around a warning (g20.css).
         var fadeOut = node("radialGradient", { id: "g20-hole-fade", gradientUnits: "userSpaceOnUse", cx: 1633, cy: 420, r: 262 }, topDefs);
         [["0%", "#000"], ["84%", "#000"], ["100%", "#fff"]].forEach(function (stop) { node("stop", { offset: stop[0], "stop-color": stop[1] }, fadeOut); });
         node("rect", { x: 0, y: 0, width: 1920, height: 720, fill: "url(#g20-hole-fade)" }, node("mask", { id: "g20-hole", maskUnits: "userSpaceOnUse", x: 0, y: 0, width: 1920, height: 720 }, topDefs));
-        var glow = node("radialGradient", { id: "g20-lens-glow", gradientUnits: "userSpaceOnUse", cx: 1633, cy: 420, r: 222 }, topDefs);
-        [["0%", 0], ["80%", 0], ["94%", 0.35], ["100%", 0.8]].forEach(function (stop) { node("stop", { offset: stop[0], style: "stop-color:var(--g20-primary);stop-opacity:" + stop[1] }, glow); });
+        var cut = node("mask", { id: "g20-hole-card", maskUnits: "userSpaceOnUse", x: 0, y: 0, width: 1920, height: 720 }, topDefs);
+        node("rect", { x: 0, y: 0, width: 1920, height: 720, fill: "#fff" }, cut);
+        node("path", { d: outline.area, fill: "#000" }, cut);
         node("path", { d: right.rim + " Z" }, node("clipPath", { id: "g20-inside" }, topDefs));
-        node("circle", { cx: 1633, cy: 420, r: 222, fill: "url(#g20-lens-glow)", "clip-path": "url(#g20-inside)", "class": "g20-lens-ring" }, top);
+        var edge = node("g", { "clip-path": "url(#g20-inside)", "class": "g20-card" }, top);
+        node("path", { d: outline.line, "class": "g20-track-glow", filter: "url(#g20-glow)" }, edge);
+        node("path", { d: outline.line, "class": "g20-track" }, edge);
         [[left, 18, 7], [right, 18, 7], [fuel, 11, 4.5], [battery, 11, 4.5]].forEach(function (entry, index) {
             var d = G.band(entry[0], 0, 1);
             var id = "g20-shade-" + index;
@@ -107,8 +133,10 @@
             }
             return list;
         }
+        // The power scale counts in percent of its two ends; 75 is a bare tick, to leave the title air; the kW stand in the band (g20-kw).
+        function share(percent) { return G.powerRatio(percent * (percent < 0 ? G.MAX_REGEN : G.MAX_POWER) / 100); }
         scale(top, left, marks(0, 140, 5, 20, G.speedRatio).concat(marks(150, 190, 10, 200, G.speedRatio), { ratio: 0.97, label: "200", end: true, dx: 12 }));
-        scale(node("g", { "class": "g20-yields-scale" }, top), right, marks(-50, -10, 10, 100, G.powerRatio).concat(marks(0, 120, 10, 40, G.powerRatio), marks(130, 130, 10, 40, G.powerRatio), { ratio: 0.97, label: "140", end: true, dx: -16 }));
+        scale(node("g", { "class": "g20-yields-scale" }, top), right, marks(-80, -20, 20, 100, share).concat(marks(0, 70, 5, 25, share), { ratio: share(75), label: "" }, marks(80, 95, 5, 25, share), { ratio: 0.97, label: "100%", end: true, dx: -20 }));
 
         [left, right].forEach(function (dial) { node("path", { d: dial.rim, "class": "g20-rim" }, top); });
 
@@ -123,9 +151,10 @@
                 node("line", { x1: a.x.toFixed(1), y1: a.y.toFixed(1), x2: b.x.toFixed(1), y2: b.y.toFixed(1), "class": "g20-side-tick" }, top);
             });
         });
-        var pump = node("g", { transform: "translate(8 452) scale(1.25)", "class": "g20-symbol" }, top);
+        // Above the percentages: over the fuel gauge the car lights its Auto Hold lamp.
+        var pump = node("g", { transform: "translate(113 594) scale(1.25)", "class": "g20-symbol" }, top);
         node("path", { d: "M22,10V8a2,2,0,0,0-2-2h-3V4a2,2,0,0,0-2-2H9A2,2,0,0,0,7,4v16a2,2,0,0,0,2,2h8a2,2,0,0,0,2-2V12h1v4a2,2,0,0,0,4,0V10ZM9,4h6v6H9Zm6,16H9V12h6Z" }, pump);
-        var cell = node("g", { transform: "translate(1882 452) scale(1.25)", "class": "g20-symbol" }, top);
+        var cell = node("g", { transform: "translate(1769 594) scale(1.25)", "class": "g20-symbol" }, top);
         node("path", { d: "M3,6h18c1.1,0,2,0.9,2,2v10c0,1.1-0.9,2-2,2H3c-1.1,0-2-0.9-2-2V8C1,6.9,1.9,6,3,6ZM3,8v10h18V8ZM5,3h4v3H5ZM15,3h4v3h-4ZM5,12h5v2H5ZM14,12h2v-2h2v2h2v2h-2v2h-2v-2h-2Z", "fill-rule": "evenodd" }, cell);
 
         // ---- moving layer ----
@@ -142,11 +171,25 @@
             fuel: node("path", { fill: "url(#g20-fill-fuel)" }, front),
             battery: node("path", { fill: "url(#g20-fill-battery)" }, front)
         };
+        // Lit with the engine running. The bars never move; each number gets a soft shadow over them.
+        var rpmLayer = layer("g20-rpm-bars g20-yields-live is-off");
+        var shade = node("radialGradient", { id: "g20-number-shade" }, node("defs", {}, rpmLayer));
+        [["0%", 0.95], ["55%", 0.85], ["100%", 0]].forEach(function (stop) { node("stop", { offset: stop[0], "stop-color": "#05070b", "stop-opacity": stop[1] }, shade); });
+        var rpmBars = [], rpmShown = null;
+        for (var bar = 0; bar < RPM_BARS; bar++) {
+            var size = (RPM_TO - RPM_FROM) / RPM_BARS, start = RPM_FROM + size * bar;
+            rpmBars.push(node("path", { d: right.along(start, start + size - RPM_GAP, RPM_DEPTH) }, rpmLayer));
+        }
+        [25, 50].forEach(function (percent) {
+            var p = right.inward(share(percent), LABEL_INSET);
+            node("ellipse", { cx: p.x.toFixed(1), cy: p.y.toFixed(1), rx: 32, ry: 27, fill: "url(#g20-number-shade)" }, rpmLayer);
+        });
         // The needles lie over the inner shadow, so they stay fully white.
         var tips = layer("g20-motion");
         var needles = { speed: node("line", { "class": "g20-needle" }, tips), power: node("line", { "class": "g20-needle g20-yields-live" }, tips) };
         mount.appendChild(back);
         mount.appendChild(front);
+        mount.appendChild(rpmLayer);
         mount.appendChild(top);
         mount.appendChild(tips);
 
@@ -198,6 +241,14 @@
                 target.speed = speed === null ? 0 : Math.max(0, Math.min(200, speed));
                 target.power = power === null ? 0 : Math.max(-G.MAX_REGEN, Math.min(G.MAX_POWER, power));
                 if (frame === null && (target.speed !== shown.speed || target.power !== shown.power)) frame = window.requestAnimationFrame(step);
+            },
+            // 1800 rpm lights two bars, like the 1,8 in the digits.
+            setRpm: function (rpm) {
+                var count = rpm > 0 ? Math.max(1, Math.min(RPM_BARS, Math.round(rpm / 1000))) : 0;
+                if (disposed || count === rpmShown) return;
+                rpmShown = count;
+                rpmLayer.setAttribute("class", "g20-rpm-bars g20-yields-live" + (count ? "" : " is-off"));
+                rpmBars.forEach(function (item, index) { item.setAttribute("class", index < count ? "is-on" : ""); });
             },
             setLevels: function (fuelPercent, batteryPercent) {
                 if (disposed) return;

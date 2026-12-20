@@ -711,3 +711,13 @@ Feature-detect with `typeof window.Android?.setClusterCamera === 'function'`.
 
 Feature-detect with `typeof window.Android?.setClusterCameraVision === 'function'`; without it, hide or grey out
 the options.
+
+## Visible Area & the Car's Own Lamps
+
+Check every new layout against the panel itself, not only against an empty 1920x720 page:
+
+- The steering wheel hides the top corners: keep readings where `x / 300 + y / 150 >= 1` (x from the side edge).
+- The car lights its lamps **above** the theme and the map. Keep text, symbols and gauges out of their boxes: Auto Hold
+  sits at the left edge (8,423,47,33), where a fuel gauge easily ends up; signals, seat belt and hazard run along the top.
+- The full list, with coordinates, is in `docs/architecture/display-system.md` ("Visible area of the cluster"). To see
+  them over a page, open G20's `index.html?lamps`.

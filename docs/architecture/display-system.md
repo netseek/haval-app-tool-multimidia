@@ -135,8 +135,20 @@ ESP and gear, whose places were already known: about 3 px of error. One photo, o
 
 - **Top corners:** the steering wheel hides a triangle of about 150 px along the top by 70 px down each side.
   Keep readings out of twice that: `x / 300 + y / 150 >= 1`, with x from the side edge.
-- **Lamps the car draws itself** (x, y, width, height): lights 391,52,102,46; parking brake 1535,66,49,42;
-  driver assistance 1759,166,36,52. Other lamps and how they stack with display 3: A confirmar.
+- **Lamps the car draws itself.** They light above display 3, so above the theme and the map: nothing readable may sit
+  under them. x, y, width, height, measured on 2026-12-20 on a photo of G20 in the car, fitted to the theme's own
+  contour (under 1 px of error on it); it replaces the first, rougher places of the parking brake and the assistance lamp:
+
+  | Lamp | Box | Lamp | Box |
+  |---|---|---|---|
+  | Auto Hold | 8,423,47,33 | Seat belt | 1269,22,34,45 |
+  | Tyre pressure | 340,78,41,39 | Right signal | 1316,25,54,49 |
+  | Left signal | 555,23,55,52 | Parking brake | 1541,82,46,35 |
+  | Hazard triangle | 619,27,47,41 | Driver assistance | 1762,181,32,45 |
+  | READY | 248,344,81,18 | EV | 1867,265,46,25 |
+  | Lane assistance / ESP | 365,472,36,37 | Lights (first photo) | 391,52,102,46 |
+
+  The car has more lamps than these; their places: A confirmar. G20's demo draws them ("Luzes", or `?lamps`).
 - **Car graphics to cover:** clock, gear and mode 810..1109 x 18..52; fuel 405..645 x 660..704; battery
   1284..1523 x 655..700; drive type 1603..1664 x 671..700; rings 58..525 and 1402..1863 x 188..691.
 

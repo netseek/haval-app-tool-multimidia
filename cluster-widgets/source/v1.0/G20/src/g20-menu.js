@@ -32,6 +32,7 @@
     var ROW_HEIGHT = 58, ROW_STEP = 63;
     var HISTORY = 30;           // one sample per heartbeat (2 s): the last minute
     var ANSWER_MS = 2600;
+    var PAGER_MS = 2600, PAGER_STEP = 48;     // how long the page names stay, and their spacing in g20.css
 
     function create(options) {
         var root = options.root, mount = options.mount, state = options.state, colors = options.colors;
@@ -41,7 +42,7 @@
         var disposed = false, frame = null;
         var card = 0, pageIndex = 0, open = false;
         var settingIndex = 0, colorIndex = 0, graph = "power", trip = "A";
-        var pending = null, note = "", noteTimer = null;
+        var pending = null, note = "", noteTimer = null, pagerTimer = null;
         var lastKeyAt = -Infinity;
         var regenBeforeOnePedal = null;
         var history = { power: [], speed: [] };
@@ -52,7 +53,7 @@
         mount.innerHTML = [
             '<header class="g20-menu-head"><h2 data-g20="title"></h2><div class="g20-dots" data-g20="dots">', PAGES.map(function () { return "<i></i>"; }).join(""), '</div></header>',
             '<section data-page="power"><div class="g20-metric g20-metric-rpm"><strong data-g20="rpm">--</strong><span>rpm<small>x1000</small></span></div>',
-            '<div class="g20-metric g20-metric-kw"><strong data-g20="kw">--</strong><span>kW</span></div></section>',
+            '<div class="g20-metric g20-metric-kw">' + (curve ? '<strong data-g20="percent">--</strong><span>%</span>' : '<strong data-g20="kw">--</strong><span>kW</span>') + '</div></section>',
             '<section data-page="graph"><div class="g20-metric g20-metric-graph"><strong data-g20="graph-value">--</strong><span data-g20="graph-unit">kW</span></div><div class="g20-graph" data-g20="graph">',
             new Array(HISTORY + 1).join("<i></i>"), '</div><div class="g20-graph-foot"><span>60 s</span><span data-g20="graph-range"></span></div></section>',
             '<section data-page="trip"><div class="g20-metric g20-metric-trip"><strong data-g20="trip-distance">--</strong><span>km</span></div><dl>',
@@ -65,7 +66,10 @@
             '<section data-page="ac"><div class="g20-ac g20-cut" data-focus="temp"><i class="g20-edge"></i><span>Temperatura</span><strong data-g20="ac-temp">--</strong><div class="g20-rail"><i data-g20="ac-rail"></i></div></div>',
             '<div class="g20-ac g20-cut" data-focus="fan"><i class="g20-edge"></i><span>Ventilação</span><strong data-g20="ac-fan">--</strong><div class="g20-fan" data-g20="ac-bars">', new Array(8).join("<i></i>"), '</div></div>',
             '<div class="g20-ac-flags"><b data-g20="ac-auto">Auto</b><b data-g20="ac-recycle">Recircular</b></div></section>',
-            '<footer data-g20="hint"></footer>'
+            '<footer data-g20="hint"></footer>',
+            // G20: a line runs out from under the title, bends down and ends in three bars, one per page
+            // name: the one before, the current one and the next. The outer two names only slide in.
+            curve ? '<div class="g20-pager" aria-hidden="true"><svg width="200" height="130" viewBox="-20 0 200 130"><path pathLength="1" d="M172 42H54Q46 42 40 48L-9 97Q-16 104-16 113V123"/></svg><i></i><i></i><i></i><div data-g20="names">' + new Array(6).join("<span></span>") + '</div></div>' : ""
         ].join("");
 
         var el = Object.create(null);
@@ -107,6 +111,30 @@
         follow(mount.querySelector(".g20-ac-flags"), 264, 46, 20);
         Array.prototype.forEach.call(mount.querySelectorAll(".g20-trip-row"), function (row, index) { follow(row, 130 + 54 * index, 54, 12, tripStart); });
 
+        // Shown when the page changes; `step` is the way the names travel.
+        function showPager(step) {
+            if (!curve) return;
+            Array.prototype.forEach.call(el.names.children, function (name, index) {
+                name.textContent = PAGES[(pageIndex + index - 2 + PAGES.length) % PAGES.length].title;
+            });
+            if (pagerTimer !== null && step) {
+                el.names.style.transition = "none";
+                el.names.style.transform = "translateY(" + step * PAGER_STEP + "px)";
+                void el.names.offsetWidth;
+                el.names.style.transition = "";
+                el.names.style.transform = "";
+            }
+            window.clearTimeout(pagerTimer);
+            pagerTimer = window.setTimeout(hidePager, PAGER_MS);
+            mount.classList.add("is-paging");
+        }
+
+        function hidePager() {
+            if (pagerTimer !== null) window.clearTimeout(pagerTimer);
+            pagerTimer = null;
+            mount.classList.remove("is-paging");
+        }
+
         function text(id, value) {
             var next = String(value);
             if (el[id].textContent !== next) el[id].textContent = next;
@@ -137,7 +165,8 @@
             list.forEach(function (row, index) {
                 var slot = index - start;
                 row.hidden = slot < 0 || slot >= LIST_ROWS;
-                if (!row.hidden && row.slot !== slot) { row.slot = slot; follow(row, ROW_STEP * slot, ROW_HEIGHT, 12, listStart); }
+                // Labels with a value beside them line up; the colours follow the curve themselves.
+                if (!row.hidden && row.slot !== slot) { row.slot = slot; follow(row, ROW_STEP * slot, ROW_HEIGHT, 12, id === "look" ? 0 : listStart); }
                 row.classList.toggle("is-focused", open && index === focus);
                 label(row, index);
             });
@@ -209,10 +238,12 @@
             el.dots.hidden = card === 3;
             dots.forEach(function (dot, index) { dot.classList.toggle("is-on", index === pageIndex); });
             mount.classList.toggle("is-open", open);
+            mount.classList.toggle("has-pages", card === 1 && !open);
             if (current === "power") {
                 var power = options.power();
                 text("rpm", state.rpm === null ? "--" : number(state.rpm / 1000, 1));
-                text("kw", number(power));
+                // G20 counts in percent here and keeps the kW in the dial's band.
+                if (curve) text("percent", number(options.powerPercent())); else text("kw", number(power));
                 mount.classList.toggle("is-regen", power !== null && Math.round(power) < 0);
                 mount.classList.toggle("is-engine-off", !(state.rpm > 0));
             }
@@ -227,7 +258,7 @@
                 text("set-" + item.field, settingLabel(item));
                 row.classList.toggle("is-pending", Boolean(pending && Object.prototype.hasOwnProperty.call(pending, item.field)));
             });
-            if (current === "look") renderList("look", colorIndex, function (row, index) { row.classList.toggle("is-active", colors.names[index] === colors.current()); });
+            if (current === "look") renderList("look", curve && !open ? colors.names.indexOf(colors.current()) : colorIndex, function (row, index) { row.classList.toggle("is-active", colors.names[index] === colors.current()); });
             if (current === "ac") renderAc();
             text("hint", hint(current));
             el.hint.classList.toggle("is-note", Boolean(note));
@@ -385,13 +416,15 @@
                 var now = Date.now();
                 if (now - lastKeyAt < 50) return;
                 lastKeyAt = now;
+                var before = pageIndex;
                 if (card === 3) acKey(key); else mainKey(key);
+                if (pageIndex !== before) showPager(key === "UP" ? -1 : key === "DOWN" ? 1 : 0); else hidePager();
                 schedule();
             },
             onCardChanged: function (value) {
                 var next = Number(value);
                 if (disposed || value === null || value === "" || [0, 1, 3].indexOf(next) < 0) return;
-                if (next !== card) { open = false; if (previews) colors.cancel(); clearNote(); }
+                if (next !== card) { open = false; if (previews) colors.cancel(); clearNote(); hidePager(); }
                 card = next;
                 mount.hidden = card === 0;
                 root.classList.toggle("card-native", card === 0);
@@ -416,6 +449,7 @@
                 disposed = true;
                 if (frame !== null) window.cancelAnimationFrame(frame);
                 clearNote();
+                hidePager();
                 frame = null;
                 window.removeEventListener("cluster-ac-focus-bridge-ready", restoreLateFocus);
                 mount.hidden = true;

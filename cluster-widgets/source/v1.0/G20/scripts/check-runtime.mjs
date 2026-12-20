@@ -81,13 +81,13 @@ function start({ data = {}, preferences = {}, bridge = {}, answer = true, betwee
     };
     const record = (name, result) => (...args) => { calls.push([name, ...args]); return typeof result === 'function' ? result(...args) : result; };
     window.Android = {
-        getAvailableKeys: () => JSON.stringify([...Object.values(KEYS), 'warningActive', 'warningDismissed', 'app.androidauto.session', 'app.carplay.session']),
+        getAvailableKeys: () => JSON.stringify([...Object.values(KEYS), 'warningActive', 'warningDismissed', 'app.androidauto.session', 'app.carplay.session', 'app.navigation.directions', 'app.navigation.radar']),
         subscribe: record('subscribe'), unsubscribe: record('unsubscribe'), heartbeat: record('heartbeat'),
         getCarData: (key) => (key in data ? String(data[key]) : ''),
         getPreference: (key, fallback) => (key in preferences ? preferences[key] : fallback),
         savePreference: record('savePreference'), setAppDefaultDimensions: record('setAppDefaultDimensions'),
         setAaClusterMapEnabled: record('setAaClusterMapEnabled'), setCarPlayClusterMapEnabled: record('setCarPlayClusterMapEnabled'),
-        triggerSystemAction: record('triggerSystemAction'), getTurnByTurnHost: () => '{"owner":"host"}',
+        triggerSystemAction: record('triggerSystemAction'), getTurnByTurnHost: () => '{"owner":"theme"}',
         getClusterAcFocus: () => 'temp', saveClusterAcFocus: record('saveClusterAcFocus', true),
         updateCarData: record('updateCarData', (key, value) => { if (answer) window.onDataChanged(key, value); }),
         ...bridge,
@@ -345,11 +345,75 @@ test('beside the car card: power and engine speed, with regeneration and engine 
     const at = (id) => theme.root.all().find((node) => node.id === id);
     theme.card(0);
     theme.push({ 'car.basic.engine_speed': 1840, [KEYS.volts]: 400, [KEYS.amps]: 115 });
-    assert.deepEqual([at('g20-aside-rpm').textContent, at('g20-aside-kw').textContent], ['1,8', '46']);
+    assert.deepEqual(['g20-aside-rpm', 'g20-aside-percent', 'g20-kw'].map(theme.text), ['1,8', '33', '46 kW']);
     assert.ok(!at('g20-aside').classList.contains('is-regen') && !at('g20-aside').classList.contains('is-engine-off'));
     theme.push({ 'car.basic.engine_speed': 0, [KEYS.amps]: -60 });
-    assert.deepEqual([at('g20-aside-rpm').textContent, at('g20-aside-kw').textContent], ['0,0', '-24']);
+    assert.deepEqual(['g20-aside-rpm', 'g20-aside-percent', 'g20-kw'].map(theme.text), ['0,0', '-48', '-24 kW']);
     assert.ok(at('g20-aside').classList.contains('is-regen') && at('g20-aside').classList.contains('is-engine-off'));
+});
+
+test('power in percent of the dial, with kW beside it; one bar per 1000 rpm only with the engine on', () => {
+    const theme = start({ data: car });
+    const layer = () => theme.root.querySelector('.g20-rpm-bars');
+    const rpmBars = () => layer().children.filter((node) => node.tag === 'path');
+    const lit = () => rpmBars().filter((bar) => bar.classList.contains('is-on')).length;
+    assert.ok(layer().classList.contains('is-off'), 'no reading, no bars');
+    theme.card(1);
+    assert.ok(theme.menuNode.classList.contains('is-engine-off'));
+    for (const [kw, percent] of [[140, '100'], [200, '100'], [70, '50'], [0, '0'], [-25, '-50'], [-90, '-100']]) {
+        theme.push({ [KEYS.amps]: kw * 2.5 });
+        assert.deepEqual([theme.menu('percent'), theme.text('g20-kw')], [percent, `${kw} kW`]);
+    }
+    assert.equal(rpmBars().length, 7);
+    for (const [rpm, count] of [[0, 0], [300, 1], [1400, 1], [1800, 2], [6900, 7], [9000, 7]]) {
+        theme.push({ 'car.basic.engine_speed': rpm });
+        assert.equal(lit(), count, `${rpm} rpm`);
+        assert.equal(layer().classList.contains('is-off'), rpm === 0);
+        assert.equal(theme.menuNode.classList.contains('is-engine-off'), rpm === 0);
+    }
+    const blank = start();
+    blank.card(1);
+    assert.deepEqual([blank.menu('percent'), blank.text('g20-kw')], ['--', '-- kW']);
+});
+
+test('page names: open on a page change, follow it, close by themselves and on any other key', () => {
+    const theme = start({ data: car });
+    const open = () => theme.menuNode.classList.contains('is-paging');
+    const names = () => theme.menuNode.querySelector('[data-g20="names"]').children.slice(1, 4).map((node) => node.textContent);
+    theme.card(1);
+    assert.ok(!open() && theme.menuNode.classList.contains('has-pages'));
+    theme.key('DOWN');
+    assert.ok(open());
+    assert.deepEqual(names(), ['Potência', 'Viagem', 'Pneus']);
+    theme.run(2000);
+    theme.key('UP', 'UP');
+    assert.deepEqual(names(), ['Veículo', 'Aparência', 'Potência'], 'the ring goes round');
+    theme.run(2000);
+    assert.ok(open(), 'each change starts the time again');
+    theme.run(1000);
+    assert.ok(!open());
+    theme.key('UP');
+    assert.ok(open());
+    theme.key('ENTER');
+    assert.ok(!open() && !theme.menuNode.classList.contains('has-pages'), 'inside a page the arrows move its rows');
+    theme.key('DOWN');
+    assert.ok(!open());
+    theme.key('BACK', 'DOWN');
+    assert.ok(open());
+    theme.card(3);
+    assert.ok(!open() && !theme.menuNode.classList.contains('has-pages'));
+    theme.card(1);
+    theme.key('DOWN');
+    theme.window.cleanup();
+    assert.equal(theme.tasks.size, 0, 'no timer survives');
+});
+
+test('colour list: opens on the saved colour even far down the list', () => {
+    const theme = start({ data: car, preferences: { g20Color: 'Roxo' } });
+    theme.card(1);
+    theme.key('UP');
+    const shown = theme.menuNode.querySelectorAll('[data-page="look"] .g20-row').filter((row) => !row.hidden).map((row) => row.textContent);
+    assert.ok(shown.includes('Roxo'), shown.join());
 });
 
 const bars = (theme) => theme.root.querySelector('.g20-regen-bars').children.filter((bar) => bar.classList.contains('is-on')).length;
@@ -397,7 +461,7 @@ test('driven wheels follow haval.power.flow and vanish without it', () => {
         theme.push({ 'haval.power.flow': flow });
         assert.deepEqual([on(), theme.text('g20-traction')], [classes, label], flow);
     }
-    theme.push({ 'haval.power.flow': 'v1|hybrid|1|1|1', 'app.preferences.g20Traction': 'Rodas' });
+    theme.push({ 'haval.power.flow': 'v1|hybrid|1|1|1', 'app.preferences.g20Traction': 'Ícone' });
     assert.deepEqual([on(), theme.text('g20-traction')], ['front-drives,rear-drives', '']);
     const label = theme.root.all().find((node) => node.id === 'g20-traction');
     theme.push({ 'app.preferences.g20Traction': 'Texto' });
@@ -414,7 +478,12 @@ test('saved settings are read at start and changes are subscribed to', () => {
     assert.ok(theme.root.classList.contains('no-odometer'));
     assert.match(theme.text('g20-temps'), /^INT /);
     const keys = JSON.parse(theme.calls.find(([name]) => name === 'subscribe')[1]);
-    for (const name of ['g20Odometer', 'g20Temperature', 'g20Regen', 'g20Traction', 'g20Color']) assert.ok(keys.includes(`app.preferences.${name}`), name);
+    for (const name of ['g20Odometer', 'g20PowerKw', 'g20Temperature', 'g20Regen', 'g20Traction', 'g20Color']) assert.ok(keys.includes(`app.preferences.${name}`), name);
+    assert.ok(!theme.root.classList.contains('no-kw'), 'kW show unless turned off');
+    theme.push({ 'app.preferences.g20PowerKw': false });
+    assert.ok(theme.root.classList.contains('no-kw'));
+    theme.push({ 'app.preferences.g20PowerKw': '1' });
+    assert.ok(!theme.root.classList.contains('no-kw'));
     theme.push({ 'app.preferences.g20Odometer': 'true' });
     assert.ok(!theme.root.classList.contains('no-odometer'));
 });
@@ -437,9 +506,30 @@ test('a theme with its own dial and colours keeps straight rows and plain select
     assert.equal(theme.view(), 'ac');
 });
 
-test('turn-by-turn: Impulse draws it; an older app gets the shared card', () => {
-    assert.equal(start().root.querySelector('.g20-tbt'), null);
-    assert.ok(start({ bridge: { getTurnByTurnHost: undefined } }).root.querySelector('.g20-tbt'));
+test('turn-by-turn: shows and hides its card, makes the gear give way, steps aside for Impulse', () => {
+    const theme = start({ data: { 'app.navigation.directions': '{"active":true,"turn":"TURN_LEFT","street":"Rua A","distance":"80 m","distance_m":80,"remaining_m":4800,"remaining_s":840}' } });
+    const open = () => theme.root.classList.contains('has-route');
+    const part = (name) => theme.root.querySelector(`.dashboard-tbt-${name}`);
+    assert.ok(open(), 'a route already running when the page loads');
+    assert.deepEqual([part('street').textContent, part('distance').textContent], ['Rua A', '80 m']);
+    const root = theme.root.classList;
+    assert.ok(!root.contains('has-lanes'));
+    theme.push({ 'app.navigation.directions': '{"active":true,"turn":"TURN_LEFT","street":"Rua A","lanes":[[{"s":1,"h":true}],[{"s":5,"h":false}]]}' });
+    assert.ok(root.contains('has-lanes'), 'the gear goes below the lanes');
+    theme.push({ 'app.navigation.directions': '{"active":false}' });
+    assert.ok(!open());
+    theme.push({ 'app.navigation.radar': '{"active":true,"limit_kmh":60,"distance_m":340,"over":true}' });
+    assert.ok(root.contains('is-speeding') && !root.contains('has-lanes'));
+    assert.ok(open() && part('street').textContent.includes('60'), 'a speed camera shows without a route');
+    theme.push({ 'app.navigation.radar': '{"active":false}' });
+    assert.ok(!open() && !root.contains('is-speeding'));
+    theme.push({ 'app.navigation.directions': '{"active":true,"street":"Rua B","distance":"150 m"}' });
+    assert.ok(open() && part('maneuver').classList.contains('is-text-only'), 'no arrow without a manoeuvre');
+    for (const bad of ['', 'x', 'null']) { theme.push({ 'app.navigation.directions': bad }); assert.ok(!open(), `unreadable: "${bad}"`); }
+    const given = start({ bridge: { getTurnByTurnHost: () => '{"owner":"host"}' } });
+    assert.equal(given.root.querySelector('.dashboard-tbt-strip'), null, 'the driver gave the card to Impulse');
+    assert.ok(!JSON.parse(given.calls.find(([name]) => name === 'subscribe')[1]).includes('app.navigation.directions'));
+    assert.ok(start({ bridge: { getTurnByTurnHost: undefined } }).root.querySelector('.dashboard-tbt-strip'), 'older app');
 });
 
 test('cluster switch: only a real false hides the page', () => {

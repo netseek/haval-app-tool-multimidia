@@ -1,15 +1,16 @@
 (function () {
     "use strict";
 
-    // The optional readings and their settings (theme.xml): odometer, temperatures, regeneration
+    // The optional readings and their settings (theme.xml): odometer, power in kW, temperatures, regeneration
     // level and driven wheels. Each one is a class or a text on elements that are always there, so
     // a change of setting never rebuilds anything. Options must match <options> in theme.xml; the
     // first one listed here is the default.
     var OPTIONS = {
         g20Odometer: ["true", "false"],
+        g20PowerKw: ["true", "false"],
         g20Temperature: ["Externa", "Interna", "Externa e Interna", "Nenhuma"],
         g20Regen: ["Barras e Texto", "Barras", "Nenhum"],
-        g20Traction: ["Rodas e Texto", "Rodas", "Texto", "Nenhum"]
+        g20Traction: ["Ícone e Texto", "Ícone", "Texto", "Nenhum"]
     };
     var PREFIX = "app.preferences.";
     var REGEN_BARS = { 2: 1, 0: 2, 1: 3 };          // the car's codes: 2 low, 0 normal, 1 high
@@ -20,7 +21,7 @@
 
     function find(name, value) {
         var wanted = String(value === null || value === undefined ? "" : value).trim().toLowerCase();
-        if (name === "g20Odometer" && (wanted === "1" || wanted === "0")) wanted = wanted === "1" ? "true" : "false";
+        if (OPTIONS[name][0] === "true" && (wanted === "1" || wanted === "0")) wanted = wanted === "1" ? "true" : "false";
         return OPTIONS[name].filter(function (option) { return option.toLowerCase() === wanted; })[0] || null;
     }
 
@@ -51,13 +52,9 @@
         svg.setAttribute("viewBox", "0 0 1920 720");
         var bars = [0, 1, 2].map(function (index) {
             // The first bar is the one next to 0 kW: more of them reach further down the dial.
-            var size = (REGEN_TO - REGEN_FROM) / 3, top = REGEN_TO - size * index, line = "";
-            for (var i = 0; i <= 8; i++) {
-                var p = right.inward(top - (size - REGEN_GAP) * i / 8, REGEN_DEPTH);
-                line += (i ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1);
-            }
+            var size = (REGEN_TO - REGEN_FROM) / 3, top = REGEN_TO - size * index;
             var bar = document.createElementNS(SVG, "path");
-            bar.setAttribute("d", line);
+            bar.setAttribute("d", right.along(top, top - size + REGEN_GAP, REGEN_DEPTH));
             svg.appendChild(bar);
             return bar;
         });
@@ -76,6 +73,7 @@
             },
             render: function () {
                 root.classList.toggle("no-odometer", chosen.g20Odometer === "false");
+                root.classList.toggle("no-kw", chosen.g20PowerKw === "false");
 
                 var temperature = chosen.g20Temperature;
                 var shown = [];
@@ -101,7 +99,7 @@
                     el.wheels.classList.toggle(axle + "-recovers", turn < 0);
                 });
                 var driven = flow ? (flow.front > 0 ? 1 : 0) + (flow.rear > 0 ? 1 : 0) : 0;
-                el.traction.hidden = !flow || traction === "Rodas";
+                el.traction.hidden = !flow || traction === "Ícone";
                 text(el.traction, !el.traction.hidden && driven ? (driven === 2 ? "4x4" : "4x2") : "");
                 el.traction.classList.toggle("is-both", driven === 2);
             }

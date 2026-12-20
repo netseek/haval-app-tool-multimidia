@@ -23,8 +23,8 @@
         <width>1920</width>
         <height>720</height>
     </AppDefaultPosition>
-    <!-- Impulse draws the turn-by-turn card: x = card centre, y = card top. -->
-    <TurnByTurn owner="host" x="960" y="24"/>
+    <!-- The theme draws its own turn-by-turn, under the gear. Place and style in Telas do not apply to it. -->
+    <TurnByTurn owner="theme"/>
     <configurations>
         <!-- Names must match PALETTES in src/g20-colors.js. -->
         <configuration>
@@ -43,6 +43,14 @@
             <type>boolean</type>
             <default>true</default>
             <stateVariable>g20Odometer</stateVariable>
+            <group>Informações</group>
+        </configuration>
+        <configuration>
+            <id>g20_power_kw</id>
+            <label>Potência em kW</label>
+            <type>boolean</type>
+            <default>true</default>
+            <stateVariable>g20PowerKw</stateVariable>
             <group>Informações</group>
         </configuration>
         <configuration>
@@ -67,8 +75,8 @@
             <id>g20_traction</id>
             <label>Indicador de Tração</label>
             <type>combo</type>
-            <options>Rodas e Texto, Rodas, Texto, Nenhum</options>
-            <default>Rodas e Texto</default>
+            <options>Ícone e Texto, Ícone, Texto, Nenhum</options>
+            <default>Ícone e Texto</default>
             <stateVariable>g20Traction</stateVariable>
             <group>Indicadores</group>
         </configuration>

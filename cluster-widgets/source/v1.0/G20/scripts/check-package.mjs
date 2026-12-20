@@ -25,7 +25,7 @@ assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1920, 720], 'the
 
 assert.match(manifest, /<contractVersion>v1\.0<\/contractVersion>/);
 assert.match(manifest, /<minBridgeVersion>1\.0\.2<\/minBridgeVersion>/);
-assert.match(manifest, /<TurnByTurn owner="host" x="960" y="24"\/>/);
+assert.match(manifest, /<TurnByTurn owner="theme"\/>/);
 const context = { window: {} };
 vm.runInNewContext(read(root, 'src/g20-colors.js'), context);
 const names = context.window.G20Colors.PALETTES.map((palette) => palette.name).join(', ');
