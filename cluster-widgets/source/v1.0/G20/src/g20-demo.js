@@ -30,9 +30,9 @@
         ".g20-demo .g20-demo-wheel.is-on{display:block}",
         ".g20-demo-panel{position:absolute;left:0;top:720px;width:1920px;box-sizing:border-box;padding:24px 30px;font:22px Arial,sans-serif;color:#dbe4ec}",
         ".g20-demo-panel div{display:flex;align-items:center;margin-bottom:18px}",
-        ".g20-demo-panel b{width:120px;font-weight:400;color:#93a2ae}",
+        ".g20-demo-panel b{flex:none;width:120px;font-weight:400;color:#93a2ae}",
         ".g20-demo-panel button,.g20-demo-panel select{margin-right:10px;padding:10px 18px;font:inherit;color:#fff;background:#2b3138;border:1px solid #4a545e;border-radius:6px;cursor:pointer}",
-        ".g20-demo-panel label{display:flex;align-items:center;margin-right:34px}",
+        ".g20-demo-panel label{white-space:nowrap;display:flex;align-items:center;margin-right:34px}",
         ".g20-demo-panel input{margin:0 10px}.g20-demo-panel input[type=range]{width:300px}.g20-demo-panel input[type=checkbox]{width:22px;height:22px}"
     ].join("");
     document.head.appendChild(style);
@@ -148,11 +148,13 @@
         }), [["Nível de regen", "car.ev_setting.energy_recovery_level", [["Normal", 0], ["Baixa", 2], ["Alta", 1]]],
         ["Rodas", "haval.power.flow", [["4x4", "v1|hybrid|1|1|1"], ["Dianteira", "v1|ev|0|1|0"], ["Traseira", "v1|ev|0|0|1"], ["Regenerando", "v1|regen|0|-1|-1"], ["Parado", "v1|idle|0|0|0"], ["Sem dados", ""]]]]);
     if (window.G20Status) {
+        [["Opções", choices.slice(0, 4)], ["Simular", choices.slice(4)]].forEach(function (line) {
         var settings = document.createElement("div");
-        settings.innerHTML = "<b>Opções</b>" + choices.map(function (choice) {
+        settings.innerHTML = "<b>" + line[0] + "</b>" + line[1].map(function (choice) {
             return "<label>" + choice[0] + '&nbsp;<select data-send="' + choice[1] + '">' + choice[2].map(function (option) { return '<option value="' + option[1] + '">' + option[0] + "</option>"; }).join("") + "</select></label>";
         }).join("");
         panel.appendChild(settings);
+        });
     }
     document.body.appendChild(panel);
     var apply = {
