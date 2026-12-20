@@ -1,0 +1,427 @@
+(function () {
+    "use strict";
+
+    // The right dial is the menu. Card 1 is a ring of pages (UP/DOWN), each one with at most one
+    // level below it (ENTER opens, BACK returns). Card 3 is the climate page. The host owns
+    // which card is on screen; this file never asks for another one.
+    var LABELS = {
+        driveMode: { 0: "Normal", 1: "Sport", 2: "Eco", 3: "Neve", 4: "Areia", 5: "Lama", 11: "AWD" },
+        propulsion: { 0: "HEV", 1: "EVP", 3: "EV" },
+        steer: { 0: "Normal", 1: "Esportiva", 2: "Conforto" },
+        regen: { 0: "Normal", 1: "Alta", 2: "Baixa" },
+        esp: { 0: "Desligado", 1: "Ligado" }
+    };
+    var PAGES = [
+        { id: "power", title: "Potência" },
+        { id: "trip", title: "Viagem" },
+        { id: "tires", title: "Pneus" },
+        { id: "vehicle", title: "Veículo", list: true },
+        { id: "look", title: "Aparência", list: true }
+    ];
+    var SETTINGS = [
+        { title: "Condução", field: "driveMode", key: "car.drive_setting.drive_mode", values: [0, 2, 1] },
+        { title: "Propulsão", field: "propulsion", key: "car.ev_setting.power_model_config", values: [0, 1, 3] },
+        { title: "Direção", field: "steer", key: "car.drive_setting.steering_wheel_assist_mode", values: [2, 0, 1] },
+        { title: "Regeneração", field: "regen", key: "car.ev_setting.energy_recovery_level", values: [2, 0, 1] },
+        { title: "ESP", field: "esp", key: "car.drive_setting.esp_enable", values: [1, 0] }
+    ];
+    var ONE_PEDAL_KEY = "car.ev.setting.pedal_control_enable";
+    var RESERVE_KEY = "car.ev_setting.power_reserve_config";
+    var LIST_ROWS = 5;
+    var MENU_LEFT = 1346, CONTENT_TOP = 258;    // #g20-menu and its sections in g20.css
+    var ROW_HEIGHT = 58, ROW_STEP = 63;
+    var HISTORY = 30;           // one sample per heartbeat (2 s): the last minute
+    var ANSWER_MS = 2600;
+
+    function create(options) {
+        var root = options.root, mount = options.mount, state = options.state, colors = options.colors;
+        // VectorGT shares this menu with its own dial and colours: no curve there, and no preview.
+        var curve = window.G20Geometry && window.G20Geometry.menuItem;
+        var previews = typeof colors.preview === "function";
+        var disposed = false, frame = null;
+        var card = 0, pageIndex = 0, open = false;
+        var settingIndex = 0, colorIndex = 0, graph = "power", trip = "A";
+        var pending = null, note = "", noteTimer = null;
+        var lastKeyAt = -Infinity;
+        var regenBeforeOnePedal = null;
+        var history = { power: [], speed: [] };
+        var acPreference = window.G20Shared.createAcFocusPreference(function () { return window.Android; });
+        var acFocus = acPreference.restore();
+        var acTouched = false;
+
+        mount.innerHTML = [
+            '<header class="g20-menu-head"><h2 data-g20="title"></h2><div class="g20-dots" data-g20="dots">', PAGES.map(function () { return "<i></i>"; }).join(""), '</div></header>',
+            '<section data-page="power"><div class="g20-metric g20-metric-rpm"><strong data-g20="rpm">--</strong><span>rpm<small>x1000</small></span></div>',
+            '<div class="g20-metric g20-metric-kw"><strong data-g20="kw">--</strong><span>kW</span></div></section>',
+            '<section data-page="graph"><div class="g20-metric g20-metric-graph"><strong data-g20="graph-value">--</strong><span data-g20="graph-unit">kW</span></div><div class="g20-graph" data-g20="graph">',
+            new Array(HISTORY + 1).join("<i></i>"), '</div><div class="g20-graph-foot"><span>60 s</span><span data-g20="graph-range"></span></div></section>',
+            '<section data-page="trip"><div class="g20-metric g20-metric-trip"><strong data-g20="trip-distance">--</strong><span>km</span></div><dl>',
+            '<div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Tempo</dt><dd data-g20="trip-time">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Média</dt><dd data-g20="trip-speed">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Consumo</dt><dd data-g20="trip-consumption">--</dd></div></dl></section>',
+            '<section data-page="tires"><div class="g20-tires">',
+            ["FL", "FR", "RL", "RR"].map(function (id) { return '<div class="g20-tire g20-tire-' + id + '"><strong data-g20="tire-' + id + '">--</strong></div>'; }).join(""),
+            '<svg class="g20-car" viewBox="0 0 80 150" aria-hidden="true"><path d="M22 8Q40 0 58 8Q68 14 69 32L70 112Q70 136 60 142Q40 149 20 142Q10 136 10 112L11 32Q12 14 22 8Z"/><path d="M19 46Q40 37 61 46L56 62Q40 57 24 62ZM24 112Q40 117 56 112L60 126Q40 133 20 126Z"/></svg></div><p class="g20-unit">psi</p></section>',
+            '<section data-page="vehicle" class="g20-list">', SETTINGS.map(function (item) { return '<div class="g20-row g20-cut"><i class="g20-edge"></i><span>' + item.title + '</span><b data-g20="set-' + item.field + '">--</b></div>'; }).join(""), '</section>',
+            '<section data-page="look" class="g20-list">', colors.palettes.map(function (palette) { return '<div class="g20-row g20-cut"><i class="g20-edge"></i><i class="g20-swatch" style="background:' + palette.primary + '"></i><span>' + palette.name + '</span><b></b></div>'; }).join(""), '</section>',
+            '<section data-page="ac"><div class="g20-ac g20-cut" data-focus="temp"><i class="g20-edge"></i><span>Temperatura</span><strong data-g20="ac-temp">--</strong><div class="g20-rail"><i data-g20="ac-rail"></i></div></div>',
+            '<div class="g20-ac g20-cut" data-focus="fan"><i class="g20-edge"></i><span>Ventilação</span><strong data-g20="ac-fan">--</strong><div class="g20-fan" data-g20="ac-bars">', new Array(8).join("<i></i>"), '</div></div>',
+            '<div class="g20-ac-flags"><b data-g20="ac-auto">Auto</b><b data-g20="ac-recycle">Recircular</b></div></section>',
+            '<footer data-g20="hint"></footer>'
+        ].join("");
+
+        var el = Object.create(null);
+        Array.prototype.forEach.call(mount.querySelectorAll("[data-g20]"), function (node) { el[node.getAttribute("data-g20")] = node; });
+        var sections = Array.prototype.slice.call(mount.querySelectorAll("[data-page]"));
+        var acBlocks = Array.prototype.slice.call(mount.querySelectorAll("[data-focus]"));
+        var dots = Array.prototype.slice.call(el.dots.children);
+        var bars = Array.prototype.slice.call(el.graph.children);
+        var fanBars = Array.prototype.slice.call(el["ac-bars"].children);
+        function rowsOf(id) { return Array.prototype.slice.call(mount.querySelectorAll('[data-page="' + id + '"] .g20-row')); }
+        var rows = { vehicle: rowsOf("vehicle"), look: rowsOf("look") };
+
+        // Cuts an item to the curve of the dial. `top` is measured from the top of its page.
+        // `start` lines the labels of a list up; without it the text follows the curve too.
+        function follow(node, top, height, textHalf, start) {
+            if (!curve) return;
+            var item = curve(CONTENT_TOP + top, height, textHalf);
+            node.style.marginLeft = (item.left - MENU_LEFT).toFixed(1) + "px";
+            node.style.width = item.width.toFixed(1) + "px";
+            node.style.paddingLeft = (start ? start - item.left : item.padLeft + 14).toFixed(1) + "px";
+            node.style.paddingRight = (item.padRight + 16).toFixed(1) + "px";
+            if (!node.classList.contains("g20-cut")) return;
+            node.style.clipPath = item.shape;
+            node.querySelector(".g20-edge").style.clipPath = item.edge;
+        }
+        // The first x that is clear of the curve in every row of a list.
+        function labelStart(top, step, count, height) {
+            if (!curve) return 0;
+            var start = 0;
+            for (var i = 0; i < count; i++) {
+                var item = curve(CONTENT_TOP + top + step * i, height, 12);
+                start = Math.max(start, item.left + item.padLeft + 8);
+            }
+            return start;
+        }
+        var listStart = labelStart(0, ROW_STEP, 5, ROW_HEIGHT), tripStart = labelStart(130, 54, 3, 54);
+        mount.classList.toggle("is-curved", Boolean(curve));
+        acBlocks.forEach(function (block, index) { follow(block, 132 * index, 122, 48); });
+        follow(mount.querySelector(".g20-ac-flags"), 264, 46, 20);
+        Array.prototype.forEach.call(mount.querySelectorAll(".g20-trip-row"), function (row, index) { follow(row, 130 + 54 * index, 54, 12, tripStart); });
+
+        function text(id, value) {
+            var next = String(value);
+            if (el[id].textContent !== next) el[id].textContent = next;
+        }
+
+        function number(value, decimals) {
+            if (value === null || !Number.isFinite(value)) return "--";
+            var fixed = value.toFixed(decimals || 0);
+            return (Number(fixed) === 0 ? (0).toFixed(decimals || 0) : fixed).replace(".", ",");
+        }
+
+        function view() {
+            if (card === 3) return "ac";
+            var id = PAGES[pageIndex].id;
+            return id === "power" && open ? "graph" : id;
+        }
+
+        function settingLabel(item) {
+            var value = state[item.field];
+            if (item.field === "regen" && state.onePedal === 1) return "One-Pedal";
+            if (item.field === "propulsion" && value === 0 && state.reserve === 2) return state.reserveSoc === null ? "HEV Prior." : "HEV " + number(state.reserveSoc) + "%";
+            return value === null ? "--" : LABELS[item.field][value];
+        }
+
+        function renderList(id, focus, label) {
+            var list = rows[id];
+            var start = Math.max(0, Math.min(list.length - LIST_ROWS, focus - 2));
+            list.forEach(function (row, index) {
+                var slot = index - start;
+                row.hidden = slot < 0 || slot >= LIST_ROWS;
+                if (!row.hidden && row.slot !== slot) { row.slot = slot; follow(row, ROW_STEP * slot, ROW_HEIGHT, 12, listStart); }
+                row.classList.toggle("is-focused", open && index === focus);
+                label(row, index);
+            });
+        }
+
+        function renderGraph() {
+            var speed = graph === "speed";
+            var value = speed ? options.speed() : options.power();
+            text("graph-value", number(value));
+            text("graph-unit", speed ? "km/h" : "kW");
+            text("graph-range", speed ? "0 a 180 km/h" : "±100 kW");
+            var samples = history[graph];
+            bars.forEach(function (bar, index) {
+                var sample = samples[index - (HISTORY - samples.length)];
+                var known = sample !== undefined && sample !== null;
+                var ratio = known ? Math.max(0.02, Math.min(1, Math.abs(sample) / (speed ? 180 : 100))) : 0;
+                var transform = "scaleY(" + ratio.toFixed(3) + ")";
+                if (bar.style.transform !== transform) bar.style.transform = transform;
+                bar.classList.toggle("is-regen", !speed && known && sample < 0);
+            });
+        }
+
+        function renderTrip() {
+            var prefix = "trip" + trip;
+            var minutes = state[prefix + "Time"], consumption = state[prefix + "Consumption"], speed = state[prefix + "Speed"];
+            var total = minutes === null ? null : Math.round(minutes);
+            text("trip-distance", number(state[prefix + "Distance"], 1));
+            text("trip-time", total === null ? "--" : Math.floor(total / 60) + "h" + String(total % 60).padStart(2, "0"));
+            text("trip-speed", speed === null ? "--" : number(speed) + " km/h");
+            // The car sends L/100 km; zero has no km/L equivalent.
+            text("trip-consumption", consumption === null || consumption === 0 ? "--" : number(100 / consumption, 1) + " km/L");
+        }
+
+        function renderAc() {
+            var temp = state.acTemp;
+            text("ac-temp", temp === null ? "--" : temp <= 16 ? "LO" : temp >= 32 ? "HI" : number(temp, temp % 1 ? 1 : 0) + "°");
+            text("ac-fan", state.acPower === 0 ? "OFF" : number(state.acFan));
+            var rail = "scaleX(" + (temp === null ? 0 : (temp - 16) / 16).toFixed(3) + ")";
+            if (el["ac-rail"].style.transform !== rail) el["ac-rail"].style.transform = rail;
+            fanBars.forEach(function (bar, index) { bar.classList.toggle("is-on", state.acPower === 1 && state.acFan !== null && index < state.acFan); });
+            acBlocks.forEach(function (block) { block.classList.toggle("is-focused", block.getAttribute("data-focus") === acFocus); });
+            el["ac-auto"].classList.toggle("is-on", state.acAuto === 1);
+            el["ac-recycle"].classList.toggle("is-on", state.acRecycle === 1);
+        }
+
+        function hint(current) {
+            if (note) return note;
+            if (current === "ac") return "Segure OK: Auto · ↩: Recircular";
+            if (current === "power") return "OK: gráfico";
+            if (current === "graph") return "↑↓: " + (graph === "power" ? "velocidade" : "potência") + " · ↩";
+            if (current === "trip") return trip === "A" ? "OK: Viagem B" : "OK: Viagem A · segure: zerar";
+            if (current === "tires") return "";
+            if (!open) return "OK: " + (current === "look" ? "escolher cor" : "ajustar");
+            if (current === "vehicle") {
+                var field = SETTINGS[settingIndex].field;
+                if (field === "regen") return state.onePedal === 1 ? "OK: sair do One-Pedal" : "Segure OK: One-Pedal";
+                if (field === "propulsion" && state.propulsion === 0 && state.reserve !== null) return "Segure OK: " + (state.reserve === 2 ? "Inteligente" : "Prioritário");
+            }
+            return current === "look" && previews ? "OK: escolher · ↩: cancelar" : "OK: aplicar · ↩: voltar";
+        }
+
+        function render() {
+            frame = null;
+            if (disposed || card === 0) return;
+            var current = view();
+            mount.setAttribute("data-view", current);
+            sections.forEach(function (section) { section.hidden = section.getAttribute("data-page") !== current; });
+            text("title", current === "ac" ? "Clima" : current === "trip" ? "Viagem " + trip : current === "graph" ? (graph === "speed" ? "Velocidade" : "Potência") : PAGES[pageIndex].title);
+            el.dots.hidden = card === 3;
+            dots.forEach(function (dot, index) { dot.classList.toggle("is-on", index === pageIndex); });
+            mount.classList.toggle("is-open", open);
+            if (current === "power") {
+                var power = options.power();
+                text("rpm", state.rpm === null ? "--" : number(state.rpm / 1000, 1));
+                text("kw", number(power));
+                mount.classList.toggle("is-regen", power !== null && Math.round(power) < 0);
+                mount.classList.toggle("is-engine-off", !(state.rpm > 0));
+            }
+            if (current === "graph") renderGraph();
+            if (current === "trip") renderTrip();
+            if (current === "tires") ["FL", "FR", "RL", "RR"].forEach(function (id) {
+                var value = state["tire" + id];
+                text("tire-" + id, value === null || value <= 0 ? "--" : number(value / 6.89476));
+            });
+            if (current === "vehicle") renderList("vehicle", settingIndex, function (row, index) {
+                var item = SETTINGS[index];
+                text("set-" + item.field, settingLabel(item));
+                row.classList.toggle("is-pending", Boolean(pending && Object.prototype.hasOwnProperty.call(pending, item.field)));
+            });
+            if (current === "look") renderList("look", colorIndex, function (row, index) { row.classList.toggle("is-active", colors.names[index] === colors.current()); });
+            if (current === "ac") renderAc();
+            text("hint", hint(current));
+            el.hint.classList.toggle("is-note", Boolean(note));
+        }
+
+        function schedule() {
+            if (!disposed && card !== 0 && frame === null) frame = window.requestAnimationFrame(render);
+        }
+
+        function clearNote() {
+            if (noteTimer !== null) window.clearTimeout(noteTimer);
+            noteTimer = null;
+            note = "";
+            pending = null;
+        }
+
+        function say(message, expected) {
+            clearNote();
+            note = message;
+            pending = expected || null;
+            noteTimer = window.setTimeout(function () {
+                var unanswered = pending !== null;
+                clearNote();
+                if (unanswered) say("Sem resposta do carro"); else schedule();
+            }, ANSWER_MS);
+            schedule();
+        }
+
+        // The values on screen always come from the car. A write only marks the row as pending
+        // until the telemetry confirms it.
+        function send(writes, expected, action) {
+            var bridge = window.Android;
+            if (!bridge || (writes.length && typeof bridge.updateCarData !== "function") || (action && typeof bridge.triggerSystemAction !== "function")) {
+                say("Indisponível");
+                return;
+            }
+            say("Enviando…", expected);
+            try {
+                // CANCEL_MAX_AC restores the previous climate state, so it goes before AUTO.
+                if (action) bridge.triggerSystemAction(action);
+                writes.forEach(function (write) { bridge.updateCarData(write[0], String(write[1])); });
+            } catch (error) { say("Indisponível"); }
+        }
+
+        function known() {
+            var missing = Array.prototype.some.call(arguments, function (field) { return state[field] === null; });
+            if (missing) say("Aguardando dados");
+            return !missing;
+        }
+
+        function settingKey(long) {
+            var item = SETTINGS[settingIndex];
+            if (item.field === "regen" && state.onePedal === 1) {
+                var restore = regenBeforeOnePedal === null ? 0 : regenBeforeOnePedal;
+                send([[ONE_PEDAL_KEY, 0], [item.key, restore]], { onePedal: 0 });
+                return;
+            }
+            if (long) {
+                if (item.field === "regen" && known("onePedal", "regen")) {
+                    regenBeforeOnePedal = state.regen;
+                    send([[ONE_PEDAL_KEY, 1]], { onePedal: 1 });
+                } else if (item.field === "propulsion" && state.propulsion === 0 && known("reserve")) {
+                    var reserve = state.reserve === 2 ? 1 : 2;
+                    send([[RESERVE_KEY, reserve]], { reserve: reserve });
+                }
+                return;
+            }
+            if (!known(item.field)) return;
+            var next = item.values[(item.values.indexOf(state[item.field]) + 1) % item.values.length];
+            var expected = {};
+            expected[item.field] = next;
+            send([[item.key, next]], expected);
+        }
+
+        function mainKey(key) {
+            var page = PAGES[pageIndex].id;
+            var step = key === "UP" ? -1 : key === "DOWN" ? 1 : 0;
+            if (key === "BACK") {
+                if (!open) pageIndex = 0;
+                else if (page === "look" && previews) colors.cancel();
+                open = false;
+                return;
+            }
+            if (step && !open) { pageIndex = (pageIndex + step + PAGES.length) % PAGES.length; return; }
+            if (page === "power") {
+                if (step) graph = graph === "power" ? "speed" : "power";
+                else if (key === "ENTER") { open = !open; graph = "power"; }
+            } else if (page === "trip") {
+                if (key === "ENTER") trip = trip === "A" ? "B" : "A";
+                else if (key === "ENTER_LONG" && trip === "B") send([], { tripBDistance: 0 }, "RESET_DRIVE_INFO");
+            } else if (page === "vehicle") {
+                if (!open) { if (key === "ENTER") open = true; }
+                else if (step) settingIndex = (settingIndex + step + SETTINGS.length) % SETTINGS.length;
+                else if (key === "ENTER" || key === "ENTER_LONG") settingKey(key === "ENTER_LONG");
+            } else if (page === "look") {
+                if (!open) { if (key === "ENTER") { open = true; colorIndex = colors.names.indexOf(colors.current()); } }
+                else if (step) {
+                    // Moving shows the colour at once; only ENTER keeps it.
+                    colorIndex = (colorIndex + step + colors.names.length) % colors.names.length;
+                    if (previews) colors.preview(colors.names[colorIndex]);
+                } else if (key === "ENTER") { colors.select(colors.names[colorIndex]); open = !previews; }
+            }
+        }
+
+        function acKey(key) {
+            acTouched = true;
+            if (key === "ENTER") {
+                acFocus = acFocus === "fan" ? "temp" : "fan";
+                acPreference.save(acFocus);
+            } else if (key === "ENTER_LONG") {
+                if (!known("acAuto")) return;
+                var auto = state.acAuto === 1 ? 0 : 1;
+                send([["car.hvac.auto_enable", auto]], { acAuto: auto }, "CANCEL_MAX_AC");
+            } else if (key === "BACK_LONG") {
+                if (!known("acRecycle")) return;
+                var recycle = state.acRecycle === 1 ? 0 : 1;
+                send([["car.hvac.cycle_mode", recycle]], { acRecycle: recycle });
+            } else if (key === "UP" || key === "DOWN") {
+                var step = key === "UP" ? 1 : -1;
+                if (acFocus === "temp") {
+                    if (!known("acTemp")) return;
+                    var temp = Math.max(16, Math.min(32, Math.round((state.acTemp + step * 0.5) * 2) / 2));
+                    if (temp !== state.acTemp) send([["car.hvac.driver_temperature", temp.toFixed(1)]], { acTemp: temp });
+                    return;
+                }
+                if (!known("acFan", "acPower")) return;
+                var fan = state.acPower === 0 ? 0 : state.acFan;
+                var next = Math.max(0, Math.min(7, fan + step));
+                if (next === fan) return;
+                var writes = [];
+                if (next > 0 && state.acPower === 0) writes.push(["car.hvac.power_mode", 1]);
+                if (next === 0) writes.push(["car.hvac.power_mode", 0]);
+                writes.push(["car.hvac.fan_speed", next]);
+                send(writes, next === 0 ? { acPower: 0 } : { acFan: next });
+            }
+            // BACK does nothing here: this is the root of card 3, and BACK also closes warnings.
+        }
+
+        // Theme Lab installs its bridge after the theme has started.
+        function restoreLateFocus() {
+            var bridge = window.Android;
+            if (disposed || acTouched || !bridge || bridge.__themeLabMock !== "G20") return;
+            acFocus = acPreference.restore();
+            schedule();
+        }
+        window.addEventListener("cluster-ac-focus-bridge-ready", restoreLateFocus);
+
+        return {
+            render: schedule,
+            onKeyEvent: function (keyName) {
+                // With the car's warning on screen the menu is hidden, so keys belong to the warning.
+                if (disposed || card === 0 || options.warning()) return;
+                var key = typeof keyName === "string" ? keyName.toUpperCase() : "";
+                if (["UP", "DOWN", "ENTER", "BACK", "ENTER_LONG", "BACK_LONG"].indexOf(key) < 0) return;
+                var now = Date.now();
+                if (now - lastKeyAt < 50) return;
+                lastKeyAt = now;
+                if (card === 3) acKey(key); else mainKey(key);
+                schedule();
+            },
+            onCardChanged: function (value) {
+                var next = Number(value);
+                if (disposed || value === null || value === "" || [0, 1, 3].indexOf(next) < 0) return;
+                if (next !== card) { open = false; if (previews) colors.cancel(); clearNote(); }
+                card = next;
+                mount.hidden = card === 0;
+                root.classList.toggle("card-native", card === 0);
+                root.setAttribute("data-card-id", String(card));
+                schedule();
+            },
+            // Called for every accepted reading; a pending write ends when its value arrives.
+            confirm: function (field, value) {
+                if (!pending || pending[field] !== value) return;
+                delete pending[field];
+                if (!Object.keys(pending).length) { clearNote(); schedule(); }
+            },
+            sample: function () {
+                [["power", options.power()], ["speed", options.speed()]].forEach(function (entry) {
+                    history[entry[0]].push(entry[1]);
+                    if (history[entry[0]].length > HISTORY) history[entry[0]].shift();
+                });
+                if (card === 1 && view() === "graph") schedule();
+            },
+            cleanup: function () {
+                if (disposed) return;
+                disposed = true;
+                if (frame !== null) window.cancelAnimationFrame(frame);
+                clearNote();
+                frame = null;
+                window.removeEventListener("cluster-ac-focus-bridge-ready", restoreLateFocus);
+                mount.hidden = true;
+            }
+        };
+    }
+
+    window.G20Menu = { create: create, PAGES: PAGES, SETTINGS: SETTINGS };
+})();

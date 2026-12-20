@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G20</title>
+    <link rel="stylesheet" href="./assets/fonts.css">
+    <link rel="stylesheet" href="./src/g20.css">
+    <link rel="stylesheet" href="./../shared/runtime/clusterVisibility.css">
+    <link rel="stylesheet" href="./../shared/tbt/tbtCard.css">
+</head>
+<body>
+    <main id="g20" class="has-insets has-foot" aria-label="G20, painel de instrumentos">
+        <div class="g20-fade g20-fade-left" aria-hidden="true"></div>
+        <div class="g20-fade g20-fade-right" aria-hidden="true"></div>
+        <div class="g20-lens" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-top" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-left" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-right" aria-hidden="true"></div>
+        <div id="g20-gauges"></div>
+        <div class="g20-scrim" aria-hidden="true"></div>
+        <div class="g20-foot">
+            <time id="g20-clock">--</time>
+            <div id="g20-wheels"><i></i><i></i><i></i><i></i><strong id="g20-gear">--</strong></div>
+            <div class="g20-drive"><span id="g20-mode">--</span><b id="g20-traction"></b></div>
+        </div>
+        <span id="g20-temps" class="g20-tray"></span>
+        <span id="g20-propulsion" class="g20-tray">--</span>
+        <span id="g20-regen" class="g20-tray"></span>
+        <section class="g20-speed" aria-label="Velocidade"><strong id="g20-speed">--</strong><span>km/h</span></section>
+        <section id="g20-aside" aria-label="Potência e rotação">
+            <div><strong id="g20-aside-rpm">--</strong><span>rpm<small>x1000</small></span></div>
+            <div class="g20-aside-power"><strong id="g20-aside-kw">--</strong><span>kW</span></div>
+        </section>
+        <section id="g20-menu" aria-label="Menu" hidden></section>
+        <div class="g20-level g20-level-fuel"><b id="g20-fuel">--</b><span><em id="g20-fuel-range">--</em> km</span></div>
+        <div class="g20-odometer"><em id="g20-odometer">--</em> km</div>
+        <div class="g20-level g20-level-battery"><b id="g20-battery">--</b><span><em id="g20-battery-range">--</em> km</span></div>
+    </main>
+    <script src="./src/shared-runtime.js" defer></script>
+    <script src="./src/g20-geometry.js" defer></script>
+    <script src="./src/g20-gauges.js" defer></script>
+    <script src="./src/g20-colors.js" defer></script>
+    <script src="./src/g20-menu.js" defer></script>
+    <script src="./src/g20-status.js" defer></script>
+    <script src="./src/g20.js" defer></script>
+    <script src="./src/g20-demo.js" defer></script>
+</body>
+</html>

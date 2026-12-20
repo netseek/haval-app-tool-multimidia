@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VectorGT</title>
+    <link rel="stylesheet" href="./../G20/assets/fonts.css">
+    <link rel="stylesheet" href="./../G20/src/g20.css">
+    <link rel="stylesheet" href="./src/vector.css">
+    <link rel="stylesheet" href="./../shared/runtime/clusterVisibility.css">
+    <link rel="stylesheet" href="./../shared/tbt/tbtCard.css">
+</head>
+<body>
+    <main id="g20" data-theme="VectorGT" aria-label="VectorGT, painel de instrumentos">
+        <div class="g20-fade g20-fade-left" aria-hidden="true"></div>
+        <div class="g20-fade g20-fade-right" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-top" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-left" aria-hidden="true"></div>
+        <div class="g20-cover g20-cover-right" aria-hidden="true"></div>
+        <div id="g20-gauges"></div>
+        <div id="vector-gt"><span>km/h</span><span id="vector-power">-- kW</span></div>
+        <div class="g20-head">
+            <span id="g20-outside">--</span>
+            <time id="g20-clock">--</time>
+            <strong id="g20-gear">--</strong>
+            <span id="g20-mode">--</span>
+            <span id="g20-propulsion">--</span>
+        </div>
+        <section class="g20-speed" aria-label="Velocidade"><strong id="g20-speed">--</strong><span>km/h</span></section>
+        <section id="g20-menu" aria-label="Menu" hidden></section>
+        <div class="g20-level g20-level-fuel"><b id="g20-fuel">--</b><span><em id="g20-fuel-range">--</em> km</span></div>
+        <div class="g20-odometer"><em id="g20-odometer">--</em> km</div>
+        <div class="g20-level g20-level-battery"><b id="g20-battery">--</b><span><em id="g20-battery-range">--</em> km</span></div>
+    </main>
+    <script src="./src/shared-runtime.js" defer></script>
+    <script src="./src/rails.js" defer></script>
+    <script src="./src/profiles.js" defer></script>
+    <script src="./../G20/src/g20-menu.js" defer></script>
+    <script src="./../G20/src/g20.js" defer></script>
+    <script src="./../G20/src/g20-demo.js" defer></script>
+</body>
+</html>

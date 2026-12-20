@@ -7,6 +7,39 @@
 - Risk: the widget's map may take a few seconds to return after the screen comes on (new decoder, key frame, 3 s retry limit). The listener wiring has no automatic test.
 - Next, on the car: MAPA widget with CarPlay, screen off then on; two phones without a route, disconnect Android Auto; enter and leave the mode with the key alert on.
 
+# VectorGT 1.0.0 — 2026-12-19
+
+- New standalone OTA package and source under cluster-widgets/{Themes,source}/v1.0/VectorGT. See source README for controls and dependencies. No Android or existing theme edits.
+- Source depends on the existing untracked G20 work, including the shared runtime generator. Keep G20 available for rebuilds. Both themes use the same menu and controller, with independent settings. No release or push.
+- Next verify real OEM warning/card 0 clearance, READY/ESP/sign alignment, map and host guidance, battery power sign, menu writes, A/C and WebView frame pacing on hardware. Only simulated data so far.
+- Commands, changed Lab files and validation in CHANGELOG-AI below the VectorGT heading.
+
+# New cluster theme G20 1.0.0 — 2026-12-19
+
+- Owner asked for one theme to replace Sport Colors and Sport Colors Leve. On branch `feature/new-screen-enhancements-v11` (from v10 `d7c70bba`) with VectorGT, which needs G20's files; v10 has neither. Worktree: `../haval-app-tool-multimidia-v11`. Not published, not seen on the car.
+- Source `cluster-widgets/source/v1.0/G20` (README there), package `cluster-widgets/Themes/v1.0/G20`. No app code, bridge or contract change.
+- Full-panel map with the sides fading behind the dials; dials traced from a photo of the real cluster (a straight-edged version was rejected by the owner); menu inside the right dial, its rows cut to the dial's curve; colour is a theme setting (`g20Color`); speed limit sign only in the browser demo.
+- Theme Lab: `apex-gt-simulator.js` now serves ApexGT and G20 through profiles. Page Up/Down (cards) does nothing there for either theme, as before for ApexGT.
+- No Mídia page: the host sends no `app.media.*`.
+- Risks, only the car can tell: smoothness on the Android 9 WebView, the OEM graphics hidden by the top and bottom black strips, READY/sign/ESP positions, the map under the fades.
+- Gauges have an inner shadow (static SVG over the fills, needles in their own layer above it). Aparência previews a colour while moving; OK saves and closes, BACK or a card change restores the saved one.
+- VectorGT loads G20's `g20-menu.js`, `g20.js` and `g20.css`: the curve and the preview are optional there (no `menuItem` / `colors.preview`: straight rows, plain selection). After changing those files, rebuild and check VectorGT too. Its package was rebuilt on v11 and passed its check.
+- Wallpaper `car-bg.png` plus `<nativeMasks>`: Impulse covers the car's clock, fuel and battery with it, no black bars. Nothing at the top now: clock, gear and mode over the odometer, temperature and drive type in the foot of the dials (steering wheel; `docs/architecture/display-system.md`). Not seen on the car. On card 0 the right dial keeps its white edge and dissolves around a round opening over the car's ring; rpm and kW move to its left. During warnings nothing dark is drawn from x 1402 on (same limit as Minimalist). To check on the car: the ring's place (from one photo), what warnings cover, and the map edge between x 1402 and 1498 during a warning.
+- New settings (README): odometer, temperature (EXT/INT), regeneration bars, driven wheels (`haval.power.flow`, existing key). To check on the car: whether the car draws its own vehicle or lanes under the gear at 914..1006 x 590..670.
+- To try it: the demo has a test panel (README, "Test").
+- Next: try it on the car (Android Auto and CarPlay maps, warnings, every menu write, A/C), then publish to the release branch. Retire the two Sport themes only in a later release: removing them before G20 is on disk drops their users to Default.
+- `check-ac-focus-themes.mjs` fails on a CRLF checkout, also on the committed version; it passes on an LF copy.
+- Run: see `CHANGELOG-AI.md`.
+
+# Plan: one BMW-style theme instead of the two Sport ones — 2026-12-19
+
+- Investigation that led to G20 (entry above). Not committed.
+- SportRed and SportRedLite are the same 0.16.44 bundle; Leve only adds 47 lines that remove effects. Only their "Analógico V2" mode is the BMW cockpit, and its menu is the base theme's circle drawn over the right gauge.
+- Plan, menu proposal and owner decisions: `docs/handoff/PLAN-BMW-THEME-MERGE-2026-12-19.md` (renders in `docs/handoff/bmw-theme/`).
+- Risk: removing the old packages before the new theme is installed puts their users on Default at the next start.
+- Next: ask Marcelo Pessoa for the original source.
+- Run: bundle diff and headless Chrome renders. Not tested on the car.
+
 # PR #178 review: the four smaller items — 2026-12-19
 
 - Owner asked for them after the entry below. Branch `fix/v10-review-minor-items`, for v10. Minimalist 1.0.18, ApexGT 1.0.23. No bridge or contract change.

@@ -127,3 +127,25 @@ Feito no carro do dono com um APK descartável (`br.com.marcel.hudtest`, uma Act
 - Comportamento do display 1 além da camada de refresh descrita no código.
 - Limites laterais visíveis do HUD 4096.
 - Se o foco continua no D0 quando o launch acontece com teclado/IME ativo ou durante CarPlay/AA.
+
+## Visible area of the cluster (1920x720)
+
+Measured on the owner's photo of the stock cluster (2026-12-19), scaled with the car's READY, speed limit sign,
+ESP and gear, whose places were already known: about 3 px of error. One photo, one eye position.
+
+- **Top corners:** the steering wheel hides a triangle of about 150 px along the top by 70 px down each side.
+  Keep readings out of twice that: `x / 300 + y / 150 >= 1`, with x from the side edge.
+- **Lamps the car draws itself** (x, y, width, height): lights 391,52,102,46; parking brake 1535,66,49,42;
+  driver assistance 1759,166,36,52. Other lamps and how they stack with display 3: A confirmar.
+- **Car graphics to cover:** clock, gear and mode 810..1109 x 18..52; fuel 405..645 x 660..704; battery
+  1284..1523 x 655..700; drive type 1603..1664 x 671..700; rings 58..525 and 1402..1863 x 188..691.
+
+### Covering them without black bars
+
+A theme with `<background>` and any enabled `<nativeMasks>` entry gets Impulse's standard mask
+(`assets/d3_mask.png`): the wallpaper is painted again over x 0..600 (full height), x 710..1210 (top 67 px),
+and the bottom 67 px except x 731..1189. It is the same picture as below, so no bar shows. The right ring is
+not covered: the theme covers it, except on card 0 and during warnings.
+
+The standard mask always wins. A theme's own `d3_mask.png` is read only if the bundled one is missing
+(`ClusterMaskComposer.bundledAlphaMask`), so themes cannot change its shape today.

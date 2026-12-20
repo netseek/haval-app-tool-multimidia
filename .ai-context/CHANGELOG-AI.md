@@ -4,6 +4,24 @@
 - Files: see the HANDOFF entry of the same name.
 - Validated: 4 new unit tests pass (policy and off-list only). `:app:testDebugUnitTest` 1300 tests, 11 failed (the same Windows-only ones as the entries below), 1 skipped; `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`). Not tried on the car.
 
+## 2026-12-19 — VectorGT 1.0.0
+
+- Added cluster-widgets/source/v1.0/VectorGT and Themes/v1.0/VectorGT. Diagonal SVG scales, adaptive/reduced/fixed profiles, G20 controls. Existing v1.0 telemetry and projection bounds. No new timers.
+- Updated cluster-widgets/dev/{theme-catalog.mjs,apex-gt-simulator.js,check-catalog.mjs,check-cluster-visibility.mjs,check-ac-focus-themes.mjs}. The A/C test normalizes CRLF before comparing JS source.
+- npm run build and npm run check in VectorGT passed. Installed Python Playwright for headless Chrome. First test sent keys within G20's 50 ms debounce, fixed test timing. Offline OTA smoke covers missing and live values, regen, menu navigation, profile save, warnings, visibility, A/C card and cleanup.
+- Chrome source previews at 1920×720 (Sport, Normal with sample map, reduced). Vite Theme Lab on localhost with ?theme=VectorGT verified injected speed and Violeta profile. A/C mock warned about in-memory focus during startup. npm run check in cluster-widgets and git diff --check passed. No Gradle tasks (theme only), physical car or live projection tests.
+
+## 2026-12-19 — New cluster theme G20 1.0.0
+
+- New contract v1.0 OTA theme that rebuilds the Sport themes' "Analógico V2" cluster with dials traced from a photo of the real cluster, its own menu, a full-panel map and seven colours.
+- Files: `cluster-widgets/source/v1.0/G20/`, `cluster-widgets/Themes/v1.0/G20/`; Theme Lab `theme-catalog.mjs`, `apex-gt-simulator.js`, `legacy-telemetry.js`; `check-catalog.mjs`, `check-cluster-visibility.mjs`, `check-ac-focus-themes.mjs`; plan, `tbt-host-card.md`.
+- Validated: G20 `npm run build` and `npm run check` (geometry, 24 runtime cases, package). `npm run check` in `cluster-widgets` passes on an LF copy; on this CRLF checkout it stops at `check-ac-focus-themes.mjs`, which fails the same way on the committed version (the two checks after it pass). Later the same day: menu rows cut to the dial's curve, inner shadow on the four gauges, colour preview on Aparência (cancel, save, setting changed meanwhile and card change covered in `check-runtime`), demo test panel, lighter shadow, menu labels lined up, wallpaper and native masks, top readings out of the corners (visible area measured and checked in `check-geometry`), right dial as a frame for the car's card, richer wallpaper, readings moved to the foot, regeneration and traction indicators, five settings, moved to branch v11; preview and 60 fps with moving needles confirmed in a desktop browser. Every page rendered at 1920x720 in headless Chrome; menu keys and a drive-mode change tried in Theme Lab (before the dial outline was redrawn; the menu code only changed the A/C title). No Gradle build or unit tests (no app code changed). Not tried on the car.
+
+## 2026-12-19 — Plan to merge the two Sport themes into one BMW-style theme
+
+- Docs only: `docs/handoff/PLAN-BMW-THEME-MERGE-2026-12-19.md` and three renders in `docs/handoff/bmw-theme/`.
+- Validated: bundle diff and headless Chrome renders at 1920x720. No build or tests run, no code changed; not seen on the car.
+
 ## 2026-12-19 — PR #178 review: camera over the map, ApexGT graph, Max A/C, bottom bar start
 
 - Minimalist 1.0.18: the radar alert shows over the camera; a camera with no picture for 10 s gives the map back. ApexGT 1.0.23: the graph shows the dial's speed. Max A/C: the start-up check respects a manual change. Bottom bar: the automatic app start waits for the bar.

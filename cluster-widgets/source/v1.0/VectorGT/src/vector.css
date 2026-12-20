@@ -1,0 +1,33 @@
+/* Keep G20's projection fades, OEM masks, host card and warning cutouts. */
+#g20[data-color="Adaptativo"][data-drive="SPORT"] {
+    --g20-primary:#ff392f!important; --g20-light:#ff9672!important; --g20-deep:#ac072e!important;
+}
+#g20[data-color="Adaptativo"][data-drive="ECO"] {
+    --g20-primary:#03d8b1!important; --g20-light:#86ffed!important; --g20-deep:#006e88!important;
+}
+.facet{fill:var(--g20-primary);opacity:.09}
+.edge{fill:none;stroke:var(--g20-light);stroke-width:2}
+.track{fill:#182537}
+.tick{stroke:#adbed2;stroke-width:2}
+.major{stroke:#fff;stroke-width:3}
+.number{font-size:29px;fill:white;stroke:#060b13;stroke-width:4px;paint-order:stroke;stroke-linejoin:round}
+.meter{fill:#2e3a49}
+.level{fill:#6acaff}
+.power .level,.charging{fill:#42ebad}
+.card-native .power .wing,.card-native .power .facet,.card-native .power .edge,
+.is-warning .power .wing,.is-warning .power .facet,.is-warning .power .edge{display:none}
+#vector-gt{position:absolute;z-index:3;top:65px;left:456px;right:456px;display:flex;justify-content:space-between;font-size:30px;line-height:1;color:var(--g20-light);text-shadow:var(--g20-shadow)}
+#vector-gt .regen{color:var(--g20-regen)}
+[data-color="Reduzido"] #vector-gt span:first-child{visibility:hidden}
+[data-color="Reduzido"] .detail,[data-color="Reduzido"] .facet{display:none}
+.g20-speed{left:87px;top:136px;width:310px}
+.g20-speed strong,.speed-three .g20-speed strong{font-size:164px;line-height:150px;height:141px;letter-spacing:-4px}
+.g20-speed>span{font-size:28px;letter-spacing:2px}
+#g20-menu{left:1550px;top:148px}
+.g20-menu-head h2{text-transform:uppercase;letter-spacing:3px}
+.g20-dots i{transform:skewX(-32deg);width:24px}
+.g20-level{top:663px;width:424px;display:flex;align-items:baseline;justify-content:space-between}
+.g20-level-fuel{left:44px}
+.g20-level-battery{right:44px;flex-direction:row-reverse}
+.g20-level b::before{font-size:21px;letter-spacing:2px;margin-right:16px;color:#6acaff;content:"COMBUSTÍVEL"}
+.g20-level-battery b::before{content:"BATERIA";color:#42ebad}

@@ -168,6 +168,7 @@ that still draw their own through `forTheme`.
 | Default | `x="960" y="80"` | 1.4.52 (APK) |
 | Minimalist | `x="960" y="80"` (its opaque CSS keeps applying) | 1.0.12 (OTA) |
 | ApexGT | `x="960" y="130"` | 1.0.21 (OTA) |
+| G20 | `x="960" y="24"` | 1.0.0 (OTA, not published yet) |
 
 OTA packages are built into `Themes/v1.0/` and committed; publishing them is a separate step.
 

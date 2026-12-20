@@ -23,6 +23,8 @@ function listDirectories(parentPath) {
 
 const themeLabOverrides = new Map([
   ['source/v1.0/ApexGT', { keyboard: 'none', telemetry: 'injected' }],
+  ['source/v1.0/VectorGT', { keyboard: 'none', telemetry: 'injected' }],
+  ['source/v1.0/G20', { keyboard: 'none', telemetry: 'injected' }],
 ]);
 
 function readTheme(directory, relativeDirectory, kind, preferredEntry) {

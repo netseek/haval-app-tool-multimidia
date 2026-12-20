@@ -1,11 +1,23 @@
 import { createClusterAcFocusMock } from '../source/v1.0/shared/runtime/clusterAcFocusMock.js';
 // Theme Lab only. These mock values never enter the standalone theme package.
 const MOCK_BATTERY_VOLTAGE = 400;
-const DISPLAY_STORAGE_KEY = 'haval.ApexGT.apexDisplayMode';
-const DISPLAY_PREFERENCE_KEYS = new Set([
-  'apexDisplayMode', 'app.preferences.apexDisplayMode',
-  'apex_display_mode', 'app.preferences.apex_display_mode',
-]);
+// The themes that run on canonical keys alone. Each has one visual preference of its own.
+const PROFILES = [
+  {
+    rootId: 'apex-gt', name: 'ApexGT', title: 'Apex GT', cleanupEvent: 'apex-cleanup',
+    preference: 'apexDisplayMode', preferenceId: 'apex_display_mode', options: ['Contour', 'Vector'],
+  },
+  {
+    rootId: 'vector-gt', name: 'VectorGT', title: 'Vector GT', cleanupEvent: 'g20-cleanup',
+    preference: 'vectorGTProfile', preferenceId: 'vectorGT_profile',
+    options: ['Adaptativo', 'Reduzido', 'Azul Polar', 'Vermelho Sport', 'Violeta'],
+  },
+  {
+    rootId: 'g20', name: 'G20', title: 'G20', cleanupEvent: 'g20-cleanup',
+    preference: 'g20Color', preferenceId: 'g20_color',
+    options: ['Vermelho Sport', 'Vermelho GT', 'Azul Oceano', 'Azul Escuro', 'Verde', 'Âmbar', 'Roxo'],
+  },
+];
 const installedAdapters = new WeakMap();
 const canonicalKeys = {
   carSpeed: 'car.basic.vehicle_speed',
@@ -29,6 +41,8 @@ const canonicalKeys = {
   temp: 'car.hvac.driver_temperature',
   recycle: 'car.hvac.cycle_mode',
   auto: 'car.hvac.auto_enable',
+  onepedal: 'car.ev.setting.pedal_control_enable',
+  hevReserve: 'car.ev_setting.power_reserve_config',
   tripAOdometer: 'car.basic.cur_journey_odometer',
   tripADriveTime: 'car.basic.cur_journey_drivetime',
   tripAAvgConsumption: 'car.basic.cur_journey_avg_fuel_consume',
@@ -66,6 +80,8 @@ const writableFields = {
   'car.drive_setting.steering_wheel_assist_mode': { alias: 'steerMode', values: [0, 1, 2] },
   'car.ev_setting.energy_recovery_level': { alias: 'regenMode', values: [0, 1, 2] },
   'car.drive_setting.esp_enable': { alias: 'espStatus', values: [0, 1] },
+  'car.ev.setting.pedal_control_enable': { alias: 'onepedal', values: [0, 1] },
+  'car.ev_setting.power_reserve_config': { alias: 'hevReserve', values: [1, 2] },
   'car.hvac.power_mode': { alias: 'power', values: [0, 1] },
   'car.hvac.fan_speed': { alias: 'fan', values: [0, 1, 2, 3, 4, 5, 6, 7] },
   'car.hvac.driver_temperature': { alias: 'temp', min: 16, max: 32, step: 0.5 },
@@ -92,9 +108,14 @@ function canonicalValueFor(alias, value) {
 
 export function installApexGtSimulator(frameWindow) {
   installedAdapters.get(frameWindow)?.cleanup();
-  if (!frameWindow?.document?.getElementById('apex-gt') || typeof frameWindow.control !== 'function') {
+  const profile = PROFILES.find(({ rootId }) => frameWindow?.document?.getElementById(rootId));
+  if (!profile || typeof frameWindow.control !== 'function') {
     return { cleanup() {} };
   }
+  const storageKey = `haval.${profile.name}.${profile.preference}`;
+  const preferenceKeys = new Set([profile.preference, profile.preferenceId]
+    .flatMap((key) => [key, `app.preferences.${key}`]));
+  const validOption = (value) => (profile.options.includes(value) ? value : profile.options[0]);
 
   const originalControl = frameWindow.control;
   const previousAndroid = Object.getOwnPropertyDescriptor(frameWindow, 'Android');
@@ -131,7 +152,7 @@ export function installApexGtSimulator(frameWindow) {
     cleanup() {
       if (cleanedUp) return;
       cleanedUp = true;
-      frameWindow.removeEventListener?.('apex-cleanup', adapter.cleanup);
+      frameWindow.removeEventListener?.(profile.cleanupEvent, adapter.cleanup);
       if (frameWindow.control === wrappedControl) frameWindow.control = originalControl;
       if (mockBridge && frameWindow.Android === mockBridge) {
         if (previousAndroid) Object.defineProperty(frameWindow, 'Android', previousAndroid);
@@ -144,21 +165,21 @@ export function installApexGtSimulator(frameWindow) {
   // Commands are deliberately available only in the local Lab. Production
   // continues to require the real bridge and its telemetry confirmation.
   if (!frameWindow.Android) {
-    let displayPreference = 'Contour';
+    let displayPreference = profile.options[0];
     try {
-      if (frameWindow.localStorage?.getItem(DISPLAY_STORAGE_KEY) === 'Vector') displayPreference = 'Vector';
+      displayPreference = validOption(frameWindow.localStorage?.getItem(storageKey));
     } catch {
       // Storage may be unavailable in a sandboxed preview. The current frame
       // still keeps its appearance selection without touching global settings.
     }
     const assertActive = () => {
-      if (cleanedUp) throw new Error('Apex GT Theme Lab mock is disposed');
+      if (cleanedUp) throw new Error(`${profile.title} Theme Lab mock is disposed`);
     };
     const requireStateManager = () => {
       assertActive();
       const manager = getStateManager();
       if (!manager || typeof manager.set !== 'function') {
-        throw new Error('Apex GT Theme Lab telemetry is not ready');
+        throw new Error(`${profile.title} Theme Lab telemetry is not ready`);
       }
       return manager;
     };
@@ -169,36 +190,36 @@ export function installApexGtSimulator(frameWindow) {
       send(key, value);
     };
     mockBridge = Object.freeze({
-      __themeLabMock: 'ApexGT',
+      __themeLabMock: profile.name,
       ...createClusterAcFocusMock(() => frameWindow.localStorage),
       getPreference(key, defaultValue) {
         assertActive();
-        return DISPLAY_PREFERENCE_KEYS.has(key) ? displayPreference : defaultValue;
+        return preferenceKeys.has(key) ? displayPreference : defaultValue;
       },
       savePreference(key, value) {
         assertActive();
-        if (!DISPLAY_PREFERENCE_KEYS.has(key)) {
-          throw new Error(`Apex GT Theme Lab mock rejects unsupported preference: ${key}`);
+        if (!preferenceKeys.has(key)) {
+          throw new Error(`${profile.title} Theme Lab mock rejects unsupported preference: ${key}`);
         }
-        const normalized = value === 'Vector' ? 'Vector' : 'Contour';
+        const normalized = validOption(value);
         displayPreference = normalized;
         try {
-          if (frameWindow.localStorage?.getItem(DISPLAY_STORAGE_KEY) !== normalized) {
-            frameWindow.localStorage?.setItem(DISPLAY_STORAGE_KEY, normalized);
+          if (frameWindow.localStorage?.getItem(storageKey) !== normalized) {
+            frameWindow.localStorage?.setItem(storageKey, normalized);
           }
         } catch {
           // Match the in-memory selection even if persistent storage is blocked.
         }
         const manager = getStateManager();
         if (typeof manager?.set === 'function') {
-          manager.set('apexDisplayMode', normalized);
-          manager.set('apex_display_mode', normalized);
+          manager.set(profile.preference, normalized);
+          manager.set(profile.preferenceId, normalized);
         }
-        send('app.preferences.apexDisplayMode', normalized);
+        send(`app.preferences.${profile.preference}`, normalized);
       },
       updateCarData(key, value) {
         if (!Object.hasOwn(writableFields, key)) {
-          throw new Error(`Apex GT Theme Lab mock rejects unsupported write: ${key}`);
+          throw new Error(`${profile.title} Theme Lab mock rejects unsupported write: ${key}`);
         }
         const field = writableFields[key];
         const numeric = (typeof value === 'number' || (typeof value === 'string' && value.trim() !== ''))
@@ -206,7 +227,7 @@ export function installApexGtSimulator(frameWindow) {
         const valid = Number.isFinite(numeric) && (field.values
           ? field.values.includes(numeric)
           : numeric >= field.min && numeric <= field.max && Number.isInteger(numeric / field.step));
-        if (!valid) throw new Error(`Apex GT Theme Lab mock rejects invalid value for ${key}`);
+        if (!valid) throw new Error(`${profile.title} Theme Lab mock rejects invalid value for ${key}`);
         const manager = requireStateManager();
         const friendlyValue = enumLabels[field.alias]?.[numeric] ?? numeric;
         manager.set(field.alias, friendlyValue);
@@ -214,7 +235,7 @@ export function installApexGtSimulator(frameWindow) {
       },
       triggerSystemAction(action) {
         if (action !== 'CANCEL_MAX_AC' && action !== 'RESET_DRIVE_INFO') {
-          throw new Error(`Apex GT Theme Lab mock rejects unsupported action: ${action}`);
+          throw new Error(`${profile.title} Theme Lab mock rejects unsupported action: ${action}`);
         }
         const manager = requireStateManager();
         if (action === 'CANCEL_MAX_AC') {
@@ -232,7 +253,7 @@ export function installApexGtSimulator(frameWindow) {
     frameWindow.Android = mockBridge;
     frameWindow.dispatchEvent(new frameWindow.Event('cluster-ac-focus-bridge-ready'));
   }
-  frameWindow.addEventListener?.('apex-cleanup', adapter.cleanup);
+  frameWindow.addEventListener?.(profile.cleanupEvent, adapter.cleanup);
   installedAdapters.set(frameWindow, adapter);
   // Seed fields absent from the legacy harness before its first snapshot. Later
   // user controls (including inside_temp) remain authoritative.
