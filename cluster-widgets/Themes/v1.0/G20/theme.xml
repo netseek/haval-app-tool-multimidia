@@ -67,7 +67,7 @@
             <id>g20_traction</id>
             <label>Indicador de Tração</label>
             <type>combo</type>
-            <options>Rodas e Texto, Rodas, Nenhum</options>
+            <options>Rodas e Texto, Rodas, Texto, Nenhum</options>
             <default>Rodas e Texto</default>
             <stateVariable>g20Traction</stateVariable>
             <group>Indicadores</group>

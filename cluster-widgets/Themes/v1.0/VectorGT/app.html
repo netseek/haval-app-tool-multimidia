@@ -179,7 +179,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .g20-drive{position:absolute;left:370px;top:0;height:80px;display:flex;flex-direction:column;justify-content:center}
 .has-foot #g20-mode{font-size:32px;line-height:34px}
 #g20-traction{font-size:26px;line-height:26px;letter-spacing:1px;color:#c3d0db}
-#g20-traction:empty{display:none}
+/* Keeps its line while empty, so the driving mode does not jump when the car stops driving. */
+#g20-traction{height:26px}
 #g20-traction.is-both{color:#fff}
 .has-foot .g20-tray{top:654px;font-size:29px;line-height:32px;letter-spacing:.5px;color:#dbe4ec;white-space:pre}
 #g20-temps{right:1343px}
@@ -215,7 +216,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .g20-cut{position:relative;box-sizing:border-box}
 .g20-edge{position:absolute;left:0;top:0;width:4px;height:100%}
 .is-curved .g20-edge{width:100%;background:#ffffff4d}
-.is-focused>.g20-edge,.is-curved .is-focused>.g20-edge{background:var(--g20-light)}
+.g20-row.is-focused>.g20-edge{background:var(--g20-light)}
 
 .g20-metric{position:relative;height:118px;text-align:center}
 .g20-metric strong{font-size:108px;line-height:118px;letter-spacing:-2px}
@@ -254,21 +255,26 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .g20-row span{flex:1;color:#dbe4ec}
 .g20-row b{color:#fff}
 .g20-row.is-pending b{opacity:.45}
-.g20-row.is-focused,.g20-ac.is-focused{background:linear-gradient(90deg,#ffffff14,var(--g20-deep))}
+.g20-row.is-focused{background:linear-gradient(90deg,#ffffff14,var(--g20-deep))}
 .g20-swatch{width:26px;height:26px;margin-right:14px;border:2px solid #ffffffa6;border-radius:50%}
 .g20-row.is-active b::after{content:"";display:block;width:10px;height:20px;margin:0 8px 6px 0;border:solid #fff;border-width:0 4px 4px 0;transform:rotate(45deg)}
 
 .g20-ac{height:122px;margin-bottom:10px;padding:8px 14px 0 16px;background:#ffffff0d}
 .g20-ac>span{display:block;font-size:25px;line-height:1;color:#c3d0db}
-.g20-ac>strong{display:block;font-size:62px;line-height:62px;text-align:center}
+.g20-ac>strong{display:block;position:relative;font-size:62px;line-height:62px;text-align:center}
+/* The one the wheel changes: its value takes the colour and shows up and down arrows beside it. */
+.g20-ac.is-focused>strong{color:var(--g20-light)}
+.g20-ac.is-focused>strong::before,.g20-ac.is-focused>strong::after{content:"";position:absolute;left:50%;margin-left:-90px;border:solid transparent;border-width:0 9px}
+.g20-ac.is-focused>strong::before{top:13px;border-bottom:12px solid}
+.g20-ac.is-focused>strong::after{top:33px;border-top:12px solid}
 .g20-rail{height:6px;margin-top:8px;background:linear-gradient(90deg,#3f9dff77,#ff4d4d77)}
 .g20-rail i{display:block;height:100%;background:#fff;transform:scaleX(0);transform-origin:left}
 .g20-fan{display:flex;margin-top:6px}
 .g20-fan i{flex:1;height:10px;margin:0 2px;background:#ffffff2e}
 .g20-fan i.is-on{background:#fff}
 .g20-ac-flags{display:flex;box-sizing:border-box}
-.g20-ac-flags b{flex:1;margin:0 4px;font-size:25px;line-height:42px;text-align:center;color:#93a2ae;border:2px solid #ffffff26}
-.g20-ac-flags b.is-on{color:#fff;border-color:var(--g20-light)}
+.g20-ac-flags b{flex:1;margin:0 4px;font-size:25px;line-height:42px;text-align:center;color:#7d8b96}
+.g20-ac-flags b.is-on{color:var(--g20-light)}
 
 </style>
     <style>

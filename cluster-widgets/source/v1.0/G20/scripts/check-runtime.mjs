@@ -399,8 +399,14 @@ test('driven wheels follow haval.power.flow and vanish without it', () => {
     }
     theme.push({ 'haval.power.flow': 'v1|hybrid|1|1|1', 'app.preferences.g20Traction': 'Rodas' });
     assert.deepEqual([on(), theme.text('g20-traction')], ['front-drives,rear-drives', '']);
+    const label = theme.root.all().find((node) => node.id === 'g20-traction');
+    theme.push({ 'app.preferences.g20Traction': 'Texto' });
+    assert.ok(wheels.classList.contains('is-off'));
+    assert.deepEqual([label.textContent, label.hidden], ['4x4', false]);
+    theme.push({ 'haval.power.flow': 'v1|regen|0|-1|-1' });
+    assert.deepEqual([label.textContent, label.hidden], ['', false], 'the empty line stays, so nothing moves');
     theme.push({ 'app.preferences.g20Traction': 'Nenhum' });
-    assert.equal(on(), 'is-off');
+    assert.ok(wheels.classList.contains('is-off') && label.hidden);
 });
 
 test('saved settings are read at start and changes are subscribed to', () => {

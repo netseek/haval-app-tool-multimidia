@@ -30,7 +30,7 @@ In the app: Telas, G20's settings. Colour is also on the theme's own Aparência 
 | Hodômetro | on, off (the gear, clock and mode then move down) |
 | Temperatura | Externa, Interna, Externa e Interna, Nenhuma (`EXT` / `INT` before the value) |
 | Indicador de Regen | Barras e Texto, Barras, Nenhum. One bar low, two normal, three high and One-Pedal; brighter while power is recovered |
-| Indicador de Tração | Rodas e Texto, Rodas, Nenhum. Wheels around the gear, front axle on top: white drives, green recovers, grey rests. Hidden when `haval.power.flow` has no reading |
+| Indicador de Tração | Rodas e Texto, Rodas, Texto, Nenhum. `4x4` when both axles drive, `4x2` when one does. Wheels around the gear, front axle on top: white drives, green recovers, grey rests. Hidden when `haval.power.flow` has no reading |
 
 Nothing readable sits at the top: the steering wheel hides the corners.
 

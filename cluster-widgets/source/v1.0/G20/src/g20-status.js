@@ -9,7 +9,7 @@
         g20Odometer: ["true", "false"],
         g20Temperature: ["Externa", "Interna", "Externa e Interna", "Nenhuma"],
         g20Regen: ["Barras e Texto", "Barras", "Nenhum"],
-        g20Traction: ["Rodas e Texto", "Rodas", "Nenhum"]
+        g20Traction: ["Rodas e Texto", "Rodas", "Texto", "Nenhum"]
     };
     var PREFIX = "app.preferences.";
     var REGEN_BARS = { 2: 1, 0: 2, 1: 3 };          // the car's codes: 2 low, 0 normal, 1 high
@@ -92,15 +92,17 @@
                 text(el.regen, count && chosen.g20Regen === "Barras e Texto" ? "REGEN " + (onePedal ? "1-PEDAL" : REGEN_LABELS[state.regen]) : "");
 
                 // No wheels without a reading: grey ones would claim that nothing drives the car.
-                var flow = chosen.g20Traction === "Nenhum" ? null : state.flow;
-                el.wheels.classList.toggle("is-off", !flow);
+                var traction = chosen.g20Traction;
+                var flow = traction === "Nenhum" ? null : state.flow;
+                el.wheels.classList.toggle("is-off", !flow || traction === "Texto");
                 ["front", "rear"].forEach(function (axle) {
                     var turn = flow ? flow[axle] : 0;
                     el.wheels.classList.toggle(axle + "-drives", turn > 0);
                     el.wheels.classList.toggle(axle + "-recovers", turn < 0);
                 });
                 var driven = flow ? (flow.front > 0 ? 1 : 0) + (flow.rear > 0 ? 1 : 0) : 0;
-                text(el.traction, chosen.g20Traction === "Rodas e Texto" && driven ? (driven === 2 ? "4x4" : "4x2") : "");
+                el.traction.hidden = !flow || traction === "Rodas";
+                text(el.traction, !el.traction.hidden && driven ? (driven === 2 ? "4x4" : "4x2") : "");
                 el.traction.classList.toggle("is-both", driven === 2);
             }
         };
