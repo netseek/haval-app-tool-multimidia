@@ -2,7 +2,7 @@
     "use strict";
 
     // The optional readings and their settings (theme.xml): odometer, power in kW, temperatures, regeneration
-    // level and driven wheels. Each one is a class or a text on elements that are always there, so
+    // level, driven wheels and the car's body. Each one is a class or a text on elements that are always there, so
     // a change of setting never rebuilds anything. Options must match <options> in theme.xml; the
     // first one listed here is the default.
     var OPTIONS = {
@@ -10,7 +10,8 @@
         g20PowerKw: ["true", "false"],
         g20Temperature: ["Externa", "Interna", "Externa e Interna", "Nenhuma"],
         g20Regen: ["Barras e Texto", "Barras", "Nenhum"],
-        g20Traction: ["Ícone e Texto", "Ícone", "Texto", "Nenhum"]
+        g20Traction: ["Ícone e Texto", "Ícone", "Texto", "Nenhum"],
+        g20Car: ["H6", "H6 GT"]
     };
     var PREFIX = "app.preferences.";
     var REGEN_BARS = { 2: 1, 0: 2, 1: 3 };          // the car's codes: 2 low, 0 normal, 1 high
@@ -73,6 +74,7 @@
             },
             render: function () {
                 root.classList.toggle("no-odometer", chosen.g20Odometer === "false");
+                root.classList.toggle("is-gt", chosen.g20Car === "H6 GT");
                 root.classList.toggle("no-kw", chosen.g20PowerKw === "false");
 
                 var temperature = chosen.g20Temperature;

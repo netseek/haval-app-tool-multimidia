@@ -10,6 +10,7 @@ Contract v1.0, bridge 1.0.2, published over the air from `cluster-widgets/Themes
 | `src/g20-menu.js` | Pages, vehicle settings, A/C page, wheel keys |
 | `src/g20-colors.js` | The seven colours. Names must match `theme.xml` (checked) |
 | `src/g20-status.js` | Settings and their readings: odometer, temperatures, regeneration bars, driven wheels. Options must match `theme.xml` (checked) |
+| `src/g20-cars.css`, `assets/car-*.webp` | The car of the tyre page, H6 and H6 GT from above at twice their size on screen. Rendered from Impulse Home's 3D models (same author, `LICENSE-ASSETS` in that repository; used here with the author's permission): geometry only, neutral grey, see-through, tyres showing through the body |
 | `src/g20.js` | Car data, projection and warning state, cleanup |
 | `car-bg.png` | Wallpaper, drawn by `scripts/bake-background.py`. Impulse also covers the car's clock, fuel and battery with it (`<nativeMasks>`), so there are no black bars. With the wallpaper off, the black strips in `g20.css` do it |
 | `src/g20-demo.js` | Opening `index.html` in a browser: sample data, speed limit sign, READY, ESP and a test panel. Never packaged |
@@ -27,6 +28,7 @@ In the app: Telas, G20's settings. Colour is also on the theme's own Aparência 
 | Setting | Options (first is the default) |
 |---|---|
 | Cor | Vermelho Sport, Vermelho GT, Azul Oceano, Azul Escuro, Verde, Âmbar, Roxo |
+| Carro na Tela de Pneus | H6, H6 GT. Chosen by hand: the bridge does not give themes the car's model |
 | Hodômetro | on, off |
 | Potência em kW | on, off (the percentage stays) |
 | Temperatura | Externa, Interna, Externa e Interna, Nenhuma (`EXT` / `INT` before the value) |

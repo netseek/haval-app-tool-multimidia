@@ -52,6 +52,7 @@ for (const file of ['g20-geometry', 'g20-gauges', 'g20-colors', 'g20-menu', 'g20
     assert.doesNotMatch(read(root, `src/${file}.js`), /\?\.|\?\?/, `${file}.js uses syntax the WebView may not have`);
 }
 assert.ok(Buffer.byteLength(html) < 400000, `bundle is ${Buffer.byteLength(html)} bytes`);
+assert.equal((html.match(/data:image\/webp;base64,/g) || []).length, 2, 'both cars of the tyre page are in the package');
 const ids = [...read(root, 'index.html').matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
 assert.equal(ids.length, new Set(ids).size, 'duplicate DOM ids');
 console.log('PASS G20 package: current, self-contained, no demo code, colours match theme.xml.');

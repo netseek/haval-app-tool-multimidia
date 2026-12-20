@@ -478,7 +478,7 @@ test('saved settings are read at start and changes are subscribed to', () => {
     assert.ok(theme.root.classList.contains('no-odometer'));
     assert.match(theme.text('g20-temps'), /^INT /);
     const keys = JSON.parse(theme.calls.find(([name]) => name === 'subscribe')[1]);
-    for (const name of ['g20Odometer', 'g20PowerKw', 'g20Temperature', 'g20Regen', 'g20Traction', 'g20Color']) assert.ok(keys.includes(`app.preferences.${name}`), name);
+    for (const name of ['g20Odometer', 'g20PowerKw', 'g20Temperature', 'g20Regen', 'g20Traction', 'g20Car', 'g20Color']) assert.ok(keys.includes(`app.preferences.${name}`), name);
     assert.ok(!theme.root.classList.contains('no-kw'), 'kW show unless turned off');
     theme.push({ 'app.preferences.g20PowerKw': false });
     assert.ok(theme.root.classList.contains('no-kw'));
@@ -486,6 +486,9 @@ test('saved settings are read at start and changes are subscribed to', () => {
     assert.ok(!theme.root.classList.contains('no-kw'));
     theme.push({ 'app.preferences.g20Odometer': 'true' });
     assert.ok(!theme.root.classList.contains('no-odometer'));
+    assert.ok(!theme.root.classList.contains('is-gt'), 'the H6 unless chosen otherwise');
+    theme.push({ 'app.preferences.g20Car': 'H6 GT' });
+    assert.ok(theme.root.classList.contains('is-gt'));
 });
 
 test('a theme with its own dial and colours keeps straight rows and plain selection', () => {

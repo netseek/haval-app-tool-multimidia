@@ -213,11 +213,12 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .g20-axles{position:absolute;z-index:4;left:450px;top:462px;height:58px;display:flex;align-items:center;text-shadow:var(--g20-shadow)}
 #g20-wheels{flex:none;fill:none;stroke:#ffffff59}
 #g20-wheels.is-off{display:none}
-.g20-body{stroke-width:2;stroke:#ffffff40;fill:#05080c;fill-opacity:.55}
-.g20-shaft{stroke-width:3}
+.g20-body{stroke-width:1.5;stroke:#ffffff38}
+.g20-shaft{stroke-width:2}
 .g20-axle{stroke-width:3}
-#g20-wheels .g20-axle{stroke-width:7;stroke-linecap:round}
-#g20-wheels.front-drives .is-front,#g20-wheels.rear-drives .is-rear,#g20-wheels.front-drives.rear-drives .g20-shaft{stroke:#fff}
+#g20-wheels .g20-axle{stroke-width:2}
+#g20-wheels .is-tyre{stroke-width:4.5;stroke-linecap:round}
+#g20-wheels.front-drives .is-front,#g20-wheels.rear-drives .is-rear,#g20-wheels.front-drives.rear-drives .g20-shaft{stroke:#dfe7ee}
 #g20-wheels.front-recovers .is-front,#g20-wheels.rear-recovers .is-rear{stroke:var(--g20-regen)}
 #g20-traction{margin-left:12px;font-size:31px;line-height:34px;letter-spacing:1px;color:#c3d0db}
 #g20-wheels.is-off+#g20-traction{margin-left:0}
@@ -263,7 +264,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #g20-menu footer{position:absolute;left:-15px;bottom:0;width:310px;line-height:34px;text-align:center;font-size:23px;white-space:nowrap;color:#b9c6d1}
 #g20-menu footer.is-note{color:#ffd166}
 /* Pages without rows move as a whole; rows and tiles are cut to the dial's curve by g20-menu.js. */
-#g20-menu.is-curved [data-page="power"],#g20-menu.is-curved [data-page="graph"],#g20-menu.is-curved [data-page="tires"]{left:44px}
+#g20-menu.is-curved [data-page="power"],#g20-menu.is-curved [data-page="graph"]{left:44px}
 .g20-cut{position:relative;box-sizing:border-box}
 .g20-edge{position:absolute;left:0;top:0;width:4px;height:100%}
 .is-curved .g20-edge{width:100%;background:#ffffff4d}
@@ -309,6 +310,17 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .g20-tire-FL,.g20-tire-FR{top:54px}
 .g20-tire-RL,.g20-tire-RR{top:172px}
 .g20-unit{margin:0;text-align:center;font-size:24px;color:#b9c6d1}
+/* G20: the car from above, in the middle of the dial's free space; a line ties each reading to its
+ * tyre. The pictures are in g20-cars.css. */
+#g20-menu.is-curved [data-page="tires"]{left:28px;top:88px}
+.is-curved .g20-tires{width:268px;height:276px}
+.is-projecting .is-curved .g20-tires::before{content:"";position:absolute;left:-30px;top:-20px;width:328px;height:340px;background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(0,0,0,.6) 0,rgba(0,0,0,.5) 60%,rgba(0,0,0,0) 100%)}
+.is-curved .g20-unit{position:relative;width:268px;line-height:30px}
+.g20-car-top{position:absolute;left:70px;top:2px;width:128px;height:270px;background-position:50% 0;background-repeat:no-repeat;background-size:auto 270px}
+.g20-leads{position:absolute;left:0;top:0;fill:none;stroke:var(--g20-light);stroke-opacity:.75;stroke-width:2}
+.is-curved .g20-tire{width:64px;font-size:54px}
+.is-curved .g20-tire-FL,.is-curved .g20-tire-FR{top:27px}
+.is-curved .g20-tire-RL,.is-curved .g20-tire-RR{top:185px}
 
 .g20-row{display:flex;align-items:center;height:58px;padding:0 10px 0 16px;margin-bottom:5px;font-size:28px;white-space:nowrap;background:#ffffff0d}
 .g20-row span{flex:1;color:#dbe4ec}

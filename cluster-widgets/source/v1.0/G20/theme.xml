@@ -38,6 +38,15 @@
         </configuration>
         <!-- Names must match OPTIONS in src/g20-status.js. -->
         <configuration>
+            <id>g20_car</id>
+            <label>Carro na Tela de Pneus</label>
+            <type>combo</type>
+            <options>H6, H6 GT</options>
+            <default>H6</default>
+            <stateVariable>g20Car</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <configuration>
             <id>g20_odometer</id>
             <label>Hodômetro</label>
             <type>boolean</type>

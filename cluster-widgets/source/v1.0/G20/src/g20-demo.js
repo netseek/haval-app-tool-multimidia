@@ -113,7 +113,7 @@
         "car.hvac.power_mode": 1, "car.hvac.fan_speed": 3, "car.hvac.driver_temperature": 22.5, "car.hvac.cycle_mode": 0, "car.hvac.auto_enable": 1
     };
     Object.keys(sample).forEach(function (key) { window.onDataChanged(key, sample[key]); });
-    ["g20Odometer", "g20PowerKw", "g20Temperature", "g20Regen", "g20Traction"].forEach(function (name) { if (query.has(name)) window.onDataChanged("app.preferences." + name, query.get(name)); });
+    ["g20Odometer", "g20PowerKw", "g20Temperature", "g20Regen", "g20Traction", "g20Car"].forEach(function (name) { if (query.has(name)) window.onDataChanged("app.preferences." + name, query.get(name)); });
     var ROUTES = {
         "Sem rota": { active: false },
         "Virar à direita": { active: true, turn: "TURN_RIGHT", street: "Rua Mariz e Barros", distance: "210 m", distance_m: 210, remaining_m: 4800, remaining_s: 840 },
@@ -170,7 +170,7 @@
         + range("km/h", "speed", 0, 190) + range("kW", "kw", -50, 140) + range("RPM", "rpm", 0, 7000) + range("Combustível %", "fuel", 0, 100) + '</div>';
     // The theme's settings, as in Telas, and what drives the wheels.
     var choices = [["Hodômetro", "app.preferences.g20Odometer", [["Sim", "true"], ["Não", "false"]]], ["kW", "app.preferences.g20PowerKw", [["Sim", "true"], ["Não", "false"]]]].concat(
-        [["Temperatura", "g20Temperature"], ["Regen", "g20Regen"], ["Tração", "g20Traction"]].map(function (item) {
+        [["Temperatura", "g20Temperature"], ["Regen", "g20Regen"], ["Tração", "g20Traction"], ["Carro", "g20Car"]].map(function (item) {
             return [item[0], "app.preferences." + item[1], window.G20Status ? window.G20Status.OPTIONS[item[1]].map(function (option) { return [option, option]; }) : []];
         }), [["Nível de regen", "car.ev_setting.energy_recovery_level", [["Normal", 0], ["Baixa", 2], ["Alta", 1]]],
         ["Rodas", "haval.power.flow", [["4x4", "v1|hybrid|1|1|1"], ["Dianteira", "v1|ev|0|1|0"], ["Traseira", "v1|ev|0|0|1"], ["Regenerando", "v1|regen|0|-1|-1"], ["Parado", "v1|idle|0|0|0"], ["Sem dados", ""]]]]);
