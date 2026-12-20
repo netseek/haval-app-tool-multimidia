@@ -56,6 +56,18 @@
         var blur = node("filter", { id: "g20-glow", x: "-20%", y: "-20%", width: "140%", height: "140%" }, defs);
         node("feGaussianBlur", { stdDeviation: 7 }, blur);
 
+        // Over a map (g20.css shows these only then): black outside the dial, and a soft shadow that
+        // hugs the inside of its curve. The rest of the dial is the map.
+        node("feGaussianBlur", { stdDeviation: 26 }, node("filter", { id: "g20-hug", filterUnits: "userSpaceOnUse", x: 0, y: 0, width: 1920, height: 720 }, defs));
+        [left, right].forEach(function (dial, index) {
+            var edge = index ? 1920 : 0, way = index ? -1 : 1;
+            var fade = node("linearGradient", { id: "g20-outside-" + index, gradientUnits: "userSpaceOnUse", x1: edge + way * 330, y1: 0, x2: edge + way * 655, y2: 0 }, defs);
+            [["0%", 1], ["30%", 0.82], ["50%", 0.5], ["70%", 0.18], ["100%", 0]].forEach(function (stop) { node("stop", { offset: stop[0], "stop-color": "#000", "stop-opacity": stop[1] }, fade); });
+            var sides = node("g", { "class": "g20-map-side" + (index ? " g20-yields-live" : "") }, back);
+            node("path", { d: dial.outside, fill: "url(#g20-outside-" + index + ")", "fill-rule": "evenodd" }, sides);
+            node("path", { d: dial.contour, "class": "g20-hug", filter: "url(#g20-hug)" }, sides);
+        });
+
         [left, right].forEach(function (dial, index) {
             var group = node("g", index ? { "class": "g20-yields" } : {}, back);
             // Dark plate under the band, so the scale stays readable over a light map.

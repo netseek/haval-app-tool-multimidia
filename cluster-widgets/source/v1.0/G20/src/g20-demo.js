@@ -3,7 +3,7 @@
 // draws over it: READY, the speed limit sign and ESP. Arrow keys, Enter and Esc are the
 // steering wheel (Shift = long press); 0, 1 and 3 change the card. The panel below the cluster
 // does the same with the mouse, and changes the readings.
-// Query: card, map, noback, noitems, wheel, warning, color, speed, rpm, kw, limit, keys=UP,ENTER,...
+// Query: card, map, day, noback, noitems, wheel, warning, color, speed, rpm, kw, limit, keys=UP,ENTER,...
 (function () {
     "use strict";
     var query = new URLSearchParams(window.location.search);
@@ -25,6 +25,7 @@
         ".g20-demo-car.no-back .g20-demo-back,.g20-demo-car.no-back .g20-demo-mask,.g20-demo-car.no-items .g20-demo-item{display:none}",
         ".g20-demo-ring{box-sizing:border-box;width:462px;height:466px;border:6px solid #2b5dff;border-radius:50%;box-shadow:inset 0 0 24px #2b5dff}",
         ".g20-demo-map{display:none;background:url('../default/src/assets/mapa.jpeg') center/cover}.g20-demo-map.is-on{display:block}",
+        ".g20-demo-map.is-day{filter:invert(1) hue-rotate(180deg) brightness(1.15)}",
         ".g20-demo-map.is-cut{-webkit-mask-image:linear-gradient(90deg,#000 1354px,transparent 1498px)}",
         ".g20-demo .g20-demo-wheel{display:none;left:0;top:0;width:1920px;height:150px;background:linear-gradient(to bottom right,#3a3d41 49.8%,transparent 50%) 0 0/150px 70px no-repeat,linear-gradient(to bottom left,#3a3d41 49.8%,transparent 50%) 100% 0/150px 70px no-repeat,linear-gradient(to bottom right,#ffd16655 49.8%,transparent 50%) 0 0/300px 150px no-repeat,linear-gradient(to bottom left,#ffd16655 49.8%,transparent 50%) 100% 0/300px 150px no-repeat}",
         ".g20-demo .g20-demo-wheel.is-on{display:block}",
@@ -74,9 +75,9 @@
         window.control("aaClusterInDash", on);
     }
     // Beside the car's card or a warning, Impulse fades the map out before x 1498.
-    var mapOn = false, page = document.getElementById("g20");
+    var mapOn = false, mapDay = query.has("day"), page = document.getElementById("g20");
     function drawMap() {
-        map.className = "g20-demo-map" + (mapOn ? " is-on" : "") + (/card-native|is-warning/.test(page.className) ? " is-cut" : "");
+        map.className = "g20-demo-map" + (mapOn ? " is-on" : "") + (mapDay ? " is-day" : "") + (/card-native|is-warning/.test(page.className) ? " is-cut" : "");
     }
     new MutationObserver(drawMap).observe(page, { attributes: true, attributeFilter: ["class"] });
     showMap(query.has("map"));
@@ -139,7 +140,7 @@
     panel.innerHTML = '<div><b>Volante</b>' + button("▲", "key", "UP") + button("▼", "key", "DOWN") + button("OK", "key", "ENTER") + button("Segurar OK", "key", "ENTER_LONG")
         + button("↩ Voltar", "key", "BACK") + button("Segurar ↩", "key", "BACK_LONG") + '</div><div><b>Tela</b>' + button("Menu (card 1)", "card", 1) + button("Clima (card 3)", "card", 3)
         + button("Tela do carro (card 0)", "card", 0) + '<select data-color>' + window.G20Colors.PALETTES.map(function (palette) { return "<option>" + palette.name + "</option>"; }).join("") + '</select></div><div><b>Estado</b>'
-        + check("Mapa", "map", query.has("map")) + check("Fundo do tema", "back", background) + check("Itens originais do carro", "items", carItems) + check("Volante", "wheel", query.has("wheel")) + check("Aviso do carro", "warning", query.has("warning")) + check("Carro não responde", "mute", false) + '</div><div><b>Leituras</b>'
+        + check("Mapa", "map", query.has("map")) + check("Mapa claro", "day", query.has("day")) + check("Fundo do tema", "back", background) + check("Itens originais do carro", "items", carItems) + check("Volante", "wheel", query.has("wheel")) + check("Aviso do carro", "warning", query.has("warning")) + check("Carro não responde", "mute", false) + '</div><div><b>Leituras</b>'
         + range("km/h", "speed", 0, 190) + range("kW", "kw", -50, 140) + range("Combustível %", "fuel", 0, 100) + '</div>';
     // The theme's settings, as in Telas, and what drives the wheels.
     var choices = [["Hodômetro", "app.preferences.g20Odometer", [["Sim", "true"], ["Não", "false"]]]].concat(
@@ -162,6 +163,7 @@
         kw: function (next) { window.onDataChanged("car.ev_info.cur_charge_current", next * 2.5); },
         fuel: function (next) { window.onDataChanged("car.basic.remain_fuel_percentage", next); },
         map: showMap,
+        day: function (on) { mapDay = on; drawMap(); },
         back: function (on) { background = on; showCar(); },
         items: function (on) { carItems = on; showCar(); },
         wheel: showWheel,

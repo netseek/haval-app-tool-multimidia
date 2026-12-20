@@ -18,7 +18,7 @@
 
 - Owner asked for one theme to replace Sport Colors and Sport Colors Leve. On branch `feature/new-screen-enhancements-v11` (from v10 `d7c70bba`) with VectorGT, which needs G20's files; v10 has neither. Worktree: `../haval-app-tool-multimidia-v11`. Not published, not seen on the car.
 - Source `cluster-widgets/source/v1.0/G20` (README there), package `cluster-widgets/Themes/v1.0/G20`. No app code, bridge or contract change.
-- Full-panel map with the sides fading behind the dials; dials traced from a photo of the real cluster (a straight-edged version was rejected by the owner); menu inside the right dial, its rows cut to the dial's curve; colour is a theme setting (`g20Color`); speed limit sign only in the browser demo.
+- Full-panel map, visible inside the dials too, black only outside their curve (to check on the car: READY and ESP over a light day map); dials traced from a photo of the real cluster (a straight-edged version was rejected by the owner); menu inside the right dial, its rows cut to the dial's curve; colour is a theme setting (`g20Color`); speed limit sign only in the browser demo.
 - Theme Lab: `apex-gt-simulator.js` now serves ApexGT and G20 through profiles. Page Up/Down (cards) does nothing there for either theme, as before for ApexGT.
 - No Mídia page: the host sends no `app.media.*`.
 - Risks, only the car can tell: smoothness on the Android 9 WebView, the OEM graphics hidden by the top and bottom black strips, READY/sign/ESP positions, the map under the fades.

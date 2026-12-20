@@ -60,6 +60,17 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .g20-fade-right{right:0;background:linear-gradient(270deg,#000 540px,rgba(0,0,0,0.98) 558px,rgba(0,0,0,0.926) 577px,rgba(0,0,0,0.844) 595px,rgba(0,0,0,0.741) 613px,rgba(0,0,0,0.624) 632px,rgba(0,0,0,0.5) 650px,rgba(0,0,0,0.376) 668px,rgba(0,0,0,0.259) 687px,rgba(0,0,0,0.156) 705px,rgba(0,0,0,0.074) 723px,rgba(0,0,0,0.02) 742px,rgba(0,0,0,0) 760px)}
 .is-projecting .g20-fade-left{background:linear-gradient(90deg,#000 410px,rgba(0,0,0,0.98) 444px,rgba(0,0,0,0.926) 478px,rgba(0,0,0,0.844) 512px,rgba(0,0,0,0.741) 547px,rgba(0,0,0,0.624) 581px,rgba(0,0,0,0.5) 615px,rgba(0,0,0,0.376) 649px,rgba(0,0,0,0.259) 683px,rgba(0,0,0,0.156) 718px,rgba(0,0,0,0.074) 752px,rgba(0,0,0,0.02) 786px,rgba(0,0,0,0) 820px)}
 .is-projecting .g20-fade-right{background:linear-gradient(270deg,#000 410px,rgba(0,0,0,0.98) 444px,rgba(0,0,0,0.926) 478px,rgba(0,0,0,0.844) 512px,rgba(0,0,0,0.741) 547px,rgba(0,0,0,0.624) 581px,rgba(0,0,0,0.5) 615px,rgba(0,0,0,0.376) 649px,rgba(0,0,0,0.259) 683px,rgba(0,0,0,0.156) 718px,rgba(0,0,0,0.074) 752px,rgba(0,0,0,0.02) 786px,rgba(0,0,0,0) 820px)}
+/* G20: the map also fills the inside of the dials, up to the soft shadow along their curve
+ * (g20-gauges.js). A shade stays behind the digits, the menu and the
+ * car's own READY and ESP, or a light day map would swallow them. */
+.has-foot.is-projecting .g20-fade-left{background:radial-gradient(ellipse 275px 235px at 395px 415px,rgba(0,0,0,0.66) 0%,rgba(0,0,0,0.62) 45%,rgba(0,0,0,0.488) 62%,rgba(0,0,0,0.277) 76%,rgba(0,0,0,0.0858) 89%,rgba(0,0,0,0) 100%)}
+.has-foot.is-projecting .g20-fade-right{background:radial-gradient(ellipse 280px 310px at 415px 400px,rgba(0,0,0,0.66) 0%,rgba(0,0,0,0.62) 45%,rgba(0,0,0,0.488) 62%,rgba(0,0,0,0.277) 76%,rgba(0,0,0,0.0858) 89%,rgba(0,0,0,0) 100%)}
+.g20-map-side{display:none}
+.has-foot.is-projecting .g20-map-side{display:block}
+.has-foot.is-projecting.card-native .g20-map-side.g20-yields-live,.has-foot.is-projecting.is-warning .g20-map-side.g20-yields-live{display:none}
+.g20-hug{fill:none;stroke:#000;stroke-width:150;stroke-opacity:.8}
+.has-foot.is-projecting .g20-row,.has-foot.is-projecting .g20-ac{background-color:rgba(4,6,10,.62)}
+
 /* The car's own card (card 0) and its warnings are drawn below this page, on the right. */
 .card-native .g20-fade-right,.is-warning .g20-fade-right,.is-warning #g20-menu{display:none}
 
@@ -1480,6 +1491,10 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             track: "M" + (mirror ? WIDTH - TRACK_END : TRACK_END) + " " + innerPoints[0].y.toFixed(1)
                 + innerPoints.map(function (p) { return "L" + p.x.toFixed(1) + " " + p.y.toFixed(1); }).join(""),
             rim: pathData(DIAL_RIM, same, mirror),
+            contour: pathData(DIAL_OUTER, same, mirror),
+            // Everything on this side that is not inside the dial (even-odd fill).
+            outside: pathData("M 0 0 L 820 0 L 820 720 L 0 720", same, mirror) + "Z"
+                + pathData("M 820 690 L 330 690" + DIAL_OUTER.slice(9) + " L 820 77", same, mirror) + "Z",
             needle: function (ratio) {
                 var tip = outer(ratio), tail = inward(ratio, NEEDLE_DEPTH);
                 return { x1: tail.x, y1: tail.y, x2: tip.x, y2: tip.y };
@@ -1625,6 +1640,18 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         gradient(defs, "g20-track", 690, 94, [["0%", "var(--g20-deep)"], ["35%", "var(--g20-primary)"], ["70%", "var(--g20-light)"], ["100%", "var(--g20-primary)"]]);
         var blur = node("filter", { id: "g20-glow", x: "-20%", y: "-20%", width: "140%", height: "140%" }, defs);
         node("feGaussianBlur", { stdDeviation: 7 }, blur);
+
+        // Over a map (g20.css shows these only then): black outside the dial, and a soft shadow that
+        // hugs the inside of its curve. The rest of the dial is the map.
+        node("feGaussianBlur", { stdDeviation: 26 }, node("filter", { id: "g20-hug", filterUnits: "userSpaceOnUse", x: 0, y: 0, width: 1920, height: 720 }, defs));
+        [left, right].forEach(function (dial, index) {
+            var edge = index ? 1920 : 0, way = index ? -1 : 1;
+            var fade = node("linearGradient", { id: "g20-outside-" + index, gradientUnits: "userSpaceOnUse", x1: edge + way * 330, y1: 0, x2: edge + way * 655, y2: 0 }, defs);
+            [["0%", 1], ["30%", 0.82], ["50%", 0.5], ["70%", 0.18], ["100%", 0]].forEach(function (stop) { node("stop", { offset: stop[0], "stop-color": "#000", "stop-opacity": stop[1] }, fade); });
+            var sides = node("g", { "class": "g20-map-side" + (index ? " g20-yields-live" : "") }, back);
+            node("path", { d: dial.outside, fill: "url(#g20-outside-" + index + ")", "fill-rule": "evenodd" }, sides);
+            node("path", { d: dial.contour, "class": "g20-hug", filter: "url(#g20-hug)" }, sides);
+        });
 
         [left, right].forEach(function (dial, index) {
             var group = node("g", index ? { "class": "g20-yields" } : {}, back);

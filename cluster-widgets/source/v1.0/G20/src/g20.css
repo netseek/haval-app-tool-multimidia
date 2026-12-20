@@ -23,6 +23,17 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .g20-fade-right{right:0;background:linear-gradient(270deg,#000 540px,rgba(0,0,0,0.98) 558px,rgba(0,0,0,0.926) 577px,rgba(0,0,0,0.844) 595px,rgba(0,0,0,0.741) 613px,rgba(0,0,0,0.624) 632px,rgba(0,0,0,0.5) 650px,rgba(0,0,0,0.376) 668px,rgba(0,0,0,0.259) 687px,rgba(0,0,0,0.156) 705px,rgba(0,0,0,0.074) 723px,rgba(0,0,0,0.02) 742px,rgba(0,0,0,0) 760px)}
 .is-projecting .g20-fade-left{background:linear-gradient(90deg,#000 410px,rgba(0,0,0,0.98) 444px,rgba(0,0,0,0.926) 478px,rgba(0,0,0,0.844) 512px,rgba(0,0,0,0.741) 547px,rgba(0,0,0,0.624) 581px,rgba(0,0,0,0.5) 615px,rgba(0,0,0,0.376) 649px,rgba(0,0,0,0.259) 683px,rgba(0,0,0,0.156) 718px,rgba(0,0,0,0.074) 752px,rgba(0,0,0,0.02) 786px,rgba(0,0,0,0) 820px)}
 .is-projecting .g20-fade-right{background:linear-gradient(270deg,#000 410px,rgba(0,0,0,0.98) 444px,rgba(0,0,0,0.926) 478px,rgba(0,0,0,0.844) 512px,rgba(0,0,0,0.741) 547px,rgba(0,0,0,0.624) 581px,rgba(0,0,0,0.5) 615px,rgba(0,0,0,0.376) 649px,rgba(0,0,0,0.259) 683px,rgba(0,0,0,0.156) 718px,rgba(0,0,0,0.074) 752px,rgba(0,0,0,0.02) 786px,rgba(0,0,0,0) 820px)}
+/* G20: the map also fills the inside of the dials, up to the soft shadow along their curve
+ * (g20-gauges.js). A shade stays behind the digits, the menu and the
+ * car's own READY and ESP, or a light day map would swallow them. */
+.has-foot.is-projecting .g20-fade-left{background:radial-gradient(ellipse 275px 235px at 395px 415px,rgba(0,0,0,0.66) 0%,rgba(0,0,0,0.62) 45%,rgba(0,0,0,0.488) 62%,rgba(0,0,0,0.277) 76%,rgba(0,0,0,0.0858) 89%,rgba(0,0,0,0) 100%)}
+.has-foot.is-projecting .g20-fade-right{background:radial-gradient(ellipse 280px 310px at 415px 400px,rgba(0,0,0,0.66) 0%,rgba(0,0,0,0.62) 45%,rgba(0,0,0,0.488) 62%,rgba(0,0,0,0.277) 76%,rgba(0,0,0,0.0858) 89%,rgba(0,0,0,0) 100%)}
+.g20-map-side{display:none}
+.has-foot.is-projecting .g20-map-side{display:block}
+.has-foot.is-projecting.card-native .g20-map-side.g20-yields-live,.has-foot.is-projecting.is-warning .g20-map-side.g20-yields-live{display:none}
+.g20-hug{fill:none;stroke:#000;stroke-width:150;stroke-opacity:.8}
+.has-foot.is-projecting .g20-row,.has-foot.is-projecting .g20-ac{background-color:rgba(4,6,10,.62)}
+
 /* The car's own card (card 0) and its warnings are drawn below this page, on the right. */
 .card-native .g20-fade-right,.is-warning .g20-fade-right,.is-warning #g20-menu{display:none}
 

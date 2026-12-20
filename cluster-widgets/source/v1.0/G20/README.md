@@ -34,6 +34,9 @@ In the app: Telas, G20's settings. Colour is also on the theme's own Aparência 
 
 Nothing readable sits at the top: the steering wheel hides the corners.
 
+A map also fills the inside of the dials: black only outside their curve, a soft shadow along it, and a shade behind the
+digits, the menu and the car's READY and ESP, which a light day map would swallow ("Mapa claro" in the demo).
+
 ## Test
 
 1. Browser: open `index.html?map=1`. The panel below the cluster has the wheel keys, the cards, the map, a car

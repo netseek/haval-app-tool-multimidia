@@ -121,6 +121,10 @@
             track: "M" + (mirror ? WIDTH - TRACK_END : TRACK_END) + " " + innerPoints[0].y.toFixed(1)
                 + innerPoints.map(function (p) { return "L" + p.x.toFixed(1) + " " + p.y.toFixed(1); }).join(""),
             rim: pathData(DIAL_RIM, same, mirror),
+            contour: pathData(DIAL_OUTER, same, mirror),
+            // Everything on this side that is not inside the dial (even-odd fill).
+            outside: pathData("M 0 0 L 820 0 L 820 720 L 0 720", same, mirror) + "Z"
+                + pathData("M 820 690 L 330 690" + DIAL_OUTER.slice(9) + " L 820 77", same, mirror) + "Z",
             needle: function (ratio) {
                 var tip = outer(ratio), tail = inward(ratio, NEEDLE_DEPTH);
                 return { x1: tail.x, y1: tail.y, x2: tip.x, y2: tip.y };
