@@ -74,6 +74,20 @@ class ThemeManagerCatalogTest {
         )
     }
 
+    @Test
+    fun `active theme leads even when legacy and other sports stay last`() {
+        val sport = legacySportMetadata("SportRed", "Sport Colors")
+        val lite = legacySportMetadata("SportRedLite", "Sport Colors Leve")
+        val modern = listOf("VectorGT", "G20", "ApexGT", "minimalist", "Default").map {
+            ThemeMetadata(it, "", "1.0.0", "", folderName = it)
+        }
+        val themes = listOf(lite, sport) + modern.reversed()
+        assertEquals(modern + listOf(sport, lite), ThemeManager.orderForDisplay(themes, "VectorGT"))
+        assertEquals(listOf(lite) + modern + sport, ThemeManager.orderForDisplay(themes, lite.name))
+        assertEquals(listOf(modern.last()) + modern.dropLast(1) + listOf(sport, lite),
+            ThemeManager.orderForDisplay(themes, "Default"))
+    }
+
     private fun legacySportMetadata(folderName: String, name: String) = ThemeMetadata(
         name = name,
         description = "",

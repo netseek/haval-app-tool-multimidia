@@ -174,6 +174,21 @@ fun CompactThemeCard(
                     )
                 }
 
+                if (ThemeManager.isTrustedLegacySportCatalogEntry(theme)) {
+                    Row(
+                        modifier = Modifier.align(Alignment.BottomStart)
+                            .padding(4.dp)
+                            .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = null,
+                            tint = Color.White, modifier = Modifier.size(15.dp))
+                        Text("Legado", fontSize = 12.sp, color = Color.White)
+                    }
+                }
+
                 // Selected indicator overlay
                 if (isSelected) {
                     Box(
@@ -832,12 +847,9 @@ fun TelasTab() {
                             }
                         }
 
-                        // The selected theme always leads the row (stable sort keeps the
-                        // rest in catalog order), so the list doesn't reshuffle under the
-                        // user when the downloadable catalog finishes loading.
                         val orderedThemes =
                                 remember(allThemes, selectedTheme) {
-                                    allThemes.sortedByDescending { it.name == selectedTheme }
+                                    ThemeManager.orderForDisplay(allThemes, selectedTheme)
                                 }
                         val themeRowScroll = rememberScrollState()
                         LaunchedEffect(selectedTheme) { themeRowScroll.animateScrollTo(0) }

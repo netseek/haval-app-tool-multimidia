@@ -3,11 +3,23 @@
     "use strict";
     var panel = document.querySelector(".g20-demo-panel");
     if (!panel) return;
+    // Size the sample inside the full-panel layer so the OEM card cutout
+    // still uses panel coordinates.
+    var map = document.querySelector(".g20-demo-map");
+    var bounds = window.G20Gauges.appBounds;
+    map.style.backgroundSize = bounds[2] + "px " + bounds[3] + "px";
+    map.style.backgroundPosition = bounds[0] + "px " + bounds[1] + "px";
+    map.style.backgroundRepeat = "no-repeat";
+    var controls = document.createElement("div");
+    controls.innerHTML = "<b>VectorGT</b>";
+    panel.insertBefore(controls, panel.querySelector("[data-check=map]").closest("div"));
+    var route = panel.querySelector("[data-route]");
+    if (route) controls.appendChild(route.closest("label"));
     var select = document.createElement("select");
     select.setAttribute("data-send", "car.drive_setting.drive_mode");
-    select.setAttribute("aria-label", "Modo de conduÃ§Ã£o");
+    select.setAttribute("aria-label", "Modo de condução");
     select.innerHTML = '<option value="0">Normal</option><option value="1">Sport</option><option value="2">Eco</option>';
-    panel.querySelector("[data-range=speed]").parentNode.parentNode.appendChild(select);
+    controls.appendChild(select);
     var params = new URLSearchParams(window.location.search);
     var propulsion = document.createElement("select");
     propulsion.setAttribute("data-send", "car.ev_setting.power_model_config");
@@ -17,6 +29,15 @@
     if (params.has("ev")) {
         propulsion.value = "3";
         window.onDataChanged("car.ev_setting.power_model_config", 3);
+    }
+    var car = document.createElement("select");
+    car.setAttribute("aria-label", "Carro na tela de pneus");
+    car.setAttribute("data-send", "app.preferences.vectorGTCar");
+    car.innerHTML = "<option>H6</option><option>H6 GT</option>";
+    controls.appendChild(car);
+    if (params.get("car") === "gt") {
+        car.value = "H6 GT";
+        window.control("vectorGTCar", car.value);
     }
     var odometer = document.createElement("label");
     odometer.innerHTML = '<input type="checkbox"> Hodômetro';

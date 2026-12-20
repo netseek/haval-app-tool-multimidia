@@ -1,21 +1,21 @@
 <theme>
     <name>VectorGT</name>
     <description>Escalas diagonais de velocidade e potência, regeneração, cores por modo de condução e visual reduzido.</description>
-    <version>1.0.20</version>
+    <version>1.0.25</version>
     <thumbnail>thumbnail.png</thumbnail>
     <mainFile>app.html</mainFile>
     <decentralized>true</decentralized>
     <minBridgeVersion>1.0.2</minBridgeVersion>
     <contractVersion>v1.0</contractVersion>
-    <!-- Maps and apps use the whole panel; the theme draws its side fades over them. -->
+    <!-- Centre the projected app inside the unchanged 1920 x 720 panel. -->
     <AppDefaultPosition>
-        <x>0</x>
-        <y>0</y>
-        <width>1920</width>
-        <height>720</height>
+        <x>240</x>
+        <y>90</y>
+        <width>1440</width>
+        <height>540</height>
     </AppDefaultPosition>
-    <!-- Impulse draws the turn-by-turn card: x = card centre, y = card top, above the centre menu. -->
-    <TurnByTurn owner="host" x="960" y="80"/>
+    <!-- Keep the host fallback position when the driver selects the standard card. -->
+    <TurnByTurn owner="theme" x="960" y="80"/>
     <configurations>
         <!-- Names must match PALETTES in src/profiles.js. -->
         <configuration>
@@ -34,6 +34,15 @@
             <default>true</default>
             <stateVariable>vectorGTOdometer</stateVariable>
             <group>Informações</group>
+        </configuration>
+        <configuration>
+            <id>vector_gt_car</id>
+            <label>Carro na tela de pneus</label>
+            <type>combo</type>
+            <options>H6, H6 GT</options>
+            <default>H6</default>
+            <stateVariable>vectorGTCar</stateVariable>
+            <group>Aparência</group>
         </configuration>
     </configurations>
 </theme>

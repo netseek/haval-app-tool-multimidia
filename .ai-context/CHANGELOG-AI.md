@@ -1,3 +1,30 @@
+## VectorGT 1.0.25 - Entorno, menu and guidance
+
+- Added optional OEM centre view via G20/src/g20-menu.js and VectorGT index.html, retaining five visible pager slots. Only VectorGT opts in. UP from Power opens Entorno. Keep the active projection and warning priority. Validate OEM detections and margins on the physical panel. The browser shows simulated data.
+- VectorGT src/vector.css, navigation.css, footer.js, check.py, README, package and manifest, dev/check-ac-focus-themes.mjs, generated G20 and VectorGT bundles. Centred smaller cards, asynchronous swatch highlights, compact right pager during guidance and separate lane tab. Eco EV leaf switches at 20/19.5 kWh per 100 km. No new telemetry or host contract.
+- npm run build and npm run check passed in G20 (27 runtime cases) and VectorGT. cluster-widgets npm run check passed. Chrome Playwright previews with and without map, route and lane arrows, OEM, card switching and wrap. Corrected projected 75% tick clearance and graph footer. ZIP CRC passed, git diff --check clean. Local dist/VectorGT-125.webm and VectorGT-1.0.25.zip. Android validation and outstanding failures recorded below under 1.0.24.
+
+## VectorGT 1.0.24 and Impulse theme ordering
+
+- Chrome Playwright day/night, H6/GT, projection, native, lamps and pager wrap/fade. Initial 24px rise failed OEM margin test, reduced to 20. Corrected standalone image paths. G20 stale bundle check resolved by rebuilding. npm run build and npm run check in VectorGT and G20, cluster-widgets npm run check, zip CRC and git diff --check.
+- gradlew.bat :app:assembleDebug :app:testDebugUnitTest --continue on Windows. Gradle unable to launch npm. Full suite 1301 tests, 14 failures (13 CarPlay and 1 steering source contract), 1 skipped. Installed locked dependencies with npm.cmd ci --prefix scripts/carplay-native-analysis/agent --ignore-scripts --no-audit --no-fund --prefer-offline. Retried :app:assembleDebug :app:testDebugUnitTest --tests *ThemeManagerCatalogTest -x installCarPlayAgentDependencies --continue with ANDROID_HOME set. APK built and all 5 catalog tests passed. No installation or device testing.
+
+## VectorGT 1.0.23 - softer map overlays
+
+- VectorGT source src/vector.css, README.md, theme.xml, package.json, catalog check, built package and AI logs. Peak local mask 16% on both sides. Added text contrast for trip labels. Local only, verify on physical day maps.
+- npm run build and npm run check in VectorGT, cluster-widgets npm run check, git diff --check, Chrome light and dark previews and zip CRC.
+
+## VectorGT 1.0.22 - slower motion, wider map and interactive preview
+
+- V11 local only. 840 ms sweep, 620 ms menu, 540 ms gear. Wider side fades with local contrast. Standalone route, mode and propulsion selectors moved to their own row. No Android edits. Check contrast on real projection.
+- Updated VectorGT src/vector.css, rails.js, footer.js, vector-demo.js, README.md, check.py, theme.xml, package.json, dev/check-ac-focus-themes.mjs and Themes/v1.0/VectorGT plus logs.
+- npm run build and npm run check in VectorGT, npm run check in cluster-widgets, git diff --check and ZIP CRC. Vite 127.0.0.1:1234 started locally (PID 53336). Chrome Playwright verified Theme Lab loads VectorGT and standalone map, day, route and mode controls at 1366x800. Local dist/VectorGT-122.webm and VectorGT-1.0.22.zip. No hardware or OTA test.
+
+## VectorGT 1.0.21
+
+- npm run build, npm run check in VectorGT and cluster-widgets, git diff --check, ZIP CRC passed. Updated old immediate projection assertion for timed transition, subpixel EV centring tolerance and corrected odometer box after initial failures. Existing Minimalist module warning.
+- Chrome desktop via Python Playwright vectorSweep.py, vectorPerf121.py, vectorRoute.py and vectorVideo121.py. Eight simulated projection toggles without external map, 1.0.20 and motion build both 16.7 ms median / 16.9 ms p95 rAF interval, zero long tasks. Not an Android benchmark. Checked transition ordering, reversal, multiple sessions, reduced motion, warnings, cleanup and theme/host/none guidance. Alpha zero x810..1109 y415..665 on packaged card 0 and warning with clock and odometer. No Gradle, vehicle or OTA run.
+
 ## VectorGT 1.0.20
 
 - Compared eight cards with and without map and two day views. Verified unit alignment within half a pixel after strict equality failed. Local dist/comparativo.html and 1.0.20 zip checked. Next iteration per user: animate menu changes and moving readings, stagger mirrored facet opacity, test a centre reveal on projection changes and verify host timing for map exit. Preserve warnings and reduced motion.

@@ -38,6 +38,9 @@
         var root = options.root, mount = options.mount, state = options.state, colors = options.colors;
         // VectorGT shares this menu with its own dial and colours: no curve there, and no preview.
         var curve = window.G20Geometry && window.G20Geometry.menuItem;
+        // Only themes with a transparent centre can expose the factory lane view.
+        var surroundings = mount.getAttribute("data-oem-view");
+        var pages = surroundings ? PAGES.concat({ id: "oem", title: surroundings }) : PAGES;
         var previews = typeof colors.preview === "function";
         var disposed = false, frame = null;
         var card = 0, pageIndex = 0, open = false;
@@ -51,7 +54,7 @@
         var acTouched = false;
 
         mount.innerHTML = [
-            '<header class="g20-menu-head"><h2 data-g20="title"></h2><div class="g20-dots" data-g20="dots">', PAGES.map(function () { return "<i></i>"; }).join(""), '</div></header>',
+            '<header class="g20-menu-head"><h2 data-g20="title"></h2><div class="g20-dots" data-g20="dots">', pages.map(function () { return "<i></i>"; }).join(""), '</div></header>',
             '<section data-page="power"><div class="g20-metric g20-metric-rpm"><strong data-g20="rpm">--</strong><span>rpm<small>x1000</small></span></div>',
             '<div class="g20-metric g20-metric-kw">' + (curve ? '<strong data-g20="percent">--</strong><span>%</span>' : '<strong data-g20="kw">--</strong><span>kW</span>') + '</div></section>',
             '<section data-page="graph"><div class="g20-metric g20-metric-graph"><strong data-g20="graph-value">--</strong><span data-g20="graph-unit">kW</span></div><div class="g20-graph" data-g20="graph">',
@@ -69,7 +72,8 @@
             '<footer data-g20="hint"></footer>',
             // G20: a line runs out from under the title, bends down and ends in three bars, one per page
             // name: the one before, the current one and the next. The outer two names only slide in.
-            curve ? '<div class="g20-pager" aria-hidden="true"><svg width="200" height="130" viewBox="-20 0 200 130"><path pathLength="1" d="M172 42H54Q46 42 40 48L-9 97Q-16 104-16 113V123"/></svg><i></i><i></i><i></i><div data-g20="names">' + new Array(6).join("<span></span>") + '</div></div>' : ""
+            curve ? '<div class="g20-pager" aria-hidden="true"><svg width="200" height="130" viewBox="-20 0 200 130"><path pathLength="1" d="M172 42H54Q46 42 40 48L-9 97Q-16 104-16 113V123"/></svg><i></i><i></i><i></i><div data-g20="names">' + new Array(6).join("<span></span>") + '</div></div>'
+                : '<div class="vector-pager" aria-hidden="true"><div data-g20="names">' + new Array(6).join("<span></span>") + '</div></div>'
         ].join("");
 
         var el = Object.create(null);
@@ -113,11 +117,10 @@
 
         // Shown when the page changes; `step` is the way the names travel.
         function showPager(step) {
-            if (!curve) return;
             Array.prototype.forEach.call(el.names.children, function (name, index) {
-                name.textContent = PAGES[(pageIndex + index - 2 + PAGES.length) % PAGES.length].title;
+                name.textContent = pages[(pageIndex + index - 2 + pages.length) % pages.length].title;
             });
-            if (pagerTimer !== null && step) {
+            if (curve && pagerTimer !== null && step) {
                 el.names.style.transition = "none";
                 el.names.style.transform = "translateY(" + step * PAGER_STEP + "px)";
                 void el.names.offsetWidth;
@@ -148,7 +151,7 @@
 
         function view() {
             if (card === 3) return "ac";
-            var id = PAGES[pageIndex].id;
+            var id = pages[pageIndex].id;
             return id === "power" && open ? "graph" : id;
         }
 
@@ -218,7 +221,7 @@
             if (current === "power") return "OK: gráfico";
             if (current === "graph") return "↑↓: " + (graph === "power" ? "velocidade" : "potência") + " · ↩";
             if (current === "trip") return trip === "A" ? "OK: Viagem B" : "OK: Viagem A · segure: zerar";
-            if (current === "tires") return "";
+            if (current === "tires" || current === "oem") return "";
             if (!open) return "OK: " + (current === "look" ? "escolher cor" : "ajustar");
             if (current === "vehicle") {
                 var field = SETTINGS[settingIndex].field;
@@ -232,9 +235,10 @@
             frame = null;
             if (disposed || card === 0) return;
             var current = view();
+            if (surroundings) root.classList.toggle("oem-view", current === "oem");
             mount.setAttribute("data-view", current);
             sections.forEach(function (section) { section.hidden = section.getAttribute("data-page") !== current; });
-            text("title", current === "ac" ? "Clima" : current === "trip" ? "Viagem " + trip : current === "graph" ? (graph === "speed" ? "Velocidade" : "Potência") : PAGES[pageIndex].title);
+            text("title", current === "ac" ? "Clima" : current === "trip" ? "Viagem " + trip : current === "graph" ? (graph === "speed" ? "Velocidade" : "Potência") : pages[pageIndex].title);
             el.dots.hidden = card === 3;
             dots.forEach(function (dot, index) { dot.classList.toggle("is-on", index === pageIndex); });
             mount.classList.toggle("is-open", open);
@@ -334,7 +338,7 @@
         }
 
         function mainKey(key) {
-            var page = PAGES[pageIndex].id;
+            var page = pages[pageIndex].id;
             var step = key === "UP" ? -1 : key === "DOWN" ? 1 : 0;
             if (key === "BACK") {
                 if (!open) pageIndex = 0;
@@ -342,7 +346,7 @@
                 open = false;
                 return;
             }
-            if (step && !open) { pageIndex = (pageIndex + step + PAGES.length) % PAGES.length; return; }
+            if (step && !open) { pageIndex = (pageIndex + step + pages.length) % pages.length; return; }
             if (page === "power") {
                 if (step) graph = graph === "power" ? "speed" : "power";
                 else if (key === "ENTER") { open = !open; graph = "power"; }
@@ -426,6 +430,7 @@
                 if (disposed || value === null || value === "" || [0, 1, 3].indexOf(next) < 0) return;
                 if (next !== card) { open = false; if (previews) colors.cancel(); clearNote(); hidePager(); }
                 card = next;
+                if (surroundings && card !== 1) root.classList.remove("oem-view");
                 mount.hidden = card === 0;
                 root.classList.toggle("card-native", card === 0);
                 root.setAttribute("data-card-id", String(card));

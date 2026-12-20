@@ -314,8 +314,9 @@
 
     speedAdjustment.enabled = truthy(call("getPreference", "enableSpeedAdjustment", "false"));
     speedAdjustment.offset = numberOrNull(call("getPreference", "speedAdjustmentOffset", "0")) || 0;
-    // Maps and apps fill the panel; the fades are drawn over them by this page.
-    call("setAppDefaultDimensions", 0, 0, 1920, 720);
+    // A dial may reserve space above and below the projected app.
+    var bounds = window.G20Gauges.appBounds || [0, 0, 1920, 720];
+    call("setAppDefaultDimensions", bounds[0], bounds[1], bounds[2], bounds[3]);
     menu.onCardChanged(0);
     subscribe();
     schedule();

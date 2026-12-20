@@ -1,9 +1,8 @@
-# VectorGT 1.0.20
+# VectorGT 1.0.25
 
 A BMW-inspired v1.0 instrument theme for the 1920 × 720 cluster. Minimum bridge 1.0.2.
-The centre holds the instrument menu below host guidance. During projection the menu moves to the right and the gear moves up. The host owns card selection.
-With a map the speed unit sits below the digits. Gear, auxiliary power and the
-menu share a centre at x=1498. Auxiliary power sits above the menu to leave the
+The centre holds the instrument menu below the navigation card. During projection the menu moves to the right and the gear moves up. The host owns card selection.
+With a map the speed unit sits below the digits. Gear and auxiliary power share x=1440 to clear the parking lamp. The menu sits at x=1498. Auxiliary power sits above the menu to leave the
 climate controls and steering hints unobstructed. Card 0 retains its own aperture.
 The right dial reports battery electrical power (voltage × current / 1000), not engine output.
 The right gauge uses G20 reference limits of 140 kW for 100% discharge and
@@ -16,14 +15,49 @@ and move the speed and kW sliders. Try ?mode=eco&speed=64&kw=-32 or ?mode=sport&
 Use ?noback for a transparent background. Try ?map=1&speed=72&kw=-24&keys=DOWN for a
 trip over the sample map. The signs, READY, ESP and map in this demo are stand-ins only.
 For Theme Lab run npm run dev in cluster-widgets and open /?theme=VectorGT.
+For standalone testing open index.html, select Mapa, then Mapa claro to change
+the background. The VectorGT row holds route, drive mode, propulsion and odometer.
+The 1920 x 720 layout reserves a centred 1440 x 540 app window (240, 90).
+Android Auto uses the vertical bounds unless overridden by custom settings.
+Its video crop is host-controlled. The side fades expose the map beneath the gauges
+with soft shading behind speed and menu text, peaking at 16% opacity.
 
-- 1 opens the instrument card. Up/down cycles power, trip, tires, vehicle and appearance.
+- 1 opens the instrument card. Up/down cycles power, trip, tires, vehicle, appearance and Entorno.
+  Two neighbours on each side of the selected page appear for 2.6 seconds.
+  The horizontal list fades in and out and wraps at both ends. With guidance
+  active the compact selector sits inside the upper right gauge. Lane arrows
+  occupy a separate tab below the navigation frame.
+  Entorno (Up from Power) clears the centre for the OEM lane and vehicle view.
+  The host controls which detections are available. Active projection takes
+  precedence. Card 0 retains its distinct right-side aperture.
+  Try `?ev&mode=eco&route=Faixas&keys=UP`.
+  The tyre page uses G20's
+  H6 or H6 GT image at 74% opacity. Try ?keys=DOWN,DOWN&car=gt in the demo.
   Enter opens the graph, switches trips or selects a list entry. Escape goes back.
 - Under Aparência press Enter, choose a profile, then Enter to apply. Adaptativo uses
   blue by default, red in Sport and emerald green in Eco. Reduzido keeps pointers and hides
   tick marks and scale numbers. Three fixed colours are available.
 - 0 and 3 simulate the host's native and climate cards in the standalone demo.
   Vehicle commands in this demo are simulated.
+
+## Projection and directions
+
+Map changes stagger the existing mirrored facets by 45 ms per station, with the
+outer row offset by 22 ms. Each fades for 300 ms. The sweep ends within 840 ms.
+The centre mask reveals the map on entry. The host controls the map surface.
+On exit the theme covers the original lane immediately and restores its horizon.
+The menu and gear move with transforms. No per-frame JavaScript or layout reads
+are added. A single replaceable 920 ms deadline clears the temporary state.
+Reduced motion, OEM takeovers and the Reduzido profile skip the sweep.
+
+The v1.0 theme requests TurnByTurn owner="theme". G20 uses the existing host
+ownership check. Host and disabled selections mount no theme card. The shared
+logic retains text-only directions, radar priority, lanes and roundabout exits.
+VectorGT supplies the diagonal black frame and directional SVGs. Try
+`?ev&mode=eco&route=Faixas&map=1` or `?card=0&route=Faixas`.
+When the native card or a warning owns the centre without a map, the lower
+window stays clear through y=666 and the odometer or clock starts at y=670.
+Custom cards retain their opaque backing.
 
 ## Development
 
@@ -68,9 +102,10 @@ at full brightness. The 4–124 kW and 0–5000 RPM ranges are visual tuning val
 The left blade keeps its acceleration pulse above a lower sustained glow.
 Eco shifts to brighter green below 20 kWh/100 km (34 usable kWh over 170 km). The estimate
 is 100 × battery kW / raw km/h for nonnegative power at 10 km/h or faster.
-In EV (propulsion 3) all three drive modes show a green leaf below 20 kWh/100 km.
+Only Eco in EV (propulsion 3) shows the consumption leaf.
 The cue sits under Power, moving beside the odometer or clock when the map or another card occupies the centre.
-The amber pedal appears at 25 and clears below 23 to limit flicker. These are
+The green leaf fades into a dry red leaf at 20 kWh/100 km. Its glow pulses twice.
+It returns to green below 19.5 to limit flicker. These are
 theme targets. Charging, missing readings, warnings and speeds below 10 km/h
 suppress the cue. Preview with `?ev&mode=eco&speed=80&kw=12` or set kW to 24.
 It excludes fuel use and does not predict range in hybrid operation.

@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="./../G20/src/g20.css">
     <link rel="stylesheet" href="./src/vector.css">
     <link rel="stylesheet" href="./../shared/runtime/clusterVisibility.css">
-    <link rel="stylesheet" href="./../shared/tbt/tbtCard.css">
+    <link rel="stylesheet" href="./src/navigation.css">
 </head>
 <body>
     <main id="g20" data-theme="VectorGT" class="no-odometer" aria-label="VectorGT, painel de instrumentos">
@@ -29,18 +29,24 @@
             <span id="g20-propulsion">--</span>
         </div>
         <section class="g20-speed" aria-label="Velocidade"><strong id="g20-speed">--</strong><span>km/h</span></section>
-        <section id="g20-menu" aria-label="Menu" hidden></section>
+        <div id="g20-tbt" aria-label="Navegação"></div>
+        <section id="g20-menu" data-oem-view="Entorno" aria-label="Menu" hidden></section>
         <svg id="ev-hint" viewBox="0 0 40 40" role="img">
             <g class="ev-leaf" aria-label="Consumo econômico">
                 <path fill="currentColor" d="M8 30C-1 8 21 11 36 3C35 25 27 37 12 32Q20 21 29 14Q16 21 8 30Z"/>
                 <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M5 36Q11 26 21 21"/>
             </g>
-            <g class="ev-lift" aria-label="Alivie o acelerador" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-                <path d="M10 29V9M4 15L10 9L16 15"/>
-                <g transform="rotate(14 27 20)">
-                    <rect x="20" y="5" width="14" height="30" rx="4"/>
-                    <path d="M25 12V28M29 12V28" stroke-width="2"/>
-                </g>
+            <g class="ev-lift" aria-label="Alivie o acelerador">
+                <defs>
+                    <radialGradient id="dry-glow">
+                        <stop stop-color="#ff4427" stop-opacity=".9"/>
+                        <stop offset="1" stop-color="#ff2600" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+                <circle cx="20" cy="20" r="20" fill="url(#dry-glow)"/>
+                <path fill="currentColor" d="M8 30Q3 22 8 12L10 15Q14 9 23 8L21 12L34 6Q37 15 31 24L29 20L26 30L23 27Q20 34 11 32Z"/>
+                <path fill="none" stroke="#601315" stroke-width="1.6" d="M9 31L30 11M16 24L15 16M20 21L26 20"/>
+                <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M5 36L10 30"/>
             </g>
         </svg>
         <section id="drive-reading" aria-label="Indicador do modo de condução">
@@ -53,6 +59,7 @@
         <div class="g20-level g20-level-battery"><b id="g20-battery">--</b><span><em id="g20-battery-range">--</em> km</span></div>
     </main>
     <script src="./src/shared-runtime.js" defer></script>
+    <script src="./src/navigation.js" defer></script>
     <script src="./src/rails.js" defer></script>
     <script src="./src/profiles.js" defer></script>
     <script src="./../G20/src/g20-menu.js" defer></script>

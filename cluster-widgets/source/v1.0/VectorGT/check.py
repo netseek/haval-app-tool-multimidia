@@ -18,6 +18,7 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script("""
         window.Android = {
+            setAppDefaultDimensions: (...args) => { window.projectedBounds = args; },
             getAvailableKeys: () => '["car.basic.vehicle_speed"]',
             getPreference: (key, fallback) => fallback,
             savePreference: (key, value) => { window.saved = [key, value]; },
@@ -32,6 +33,10 @@ with sync_playwright() as pw:
         run("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))")
 
     frame()
+    rect = ElementTree.parse(package / "theme.xml").find("AppDefaultPosition")
+    bounds = [int(rect.findtext(k)) for k in ("x","y","width","height")]
+    assert run("projectedBounds") == bounds == [240,90,1440,540]
+    assert ElementTree.parse(package / "theme.xml").find("TurnByTurn").get("owner") == "theme"
     assert not errors, errors
     run("document.fonts.ready")
     assert run("document.fonts.check('140px Vector')")
@@ -128,6 +133,32 @@ with sync_playwright() as pw:
         assert 560 <= box["x"] and box["x"] + box["width"] <= 1360
     assert "car.basic.vehicle_speed" in run("subscribed")
     assert page.locator("#g20-speed").inner_text() == "--"
+    def nav(data):
+        run("d => onDataChanged('app.navigation.directions',JSON.stringify(d))", data)
+    def radar(data):
+        run("d => onDataChanged('app.navigation.radar',JSON.stringify(d))", data)
+    route = page.locator("#g20-tbt")
+    nav(dict(active=True, turn="TURN_LEFT", street="Av. Brasil", distance="210 m"))
+    page.wait_for_timeout(550)
+    assert run("""() => getComputedStyle(document.querySelector('.sill')).clipPath.includes('lane-window')""")
+    assert odometer.bounding_box()["y"] >= 670
+    assert route.is_visible() and route.locator(".vector-turn g").get_attribute("transform")
+    assert route.bounding_box()["y"] >= 64 and route.bounding_box()["y"] + route.bounding_box()["height"] < 195
+    nav(dict(active=True, turn="KEEP_RIGHT", lanes=[[dict(s=1,h=True)],[dict(s=5,h=False)]]))
+    assert route.locator(".dashboard-tbt-lane").count() == 2
+    assert route.locator(".dashboard-tbt-lanes").bounding_box()["y"] >= 185
+    assert route.locator(".vector-turn g").get_attribute("transform") is None
+    nav(dict(active=True, turn="ROUNDABOUT", turn_angle=90, exit_number=2))
+    assert route.locator(".dashboard-tbt-exit").inner_text() == "2"
+    nav(dict(active=True, street="Sem manobra", distance="300 m"))
+    assert route.locator(".dashboard-tbt-glyph").is_hidden()
+    radar(dict(active=True, limit_kmh=60, distance_m=120, over=True))
+    assert route.locator(".dashboard-tbt-radar-sign").is_visible()
+    radar(dict(active=False))
+    assert route.locator(".dashboard-tbt-glyph").is_hidden()
+    nav(dict(active=False))
+    page.wait_for_timeout(350)
+    assert route.is_hidden()
     assert page.locator("#g20-menu").is_hidden()
     assert page.locator(".power .side-gauge").is_visible()
     assert page.locator(".velocity .side-gauge").is_visible()
@@ -203,12 +234,52 @@ with sync_playwright() as pw:
             return next.bottom < prev.top || next.left > prev.right;
         });
     }""")
-    run("control('aaClusterInDash', true)")
-    frame()
+    def settle():
+        page.wait_for_function("!document.querySelector('#g20').hasAttribute('data-sweep')")
+        frame()
+
+    def project(enabled):
+        run("v => control('aaClusterInDash', v)", enabled)
+        frame()
+
+    def sweep(direction):
+        assert run("""direction => {
+            const root = document.querySelector('#g20');
+            const times = side => [...root.querySelectorAll('.' + side + ' .main-cell')].map(cell =>
+                parseFloat(getComputedStyle(cell,'::before').animationDelay));
+            const delays = times('left');
+            return root.dataset.sweep === direction && delays.length === 10 &&
+                delays.every((d,i) => !i || (direction === 'open' ? d < delays[i-1] : d > delays[i-1])) &&
+                JSON.stringify(delays) === JSON.stringify(times('right')) &&
+                document.getAnimations().some(a => a.animationName === 'facet-pass' &&
+                    a.effect.getTiming().duration === 300) &&
+                Math.abs(Math.abs(delays[1] - delays[0]) - .045) < .001;
+        }""", direction)
+
+    project(True)
+    sweep("open")
+    settle()
     assert page.locator(".horizon").is_hidden()
     assert page.locator(".glass-flare").first.is_hidden()
     assert page.locator(".velocity .sheen").is_hidden()
-    run("control('aaClusterInDash', false)")
+    assert run("document.getAnimations().every(a => a.animationName !== 'facet-pulse')")
+    project(False)
+    sweep("close")
+    settle()
+    assert page.locator(".velocity .sheen").is_visible()
+    assert page.locator(".glass-flare").first.is_visible()
+    # A second session ending must not close a still-active map.
+    project(True)
+    run("control('appInDash', true)")
+    project(False)
+    assert run("document.querySelector('#g20').classList.contains('is-projecting')")
+    run("control('appInDash', false)")
+    frame()
+    sweep("close")
+    run("control('warningActive', true)")
+    frame()
+    assert page.locator("#g20").get_attribute("data-sweep") is None
+    run("control('warningActive', false)")
     frame()
     dial = page.locator("#drive-reading")
     gear = page.locator("#g20-gear")
@@ -224,6 +295,7 @@ with sync_playwright() as pw:
         run(clear)
         frame()
         assert dial.is_visible()
+    settle()
     assert page.locator("#vector-power small").text_content() == "-24 kW"
     assert page.locator("#vector-power b").text_content() == "-48%"
     assert run("""['::before','::after'].every(part => getComputedStyle(
@@ -267,6 +339,10 @@ with sync_playwright() as pw:
     }""")
     page.emulate_media(reduced_motion="reduce")
     frame()
+    project(True)
+    assert page.locator(".velocity .sheen").is_hidden()
+    assert page.locator("#g20").get_attribute("data-sweep") is None
+    project(False)
     assert run("document.getAnimations().every(a => a.animationName !== 'facet-pulse')")
     page.emulate_media(reduced_motion="no-preference")
     frame()
@@ -303,8 +379,8 @@ with sync_playwright() as pw:
     check_units()
     hint = page.locator("#ev-hint")
     for propulsion, speed, amps, cue in [
-        (3, 80, 39, "leaf"), (3, 80, 40, None), (3, 80, 49, None),
-        (3, 80, 50, "lift"), (3, 80, 46, "lift"), (3, 80, 45, None),
+        (3, 80, 39, "leaf"), (3, 80, 40, "lift"), (3, 80, 49, "lift"),
+        (3, 80, 50, "lift"), (3, 80, 46, "lift"), (3, 80, 39, "lift"), (3, 80, 38, "leaf"),
         (3, 80, -10, None), (3, 9, 30, None), (3, 80, None, None),
         (1, 80, 30, None), (0, 80, 60, None)
     ]:
@@ -318,7 +394,7 @@ with sync_playwright() as pw:
         if cue:
             assert hint.locator(".ev-" + cue).is_visible()
             box = hint.bounding_box()
-            assert box["x"] + box["width"] / 2 == 960 and box["y"] > 420
+            assert abs(box["x"] + box["width"] / 2 - 960) < .5 and box["y"] > 420
     # 400 V at 40 A is 16 kW. At 80 km/h that is exactly 20 kWh/100 km.
     for speed, amps, green in [(80, 39, True), (80, 40, False), (80, 41, False),
                                (80, -10, False), (5, 1, False), (80, None, False)]:
@@ -383,6 +459,7 @@ with sync_playwright() as pw:
     assert load.evaluate("e => !e.classList.contains('returning')")
     check_fade(0)
     assert dial.is_hidden()
+    page.wait_for_function("document.querySelector('#g20-gear').getAnimations().length === 0")
     assert page.locator(".g20-speed strong").bounding_box()["y"] == gear.bounding_box()["y"]
     assert pulse_count() == 22
     assert page.locator('.glass-flare.right .main-cell[data-light="2"]').count() > 0
@@ -409,6 +486,49 @@ with sync_playwright() as pw:
             run("onKeyEvent('DOWN')")
             frame()
         assert page.locator(f'[data-page="{section}"]').is_visible(), section
+        if section == "tires":
+            assert page.locator(".vector-pager span").all_text_contents() == ["Potência", "Viagem", "Pneus", "Veículo", "Aparência"]
+            car = page.locator(".g20-tires")
+            def car_image():
+                return car.evaluate("el => getComputedStyle(el,'::before').backgroundImage")
+            h6 = car_image()
+            assert "data:image/webp;base64," in h6
+            run("control('vectorGTCar','H6 GT')")
+            frame()
+            assert "data:image/webp;base64," in car_image() and h6 != car_image()
+            assert car.evaluate("el => getComputedStyle(el,'::before').opacity") == "0.74"
+    for key, expected in [("DOWN",["Veículo","Aparência","Entorno","Potência","Viagem"]),
+                          ("UP",["Pneus","Veículo","Aparência","Entorno","Potência"])]:
+        page.wait_for_timeout(70)
+        run("onKeyEvent", key)
+        frame()
+        assert page.locator(".vector-pager span").all_text_contents() == expected
+        if key == "DOWN":
+            assert page.locator("#g20.oem-view").count() == 1
+            assert run("""() => getComputedStyle(document.querySelector('#g20')).backgroundImage === 'none'""")
+            assert page.locator('#g20-menu section:visible').count() == 0
+            assert page.locator('#g20-menu footer').is_hidden()
+            run("onCardChanged(3)")
+            frame()
+            assert page.locator("#g20.oem-view").count() == 0
+            run("onCardChanged(1)")
+            frame()
+            assert page.locator("#g20.oem-view").count() == 1
+    assert page.locator("#g20.oem-view").count() == 0
+    pager = page.locator(".vector-pager")
+    page.wait_for_timeout(350)
+    assert pager.is_visible()
+    assert pager.evaluate("el => getComputedStyle(el).opacity") == "1"
+    assert pager.evaluate("""el => {
+        const slots = [...el.querySelectorAll("span")];
+        const boxes = slots.map(s => s.getBoundingClientRect());
+        return boxes.every((b,i) => b.y === boxes[0].y && (!i || b.x >= boxes[i-1].right - .1))
+            && Number(getComputedStyle(slots[0]).opacity) < Number(getComputedStyle(slots[1]).opacity);
+    }""")
+    assert page.locator('[data-page="look"] .is-active b').is_hidden()
+    assert page.locator('.g20-swatch').evaluate_all("""items => new Set(items.map(
+        i => getComputedStyle(i, '::after').animationDelay)).size""") == 5
+    pager.wait_for(state="hidden", timeout=4000)
     for key in ["ENTER", "DOWN", "ENTER"]:
         page.wait_for_timeout(65)
         run("onKeyEvent", key)
@@ -445,7 +565,7 @@ with sync_playwright() as pw:
     def centre(selector):
         box = page.locator(selector).bounding_box()
         return box["x"] + box["width"] / 2
-    assert centre("#g20-menu") == centre("#g20-gear") == 1498
+    assert centre("#g20-menu") == 1498 and centre("#g20-gear") == 1440
     delta = abs(centre(".g20-speed strong") - centre(".g20-speed > span"))
     assert delta < .5, delta
     assert page.locator(".g20-speed > span").bounding_box()["y"] > 370
@@ -456,8 +576,11 @@ with sync_playwright() as pw:
     }""")
     frame()
     aux = page.locator("#vector-power").bounding_box()
-    assert centre("#vector-power") == centre("#g20-menu")
-    assert aux["y"] >= 96 and aux["y"] + aux["height"] < 142
+    assert centre("#vector-power") == centre("#g20-gear")
+    assert aux["y"] >= 80 and aux["y"] + aux["height"] < 118 and aux["x"] + aux["width"] < 1538
+    assert hint.is_hidden()
+    run("onDataChanged('car.drive_setting.drive_mode', 2)")
+    frame()
     assert hint.bounding_box()["y"] >= 650
     assert page.locator('[data-page="ac"]').is_visible()
     run("control('clusterEnabled', false)")
@@ -469,5 +592,12 @@ with sync_playwright() as pw:
     assert run("document.getAnimations().every(a => a.animationName !== 'facet-pulse')")
     assert page.locator("#g20-speed").inner_text() == "118"
     assert not errors, errors
+    for owner in ("host", "none"):
+        other = browser.new_page(offline=True)
+        other.add_init_script("""window.Android={getTurnByTurnHost:()=>JSON.stringify({owner:'%s'})}""" % owner)
+        other.goto((package / "app.html").as_uri())
+        other.evaluate("onDataChanged('app.navigation.directions',{active:true,turn:'TURN_LEFT'})")
+        assert other.locator(".dashboard-tbt-strip").count() == 0
+        other.close()
     browser.close()
 print("VectorGT offline package, telemetry, profiles, cards, warning and cleanup passed")

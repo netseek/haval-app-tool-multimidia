@@ -82,6 +82,18 @@ class ThemeManager private constructor(val context: Context) {
             }
         }
 
+        // GitHub Contents provides no publication time. New folders precede the
+        // known releases. Keep these in most recently published package order.
+        private val releaseOrder = listOf("vectorgt", "g20", "apexgt", "minimalist", "default")
+
+        internal fun orderForDisplay(themes: List<ThemeMetadata>, selected: String): List<ThemeMetadata> =
+            themes.sortedWith(
+                compareByDescending<ThemeMetadata> { it.name == selected }
+                    .thenBy { isTrustedLegacySportCatalogEntry(it) }
+                    .thenBy { releaseOrder.indexOf(it.folderName.lowercase()) }
+                    .thenBy { it.name.lowercase() }
+            )
+
         internal fun isTrustedLegacySportCatalogEntry(metadata: ThemeMetadata): Boolean {
             val expected = TRUSTED_LEGACY_SPORT_METADATA[metadata.folderName.lowercase()]
                 ?: return false

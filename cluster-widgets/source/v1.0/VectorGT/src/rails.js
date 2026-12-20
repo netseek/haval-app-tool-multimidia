@@ -38,10 +38,10 @@
     // Continue the lower tangent beyond the last tick. Both metal lips
     // turn into the sill at y=706, leaving the scale calibration untouched.
     function rim() {
-        return "M610 142 H303 Q284.5 142 " + point(.966, 0)
+        return "M610 122 L303 142 Q284.5 143.5 " + point(.966, 0)
             + trace(.966, -.15, 0) + " Q214.7 706 234 706 H758 V703 H243"
             + " Q223.3 703 " + point(-.15, 10)
-            + trace(-.15, .966, 10) + " Q290.7 145 311 145 H610Z";
+            + trace(-.15, .966, 10) + " Q290.7 146.5 311 145 L610 125Z";
     }
 
     function sill() {
@@ -317,8 +317,11 @@
         function add(kind, left, top, width, height, station) {
             var el = document.createElement("span");
             el.className = "facet " + kind;
+            // Traverse the long blade, then the upper caps. Side facets trail
+            // their row slightly. Both wings clone the same timing.
+            var offset = station * 45 + (kind === "side-cell" ? -22 : 0);
             el.style.cssText = "--left:" + left + "px;top:" + top + "px;--width:" + width
-                + "px;height:" + height + "px;--period:" + (3.8 + Math.random() * 4.6).toFixed(2)
+                + "px;height:" + height + "px;--offset:" + offset + "ms;--period:" + (3.8 + Math.random() * 4.6).toFixed(2)
                 + "s;--phase:-" + (Math.random() * 9).toFixed(2)
                 + "s;--peak:" + (.40 + Math.random() * .28).toFixed(2);
             leftHost.appendChild(el);
@@ -460,6 +463,7 @@
     function create(options) {
         var mount = options.mount;
         mount.innerHTML = '<svg viewBox="0 0 1920 720" width="1920" height="720" aria-hidden="true"><defs>'
+            + '<clipPath id="lane-window"><path d="M0 0H780V720H0Z M1140 0H1920V720H1140Z"/></clipPath>'
             + paints() + insetFade() + insetClips() + '</defs>' + horizon() + sill()
             + face(false) + face(true) + '</svg>';
         function gauge(selector, position) {
@@ -510,6 +514,6 @@
             }
         };
     }
-    window.G20Gauges = { create: create, percent: percent };
+    window.G20Gauges = { create: create, percent: percent, appBounds: [240, 90, 1440, 540] };
 })();
 

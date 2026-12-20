@@ -15,10 +15,46 @@
         if (node.textContent !== value) node.textContent = value;
     }
 
+    // Observe the resolved projection flag, not the individual host sessions.
+    // No layout reads or frame callbacks. A reversal replaces the one deadline.
+    function projectionMotion(root) {
+        var previous, timer;
+        var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+        function finish() {
+            window.clearTimeout(timer);
+            timer = null;
+            root.removeAttribute("data-sweep");
+        }
+        window.addEventListener("g20-cleanup", function () {
+            finish();
+            root.classList.add("motion-off");
+        }, { once: true });
+        return function () {
+            var active = root.classList.contains("is-projecting");
+            var changed = previous !== undefined && previous !== active;
+            previous = active;
+            if (!changed && !timer) return;
+            if (reduced.matches || root.matches(".card-native,.is-warning,[data-color='Reduzido']") ||
+                    document.documentElement.classList.contains("cluster-disabled")) {
+                if (timer) finish();
+                return;
+            }
+            if (!changed) return;
+            window.clearTimeout(timer);
+            root.setAttribute("data-sweep", active ? "open" : "close");
+            timer = window.setTimeout(finish, 920);
+        };
+    }
+
     function create(options) {
         // The controller retains the instance. Do not advertise G20-only
         // temperature and traction controls to the standalone G20 demo.
         delete window.G20Status;
+        var carKey = "app.preferences.vectorGTCar";
+        function setCar(value) {
+            options.root.classList.toggle("is-gt", value === "H6 GT");
+        }
+        var updateMotion = projectionMotion(options.root);
         var visible = true, hostEnabled = true;
         var dial = options.root.querySelector("#drive-reading");
         var main = dial.querySelector("strong"), unit = dial.querySelector("span");
@@ -27,11 +63,11 @@
         function updateHint(draw) {
             var next = "";
             if (options.state.propulsion === 3 && draw !== null) {
-                if (draw < 20) next = "leaf";
-                else if (draw >= (currentHint === "lift" ? 23 : 25)) next = "lift";
+                next = draw < (currentHint === "lift" ? 19.5 : 20) ? "leaf" : "lift";
             }
             if (next === currentHint) return;
             currentHint = next;
+            hint.setAttribute("aria-label", next === "lift" ? "Alivie o acelerador" : "Consumo econômico");
             if (next) hint.setAttribute("data-hint", next);
             else hint.removeAttribute("data-hint");
         }
@@ -41,19 +77,22 @@
         metric.insertBefore(percent, metric.firstChild);
         try {
             if (window.Android && typeof window.Android.getPreference === "function") {
+                setCar(window.Android.getPreference("vectorGTCar", "H6"));
                 visible = enabled(window.Android.getPreference(preference, "true"), true);
             }
         } catch (error) {}
         return {
-            keys: [key],
+            keys: [key, carKey],
             update: function (name, value) {
-                if (name === "enableOdometer") hostEnabled = enabled(value, hostEnabled);
+                if (name === carKey || name === "vectorGTCar" || name === "vector_gt_car" || name === "app.preferences.vector_gt_car") setCar(value);
+                else if (name === "enableOdometer") hostEnabled = enabled(value, hostEnabled);
                 else if (name === key || name === preference || name === "app.preferences.vector_gt_odometer" || name === "vector_gt_odometer") {
                     visible = enabled(value, visible);
                 } else return false;
                 return true;
             },
             render: function () {
+                updateMotion();
                 var kw = options.power(), value = window.G20Gauges.percent(kw);
                 var label = (value === null ? "--" : Math.round(value)) + "%";
                 text(percent, label);
@@ -63,7 +102,7 @@
                 // manoeuvring speed and separate charging from consumption.
                 var consumption = speed >= 10 && kw !== null
                     ? Math.round(Math.max(0, kw) * 1000 / speed) / 10 : null;
-                updateHint(kw < 0 ? null : consumption);
+                updateHint(mode !== "ECO" || kw < 0 ? null : consumption);
                 if (mode === "SPORT") {
                     text(main, value === null ? "--" : String(Math.round(value)));
                     text(unit, "%");

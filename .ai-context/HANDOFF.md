@@ -1,3 +1,32 @@
+# VectorGT 1.0.25 - Entorno, menu and guidance
+
+- Added optional OEM centre view via G20/src/g20-menu.js and VectorGT index.html, retaining five visible pager slots. Only VectorGT opts in. UP from Power opens Entorno. Keep the active projection and warning priority. Validate OEM detections and margins on the physical panel. The browser shows simulated data.
+- VectorGT src/vector.css, navigation.css, footer.js, check.py, README, package and manifest, dev/check-ac-focus-themes.mjs, generated G20 and VectorGT bundles. Centred smaller cards, asynchronous swatch highlights, compact right pager during guidance and separate lane tab. Eco EV leaf switches at 20/19.5 kWh per 100 km. No new telemetry or host contract.
+- npm run build and npm run check passed in G20 (27 runtime cases) and VectorGT. cluster-widgets npm run check passed. Chrome Playwright previews with and without map, route and lane arrows, OEM, card switching and wrap. Corrected projected 75% tick clearance and graph footer. ZIP CRC passed, git diff --check clean. Local dist/VectorGT-125.webm and VectorGT-1.0.25.zip. Android validation and outstanding failures recorded below under 1.0.24.
+
+# VectorGT 1.0.24 and Impulse theme ordering
+
+- Local v11. App bounds 240,90 1440x540 on unchanged 1920x720. Android Auto uses vertical limits unless customized, stream crop stays host-owned. Validate navigation overlays in the vehicle, especially phone directions around the speed readout. The demo bitmap has its own labels. G20 full-screen default unchanged.
+- Mirrored roof rises 20px, auxiliary reading avoids parking lamp. H6 or H6 GT at 74% in tyres only. Arrow keys show five wrapping page names for 2.6s, 230/360ms fade. Theme Manager ranks active first, known releases in repository recency order and trusted legacy Sports last. No publication dates from Contents API, maintain releaseOrder on new publications. Check on physical unit.
+- Changed VectorGT src/rails.js, vector.css, vector-demo.js, footer.js, build.mjs, check.py, README.md, manifest, package and thumbnail, shared G20 controller/menu, both generated bundles, dev/check-ac-focus-themes.mjs, ThemeManager.kt, TelasScreen.kt, ThemeManagerCatalogTest.kt and AI logs. Local dist/VectorGT-124.webm, VectorGT-1.0.24.zip and app/build/outputs/apk/debug/app-debug.apk. No OTA. See CHANGELOG-AI.
+
+# VectorGT 1.0.23 - softer map overlays
+
+- VectorGT source src/vector.css, README.md, theme.xml, package.json, catalog check, built package and AI logs. Peak local mask 16% on both sides. Added text contrast for trip labels. Local only, verify on physical day maps.
+- npm run build and npm run check in VectorGT, cluster-widgets npm run check, git diff --check, Chrome light and dark previews and zip CRC.
+
+# VectorGT 1.0.22 - slower motion, wider map and interactive preview
+
+- V11 local only. 840 ms sweep, 620 ms menu, 540 ms gear. Wider side fades with local contrast. Standalone route, mode and propulsion selectors moved to their own row. No Android edits. Check contrast on real projection.
+- Updated VectorGT src/vector.css, rails.js, footer.js, vector-demo.js, README.md, check.py, theme.xml, package.json, dev/check-ac-focus-themes.mjs and Themes/v1.0/VectorGT plus logs.
+- npm run build and npm run check in VectorGT, npm run check in cluster-widgets, git diff --check and ZIP CRC. Vite 127.0.0.1:1234 started locally (PID 53336). Chrome Playwright verified Theme Lab loads VectorGT and standalone map, day, route and mode controls at 1366x800. Local dist/VectorGT-122.webm and VectorGT-1.0.22.zip. No hardware or OTA test.
+
+# VectorGT 1.0.21 - projection sweep, native lane clearance and directions
+
+- Local v11 changes in cluster-widgets/source/v1.0/VectorGT (index.html, theme.xml, package.json, README.md, check.py, thumbnail.png, src/footer.js, rails.js, vector.css and new navigation.js/css), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. No Android, bridge, telemetry or other theme changes. Built locally only.
+- Map entry reveals the Android surface under a fading shade. On exit Android may already have removed the map, so restore the opaque panel immediately and animate the horizon and facets. Test timing and native vehicle clearance on hardware. Confirm theme TBT preference, lane guidance and long streets in the car. Custom menu still covers native centre by design.
+- Preview and CRC-checked package in dist/VectorGT-121.webm and dist/VectorGT-1.0.21.zip. Commands and results in CHANGELOG-AI.
+
 # VectorGT 1.0.20
 
 - Compared eight cards with and without map and two day views. Verified unit alignment within half a pixel after strict equality failed. Local dist/comparativo.html and 1.0.20 zip checked. Next iteration per user: animate menu changes and moving readings, stagger mirrored facet opacity, test a centre reveal on projection changes and verify host timing for map exit. Preserve warnings and reduced motion.
