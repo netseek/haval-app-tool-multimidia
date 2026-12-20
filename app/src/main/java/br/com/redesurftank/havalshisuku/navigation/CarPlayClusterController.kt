@@ -103,6 +103,7 @@ object CarPlayClusterController {
     /** MainScreenGate: the car's main screen went off or on. Any thread. */
     fun onMainScreenChanged(reason: String) {
         main.post { reconcile("main_screen_$reason") }
+        br.com.redesurftank.havalshisuku.streams.CarPlayHubMap.onMainScreenChanged()
     }
 
     private fun reconcile(source: String, debounceElapsed: Boolean = false) {

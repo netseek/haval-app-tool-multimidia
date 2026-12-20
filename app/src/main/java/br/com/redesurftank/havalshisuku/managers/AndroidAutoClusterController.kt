@@ -181,6 +181,13 @@ object AndroidAutoClusterController {
         publishSession(published, force = false)
     }
 
+    private val sessionListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    /** Called after the phone links or unlinks ([isSessionActive] is already the new value). Any thread. */
+    fun addSessionListener(listener: () -> Unit) {
+        sessionListeners += listener
+    }
+
     fun currentSessionValue(): String = lastSessionValue
 
     fun isSessionActive(): Boolean {
@@ -347,6 +354,9 @@ object AndroidAutoClusterController {
         } else {
             ImpulseStreams.onMapAvailability(mapAvailable())
             if (clusterRequested.get() || ImpulseStreams.mapDemand()) attachIfSessionAllows("session_active")
+        }
+        for (listener in sessionListeners) {
+            runCatching { listener() }.onFailure { Log.e(TAG, "Session listener failed", it) }
         }
     }
 

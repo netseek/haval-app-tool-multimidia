@@ -156,6 +156,8 @@ object StealthModeManager {
             SharedPreferencesKeys.BLOCK_DATATRACK_TELEMETRY,
             // --- Alerta de radar (cartão no HUD e no tema, bipes) ---
             SharedPreferencesKeys.RADAR_ENABLED,
+            // --- Alerta de ausência da chave (janela e som na central) ---
+            SharedPreferencesKeys.KEY_WARNING_ENABLED,
             // --- Aviso de voz do cinto: o duck da música é ativação própria ---
         )
 
@@ -349,7 +351,7 @@ object StealthModeManager {
      * coberta, sem ninguém precisar lembrar de vir aqui — que foi exatamente como a versão de
      * master switch deixou caminhos escapando.
      */
-    private fun featureKeysToDisable(): List<String> {
+    internal fun featureKeysToDisable(): List<String> {
         val keys = LinkedHashSet<String>()
         for (pref in SharedPreferencesKeys.values()) {
             if (pref in NEVER_DISABLE) continue

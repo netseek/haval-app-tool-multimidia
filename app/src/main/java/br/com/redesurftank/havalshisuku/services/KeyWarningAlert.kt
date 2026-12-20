@@ -27,6 +27,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import br.com.redesurftank.havalshisuku.diagnostics.KeyWarningPolicy.Phase
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
+import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import br.com.redesurftank.havalshisuku.radar.RadarSoundPlayer
 
 /** Keeps the display-0 window, notification and audio acknowledgement on the main looper. */
@@ -64,9 +65,8 @@ internal object KeyWarningAlert {
         active?.takeIf { it.preview }?.let { dismiss(it.context, "preview_timeout") }
     }
 
-    const val ENABLED_KEY = "key_warning_enabled"
-
-    fun isEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(ENABLED_KEY, false)
+    fun isEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(SharedPreferencesKeys.KEY_WARNING_ENABLED.key, false)
 
     fun publish(context: Context, phase: Phase, ready: Boolean?, speed: Double?, source: String,
                 endReason: String, isCurrent: () -> Boolean) {

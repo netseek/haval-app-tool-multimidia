@@ -972,7 +972,7 @@ fun BasicSettingsTab() {
         var showStartPicker by remember { mutableStateOf(false) }
         var showEndPicker by remember { mutableStateOf(false) }
         var keyWarningEnabled by remember {
-        mutableStateOf(prefs.getBoolean("key_warning_enabled", false))
+        mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.KEY_WARNING_ENABLED.key, false))
     }
         var enableOpenSunroofCurtainOnStart by remember {
                 mutableStateOf(
@@ -2499,7 +2499,7 @@ fun BasicSettingsTab() {
                                 checked = keyWarningEnabled,
                                 onCheckedChange = {
                                         keyWarningEnabled = it
-                                        prefs.edit { putBoolean("key_warning_enabled", it) }
+                                        prefs.edit { putBoolean(SharedPreferencesKeys.KEY_WARNING_ENABLED.key, it) }
                                 },
                                 alwaysShowCustomContent = true,
                                 customContent = { KeyWarningTestButton() }

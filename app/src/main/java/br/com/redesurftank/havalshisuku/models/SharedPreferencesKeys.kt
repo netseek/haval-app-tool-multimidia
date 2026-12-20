@@ -485,6 +485,7 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
             "clusterTbtHostReplacesThemeCard",
             "Card de navegação: o card do Impulse substitui o card próprio do tema"
     ),
+    KEY_WARNING_ENABLED("key_warning_enabled", "Alerta de ausência da chave"),
     RADAR_ENABLED("radarEnabled", "Alerta de radar: ativo"),
     RADAR_DIAGNOSTIC_LOGGING_ENABLED("radarDiagnosticLoggingEnabled", "Alerta de radar: registrar diagnóstico local"),
     RADAR_SHOW_HUD("radarShowHud", "Alerta de radar: mostrar no HUD"),

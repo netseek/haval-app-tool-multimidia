@@ -6,6 +6,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
+import br.com.redesurftank.havalshisuku.managers.MainScreenGate
 import br.com.redesurftank.havalshisuku.managers.NavigationOwnership
 import br.com.redesurftank.havalshisuku.managers.NavigationSource
 import br.com.redesurftank.havalshisuku.navigation.CarPlayClusterStreamProtocol
@@ -20,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * into [GlFanout] for the hub's widgets. Its own decoder on purpose: the map on display 3 keeps its
  * direct path, and nothing here can stall or restart it. It runs only while a widget asks for the
  * map, CarPlay is guiding (or only linked, with ImpulseStreams.mapWithoutRoute) and owns
- * navigation, and the phone is sending the stream.
+ * navigation, the phone is sending the stream and the main screen is on ([CarPlayHubMapPolicy]).
  */
 object CarPlayHubMap {
     private const val TAG = "ImpulseCarPlayMap"
@@ -54,7 +56,14 @@ object CarPlayHubMap {
         CarPlayNavigationMonitor.addStateListener { main.post(again) }
         NavigationOwnership.addOwnerListener { main.post(again) }
         ImpulseStreams.addMapDemandListener { main.post(again) }
+        // With nobody guiding, a linked Android Auto keeps the map: take it when that phone leaves.
+        AndroidAutoClusterController.addSessionListener { main.post(again) }
         Thread({ drainQueue() }, "ImpulseCarPlayMap").apply { isDaemon = true }.start()
+    }
+
+    /** MainScreenGate: the car's main screen went off or on. Any thread. */
+    fun onMainScreenChanged() {
+        main.post(again)
     }
 
     /** Stream reader thread. Null = the phone stopped sending. */
@@ -95,13 +104,19 @@ object CarPlayHubMap {
         val guiding = CarPlayNavigationMonitor.navigationActive || (lastNavigatingMs > 0 && grace > 0)
         if (guiding && !CarPlayNavigationMonitor.navigationActive) main.postDelayed(again, grace)
         val setup = config
-        // Linked but not guiding: the map still shows when wanted, unless Android Auto is linked
-        // too - with nobody guiding, AA keeps the map (it was the only source before CarPlay).
-        val idle = ImpulseStreams.mapWithoutRoute() &&
-            !br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.isSessionActive()
-        val available = setup != null && (guiding || idle) && CarPlayNavigationMonitor.isSessionActive() &&
-            NavigationOwnership.mayShowMap(NavigationSource.CARPLAY) && ImpulseStreams.fanout.ready
-        val want = available && ImpulseStreams.mapDemand()
+        val inputs = CarPlayHubMapPolicy.Inputs(
+            streamConfigured = setup != null,
+            sessionActive = CarPlayNavigationMonitor.isSessionActive(),
+            guiding = guiding,
+            mapWithoutRoute = ImpulseStreams.mapWithoutRoute(),
+            androidAutoLinked = AndroidAutoClusterController.isSessionActive(),
+            mayShowMap = NavigationOwnership.mayShowMap(NavigationSource.CARPLAY),
+            gpuReady = ImpulseStreams.fanout.ready,
+            widgetAsks = ImpulseStreams.mapDemand(),
+            mainScreenOff = MainScreenGate.isOff()
+        )
+        val available = CarPlayHubMapPolicy.available(inputs)
+        val want = CarPlayHubMapPolicy.wanted(inputs)
         if (decoder != null && (!want || setup !== running)) stopDecoder()
         if (want && decoder == null && !releasing) {
             if (now < retryAtMs) main.postDelayed(again, retryAtMs - now) else startDecoder(setup!!)

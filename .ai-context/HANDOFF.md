@@ -1,3 +1,12 @@
+# Key alert in dealer mode; CarPlay map widget — 2026-12-19
+
+- Owner decided both points left from the PR #178 review. No theme, bridge or contract change; the CarPlay map on D3, its Activity and the handoff are untouched.
+- Key alert: its preference is now `KEY_WARNING_ENABLED` (same stored name, `key_warning_enabled`) and is in Modo Concessionária's off-list, so it stops on enter, at boot in the mode, and comes back on exit with the user's choice.
+- CarPlay widget: `CarPlayHubMapPolicy` (new). Its decoder stops while the main screen is off (`MainScreenGate`) and returns with it. It also re-checks when Android Auto links or unlinks (`AndroidAutoClusterController.addSessionListener`), so with two phones and no route the map comes back when Android Auto leaves.
+- Files: `StealthModeManager.kt`, `SharedPreferencesKeys.kt`, `KeyWarningAlert.kt`, `BasicSettingsScreen.kt`, `CarPlayHubMap.kt`, `CarPlayHubMapPolicy.kt`, `CarPlayClusterController.kt`, `AndroidAutoClusterController.kt`.
+- Risk: the widget's map may take a few seconds to return after the screen comes on (new decoder, key frame, 3 s retry limit). The listener wiring has no automatic test.
+- Next, on the car: MAPA widget with CarPlay, screen off then on; two phones without a route, disconnect Android Auto; enter and leave the mode with the key alert on.
+
 # PR #178 review: the four smaller items — 2026-12-19
 
 - Owner asked for them after the entry below. Branch `fix/v10-review-minor-items`, for v10. Minimalist 1.0.18, ApexGT 1.0.23. No bridge or contract change.
@@ -8,7 +17,7 @@
 - Bottom bar: a cluster map shown before `BottomBarService` is up waits in `ClusterServiceStartLatch`, starts when the bar is ready, and is dropped if the trip ends first.
 - Tests: see `CHANGELOG-AI.md`. The wiring (SurfaceView, ServiceManager events, the bar's start) has no automatic test.
 - Next, on the car: pinned camera over the map near a speed camera; change the A/C in the first 20 s of a hot start with Max A/C on; "Iniciar serviço na projeção no cluster" right after a cold boot with a route running.
-- Left: CarPlay widget with the screen off. Owner to decide: key alert in dealer mode.
+- The two points left (CarPlay widget, key alert in dealer mode) are in the entry "Key alert in dealer mode; CarPlay map widget".
 
 # PR #178 review: four fixes — 2026-12-19
 

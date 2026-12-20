@@ -1,3 +1,9 @@
+## 2026-12-19 — Key alert in dealer mode; CarPlay map widget
+
+- Modo Concessionária also turns the key alert off. The CarPlay map widget stops decoding with the main screen off and takes the map back when Android Auto unlinks.
+- Files: see the HANDOFF entry of the same name.
+- Validated: 4 new unit tests pass (policy and off-list only). `:app:testDebugUnitTest` 1300 tests, 11 failed (the same Windows-only ones as the entries below), 1 skipped; `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`). Not tried on the car.
+
 ## 2026-12-19 — PR #178 review: camera over the map, ApexGT graph, Max A/C, bottom bar start
 
 - Minimalist 1.0.18: the radar alert shows over the camera; a camera with no picture for 10 s gives the map back. ApexGT 1.0.23: the graph shows the dial's speed. Max A/C: the start-up check respects a manual change. Bottom bar: the automatic app start waits for the bar.
