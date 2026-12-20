@@ -618,6 +618,9 @@ class BottomBarService : LifecycleService() {
         // Initial timer start
         resetAutoHideTimer()
 
+        // A cluster map that showed before this service was up (boot).
+        br.com.redesurftank.havalshisuku.managers.ClusterServiceStartLatch.takeWaiting()
+                .forEach { (source, reason) -> requestServiceStartForClusterMap(source, reason) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -4835,8 +4838,11 @@ class BottomBarService : LifecycleService() {
          * hide and show again within a trip.
          */
         fun requestServiceStartForClusterMap(source: String, reason: String) {
-            if (!br.com.redesurftank.havalshisuku.managers.ClusterServiceStartLatch.claim(source)) return
-            instance?.restoreDashboardAfterProjectionHandoff(reason)
+            val bar = instance
+            if (!br.com.redesurftank.havalshisuku.managers.ClusterServiceStartLatch
+                            .request(source, reason, ready = bar != null)
+            ) return
+            bar?.restoreDashboardAfterProjectionHandoff(reason)
         }
 
         fun suppressDashboardControlFocusRestore(reason: String = "dashboard_control") {

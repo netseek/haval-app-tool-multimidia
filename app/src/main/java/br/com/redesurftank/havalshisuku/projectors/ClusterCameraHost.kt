@@ -66,6 +66,8 @@ object ClusterCameraHost {
     private var edgeFaded = false
     private var running = false
     private var reportedState = STATE_OFF
+    /** The stream was live and stopped: the view would keep its last frame, over the map too. */
+    private var pictureLost = false
     private var handle = 0
     private var nextHandle = -1
 
@@ -225,7 +227,6 @@ object ClusterCameraHost {
             ImpulseStreams.fanout.setVariant(handle, wanted.variant)
             applyEdge()
         }
-        surfaceView.visibility = View.VISIBLE
         if (!running) {
             running = true
             ImpulseStreams.useCamera(USER)
@@ -339,6 +340,12 @@ object ClusterCameraHost {
                 else -> STATE_UNAVAILABLE
             }
         }
+        pictureLost = when (state) {
+            STATE_LIVE, STATE_OFF -> false
+            else -> pictureLost || reportedState == STATE_LIVE
+        }
+        // The fanout draws the newest frame as soon as the view has a surface again.
+        if (running) view?.visibility = if (pictureLost) View.GONE else View.VISIBLE
         if (state == reportedState) return
         reportedState = state
         listener?.invoke(state)

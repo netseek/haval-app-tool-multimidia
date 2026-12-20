@@ -51,6 +51,28 @@ class MaxAcPolicyTest {
         assertFalse(MaxAcPolicy.isCarSideChange(power, "1", "0", 10_000))
     }
 
+    @Test fun `a choice made before the startup check holds it back, not the next start`() {
+        assertTrue(MaxAcPolicy.yieldsToUser(MaxAcPolicy.STARTUP_TRIGGER, true))
+        assertFalse(MaxAcPolicy.yieldsToUser(MaxAcPolicy.STARTUP_TRIGGER, false))
+        assertFalse(MaxAcPolicy.yieldsToUser("driving_ready_event", true))
+    }
+
+    @Test fun `one valid setting replacing another on the car is a choice`() {
+        assertTrue(MaxAcPolicy.isCarSideChoice(fan, "3", "5", "0"))
+        assertTrue(MaxAcPolicy.isCarSideChoice(driver, "22.0", "20.0", "1"))
+        assertTrue(MaxAcPolicy.isCarSideChoice(passenger, "22.0", "22.5", null))
+    }
+
+    @Test fun `values arriving at boot and the fan under auto are not a choice`() {
+        assertFalse(MaxAcPolicy.isCarSideChoice(fan, null, "3", "0"))
+        assertFalse(MaxAcPolicy.isCarSideChoice(fan, "0", "3", "0"))
+        assertFalse(MaxAcPolicy.isCarSideChoice(fan, "3", "0", "0"))
+        assertFalse(MaxAcPolicy.isCarSideChoice(fan, "3", "6", "1"))
+        assertFalse(MaxAcPolicy.isCarSideChoice(driver, "87.5", "22.0", "0"))
+        assertFalse(MaxAcPolicy.isCarSideChoice(driver, "22", "22.0", "0"))
+        assertFalse(MaxAcPolicy.isCarSideChoice(power, "1", "0", "0"))
+    }
+
     @Test fun `changing the fan keeps the fan and restores the temperatures`() {
         val plan = MaxAcPolicy.restoreAfterUserChange(previous(autoOn = "1"), fan, "5")
         assertFalse(fan in plan)

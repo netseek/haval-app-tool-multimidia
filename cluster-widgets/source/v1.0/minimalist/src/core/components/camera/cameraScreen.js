@@ -3,8 +3,8 @@ import { div, span } from '../../../../../shared/utils/createElement.js';
 import { loadPref, loadPrefIn, savePref } from '../../../../../shared/utils/preferences.js';
 import {
     CAMERA_OPTIONS, NATIVE_CARD_FADE_WIDTH, NATIVE_CARD_MAP_RIGHT, SIDE_FADE_LEFT,
-    SIDE_FADE_TOP_BOTTOM, cameraPlacement, cameraView, effectiveValue, isOptionEnabled, mapArea,
-    nextValue, pageOptions, sideFadeAlpha, stepOption
+    SIDE_FADE_TOP_BOTTOM, cameraPlacement, cameraView, createCameraWatch, effectiveValue, isOptionEnabled,
+    mapArea, nextValue, pageOptions, sideFadeAlpha, stepOption
 } from './cameraLogic.js';
 import { createCompactTbt } from './compactTbt.js';
 
@@ -15,6 +15,7 @@ const HINT_MS = 5000;
 // "Câmera oculta pelo mapa" is news, not a state: it goes away by itself.
 const NOTICE_MS = 4000;
 const HIDDEN_BY_MAP = 'Câmera oculta pelo mapa';
+const UNAVAILABLE = 'Câmera indisponível';
 
 const STATE_KEYS = [
     'cardId', 'screen', 'focusedMenuItem', 'menuFocusArea', 'clusterEnabled', 'warningActive',
@@ -256,7 +257,19 @@ export function createCameraScreen(getInsets) {
         }, MAP_BLOCK_SETTLE_MS);
     };
 
+    // While a radar alert is up the usual card shows it (night.style.css): the line gives way,
+    // as the card's own guidance does.
+    let compactWanted = false;
+    const showCompact = () => {
+        const radar = getState('radarAlert');
+        compact.setEnabled(compactWanted && !(radar?.active === true || radar?.active === 'true'));
+    };
+
+    const watch = createCameraWatch(() => update());
+
     const update = () => {
+        const hostState = hostCamera() ? getState('clusterCameraState') : 'live';
+        watch.update(hostState);
         const position = getState('cameraPosition');
         const warning = getState('warningActive') === true && getState('warningDismissed') !== true;
         const view = cameraView({
@@ -268,6 +281,7 @@ export function createCameraScreen(getInsets) {
             position,
             mode: getState('cameraShow'),
             overMap: getState('cameraOverMap'),
+            cameraFailed: watch.failed(),
             projection: ['projectionMirrorInDash', 'carPlayInDash', 'aaClusterInDash',
                 'carPlayClusterInDash', 'projectionPreparingD3'].some((k) => getState(k) === true)
         });
@@ -283,9 +297,8 @@ export function createCameraScreen(getInsets) {
         const configOpen = centered ? view.selected : focusInConfig;
         const advanced = focusInConfig && getState('cameraConfigPage') === 'advanced';
         const vision = visionSupported();
-        const hostState = hostCamera() ? getState('clusterCameraState') : 'live';
 
-        sendRequest(view.show, placement);
+        sendRequest(view.ask, placement);
         applyMapBlock(view.blocksMap);
 
         const app = document.getElementById('app');
@@ -298,7 +311,8 @@ export function createCameraScreen(getInsets) {
             : 'padrao';
         document.documentElement.classList.toggle('camera-tbt-off', directions !== 'padrao');
         wantDirections(directions === 'compacto');
-        compact.setEnabled(directions === 'compacto');
+        compactWanted = directions === 'compacto';
+        showCompact();
 
         cutSidePanels(view.show && centered ? placement : null);
         // Only once the picture is there: until then the fade stays whole.
@@ -323,8 +337,8 @@ export function createCameraScreen(getInsets) {
 
         // No "loading" text: the picture simply appears once the camera is ready.
         let message = '';
-        if (view.hiddenByMap) message = view.selected ? HIDDEN_BY_MAP : '';
-        else if (hostState === 'unavailable') message = 'Câmera indisponível';
+        if (view.hiddenByMap) message = !view.selected ? '' : view.ask ? UNAVAILABLE : HIDDEN_BY_MAP;
+        else if (hostState === 'unavailable' || watch.failed()) message = UNAVAILABLE;
         showStatus(message, centered || !configOpen);
         // A pinned camera hidden by the map leaves nothing behind.
         showHint(view.selected && !centered && !configOpen);
@@ -357,6 +371,7 @@ export function createCameraScreen(getInsets) {
     sendVision();
     // The directions change about once a second: only the compact line follows them.
     unsubscribers.push(subscribe('navigationDirections', () => compact.update(getState('navigationDirections'))));
+    unsubscribers.push(subscribe('radarAlert', showCompact));
     update();
 
     return {
@@ -407,6 +422,7 @@ export function createCameraScreen(getInsets) {
             setState(option.stateKey, value);
         },
         cleanup: () => {
+            watch.cleanup();
             clearTimeout(mapBlockTimer);
             clearTimeout(hintTimer);
             clearTimeout(noticeTimer);

@@ -128,6 +128,8 @@ export function nextValue(option, current, position) {
  * "Mostrar" adds to the menu item: "sempre" pins it.
  * The theme stops asking for the map only while the camera is pinned: merely passing over the
  * menu item, or a curve, must not stop it, since starting it again takes seconds.
+ * A camera that never shows a picture ([cameraFailed]) wins nothing: the map and its
+ * turn-by-turn card come back, while the camera is still asked for ([ask]) in case it returns.
  */
 export function cameraView(s) {
     const selected = Number(s.cardId) === 1 && s.screen === 'main_menu' && s.focusedMenuItem === CAMERA_MENU_ID;
@@ -135,14 +137,52 @@ export function cameraView(s) {
     const pinned = centered && s.mode === 'sempre';
     // A warning takes the right side: a side picture goes, a centred one is cut short of it.
     const wanted = (!s.warning || centered) && s.clusterEnabled !== false && (selected || pinned);
-    const hiddenByMap = wanted && centered && s.overMap !== 'sim' && !!s.projection;
+    const overMap = centered && s.overMap === 'sim';
+    const covers = overMap && !s.cameraFailed;
+    const hiddenByMap = wanted && centered && !covers && !!s.projection;
     return {
         selected: selected && wanted,
         wanted,
         hiddenByMap,
         show: wanted && !hiddenByMap,
+        // The host keeps trying a failed camera under the map.
+        ask: wanted && (!hiddenByMap || overMap),
         // The camera covers the map: the turn-by-turn card follows the "Turn-by-turn" option.
-        coversMap: wanted && centered && s.overMap === 'sim',
-        blocksMap: wanted && pinned && s.overMap === 'sim'
+        coversMap: wanted && covers,
+        blocksMap: wanted && pinned && covers
+    };
+}
+
+/** A camera asked for and still without a picture after this long has failed. */
+export const CAMERA_GIVE_UP_MS = 10000;
+
+/**
+ * Tells a camera that is slow to start from one that does not come. [update] takes each host
+ * state; [onChange] runs when the camera fails. Only a picture (or no longer asking) clears it:
+ * the host retries every few seconds, and "starting" again must not take the map back each time.
+ */
+export function createCameraWatch(onChange, timers = globalThis) {
+    let failed = false;
+    let timer = null;
+    const stop = () => {
+        timers.clearTimeout(timer);
+        timer = null;
+    };
+    return {
+        failed: () => failed,
+        update(hostState) {
+            if (hostState !== 'starting' && hostState !== 'unavailable') {
+                stop();
+                failed = false;
+                return;
+            }
+            if (failed || timer !== null) return;
+            timer = timers.setTimeout(() => {
+                timer = null;
+                failed = true;
+                onChange();
+            }, CAMERA_GIVE_UP_MS);
+        },
+        cleanup: stop
     };
 }

@@ -520,6 +520,8 @@ public class ServiceManager {
     // Leitura ao vivo do driving_ready após o init (ver scheduleMaxAcStartupCheck). Uma vez por processo.
     private static final long MAX_AC_READY_CHECK_DELAY_MS = 20000L;
     private boolean maxAcStartupCheckScheduled = false;
+    /** A climate choice made by hand since the app started: the startup check must not undo it. */
+    private volatile boolean climateChosenByUser = false;
 
     /**
      * Dispatch a ServiceManager event without holding the caller's thread.
@@ -2515,9 +2517,10 @@ public class ServiceManager {
             controlService.request("cmd.common.request.set", key, value);
             if (isHvacCommand) {
                 publishOptimisticHvacValue(key, value);
-                if (isMaxAcActive && !Boolean.TRUE.equals(maxAcWriting.get())
+                if (!Boolean.TRUE.equals(maxAcWriting.get())
                         && MaxAcPolicy.isUserWrite(key, shownBefore, value)) {
-                    endMaxAcByUser("app", key, value);
+                    climateChosenByUser = true;
+                    if (isMaxAcActive) endMaxAcByUser("app", key, value);
                 }
             }
         } catch (Exception e) {
@@ -2740,6 +2743,7 @@ public class ServiceManager {
             }
             value = normalized;
         }
+        String shownBefore = MaxAcPolicy.isSetpointKey(key) ? dataCache.get(key) : null;
         dispatchTelemetryOnly(key, value);
         // Antes de qualquer gate: com o Modo Concessionária ativo esta é a porta de saída, e ela
         // não pode depender de nada que o modo tenha desligado.
@@ -2765,7 +2769,11 @@ public class ServiceManager {
         try {
             if (isMaxAcActive && MaxAcPolicy.isCarSideChange(key, maxAcCommanded.get(key), value,
                     SystemClock.elapsedRealtime() - maxAcLastWriteMs)) {
+                climateChosenByUser = true;
                 endMaxAcByUser("car", key, value);
+            } else if (!isMaxAcActive && !climateChosenByUser && MaxAcPolicy.isCarSideChoice(key, shownBefore,
+                    value, dataCache.get(CarConstants.CAR_HVAC_AUTO_ENABLE.getValue()))) {
+                climateChosenByUser = true;
             }
             if (key.equals(CarConstants.CAR_BASIC_GEAR_STATUS.getValue())) {
                 CameraViewSelector.onGear(value);
@@ -4251,7 +4259,7 @@ public class ServiceManager {
             traceMaxAc("max_ac_startup_check", "readyState", readyState, "ready", ready, "active", isMaxAcActive);
             if (ready && !isMaxAcActive
                     && sharedPreferences.getBoolean(SharedPreferencesKeys.ENABLE_MAX_AC_ON_UNLOCK.getKey(), false)) {
-                enableMaxAcOn("startup_ready_poll");
+                enableMaxAcOn(MaxAcPolicy.STARTUP_TRIGGER);
             }
         }, MAX_AC_READY_CHECK_DELAY_MS);
     }
@@ -4294,6 +4302,10 @@ public class ServiceManager {
             float threshold = sharedPreferences.getFloat(SharedPreferencesKeys.MAX_AC_ON_UNLOCK_THRESHOLD.getKey(), MaxAcPolicy.DEFAULT_START_TEMP);
             if (isMaxAcActive) {
                 traceMaxAc("max_ac_skip", "trigger", trigger, "reason", "already_active", "insideTemp", currentTemp);
+                return;
+            }
+            if (MaxAcPolicy.yieldsToUser(trigger, climateChosenByUser)) {
+                traceMaxAc("max_ac_skip", "trigger", trigger, "reason", "user_choice", "insideTemp", currentTemp);
                 return;
             }
             if (currentTemp < threshold) {

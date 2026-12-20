@@ -101,6 +101,8 @@
         var root = options.root;
         var mount = options.mount;
         var display = options.display || null;
+        // A velocidade do mostrador (apex-speed.js): o gráfico não pode mostrar outra.
+        var shownSpeed = options.shownSpeed || function (raw) { return raw; };
         var disposed = false;
         var frame = null;
         var feedbackTimer = null;
@@ -238,7 +240,7 @@
         function renderGraph() {
             selectTabs("graph", graphIndex);
             var metric = graphIndex === 0 ? "power" : "speed";
-            var value = graphIndex === 0 ? power() : state.speed;
+            var value = graphIndex === 0 ? power() : shownSpeed(state.speed);
             text("graph-value", number(value, graphIndex === 0 ? 1 : 0));
             text("graph-unit", graphIndex === 0 ? "kW" : "km/h");
             text("graph-range", graphIndex === 0 ? "−100 / 100 kW" : "0 / 180 km/h");
@@ -246,6 +248,7 @@
             graphBars.forEach(function (bar, index) {
                 var sampleIndex = index - (18 - samples.length);
                 var sample = sampleIndex >= 0 ? samples[sampleIndex] : null;
+                if (metric === "speed" && sample !== null) sample = shownSpeed(sample);
                 var ratio = sample === null ? 0 : Math.min(1, Math.abs(sample) / (metric === "speed" ? 180 : 100));
                 var height = Math.max(2, ratio * 100).toFixed(1) + "%";
                 if (bar.style.height !== height) bar.style.height = height;

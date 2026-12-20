@@ -1,3 +1,15 @@
+# PR #178 review: the four smaller items — 2026-12-19
+
+- Owner asked for them after the entry below. Branch `fix/v10-review-minor-items`, for v10. Minimalist 1.0.18, ApexGT 1.0.23. No bridge or contract change.
+- Minimalist, radar: "Ocultar" and "Compacto" hide only the card's guidance, so the speed camera alert shows over the camera. The compact line gives way to it; with the host's card the theme now also subscribes to `app.navigation.radar`, only once "Compacto" is in use.
+- Minimalist, map: a camera with no picture for 10 s (`createCameraWatch`; "starting" counts too) no longer blocks or covers the map. It is still asked for, and takes the map's place again when live. `ClusterCameraHost` hides its view when a live picture stops, so a frozen frame is not left over the map.
+- ApexGT: the speed graph (value and bars) uses the dial's `shownSpeed`.
+- Max A/C: a climate choice made since the app started holds back only the 20 s start-up check (`max_ac_skip`, reason `user_choice`). Changes on the car's own controls count when one valid value replaces another; the fan does not count with AUTO on. A driver profile that restores a temperature at boot would look the same and skip that one check. The next ignition is not affected.
+- Bottom bar: a cluster map shown before `BottomBarService` is up waits in `ClusterServiceStartLatch`, starts when the bar is ready, and is dropped if the trip ends first.
+- Tests: see `CHANGELOG-AI.md`. The wiring (SurfaceView, ServiceManager events, the bar's start) has no automatic test.
+- Next, on the car: pinned camera over the map near a speed camera; change the A/C in the first 20 s of a hot start with Max A/C on; "Iniciar serviço na projeção no cluster" right after a cold boot with a route running.
+- Left: CarPlay widget with the screen off. Owner to decide: key alert in dealer mode.
+
 # PR #178 review: four fixes — 2026-12-19
 
 - Source: another developer's review of PR #178 at `0dfebe8f`, checked against the code. The owner asked for its four main fronts (A-D). Branch `fix/v10-review-speed-camera-map`, for v10.
@@ -7,7 +19,7 @@
 - D, Android Auto: with the MAPA widget already streaming, a route starting got no new LIVE, so D3 stayed without the map and without retries. D3 now takes over the running stream (`aa_cluster_state`, reason `d3_adopted_*`). When the route ends with the widget open, D3 also gives up its "map shown" flag.
 - Tests: pure logic only (see `CHANGELOG-AI.md`). The wiring (telnet, Shizuku, Android Auto Service, GL) is not covered by them.
 - Next, on the car: MAPA widget open, then start and end a route; wheel-button view, then R at once (parked, foot on the brake; `camera_view` should log `cancelled=true`); Launcher camera widget right after a cold boot; normal speed at 60/100.
-- Left from the review, not done: Minimalist camera over the map (radar alert hidden, map blocked while unavailable), ApexGT graph 94 vs dial 100, max A/C over a manual change in the first 20 s, bottom bar start latch, CarPlay widget with the screen off. Owner to decide: key alert in dealer mode.
+- The smaller items are in the entry above.
 
 # ApexGT navigation card position; two stale CI tests — 2026-12-18
 

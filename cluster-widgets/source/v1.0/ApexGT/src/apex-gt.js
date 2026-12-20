@@ -5,7 +5,7 @@
     if (!root) return;
 
     var display = window.ApexDisplay ? window.ApexDisplay.create({ root: root }) : null;
-    var menus = window.ApexMenus ? window.ApexMenus.create({ root: root, mount: document.getElementById("apex-menus"), display: display }) : null;
+    var menus = window.ApexMenus ? window.ApexMenus.create({ root: root, mount: document.getElementById("apex-menus"), display: display, shownSpeed: shownSpeed }) : null;
     var speedCalibration = window.ApexSpeed ? window.ApexSpeed.create() : null;
     var projection = window.ApexProjection ? window.ApexProjection.create({ root: root }) : null;
     var tbt = window.ApexTbt ? window.ApexTbt.create({ root: root }) : null;
@@ -124,16 +124,20 @@
         return Number.isFinite(power) ? power : null;
     }
 
+    // Mostrador, ponteiro e gráfico usam a velocidade calibrada (a do HUD), não a bruta da ponte.
+    function shownSpeed(raw) {
+        return speedCalibration ? speedCalibration.display(raw) : raw;
+    }
+
     function render() {
         renderFrame = null;
         if (disposed) return;
         var power = signedPower();
         var totalRange = state.fuelRange === null || state.batteryRange === null ? null : state.fuelRange + state.batteryRange;
         var tempUnit = state.tempUnit === 1 ? "°F" : "°C";
-        // Mostrador e ponteiro usam a velocidade calibrada (a do HUD), não a bruta do CAN.
-        var shownSpeed = speedCalibration ? speedCalibration.display(state.speed) : state.speed;
-        text("speed-value", format(shownSpeed));
-        root.classList.toggle("speed-three-digits", shownSpeed !== null && Math.round(shownSpeed) >= 100);
+        var speed = shownSpeed(state.speed);
+        text("speed-value", format(speed));
+        root.classList.toggle("speed-three-digits", speed !== null && Math.round(speed) >= 100);
         text("power-value", format(power === null ? null : Math.max(0, power)));
         text("regen-value", format(power === null ? null : Math.min(0, power)));
         text("vector-power-value", format(power));
@@ -166,9 +170,9 @@
         root.classList.toggle("is-regenerating", power !== null && power < 0);
         root.classList.toggle("projection-active", state.carPlayInDash || state.projectionMirrorInDash || state.aaClusterInDash || state.carPlayClusterInDash);
         root.classList.toggle("projection-preparing", state.projectionPreparingD3);
-        if (!lastGaugeReading || lastGaugeReading.speed !== shownSpeed || lastGaugeReading.power !== power) {
-            lastGaugeReading = { speed: shownSpeed, power: power };
-            window.dispatchEvent(new CustomEvent("apex-telemetry", { detail: { speed: shownSpeed, power: power } }));
+        if (!lastGaugeReading || lastGaugeReading.speed !== speed || lastGaugeReading.power !== power) {
+            lastGaugeReading = { speed: speed, power: power };
+            window.dispatchEvent(new CustomEvent("apex-telemetry", { detail: { speed: speed, power: power } }));
         }
     }
 

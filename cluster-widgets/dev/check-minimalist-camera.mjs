@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
     CAMERA_OPTIONS, NATIVE_CARD_FADE_WIDTH, NATIVE_CARD_MAP_RIGHT, SIDE_FADE_LEFT, SIDE_FADE_TOP_BOTTOM,
-    cameraPlacement, cameraView, isOptionEnabled, mapArea, pageOptions, stepOption, nextValue, effectiveValue,
+    CAMERA_GIVE_UP_MS, cameraPlacement, cameraView, createCameraWatch, isOptionEnabled, mapArea, pageOptions, stepOption, nextValue, effectiveValue,
     sideFadeAlpha
 } from '../source/v1.0/minimalist/src/core/components/camera/cameraLogic.js';
 
@@ -132,6 +132,56 @@ assert.equal(view({ ...centro, overMap: 'sim', projection: true }).blocksMap, fa
 assert.equal(view({ ...centro, overMap: 'sim', mode: 'sempre', focusedMenuItem: 'option_7' }).blocksMap, true);
 assert.equal(view({ ...centro, overMap: 'sim', mode: 'menu', focusedMenuItem: 'option_info' }).blocksMap, false);
 assert.equal(view({ ...centro, overMap: 'nao', mode: 'sempre', focusedMenuItem: 'option_7' }).blocksMap, false);
+
+// A camera with no picture does not keep the map away, and its turn-by-turn card comes back; the
+// host is still asked for the camera, so it can return.
+const failed = { ...centro, overMap: 'sim', mode: 'sempre', focusedMenuItem: 'option_7', cameraFailed: true };
+assert.deepEqual(
+    (({ ask, blocksMap, coversMap, show }) => ({ ask, blocksMap, coversMap, show }))(view(failed)),
+    { ask: true, blocksMap: false, coversMap: false, show: true }
+);
+assert.deepEqual(
+    (({ ask, show, hiddenByMap }) => ({ ask, show, hiddenByMap }))(view({ ...failed, projection: true })),
+    { ask: true, show: false, hiddenByMap: true }
+);
+// With "Sobrepor mapa" off the map simply wins: nothing is asked for under it.
+assert.equal(view({ ...centro, projection: true }).ask, false);
+assert.equal(view({ ...centro, overMap: 'sim', projection: true }).ask, true);
+
+// It has failed only after a while without a picture, and only a picture (or "off") clears that.
+{
+    let pending = null;
+    let changes = 0;
+    const timers = {
+        setTimeout: (run, ms) => { assert.equal(ms, CAMERA_GIVE_UP_MS); pending = run; return 1; },
+        clearTimeout: () => { pending = null; }
+    };
+    const watch = createCameraWatch(() => { changes += 1; }, timers);
+    const fire = () => { const run = pending; pending = null; run(); };
+    watch.update('off');
+    assert.equal(pending, null);
+    watch.update('starting');
+    watch.update('live');
+    assert.deepEqual([pending, watch.failed()], [null, false]);
+    watch.update('unavailable');
+    const first = pending;
+    watch.update('starting'); // the host's retry does not restart the count
+    assert.equal(pending, first);
+    fire();
+    assert.deepEqual([watch.failed(), changes], [true, 1]);
+    watch.update('starting');
+    watch.update('unavailable');
+    assert.deepEqual([watch.failed(), pending], [true, null]);
+    watch.update('live');
+    assert.equal(watch.failed(), false);
+}
+
+// "Ocultar" and "Compacto" hide the card's guidance, never its speed camera alert.
+const css = fs.readFileSync(new URL('../source/v1.0/minimalist/src/styles/night.style.css', import.meta.url), 'utf8');
+const hidden = css.match(/[^{}]*\.camera-tbt-off[^{}]*\{/g) || [];
+assert.equal(hidden.length, 1);
+assert.match(hidden[0], /\.camera-tbt-off \.dashboard-tbt-strip:not\(\.is-radar\) \{$/);
+assert.doesNotMatch(hidden[0], /#impulse-tbt-host/);
 
 // Pinned only when centred.
 const pinned = { position: 'centro', mode: 'sempre', focusedMenuItem: 'option_7' };

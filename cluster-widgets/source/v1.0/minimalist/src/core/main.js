@@ -1389,13 +1389,16 @@ async function initMinimalistBridge() {
 
     // The camera's compact turn-by-turn line (Turn-by-turn = Compacto) needs the directions. A theme
     // that draws its own card has them already; with the host's card they are asked for only
-    // when that choice is first used, so nobody else pays for a feed it does not show.
+    // when that choice is first used, so nobody else pays for a feed it does not show. The radar
+    // alert comes along: the line gives way to it.
     cameraScreen?.onDirectionsWanted(() => {
         if (!hostTurnByTurn) return;
-        bridge.subscribe([KEYS.APP_NAVIGATION_DIRECTIONS], (key, value) => {
-            setState('navigationDirections', parseNavigationDirections(value));
+        bridge.subscribe([KEYS.APP_NAVIGATION_DIRECTIONS, KEYS.APP_NAVIGATION_RADAR], (key, value) => {
+            setState(key === KEYS.APP_NAVIGATION_RADAR ? 'radarAlert' : 'navigationDirections',
+                parseNavigationDirections(value));
         });
         setState('navigationDirections', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_DIRECTIONS)));
+        setState('radarAlert', parseNavigationDirections(bridge.getCarData(KEYS.APP_NAVIGATION_RADAR)));
     });
 
     // Seed One-Pedal / HEV reserve from the live cache so the first paint matches

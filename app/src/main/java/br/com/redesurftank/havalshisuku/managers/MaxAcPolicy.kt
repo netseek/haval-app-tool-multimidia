@@ -62,6 +62,32 @@ object MaxAcPolicy {
         }
     }
 
+    /** Trigger of the one check made some seconds after the app starts with the car already on. */
+    const val STARTUP_TRIGGER = "startup_ready_poll"
+
+    /**
+     * The start-up check runs late (20 s): a climate choice made meanwhile stands. Turning the car
+     * on again is a new start and is not held back.
+     */
+    @JvmStatic
+    fun yieldsToUser(trigger: String?, userChanged: Boolean): Boolean =
+        userChanged && trigger == STARTUP_TRIGGER
+
+    /**
+     * Before Max A/C runs there is no write of ours to compare with, so a choice made on the car
+     * shows as one valid setting replacing another. With AUTO on the car moves the fan by itself.
+     */
+    @JvmStatic
+    fun isCarSideChoice(key: String?, previous: String?, value: String?, auto: String?): Boolean {
+        val before = previous?.trim()?.toFloatOrNull() ?: return false
+        val range = when (key) {
+            FAN -> if (auto?.trim() == "1") return false else 1f..7f
+            DRIVER, PASSENGER -> 16f..32f
+            else -> return false
+        }
+        return before in range && isCarSideChange(key, previous, value, CAR_ECHO_WINDOW_MS)
+    }
+
     /**
      * What to write after the person took over [touchedKey] with [touchedValue]: the settings from
      * before Max A/C, without undoing what was just chosen. Ordered: sync first (it makes one

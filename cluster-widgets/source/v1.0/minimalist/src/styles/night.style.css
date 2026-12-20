@@ -5838,9 +5838,9 @@ body.native-mock-enabled .dev-background,
 }
 
 /* "Turn-by-turn" while the camera covers the map: the usual card (the host's, or the theme's own on an
-   older host) steps aside for "Ocultar" and "Compacto"; the compact line is this theme's own. */
-.camera-tbt-off #impulse-tbt-host,
-.camera-tbt-off .dashboard-tbt-strip {
+   older host) steps aside for "Ocultar" and "Compacto"; the compact line is this theme's own.
+   Only its guidance: the same card carries the speed camera alert, which always shows. */
+.camera-tbt-off .dashboard-tbt-strip:not(.is-radar) {
   display: none !important;
 }
 

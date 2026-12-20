@@ -1,3 +1,9 @@
+## 2026-12-19 — PR #178 review: camera over the map, ApexGT graph, Max A/C, bottom bar start
+
+- Minimalist 1.0.18: the radar alert shows over the camera; a camera with no picture for 10 s gives the map back. ApexGT 1.0.23: the graph shows the dial's speed. Max A/C: the start-up check respects a manual change. Bottom bar: the automatic app start waits for the bar.
+- Files: Minimalist `cameraLogic.js`, `cameraScreen.js`, `main.js`, `night.style.css`; ApexGT `apex-gt.js`, `apex-menus.js`; both `theme.xml` and `Themes/v1.0/` builds; `ClusterCameraHost.kt`, `MaxAcPolicy.kt`, `ServiceManager.java`, `ClusterServiceStartLatch.kt`, `BottomBarService.kt`. No bridge or contract change.
+- Validated: 5 new unit tests, new cases in `check-minimalist-camera.mjs` and ApexGT `check-speed.mjs` (the graph one gives 94 instead of 100 on the old code). `:app:testDebugUnitTest` 1296 tests, 11 failed (the same Windows-only ones), 1 skipped; `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`). On an LF copy: `npm run check`, the virtual cluster suite (JDK 17) and the pinned `ServiceManager.java` hashes pass. Built Minimalist opened in a browser with a fake bridge: radar, compact line, failed camera, map back, camera back. Not tried on the car.
+
 ## 2026-12-19 — PR #178 review: speed, camera view in R, camera recovery, Android Auto map
 
 - Speed: a frozen SDK value no longer overrules a moving gauge. Camera view: R or a closed screen cancels a running request. Camera stream: reopened when frames stop; frame arrays no longer leak; "unavailable" at boot is asked again. Android Auto: D3 takes over a stream already running for the MAPA widget.
