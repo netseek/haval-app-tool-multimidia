@@ -10,14 +10,17 @@
     <link rel="stylesheet" href="./../shared/tbt/tbtCard.css">
 </head>
 <body>
-    <main id="g20" data-theme="VectorGT" aria-label="VectorGT, painel de instrumentos">
+    <main id="g20" data-theme="VectorGT" class="no-odometer" aria-label="VectorGT, painel de instrumentos">
         <div class="g20-fade g20-fade-left" aria-hidden="true"></div>
         <div class="g20-fade g20-fade-right" aria-hidden="true"></div>
         <div class="g20-cover g20-cover-top" aria-hidden="true"></div>
         <div class="g20-cover g20-cover-left" aria-hidden="true"></div>
         <div class="g20-cover g20-cover-right" aria-hidden="true"></div>
+        <div class="g20-lens" aria-hidden="true"></div>
         <div id="g20-gauges"></div>
-        <div id="vector-gt"><span>km/h</span><span>kW</span><span id="vector-power">-- kW</span></div>
+        <div class="glass-flare left" aria-hidden="true"></div>
+        <div class="glass-flare right" aria-hidden="true"></div>
+        <div id="vector-gt"><span>km/h</span></div>
         <div class="g20-head">
             <span id="g20-outside">--</span>
             <time id="g20-clock">--</time>
@@ -27,25 +30,24 @@
         </div>
         <section class="g20-speed" aria-label="Velocidade"><strong id="g20-speed">--</strong><span>km/h</span></section>
         <section id="g20-menu" aria-label="Menu" hidden></section>
-        <svg class="vector-car" viewBox="0 0 200 120" aria-hidden="true">
-            <defs>
-                <linearGradient id="bodywork" x2="0" y2="1">
-                    <stop stop-color="#a5c3e2"/><stop offset=".06" stop-color="#395d8b"/>
-                    <stop offset=".36" stop-color="#102443"/><stop offset=".42" stop-color="#648ab2"/>
-                    <stop offset=".57" stop-color="#10213c"/><stop offset=".84" stop-color="#244064"/>
-                    <stop offset="1" stop-color="#050d16"/>
-                </linearGradient>
-            </defs>
-            <path fill="#030508" d="M30 71H51V110H31ZM149 71H170L169 110H149Z"/>
-            <path fill="url(#bodywork)" stroke="#6886a6" d="M27 51L38 43 53 14Q100 6 147 14L162 43 173 51 170 88 161 99H39L30 88Z"/>
-            <path fill="#061326" d="M44 42L57 17Q100 11 143 17L156 42Z"/>
-            <path fill="#112a48" d="M57 17Q100 11 143 17L147 25 48 37Z"/>
-            <path fill="#070e19" d="M29 51L100 57 171 51 163 67 37 67Z"/>
-            <path fill="none" stroke="#fc3d49" stroke-width="4" d="M75 61H39L33 55 100 58 167 55 161 61H125"/>
-            <path fill="#07101a" d="M32 86L57 82H143L168 86 158 98H42Z"/>
-            <path stroke="#bcd4e9" stroke-width="2" fill="none" d="M35 86L47 93H153L165 86"/>
-            <path fill="#97adbd" d="M83 70H117V79H83Z"/>
+        <svg id="ev-hint" viewBox="0 0 40 40" role="img">
+            <g class="ev-leaf" aria-label="Consumo econômico">
+                <path fill="currentColor" d="M8 30C-1 8 21 11 36 3C35 25 27 37 12 32Q20 21 29 14Q16 21 8 30Z"/>
+                <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M5 36Q11 26 21 21"/>
+            </g>
+            <g class="ev-lift" aria-label="Alivie o acelerador" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M10 29V9M4 15L10 9L16 15"/>
+                <g transform="rotate(14 27 20)">
+                    <rect x="20" y="5" width="14" height="30" rx="4"/>
+                    <path d="M25 12V28M29 12V28" stroke-width="2"/>
+                </g>
+            </g>
         </svg>
+        <section id="drive-reading" aria-label="Indicador do modo de condução">
+            <div><strong>--</strong><span></span></div>
+            <small></small>
+        </section>
+        <span id="vector-power"><b>--%</b><small>-- kW</small></span>
         <div class="g20-level g20-level-fuel"><b id="g20-fuel">--</b><span><em id="g20-fuel-range">--</em> km</span></div>
         <div class="g20-odometer"><em id="g20-odometer">--</em> km</div>
         <div class="g20-level g20-level-battery"><b id="g20-battery">--</b><span><em id="g20-battery-range">--</em> km</span></div>
@@ -54,7 +56,9 @@
     <script src="./src/rails.js" defer></script>
     <script src="./src/profiles.js" defer></script>
     <script src="./../G20/src/g20-menu.js" defer></script>
+    <script src="./src/footer.js" defer></script>
     <script src="./../G20/src/g20.js" defer></script>
     <script src="./../G20/src/g20-demo.js" defer></script>
+    <script src="./src/vector-demo.js" defer></script>
 </body>
 </html>

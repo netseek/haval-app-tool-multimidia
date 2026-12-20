@@ -3,79 +3,276 @@
     --g20-primary:#ff392f!important; --g20-light:#ff9672!important; --g20-deep:#ac072e!important;
 }
 #g20[data-color="Adaptativo"][data-drive="ECO"] {
-    --g20-primary:#03d8b1!important; --g20-light:#86ffed!important; --g20-deep:#006e88!important;
+    --g20-primary:#32de78!important; --g20-light:#9affb4!important; --g20-deep:#08723c!important;
 }
 @font-face{
     font-family:Vector;
-    src:url("../../../../../app/src/main/res/font/ibm_plex_sans_regular.ttf") format("truetype");
+    src:url("./plex-regular.woff2") format("woff2");
 }
 #g20{font-family:Vector,Arial,sans-serif}
-.edge{fill:none;stroke:var(--g20-light);stroke-width:5}
+.edge{fill:none;stroke:var(--g20-light);stroke-width:1.5}
 .tick{stroke:#ecf6ff;stroke-width:3}
 .number,.regen-label{fill:#deebf3;font-size:33px;stroke:#020910;stroke-width:3px;paint-order:stroke}
 .regen-label{font-size:18px;letter-spacing:2px}
-.meter{fill:#2c3742}
+.side-gauge{color:#a9dbff}
+.power .side-gauge{color:#9cefd5}
+.meter{fill:#152534}
 .level{fill:#75caf7}
 .power .level,.charging{fill:#42ebad}
-.card-native .power .wing,.is-warning .power .wing,
+/* Reuse G20's soft aperture over the original 1633,420 ring. Never mask
+ * the warning area. In card 0 the battery and the metal C stay in place. */
+.card-native:not(.is-warning) .g20-lens{
+    background:radial-gradient(ellipse 185px 196px at 573px 420px,transparent 92%,#000 100%)
+}
+.native-lip,.card-native .power .wing > :not(.rim):not(.edge){display:none}
+.card-native .native-lip{display:inline}
+.is-warning .power,
 [data-color="Reduzido"] .detail{display:none}
-#vector-gt{position:absolute;z-index:3;top:108px;left:329px;right:329px;display:flex;justify-content:space-between;font-size:25px;color:#d3e0eb;text-shadow:var(--g20-shadow)}
-#vector-gt .regen{color:var(--g20-regen)}
-#vector-power{position:absolute;right:-4px;top:458px;font-size:28px;color:white}
-[data-color="Reduzido"] #vector-gt span:not(#vector-power){visibility:hidden}
-.card-native #vector-power,.is-warning #vector-power{display:none}
+#vector-gt{position:absolute;z-index:3;top:146px;left:424px;right:424px;display:flex;justify-content:space-between;font-size:25px;color:#d3e0eb;text-shadow:var(--g20-shadow)}
+#vector-power small{display:block;font-size:20px;line-height:24px;color:#c3d0db}
+#vector-power.regen{color:var(--g20-regen)}
+#vector-power{position:absolute;z-index:3;right:303px;top:531px;width:132px;text-align:center;font-size:34px;line-height:38px;color:white;text-shadow:var(--g20-shadow)}
+#g20-menu[data-view="power"] ~ #vector-power{display:none}
+[data-color="Reduzido"] #vector-gt span{visibility:hidden}
+#g20.card-native:not(.is-warning) #vector-power{display:block;top:149px;right:390px;width:180px;text-align:center;font-size:28px}
+.is-warning #vector-power{visibility:hidden}
 
 /* One baseline across both dials. Start beyond the fixed READY rectangle. */
-.g20-speed{left:352px;top:250px;width:354px;display:flex;align-items:baseline;justify-content:center}
+.g20-speed{left:398px;top:232px;width:354px;display:flex;align-items:baseline;justify-content:center}
 .g20-speed strong,.speed-three .g20-speed strong,#g20-gear{
     font-size:140px;line-height:164px;height:164px;letter-spacing:-5px;
     transform:scaleX(.88)
 }
 .g20-speed>span{font-size:27px;line-height:1;color:#d3e0eb}
-#g20-gear{left:1350px;top:250px;width:150px}
-#g20-mode,#g20-propulsion{top:26px;font-size:26px;letter-spacing:2px}
-#g20-mode{left:72px}
-#g20-propulsion{left:auto;right:72px}
-#g20-clock,#g20-outside,.g20-odometer,.g20-level{top:659px;line-height:42px;font-size:31px}
-#g20-clock{left:490px;right:auto}
-#g20-outside{right:490px}
-.g20-odometer{left:806px;width:308px}
-.g20-odometer em{font-size:31px}
-.g20-level{width:360px;display:flex;align-items:baseline;justify-content:space-between;font-size:24px}
-.g20-level b,.g20-level em{font-size:31px}
-.g20-level-fuel{left:40px}
-.g20-level-battery{right:40px;flex-direction:row-reverse}
-.g20-level b::before{font-size:17px;letter-spacing:1px;margin-right:9px;color:#a9c8de;content:"COMB."}
-.g20-level-battery b::before{content:"BAT."}
+#g20-gear{left:1304px;top:232px;width:150px}
+/* Two low trays flank the notch. The one clock moves into the notch
+ * when the odometer is disabled or has no telemetry. */
+#g20::after{
+    content:"";position:absolute;left:0;right:0;bottom:0;height:115px;z-index:1;
+    pointer-events:none;background:linear-gradient(transparent,#02060cfa 40%,#02060c 100%)
+}
+.is-warning#g20::after{height:67px}
+.is-warning .right-sill{clip-path:url(#warning-sill)}
+.is-warning #g20-outside{top:655px}
+#g20-mode,#g20-propulsion,#g20-clock,#g20-outside,.g20-odometer,.g20-level{
+    top:640px;line-height:44px;font-size:31px;text-align:center
+}
+#g20-mode,#g20-propulsion{width:182px;letter-spacing:2px;font-size:32px}
+#g20-mode{left:578px}
+#g20-propulsion{left:auto;right:578px}
+/* Keep the map, OEM lane and multi-row cards clear. */
+#ev-hint{position:absolute;z-index:4;left:831px;top:660px;width:38px;height:38px;display:none}
+#g20:not(.is-projecting):not(.card-native) #g20-menu[data-view="power"]:not([hidden]) + #ev-hint{
+    left:924px;top:465px;width:72px;height:72px
+}
+#ev-hint[data-hint],#ev-hint[data-hint="leaf"] .ev-leaf,#ev-hint[data-hint="lift"] .ev-lift{display:block}
+#ev-hint .ev-leaf{display:none;color:#82fc89}
+#ev-hint .ev-lift{display:none;color:#ffb34e}
+.is-warning #ev-hint[data-hint]{display:none}
+#g20-clock,#g20-outside{width:124px;font-size:29px}
+#g20-clock{left:356px;right:auto}
+#g20-outside{right:356px}
+.g20-odometer,#g20.no-odometer #g20-clock{left:824px;top:653px;width:272px;font-size:26px;line-height:52px}
+.g20-odometer em,#g20.no-odometer #g20-clock{font-size:37px}
+/* Follow the lower tangent with horizontal, mirror-aligned readouts. */
+.g20-level{top:603px;width:202px;font-size:17px;line-height:38px}
+.g20-level b,.g20-level span{position:absolute;width:100px;margin:0;transform:scaleX(.9)}
+.g20-level b{font-size:30px}
+.g20-level span{top:38px}
+.g20-level em{font-size:23px}
+.g20-level-fuel{left:0}
+.g20-level-battery{right:0}
+.g20-level-fuel b{left:78px}
+.g20-level-battery b{right:78px}
+.g20-level-fuel span{left:96px;margin:0}
+.g20-level-battery span{right:96px;margin:0}
+.is-warning .g20-level-battery{top:655px;right:-36px}
+.is-warning .g20-level-battery span{top:0;right:168px}
 
 /* The middle is available for content until projection takes ownership. */
 #g20-menu{left:820px;top:195px}
 #g20-menu .g20-menu-head h2{font-size:28px;letter-spacing:0}
+#g20-menu.has-pages h2,#g20-menu[data-view="graph"] h2{display:inline-block;position:relative}
+#g20-menu.has-pages h2::before,#g20-menu.has-pages h2::after,
+#g20-menu[data-view="graph"] h2::before,#g20-menu[data-view="graph"] h2::after{
+    content:"";position:absolute;left:-24px;border:solid transparent;border-width:0 7px;color:var(--g20-light)
+}
+#g20-menu.has-pages h2::before,#g20-menu[data-view="graph"] h2::before{top:5px;border-bottom:9px solid}
+#g20-menu.has-pages h2::after,#g20-menu[data-view="graph"] h2::after{top:20px;border-top:9px solid}
 .g20-dots i{transform:skewX(-32deg);width:22px}
 .g20-metric strong{font-size:76px}
 .g20-metric-trip strong{font-size:56px}
 .g20-metric span{font-size:22px}
 #g20-menu dt,#g20-menu dd,.g20-row{font-size:22px}
 #g20-menu footer{font-size:19px}
-.is-projecting #g20-menu{left:1290px;top:172px}
+.is-projecting #g20-menu{left:1310px;top:185px}
+[data-drive="SPORT"] #g20-gear,[data-drive="ECO"] #g20-gear,
 .is-projecting #g20-gear,.card-native #g20-gear,.is-warning #g20-gear{
     left:1365px;top:20px;font-size:64px;line-height:76px;height:76px;letter-spacing:0
+}
+/* Give the custom centre card an opaque backing over the native lane drawing.
+ * The projection, native card and warning retain their own apertures. */
+#g20:not(.is-projecting):not(.card-native):not(.is-warning){
+    background:linear-gradient(#000,#000) 710px 64px / 570px 580px no-repeat
 }
 /* A static horizon behind the central readout, clear of projection and OEM cards. */
 #g20:not(.is-projecting):not(.card-native):not(.is-warning)::before{
     content:"";position:absolute;z-index:1;left:0;right:0;top:405px;height:210px;
-    background:radial-gradient(ellipse 57% 88% at 50% 93%,#104379 0%,#082546 37%,transparent 94%)
+    background:radial-gradient(ellipse 64% 85% at 50% 83%,var(--horizon) 0%,var(--ground) 35%,transparent 87%)
 }
-.vector-car{display:none;position:absolute;z-index:3;left:860px;top:417px;width:200px}
-#g20:not(.is-projecting):not(.is-warning) #g20-menu[data-view="power"]:not([hidden]) + .vector-car{display:block}
 #g20:not(.is-projecting) [data-page="power"]{display:flex;justify-content:center;align-items:baseline}
 #g20:not(.is-projecting) [data-page="power"] .g20-metric{
-    display:flex;align-items:baseline;margin:16px 26px 0;height:auto
+    display:flex;align-items:center;margin:25px 26px 0;height:auto
 }
 #g20:not(.is-projecting) [data-page="power"] span{position:static;margin-left:10px;text-align:left}
 #g20:not(.is-projecting) .g20-metric-kw::before{display:none}
 #g20:not(.is-projecting) .g20-metric-kw{color:var(--g20-light)}
 #g20:not(.is-projecting) .is-regen .g20-metric-kw{color:var(--g20-regen)}
-.is-projecting .power .sheen,.is-projecting #vector-power{display:none}
-.is-projecting #g20-menu{background:radial-gradient(ellipse closest-side,#020811cc,transparent)}
+.is-projecting .sheen,.is-projecting .horizon,.is-warning .horizon,.card-native .horizon{display:none}
+.live{fill-opacity:.72}
+#g20:not(.is-projecting) [data-page="power"]::after{
+    content:"";position:absolute;top:161px;left:0;width:280px;height:5px;transform:skewX(-34deg);
+    background:linear-gradient(90deg,var(--g20-primary) 3%,transparent 3%,transparent 5%,#99cfff 5%,#ebefff 29%,var(--g20-light) 76%,#9ab6d6)
+}
+.is-projecting #vector-power{right:272px;top:539px;font-size:27px}
+.is-projecting #g20-menu{background:radial-gradient(ellipse at center,#020811cc,transparent)}
 .g20-tire{font-size:35px}
+
+/* Pigment darkens the glass grain once, then a single screen blend per
+ * instrument lets the individual lights brighten the existing surface. */
+.glass-grain{mix-blend-mode:multiply}
+#g20{--inset-fade:url(#inset-fade-0)}
+#g20[data-drive="SPORT"]{--inset-fade:url(#inset-fade-1)}
+#g20[data-drive="ECO"]{--inset-fade:url(#inset-fade-2)}
+.sheen,.glass-flare{
+    -webkit-mask-image:var(--inset-fade);
+    mask-image:var(--inset-fade)
+}
+.glass-flare{
+    position:absolute;top:0;width:720px;height:630px;pointer-events:none;z-index:3;
+    clip-path:url(#inset-0);mix-blend-mode:screen;
+    --tint:#ff792c;--core:#fff1ad;--pace:1;--travel-time:280ms;--fade-time:220ms
+}
+.glass-flare.left{left:0}
+.glass-flare.right{right:0;transform:scaleX(-1)}
+.facet{
+    position:absolute;left:var(--left);width:var(--width);transform-origin:0 0;transform:matrix(1,-.065,.46545,1,0,0);
+    --spread:1;--gain:0
+}
+.facet::before,.facet::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(90deg,transparent,var(--tint) 12%,var(--core) 63%,var(--tint) 87%,transparent);
+    -webkit-mask-image:var(--edge);
+    mask-image:var(--edge)
+}
+.main-cell::before,.main-cell::after{
+    background:linear-gradient(90deg,transparent 2%,var(--tint) 34%,var(--core) 65%,var(--tint) 85%,transparent)
+}
+.facet::before{
+    --edge:linear-gradient(transparent,#000 19%,#000 81%,transparent);
+    animation:facet-pulse calc(var(--period) * var(--pace)) ease-in-out var(--phase) infinite
+}
+/* Resume both ambient layers on the same frame after an OEM takeover. */
+.card-native .facet::before,.is-warning .facet::before{animation:none;opacity:.12}
+@keyframes facet-pulse{
+    0%,100%{opacity:.035}
+    31%{opacity:calc(var(--peak) * .38)}
+    64%{opacity:.05}
+    81%{opacity:.12}
+}
+/* A soft, elongated halo expands beyond each face. The edge profile is
+ * static, so transitions never have to rasterize a changing blur radius. */
+.facet::after{
+    --edge:linear-gradient(transparent,#0004 22%,#000 46%,#000 54%,#0004 78%,transparent);
+    transform:scale(1.08,var(--spread));opacity:var(--gain);
+    transition:transform var(--travel-time) ease-out,opacity var(--fade-time) ease-out
+}
+.facet[data-light="1"]{--spread:1.2;--gain:.15}
+.facet[data-light="2"]{--spread:1.5;--gain:.25}
+.facet[data-light="3"]{--spread:1.8;--gain:.36}
+.facet[data-light="4"]{--spread:2.1;--gain:.48}
+.facet[data-light="5"]{--spread:2.45;--gain:.68}
+.facet[data-light="6"]{--spread:2.8;--gain:.85}
+.facet.side-cell{transform:matrix(1,-.09,.69,1,0,0)}
+.facet.cap-cell{--tint:var(--g20-primary);--core:var(--g20-light)}
+.facet.cap-cell::after{transform:scale(var(--spread),1.04)}
+.side-cell{display:none}
+[data-drive="SPORT"] .side-cell,[data-drive="ECO"] .side-cell{display:block}
+[data-drive="SPORT"] .main-cell{width:var(--sport-width)}
+[data-drive="ECO"] .main-cell{width:var(--eco-width)}
+[data-drive="ECO"] .side-cell{left:var(--eco-left);width:var(--eco-width)}
+.glass-flare.returning .facet::after{--tint:#00dafa;--core:#e8fcff}
+[data-drive="SPORT"] .glass-flare{
+    clip-path:url(#inset-1);--pace:.73;--travel-time:165ms;--fade-time:135ms;
+    --tint:#ff1006;--core:#ff6329
+}
+[data-drive="ECO"] .glass-flare{
+    clip-path:url(#inset-2);--pace:1.18;--travel-time:420ms;--fade-time:340ms;
+    --tint:#2ab873;--core:#d5ffb3
+}
+[data-drive="ECO"].efficient .glass-flare{--tint:#38f862;--core:#dcff9e}
+#g20[data-drive="ECO"].efficient{--glass-hot:#30eb62;--glass-gold:#a0ff83}
+.is-projecting .glass-flare,.card-native .glass-flare.right,.is-warning .glass-flare.right,
+[data-color="Reduzido"] .glass-flare,.cluster-disabled .glass-flare{display:none}
+@media (prefers-reduced-motion:reduce){.glass-flare{display:none}}
+
+#g20{
+    --glass-shadow:#48335e;--glass-mid:#a54463;--glass-hot:#ff865c;
+    --glass-gold:#ffc38c;--glass-foot:#b99cbd;--horizon:#113c70;--ground:#061e3b
+}
+#g20[data-drive="SPORT"]{
+    --glass-shadow:#632142;--glass-mid:#d33632;--glass-hot:#ff5625;
+    --glass-gold:#ffac6a;--glass-foot:#ff8861;--horizon:#641222;--ground:#290919
+}
+#g20[data-drive="ECO"]{
+    --glass-shadow:#104c36;--glass-mid:#15834b;--glass-hot:#54c87c;
+    --glass-gold:#9de39e;--glass-foot:#51bc7e;--horizon:#0b582f;--ground:#032914
+}
+.sport-cut,.eco-cut,[data-drive="SPORT"] .normal-cut,[data-drive="ECO"] .normal-cut{display:none}
+[data-drive="SPORT"] .sport-cut,[data-drive="ECO"] .eco-cut{display:inline}
+[data-drive="SPORT"] .tick{stroke-width:4}
+[data-drive="ECO"] .velocity .live{fill-opacity:.62}
+#g20[data-drive="ECO"] #g20-mode{color:#7df69e}
+[data-drive="ECO"] .glass-flare.returning .facet::after{--tint:#00e9aa;--core:#d2ffed}
+#g20[data-drive="SPORT"]:not(.is-projecting) [data-page="power"]::after{
+    height:7px;background:repeating-linear-gradient(90deg,var(--g20-primary) 0,var(--g20-light) 13px,transparent 13px,transparent 17px)
+}
+#g20[data-drive="ECO"]:not(.is-projecting) [data-page="power"]::after{
+    background:linear-gradient(90deg,transparent,var(--g20-primary),#edffe4,var(--g20-primary),transparent)
+}
+
+
+/* Centre each unit against its own reading, including the large Sport value. */
+#g20.is-projecting .g20-metric-rpm span{top:50%;bottom:auto;transform:translateY(-50%)}
+#g20 #g20-menu [data-page="power"] .g20-metric-kw{
+    display:block;text-align:center;min-width:146px;line-height:26px;white-space:nowrap
+}
+#g20 .g20-metric-kw b{display:block;font-size:62px;line-height:80px;letter-spacing:-2px}
+#g20 #g20-menu .g20-metric-kw strong,#g20 #g20-menu [data-page="power"] .g20-metric-kw span{
+    position:static;display:inline-block;vertical-align:middle;font-size:23px;line-height:26px;color:#d2dfeb;letter-spacing:0;margin:0
+}
+#g20 #g20-menu [data-page="power"] .g20-metric-kw span{margin-left:6px;font-size:19px}
+
+/* Preserve the native card, warnings and the projected menu aperture. */
+#drive-reading{
+    display:none;position:absolute;left:1196px;top:249px;width:324px;text-align:center;
+    color:#f6f9fc;text-shadow:var(--g20-shadow);z-index:4;white-space:nowrap
+}
+[data-drive="SPORT"]:not(.is-projecting):not(.card-native):not(.is-warning) #drive-reading,
+[data-drive="ECO"]:not(.is-projecting):not(.card-native):not(.is-warning) #drive-reading{display:block}
+#drive-reading strong{font-size:104px;letter-spacing:-4px;line-height:112px}
+#drive-reading span{font-size:36px;margin-left:8px;color:var(--g20-light)}
+#drive-reading small{display:block;color:#d5e5f3;font-size:26px;line-height:34px}
+[data-drive="ECO"] #drive-reading strong{font-size:80px;line-height:86px;letter-spacing:-2px}
+[data-drive="ECO"] #drive-reading span{display:block;font-size:22px;line-height:28px;margin:0;color:#d5e5f3}
+[data-drive="ECO"] #drive-reading small{color:var(--g20-regen);font-size:22px}
+.efficient #drive-reading strong{color:#99ff91}
+
+/* Sport moves percent and RPM to the dial, leaving kW in the power card. */
+#g20[data-drive="SPORT"]:not(.is-projecting) .g20-metric-rpm,
+#g20[data-drive="SPORT"]:not(.is-projecting) .g20-metric-kw b,
+#g20[data-drive="SPORT"]:not(.is-projecting):not(.card-native) #vector-power b{display:none}
+#g20[data-drive="SPORT"]:not(.is-projecting) #g20-menu .g20-metric-kw strong{
+    font-size:84px;line-height:110px;color:inherit;letter-spacing:-2px
+}
+#g20[data-drive="SPORT"]:not(.is-projecting) #g20-menu [data-page="power"] .g20-metric-kw span{font-size:25px}

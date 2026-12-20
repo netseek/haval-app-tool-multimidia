@@ -1,7 +1,7 @@
 <theme>
     <name>VectorGT</name>
     <description>Escalas diagonais de velocidade e potência, regeneração, cores por modo de condução e visual reduzido.</description>
-    <version>1.0.1</version>
+    <version>1.0.19</version>
     <thumbnail>thumbnail.png</thumbnail>
     <mainFile>app.html</mainFile>
     <decentralized>true</decentralized>
@@ -14,7 +14,7 @@
         <width>1920</width>
         <height>720</height>
     </AppDefaultPosition>
-    <!-- Impulse draws the turn-by-turn card: x = card centre, y = card top, below the clock and gear. -->
+    <!-- Impulse draws the turn-by-turn card: x = card centre, y = card top, above the centre menu. -->
     <TurnByTurn owner="host" x="960" y="80"/>
     <configurations>
         <!-- Names must match PALETTES in src/profiles.js. -->
@@ -26,6 +26,14 @@
             <default>Adaptativo</default>
             <stateVariable>vectorGTProfile</stateVariable>
             <group>Aparência</group>
+        </configuration>
+        <configuration>
+            <id>vector_gt_odometer</id>
+            <label>Hodômetro</label>
+            <type>boolean</type>
+            <default>true</default>
+            <stateVariable>vectorGTOdometer</stateVariable>
+            <group>Informações</group>
         </configuration>
     </configurations>
 </theme>

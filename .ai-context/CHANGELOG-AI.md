@@ -1,3 +1,98 @@
+## VectorGT 1.0.19
+
+- Centre EV cue under Power and keep map and other cards clear using the odometer notch. Includes accumulated VectorGT updates since 1.0.1.
+- VectorGT source and package, dev/check-ac-focus-themes.mjs and AI logs. npm run build, npm run check (theme and cluster-widgets), Chrome preview, git diff --check. Commit and push to netseek/feature/new-screen-enhancements-v11. Check on hardware next.
+
+## VectorGT 1.0.18
+
+- npm run build and npm run check in VectorGT, npm run check in cluster-widgets, git diff --check, Python zip CRC. First test exposed a precision issue at 23.0, fixed by matching displayed tenths. Chrome Playwright vector118.py verified EV in three driving modes and matching metric and unit centre positions. No Gradle or physical vehicle test.
+
+## 2026-12-20 - VectorGT 1.0.17
+
+- node --check src/rails.js, npm run build and npm run check in VectorGT, npm run check in cluster-widgets (existing Minimalist module warning), git diff --check, Python zip CRC. Chrome Playwright vector117.py and vectorVideo117.py after fixing a shadowed left host parameter in initial preview. Paired styles and ambient opacity passed across modes. Regen peaks 0 left and 6 right. No Gradle or vehicle test.
+
+## VectorGT 1.0.16 — perceived width review
+
+- Python Playwright and PIL read-only comparison at 1920x720, Sport 101 km/h input, 115 kW, 4200 RPM with ambient pulses fixed. Lower panes both 494.05 by 244 px. Peak light steps 4 and 6. Compared mirrored crops with and without lighting. No build or hardware test.
+
+## 2026-12-20 — VectorGT 1.0.16
+
+- npm run build (255366 bytes), npm run check in VectorGT and cluster-widgets, ZIP CRC passed. Chrome checked modes, RPM suppression, 10 km/h cutoff, consumption and recovery, warning, projection and native card priority. Preview via vector115.py and vectorVideo116.py plus Sport recovery and high consumption crops. No Gradle or vehicle test.
+
+## 2026-12-20 — VectorGT 1.0.15
+
+- node --check src/rails.js, npm run build (251977 bytes), npm run check in VectorGT and cluster-widgets, git diff --check and ZIP CRC passed. Chrome vector115.py preview and paired offline 1.0.14/15 package crops at identical Sport readings with ambient pulse frozen. Verified mode mask selection on both SVG and CSS layers. No Gradle or vehicle test.
+
+## 2026-12-20 — VectorGT 1.0.14
+
+- node --check src/rails.js, npm run build (250638 bytes), npm run check in VectorGT and cluster-widgets, git diff --check and ZIP CRC passed. Tested both tangent slopes and foreground clearance with the user-approved exception for glass behind sign and ESP. Chrome vector112.py (reused), vectorVideo114.py and 1920x720 Sport crop at 140 kW with 5000 RPM confirmed dimming behind ESP. No Gradle or vehicle test.
+
+## 2026-12-20 — VectorGT 1.0.13
+
+- node --check src/rails.js, npm run build (251189 bytes), npm run check in VectorGT and cluster-widgets, git diff --check and ZIP CRC passed. Updated the inner geometry assertion for convergence, retaining main and side slope checks and OEM zone sampling. Chrome preview with vector112.py (reused) and vectorVideo113.py at 1920x720. No Gradle or vehicle test.
+
+## 2026-12-20 — VectorGT 1.0.12
+
+- node --check src/rails.js, npm run build (249510 bytes), npm run check in VectorGT and cluster-widgets, git diff --check and ZIP CRC passed. Verified halo gain/spread, recovery, independent acceleration, cleanup, motion reduction and OEM clearances.
+- Python vector112.py compared multiply, color-burn and screen. vectorVideo112.py captured three modes. Chrome CDP steady Eco sample over 3 s showed zero layouts and two style recalculations. No GPU, vehicle or Gradle test.
+
+## VectorGT 1.0.11 — visual review
+
+- Python vectorMaskReview.py in Chrome, 1920x720. Retried with nonempty control CSS. Sport lens computed display none. Disabling the lens produced identical left crops. Removing shade and the CSS overlay exposed the curved wall. Checked the straight preview against READY, sign and ESP perimeters in three modes. Get-FileHash confirmed unchanged OTA app.html. No theme build or hardware test for this review.
+
+## 2026-12-20 — VectorGT 1.0.11
+
+- node --check src/rails.js, npm run build (246652 bytes), npm run check in VectorGT and cluster-widgets, git diff --check and zipfile CRC passed. Chrome offline tests verified period/phase diversity, per-side lighting, zero writes on small current fluctuations, reduced motion and cleanup.
+- Python vector111.py and vectorVideo111.py captured 1920x720 simulation. Chrome CDP at steady Eco readings for 3 s reported zero layouts, two style recalculations, 38 active CSS pulses, 19 on card 0 and zero under projection, disabled or cleaned up. No Gradle, physical device or GPU test.
+
+## 2026-12-20 — VectorGT 1.0.10
+
+- npm run build (242087 bytes), npm run check in VectorGT and cluster-widgets, git diff --check and Python zipfile CRC passed. Chrome offline test covers percent saturation, regeneration sign, kW secondary label, arrow CSS and gauge fill. Python vector110.py and vectorVideo110.py for drive modes, graph, projection and card 0. No Gradle or physical test.
+
+## 2026-12-20 — VectorGT 1.0.9
+
+- npm run build (239627 bytes), npm run check in VectorGT and cluster-widgets, node --check src/rails.js and git diff --check passed. Updated obsolete 12 px travel assertion for the new 144 px path. Retried a local edit script after a string match failed before write. Chrome checks cover SVG clearance, paired masks, RPM, power, Eco at 80 km/h and 39/40/41 A at 400 V, reduced motion and cleanup.
+- Python vector109.py and vectorVideo109.py rendered 1920x720 modes. Chrome CDP steady Sport sample before final tangent polish measured zero layouts and two style recalculations over 3 s. Two drift animations normally, one on card 0, zero on disable and cleanup. This does not measure GPU cost on the vehicle. No Gradle or physical tests.
+
+## 2026-12-20 — VectorGT 1.0.8
+
+- npm run build and npm run check in VectorGT passed. Python vectorVideo108.py with Chrome showed left only, right only, both and recovery, then zero active transitions. No style mutations at 209–211 A in the offline test. Used ?noback because the shared demo requests a missing local car-bg.png. Demo scripts are excluded from OTA.
+- cluster-widgets npm run check stopped on G20 OTA manifest mismatch twice. In-memory AC check excluding G20 passed, then node check-host-tbt-card.mjs and node check-minimalist-camera.mjs passed. git diff --check passed. Initial PowerShell brace syntax corrected. README reconstructed from HEAD and prior working text after a Windows encoding error. No vehicle or Gradle tests.
+
+## VectorGT — inner reflections review
+
+Read-only theme review via rg in VectorGT src/rails.js and src/vector.css and BMW iDrive 8 press documentation. No runtime changes or new tests.
+
+## 2026-12-20 — VectorGT 1.0.7
+
+- npm run build (230106 bytes), npm run check in VectorGT and cluster-widgets passed. One intermediate offset check caught 21 px instead of 18 px after widening the margins. Corrected both range offsets and reran. Shared suite reports an unrelated Minimalist module warning.
+- Python vector107.py simulated 1920x720 in Chrome including 100% and 1250 km, warnings, projection, clock and drive modes. vectorCardQA.py found zero ring residual and energy diagram pixel differences on card 0 with and without map. check.py samples estimated lamp boundaries. No Gradle, publication or vehicle test.
+
+## 2026-12-20 — VectorGT 1.0.6
+
+- npm run build (220570 bytes), npm run check in VectorGT and cluster-widgets passed. Chrome offline tests cover the new preference and host toggle, missing distance, zero, six digits, clock alignment and warning clipping. Rendered the 1920x720 modes, card 0, map, warnings and clock fallback. Card 0 simulated ring and central diagram crop comparisons still show no pixel differences with/without map. Recorded simulated drive including clock switch. No Gradle or physical vehicle tests.
+
+## 2026-12-20 — VectorGT 1.0.5
+
+- npm run build (217114 bytes), npm run check in VectorGT and cluster-widgets, git diff --check passed. Offline Chrome tests measure shared slopes and reserved zones, sweep fills and pointers across both bends, cover 0/25/50/100/missing level values and native → warning → native → menu transitions.
+- Chrome 1920×720 previews of Normal, Sport, Eco, settings, A/C, projection, reduced and native. VectorGT-105.webm is a simulated drive through the three modes. After adjusting the card 0 aperture, compared renders with/without simulated ring, both with and without map. Zero pixel difference in ring region [1390,175..1870,660] and central energy drawing crop [1544,257..1720,562] vs uncovered diagram. The simulated warning uses the same data illustration. No real car, Android build or physical projection test.
+
+## 2026-12-20 — VectorGT 1.0.4
+
+- New reactive glints and mode-specific inserts. npm run build (213389 bytes), npm run check in VectorGT and cluster-widgets passed. Chrome tests cover pulse decay, regen, missing readings, rest, mode visibility, map, reduced mode, warnings and cleanup. Fixed trailing spaces left by the demo script removal in build.mjs and reran git diff --check successfully. Source Chrome previews and 13.76 s WebM simulation at 1920x720. Playwright initially lacked FFmpeg 1013, installed via python -m playwright install ffmpeg and verified replay.
+- Headless desktop Chrome, offline package, 65 paired speed/current samples at 10 Hz over 6.4 s. CDP TaskDuration in two interleaved runs each was 149.8/153.9 ms for 1.0.3 and 212.2/216.9 ms for 1.0.4 after adding hysteresis (initial prototype 256.8/288.4). rAF p95 16.8 vs 16.9 ms. Max 17.1/34.2 vs 100/17.4 ms. This short test cannot isolate outliers or measure embedded GPU cost. No Android changes, Gradle run or car tests.
+
+## 2026-12-20 — VectorGT 1.0.3
+
+- Static SVG reflections and instrument outlines, no centre vehicle. No new timers, filters or animation. Source and OTA files listed in HANDOFF.
+- npm run build (206056 bytes), npm run check inside VectorGT and cluster-widgets passed. Headless Chrome previews at 1920x720 for P, Sport, settings, climate, native card, map and reduced. The first bounds test treated separate highlights as a single rectangle. Tests now check the real diagonal fill and individual glints. Adjusted 180/200 label spacing after the new overlap check failed. No Gradle run or hardware validation.
+
+## 2026-12-20 — VectorGT 1.0.2
+
+- Outward scales, aligned speed and gear, centre content, footer, static SVG car and local IBM Plex. Files in HANDOFF. No Android changes.
+- npm run build (203913 bytes), npm run check in VectorGT and cluster-widgets passed. Chrome 1920x720 previews of park, sport, map, reduced, vehicle, native card and A/C. A new exclusion check caught the zero label touching the sign zone, corrected and retested.
+- Ran npm ci in cluster-widgets for missing Vite. Initial Lab font load blocked outside its root. Converted the app font to WOFF2 inside the theme and verified document.fonts.check, injected speed and Violeta in Chrome with Vite. Lab reported in-memory A/C focus during startup. No Gradle, live phone projection or car tests.
+
 ## 2026-12-19 — Key alert in dealer mode; CarPlay map widget
 
 - Modo Concessionária also turns the key alert off. The CarPlay map widget stops decoding with the main screen off and takes the map back when Android Auto unlinks.

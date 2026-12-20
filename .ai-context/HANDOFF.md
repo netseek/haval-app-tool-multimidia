@@ -1,3 +1,113 @@
+# VectorGT 1.0.19
+
+- Centre EV cue under Power and keep map and other cards clear using the odometer notch. Includes accumulated VectorGT updates since 1.0.1.
+- VectorGT source and package, dev/check-ac-focus-themes.mjs and AI logs. npm run build, npm run check (theme and cluster-widgets), Chrome preview, git diff --check. Commit and push to netseek/feature/new-screen-enhancements-v11. Check on hardware next.
+
+# VectorGT 1.0.18 - EV guidance and vertical unit alignment
+
+- Added a leaf below 20 and amber lift pedal from 25 until below 23 kWh/100 km for EV only. Check readability and thresholds on hardware next. No Android changes or publication.
+- Updated cluster-widgets/source/v1.0/VectorGT (src/footer.js, src/vector-demo.js, src/vector.css, index.html, check.py, README.md, package.json, theme.xml, thumbnail.png), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. Local dist/VectorGT-1.0.18.zip. Commands in CHANGELOG-AI.
+
+# VectorGT 1.0.17 - 2026-12-20
+
+- Mirrored ambient pulses and outline, independent telemetry halos and greener adaptive Eco. Card 0 and warnings hold ambient pulses steady until both wings return. Verify ESP and sign contrast on hardware next.
+- Updated cluster-widgets/source/v1.0/VectorGT (src/rails.js, src/vector.css, check.py, README.md, package.json, theme.xml, thumbnail.png), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. Local dist/VectorGT-117.webm and VectorGT-1.0.17.zip. No Android changes or OTA. Commands in CHANGELOG-AI.
+
+# VectorGT 1.0.16 — perceived width review
+
+- Chrome confirmed mirrored inner paths and equal lower Sport bounds. Left ESP dimming, speed sign outline break and different telemetry create unequal light coverage. No theme edits. If balancing later, preserve foreground contrast.
+
+# VectorGT 1.0.16 — 2026-12-20
+
+- Stronger vertical and lateral fades on both insets. Normal gear, Sport EV percent with RPM, Eco instant kWh/100 km. Interpreted the ambiguous secondary Eco field as recovery kW pending user feedback. Check vehicle contrast, RPM and actual charging. Local dist/VectorGT-116.webm and VectorGT-1.0.16.zip.
+- v11 cluster-widgets/source/v1.0/VectorGT (index.html, src/rails.js, src/footer.js, src/vector.css, check.py, README.md, package.json, theme.xml, thumbnail.png), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. No G20 or Android edits. No publication. Commands in CHANGELOG-AI.
+
+# VectorGT 1.0.15 — 2026-12-20
+
+- Retained 1.0.14 geometry. A static alpha gradient follows each upper cap and softens both ends of the lower blade. Check brightness in daylight and WebView mask support on Display 3. Local dist/VectorGT-1.0.15.zip and crop-14.png / crop-15.png comparison.
+- v11 cluster-widgets/source/v1.0/VectorGT (src/rails.js, src/vector.css, check.py, README.md, package.json, theme.xml, thumbnail.png), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. No G20 or Android edits. Local only. Commands in CHANGELOG-AI.
+
+# VectorGT 1.0.14 — 2026-12-20
+
+- Inset edges follow the two outer tangents on both sides, retaining the centre-facing perspective. Glass continues behind ESP and the speed sign as requested. The left outline breaks at the sign and light rows under ESP use 45% opacity. Confirm actual foreground contrast on Display 3. Local dist/esp-114.png, VectorGT-114.webm and VectorGT-1.0.14.zip.
+- v11 cluster-widgets/source/v1.0/VectorGT (src/rails.js, src/vector.css, check.py, README.md, package.json, theme.xml, thumbnail.png), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. No G20 or Android edits. No publication. Commands in CHANGELOG-AI.
+
+# VectorGT 1.0.13 — 2026-12-20
+
+- Perspective on both upper and lower insets, mirrored across the cluster. The outer foot is 42.5 px closer to the dial and the inside edge leans farther toward the fold. Recheck physical ESP and speed clearance, especially with Sport active. See dist/VectorGT-113.webm and dist/VectorGT-1.0.13.zip.
+- v11 cluster-widgets/source/v1.0/VectorGT (src/rails.js, src/vector.css, check.py, README.md, package.json, theme.xml, thumbnail.png), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. No G20 or Android edits. Local only. Commands in CHANGELOG-AI.
+
+# VectorGT 1.0.12 — 2026-12-20
+
+- Replaced moving radial light with individual feathered facets and six levels of halo growth. Straightened the lower wall using the previous review preview, narrowing the foot by 40 px. Multiply for glass texture, screen for lights. Confirm contrast, ESP clearance and GPU cost on Display 3. See dist/VectorGT-112.webm and dist/VectorGT-1.0.12.zip.
+- v11 cluster-widgets/source/v1.0/VectorGT (index.html, src/rails.js, src/vector.css, check.py, README.md, package.json, theme.xml, thumbnail.png), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs version and AI logs. No G20 or Android edits. Local only. Commands in CHANGELOG-AI.
+
+# VectorGT 1.0.11 — visual review during testing
+
+- Review only. No source, version or OTA changes. Temporary comparison in ignored VectorGT/dist/mask-review (before and revision HTML, CSS, JS and screenshots). The mirrored lower wall and overlapping dark gradients cause a round edge. The proposed straight tangent at offset 348 narrows each foot by 40 px. Confirm preferred width before adopting it. See CHANGELOG-AI.
+
+# VectorGT 1.0.11 — 2026-12-20
+
+- Independent CSS opacity pulses per upper and lower pane, randomized once on creation. Direction and additional lighting follow the existing left/right signals. Test dist/VectorGT-111.webm and dist/VectorGT-1.0.11.zip. Verify GPU load and motion comfort on Display 3 before release.
+- v11 cluster-widgets/source/v1.0/VectorGT (src/rails.js, src/vector.css, check.py, package.json, theme.xml, README.md, thumbnail.png), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. No G20 or Android changes. Local only. Commands in CHANGELOG-AI.
+
+# VectorGT 1.0.10 — 2026-12-20
+
+- Added menu and graph arrows and EV percentage with secondary kW readout. G20 scale references +140 and −50 kW, history remains in kW. Retains 1.0.9 inset work. No shared controller edits.
+- v11 cluster-widgets/source/v1.0/VectorGT (index.html, src/rails.js, src/footer.js, src/vector.css, README.md, theme.xml, package.json, thumbnail.png, check.py), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. Local test package in dist/VectorGT-1.0.10.zip. No publication. Check physical visibility and scale reference with vehicle. See CHANGELOG-AI for tests.
+
+# VectorGT 1.0.9 — 2026-12-20
+
+- v11 only. Continuous CSS reflections and telemetry-driven highlights. Widened lower insets curve around ESP. Upper and lower glass use tapered walls and bevels. Sport blends electrical load and RPM for brightness. Eco turns green below 20 kWh/100 km at 10 km/h or faster. Normal retains independent speed and electrical response.
+- cluster-widgets/source/v1.0/VectorGT (src/rails.js, src/vector.css, src/footer.js, check.py, README.md, package.json, theme.xml, thumbnail.png), Themes/v1.0/VectorGT package, dev/check-ac-focus-themes.mjs version and AI logs. No G20, native or contract changes. Local build only.
+- See dist/VectorGT-109.webm. Verify OEM lamp clearance, brightness and frame pacing on Display 3. Battery power can include charging from the engine. 34 usable kWh and 170 km are the user's reference, not a measured battery capacity. See CHANGELOG-AI for commands.
+
+# VectorGT 1.0.8 — 2026-12-20
+
+- v11 only. Independent speed and battery highlights with mode-specific transitions. Files under cluster-widgets/source/v1.0/VectorGT (src/rails.js, src/vector.css, check.py, README.md, package.json, theme.xml), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs version and AI logs. Local build only. No bridge, layout or G20 edits.
+- Check low speed quantization, engine charging, visibility and frame pacing on Display 3. See dist/VectorGT-108.webm and CHANGELOG-AI. Rerun shared checks once the separate G20 source and OTA manifest agree.
+
+# VectorGT — inner reflections review
+
+VectorGT inner panels reviewed. No theme changes. BMW describes layout-specific reflections but a calibrated function for the i4 M50 inner bands remains unconfirmed. Existing hardware checks below still apply.
+
+# VectorGT 1.0.7 — 2026-12-20
+
+- v11 only. Fuel and battery now pair percentage with remaining km along each outer bar. The C clears estimated lamp zones. Custom centre cards have an opaque backing outside projection, native card and warnings.
+- cluster-widgets/source/v1.0/VectorGT (src/rails.js, src/vector.css, README.md, check.py, package.json, theme.xml, thumbnail.png), Themes/v1.0/VectorGT package, dev/check-ac-focus-themes.mjs version and both AI logs. No Android or G20 edits. Local build only.
+- Verify amber lamp, TPMS, right indicators, central backing and readability at the wheel on Display 3. Photo coordinates are estimates. See CHANGELOG-AI for commands and tests.
+
+# VectorGT 1.0.6 — 2026-12-20
+
+- The lower frame connects at a central notch. Drive and propulsion now flank the odometer. When disabled in the new theme setting, disabled via the existing enableOdometer signal or missing, the clock moves into the notch. Card 0 still keeps the right outline. Warnings clip the new extension at the existing cover.
+- v11 only. cluster-widgets/source/v1.0/VectorGT (index, new src/footer.js, rails, CSS, demo, manifest, package version, check.py, thumbnail, README), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. No G20 or Android edits. Keep all pending theme files. No publish.
+- Check driver eye position, real warning cards, legibility behind the steering wheel and saved Hodômetro on the vehicle. Commands in CHANGELOG-AI. Demo video in dist/VectorGT-106.webm.
+
+# VectorGT 1.0.5 — 2026-12-20
+
+- v11 local only. Wider C-shaped outer scales, rounded bends, parallel layered inner panels with distinct Normal/Sport/Eco shapes. Fuel and EV bars follow the lower outside edges. No host, G20 or contract changes.
+- Card 0 uses the G20 aperture with VectorGT radii (185,196) over the simulated OEM ring. The metal rim, narrow lip, gear, power digits and EV bar remain. Warning state gives the OEM area back. Confirm real native diagram clearance and any larger OEM card variants on Display 3.
+- Files in cluster-widgets/source/v1.0/VectorGT (index, rails.js, vector.css, README, test, versions and thumbnail), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. Preserve earlier pending changes including the font and demo. Commands in CHANGELOG-AI. Local previews in VectorGT/dist.
+
+# VectorGT 1.0.4 — 2026-12-20
+
+- Local v11 update. Mode-specific gauge inserts and subtle acceleration/charge highlights. Existing calibrated speed and battery power only. Negative kW in motion may also be engine charging. No G20 or bridge edits. Not published.
+- Files in cluster-widgets/source/v1.0/VectorGT (index.html, src/rails.js, src/vector.css, new src/vector-demo.js, build.mjs, versions, thumbnail, check.py, README), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. Preserve local Plex WOFF2. Preview under dist/VectorGT-104.webm.
+- Next verify charge vs regen, sunlight contrast, Android WebView compositing and frame pacing on Display 3 with maps and warnings. Commands and timing in CHANGELOG-AI.
+
+# VectorGT 1.0.3 — 2026-12-20
+
+- Removed the centre vehicle at the owner's request. Reworked the scale, rim, facets and static amber reflections using the supplied i4 M50 photo. The amber blades are visual accents. Their role on the BMW is unconfirmed. They disappear in reduced view and during projection.
+- Updated cluster-widgets/source/v1.0/VectorGT (index, rails.js, vector.css, check.py, README, thumbnail and versions), Themes/v1.0/VectorGT and dev/check-ac-focus-themes.mjs. Keep the local font and build changes from 1.0.2. No Android, bridge, projection or contract changes.
+- v11 worktree only, no publication. Verify sunlight contrast, OEM foreground positions, map, native warnings and frame pacing in the car. See CHANGELOG-AI for commands.
+
+# VectorGT 1.0.2 — 2026-12-20
+
+- Refined the gauges from the supplied i4 M50 photo in the v11 worktree. The concurrent G20 commit 3d3d77c6 captured an interim 1.0.1 build. Use the 1.0.2 source and package together. Final changes local only.
+- Files under cluster-widgets/source/v1.0/VectorGT (HTML, CSS, rails, Plex WOFF2, build, version, thumbnail, Chrome test and README), Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs.
+- The centre menu moves right for projection. The OEM card and warnings suppress the right scale. The car drawing is decorative. Contract, bridge and resolution unchanged.
+- Next verify real foreground clearance, longest host navigation card, day maps, warning transitions and WebView performance in the car. Commands and checks in CHANGELOG-AI.
+
 # Key alert in dealer mode; CarPlay map widget — 2026-12-19
 
 - Owner decided both points left from the PR #178 review. No theme, bridge or contract change; the CarPlay map on D3, its Activity and the handoff are untouched.
