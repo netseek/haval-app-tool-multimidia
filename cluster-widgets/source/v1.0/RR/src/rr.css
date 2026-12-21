@@ -45,7 +45,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .card-native:not(.is-warning) .c-veil{display:block}
 .c-line,.c-floor,.c-limit{fill:none;stroke:#c9d3e2;stroke-opacity:.3;stroke-width:1.5}
 .c-floor{stroke-opacity:.17}
-.c-limit{stroke:#d8263f;stroke-opacity:.95;stroke-width:2.5}
+.c-limit{stroke:#f1f4f9;stroke-opacity:.9;stroke-width:2.5}     /* white, owner 2026-12-21 */
 .c-number{fill:#f1f4f9;font-family:var(--c-scale);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#010204;stroke-width:3px;stroke-opacity:.7;stroke-linejoin:round}
 .c-number.is-last{fill:#f04a36;fill-opacity:1}
 

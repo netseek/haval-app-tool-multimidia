@@ -66,15 +66,22 @@
             pen.clearRect(0, 0, WIDTH, HEIGHT);
             pen.lineCap = "round";
             // Motion blur: with speed, each stroke first lays a wide, faint glow under itself.
+            // One stroke for the whole glow, only under the brighter streaks: a glow per shade doubled the strokes,
+            // measured on the car (2026-12-21).
             var blur = clamp((pace - 0.08) * 2.2);
+            if (blur > 0) {
+                pen.beginPath();
+                paths.forEach(function (points, bucket) {
+                    if (bucket % SHADES < SHADES / 2) return;
+                    for (var at = 0; at < points.length; at += 4) { pen.moveTo(points[at + 2], points[at + 3]); pen.lineTo(points[at], points[at + 1]); }
+                });
+                pen.lineWidth = 6 * (1 + blur);
+                pen.strokeStyle = "rgba(200,214,240," + (0.11 * blur).toFixed(3) + ")";
+                pen.stroke();
+            }
             paths.forEach(function (points, bucket) {
                 pen.beginPath();
                 for (var at = 0; at < points.length; at += 4) { pen.moveTo(points[at + 2], points[at + 3]); pen.lineTo(points[at], points[at + 1]); }
-                if (blur > 0) {
-                    pen.lineWidth = (bucket < SHADES ? 5 : 8) * (1 + blur);
-                    pen.strokeStyle = "rgba(200,214,240," + (0.16 * blur * (bucket % SHADES + 0.7) / SHADES).toFixed(3) + ")";
-                    pen.stroke();
-                }
                 pen.lineWidth = (bucket < SHADES ? 1.6 : 2.8) * (1 + 0.35 * dots);
                 pen.strokeStyle = "rgba(232,238,250," + ((bucket % SHADES + 0.7) / SHADES).toFixed(2) + ")";
                 pen.stroke();

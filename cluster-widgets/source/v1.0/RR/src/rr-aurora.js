@@ -7,7 +7,7 @@
     // measured on the car, two more canvases inside the moving wings doubled the slow frames, while the drawing
     // itself cost nothing. Only the lit part of each wing shows it.
     var NEAR = 170, W = 720, H = 260, TOP = 120, CENTRE = 960;     // the wing's light (rr-gauges.js, rr.css)
-    var MOTES = 46, CURTAINS = 3;
+    var MOTES = 46, CURTAINS = 3, SCALE = 0.5, REDRAW = 0.066;    // drawn at half size 15 times a second, scaled up
 
     function clamp(value) { return Math.max(0, Math.min(1, value)); }
     // Floor and height of the light at x along the wing, as scripts/bake-sky.py draws them.
@@ -24,11 +24,16 @@
         function random() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
         var motes = [], curtains = [], time = 0, tint = null, tintAge = 99;
         var state = { open: 0, energy: 0, surge: 0 };
+        // The light is soft, so it is painted small and seldom into its own buffer, and each frame only that buffer
+        // is laid on the stars: on the car, gradients redrawn at full size every frame cost the frames.
+        var buffer = document.createElement("canvas"), owed = REDRAW;
+        buffer.width = W * SCALE; buffer.height = H * SCALE;
+        var small = buffer.getContext("2d");
         function spawnMote(mote, anywhere) {
             mote.x = anywhere ? random() * W : random() * W * 0.25;
             mote.up = anywhere ? random() : random() * 0.3;
             mote.speed = 0.10 + 0.22 * random();
-            mote.size = 0.8 + 1.4 * random() * random();
+            mote.size = 1.2 + 1.6 * random() * random();
             mote.light = 0.45 + 0.55 * random();
             mote.phase = random() * 6.3;
         }
@@ -43,12 +48,13 @@
             return tint;
         }
 
-        return {
+        var api = {
             // open: px of the wing that are lit (0..720); energy 0..1: share of the scale; surge 0..1: how fast it climbs.
             set: function (open, energy, surge) { state.open = open; state.energy = energy; state.surge = surge; },
             recolour: function () { tint = null; },
             fly: function (seconds) {
                 time += seconds;
+                owed += seconds;
                 // Out towards the tip; a fast climb pushes it out like smoke.
                 var flow = (0.035 + 0.04 * state.energy) * (1 + 5 * state.surge);
                 curtains.forEach(function (curtain) {
@@ -62,15 +68,27 @@
                     if (mote.up >= 1 || mote.x > W) spawnMote(mote, false);
                 });
             },
-            paint: function (pen) {
+            paint: function (target) {
                 if (state.open < 8) return;
-                var colour = colours(), energy = state.energy, surge = state.surge;
+                if (owed >= REDRAW) { owed = 0; render(); }
+                target.save();
+                // The wing's own pixels: x along it from the orb, mirrored on the left; only the lit part.
+                target.setTransform(side, 0, 0, 1, CENTRE + side * NEAR, TOP);
+                target.globalCompositeOperation = "lighter";
+                var shown = Math.min(W, state.open);
+                target.drawImage(buffer, 0, 0, shown * SCALE, H * SCALE, 0, 0, shown, H);
+                target.restore();
+            }
+        };
+
+        function render() {
+                var pen = small, colour = colours(), energy = state.energy, surge = state.surge;
+                pen.setTransform(1, 0, 0, 1, 0, 0);
+                pen.globalCompositeOperation = "source-over";
+                pen.globalAlpha = 1;
+                pen.clearRect(0, 0, buffer.width, buffer.height);
                 pen.save();
-                // The wing's own pixels: x along it from the orb, mirrored on the left; clipped to the lit part.
-                pen.setTransform(side, 0, 0, 1, CENTRE + side * NEAR, TOP);
-                pen.beginPath();
-                pen.rect(0, 0, state.open, H);
-                pen.clip();
+                pen.setTransform(SCALE, 0, 0, SCALE, 0, 0);
                 pen.globalCompositeOperation = "lighter";
                 curtains.forEach(function (curtain) {
                     var x = W * curtain.at, base = foot(x), spread = 1 + 0.9 * surge;
@@ -105,8 +123,8 @@
                     pen.fillRect(mote.x - mote.size, y - mote.size, mote.size * 2, mote.size * 2);
                 });
                 pen.restore();
-            }
-        };
+        }
+        return api;
     }
 
     window.RRAurora = { wing: wing };

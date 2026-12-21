@@ -82,10 +82,14 @@ rgb += ((rng.random((H, W)) - 0.5) * (light > 0.6))[:, :, None]      # hides the
 # Owner, 2026-12-20: no valley and no light. Black, easing into a dark grey only towards the foot; the stars stay on
 # top (below). The landscape above is still computed for sky_part, which keeps stars off the lower half.
 STARS = 1.45
-FLOOR = 430                         # black down to y 430, then towards a very dark blue at the bottom edge (owner)
-BLUE = (3, 9, 30)
-fade = smooth((y - FLOOR) / (H - FLOOR))
-rgb = np.stack([fade * tone for tone in BLUE], axis=2)
+# Owner, 2026-12-21: very dark, with a subtle light only around the car (its picture sits about x 960, y 585):
+# a low, wide pool of cold light on the floor, and a faint floor line fading out to the sides.
+CAR_X, CAR_Y = 960, 600
+pool = np.exp(-(((x - CAR_X) / 560) ** 2 + ((y - CAR_Y) / 150) ** 2) * 1.6)
+floor = np.exp(-((y - 660) / 55) ** 2) * np.exp(-((x - CAR_X) / 900) ** 2) * 0.45
+fade = np.clip(pool + floor, 0, 1)
+LIGHT = (10, 15, 28)                # the brightest it gets, right under the car
+rgb = np.stack([fade * tone for tone in LIGHT], axis=2)
 rgb += ((rng.random((H, W)) - 0.5) * (fade > 0.02))[:, :, None]     # dither: no bands in the gradient
 
 
