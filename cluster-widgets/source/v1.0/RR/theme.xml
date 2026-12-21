@@ -1,0 +1,57 @@
+<theme>
+    <name>R&amp;R</name>
+    <description>Céu noturno, velocímetro em forma de lua e duas asas de luz. Limpo, com o carro e as faixas da central visíveis no meio. Versão de teste.</description>
+    <version>0.9.0</version>
+    <thumbnail>thumbnail.png</thumbnail>
+    <mainFile>app.html</mainFile>
+    <decentralized>true</decentralized>
+    <minBridgeVersion>1.0.2</minBridgeVersion>
+    <contractVersion>v1.0</contractVersion>
+    <background>car-bg.png</background>
+    <!-- Turns on Impulse's standard mask: the car's clock, fuel and battery are covered with the wallpaper. -->
+    <nativeMasks>
+        <fuelMask enabled="true" x="0" y="653" width="730" height="67"/>
+        <batteryMask enabled="true" x="1190" y="653" width="730" height="67"/>
+        <topCenterMask enabled="true" x="710" y="0" width="500" height="67"/>
+    </nativeMasks>
+    <AppDefaultPosition>
+        <x>0</x>
+        <y>0</y>
+        <width>1920</width>
+        <height>720</height>
+    </AppDefaultPosition>
+    <!-- The theme draws its own card. x and y are for the driver who picks Impulse's card: below the orb. -->
+    <TurnByTurn owner="theme" x="960" y="372"/>
+    <configurations>
+        <!-- Names must match PALETTES in src/rr-colors.js. -->
+        <configuration>
+            <id>rr_light</id>
+            <label>Luz</label>
+            <type>combo</type>
+            <options>Luar, Champanhe, Aurora, Rubi</options>
+            <default>Luar</default>
+            <stateVariable>rrLight</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- Black shapes behind fuel, odometer and battery; the map then runs down to the edge between them. -->
+        <configuration>
+            <id>rr_notch</id>
+            <label>Notch na base</label>
+            <type>combo</type>
+            <options>Desligado, Ligado</options>
+            <default>Desligado</default>
+            <stateVariable>rrNotch</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- With turn-by-turn the speed is on the head-up display; "Mostrar" keeps it on the left too. -->
+        <configuration>
+            <id>rr_route_speed</id>
+            <label>Velocidade com navegação</label>
+            <type>combo</type>
+            <options>Ocultar, Mostrar</options>
+            <default>Ocultar</default>
+            <stateVariable>rrRouteSpeed</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+    </configurations>
+</theme>

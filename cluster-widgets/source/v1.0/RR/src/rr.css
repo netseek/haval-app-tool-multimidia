@@ -1,0 +1,131 @@
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent!important}
+[hidden]{display:none!important}
+#g20{
+    position:relative;width:1920px;height:720px;overflow:hidden;isolation:isolate;
+    font-family:Khand,"Arial Narrow",Arial,sans-serif;font-synthesis:none;font-variant-numeric:tabular-nums;color:#f3f7fc;
+    -webkit-font-smoothing:antialiased;
+    /* set by rr-colors.js */
+    --c-primary:#8097bd;--c-light:#e9eef7;
+    --c-regen:#4fe39a;--c-dim:#a3aebd;
+    --c-slim:"RR Slim",Khand,sans-serif;--c-scale:"RR Scale",Khand,sans-serif;--c-wide:"RR Wide",Khand,sans-serif;
+    --c-shadow:0 0 5px #000,0 0 12px #000c;
+}
+#g20 strong,#g20 b{font-weight:400}
+#g20 em{font-style:normal}
+
+/* ---- sky ----
+ * The same picture as the wallpaper, painted over the car's own dials (x 58..525 and 1402..1863), clock, fuel,
+ * battery and the blue ground of its middle panel. It opens in a pool of light low in the middle, where the car
+ * draws its own car and lanes. Two panels meet at x 1395: the right one gives way to card 0 and to warnings. */
+.c-sky{position:absolute;z-index:1;top:0;height:720px;background-image:url("../assets/sky.webp");background-size:1920px 720px;pointer-events:none}
+.c-sky-left{left:0;width:1395px;-webkit-mask-image:var(--c-pool);mask-image:var(--c-pool);--c-pool:radial-gradient(ellipse 262px 290px at 960px 540px,transparent 48%,#0002 58%,#0006 69%,#000a 80%,#000d 90%,#000 100%)}
+.c-sky-right{left:1395px;width:525px;background-position:-1395px 0}
+#c-stars{position:absolute;z-index:1;left:0;top:0;pointer-events:none}
+/* Over a map one picture takes the place of both panels: sky above the wings, the map below (scripts/bake-sky.py). */
+.c-horizon{display:none;position:absolute;z-index:1;left:0;top:0;width:1920px;height:720px;background:url("../assets/sky.webp");background-size:1920px 720px;-webkit-mask-size:1920px 720px;mask-size:1920px 720px;pointer-events:none}
+.is-projecting .c-horizon{display:block}
+#g20.is-projecting .c-sky{display:none}
+
+/* Card 0: the car's own card shows through a round opening, lit like the orb. The dark band covers the car's
+ * blue ring. During a warning the car may use everything from x 1402 on, so nothing dark is painted there. */
+.c-ring{display:none;position:absolute;z-index:2;left:1383px;top:171px}
+.c-ring circle{fill:none;stroke:url(#c-ring-light);stroke-width:2.5}
+.c-ring .c-ring-band{stroke:#040506;stroke-width:32}
+.c-ring .c-ring-glow{stroke-width:14;stroke-opacity:.16}
+.card-native:not(.is-warning) .c-ring{display:block}
+#g20.card-native .c-sky-right{-webkit-mask-image:radial-gradient(circle at 238px 421px,transparent 212px,#000 222px);mask-image:radial-gradient(circle at 238px 421px,transparent 212px,#000 222px)}
+.is-warning .c-sky-right{display:none}
+
+/* ---- wings ---- */
+#g20-gauges{position:absolute;left:0;top:0;z-index:2}
+#g20-gauges svg{position:absolute;left:0;top:0;pointer-events:none}
+.c-veil{display:none}
+.card-native:not(.is-warning) .c-veil{display:block}
+.c-line,.c-floor,.c-limit{fill:none;stroke:#c9d3e2;stroke-opacity:.3;stroke-width:1.5}
+.c-floor{stroke-opacity:.17}
+.c-limit{stroke:#d8263f;stroke-opacity:.95;stroke-width:2.5}
+.c-number{fill:#f1f4f9;font-family:var(--c-scale);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#010204;stroke-width:3px;stroke-opacity:.7;stroke-linejoin:round}
+.c-number.is-last{fill:#f04a36;fill-opacity:1}
+
+/* Light of a wing: a window (.c-window) over a finished picture, 170..890 px from the middle. The tint sits still, so
+ * the red end shows only when the light reaches it. */
+.c-light{position:absolute;left:1130px;top:120px;width:720px;height:260px;pointer-events:none;--c-from:0%;--c-soft:0%;--c-hot:73%;--c-end:92%;--c-red:#ff2f4c;--c-violet:#8a5a8c;--c-pink:#ffc3cc}
+.c-light-speed{left:70px;transform:scaleX(-1)}
+.is-docked .c-light{--c-from:32.6%;--c-soft:36%;--c-hot:80%;--c-end:95%}
+.is-warning .c-light-power{--c-hot:25%;--c-end:32%}
+.c-window{position:absolute;inset:0;overflow:hidden;will-change:transform}
+.c-mist{position:absolute;inset:0;will-change:transform}
+.c-cloud,.c-edge{position:absolute;inset:0;-webkit-mask-size:720px 260px;mask-size:720px 260px;background:linear-gradient(90deg,transparent var(--c-from),var(--c-primary) var(--c-soft),var(--c-primary) var(--c-hot),var(--c-violet) calc((var(--c-hot) + var(--c-end)) / 2),var(--c-red) var(--c-end))}
+.c-cloud.is-b{opacity:.5;will-change:opacity}
+.c-edge{background:linear-gradient(90deg,transparent var(--c-from),var(--c-light) var(--c-soft),#fff var(--c-hot),var(--c-pink) var(--c-end))}
+.c-glow{position:absolute;right:0;top:40px;width:150px;height:110px;transform-origin:100% 73%;background:radial-gradient(ellipse 100% 27% at 100% 73%,var(--c-light),transparent);opacity:.6}
+.c-blade{position:absolute;left:-1.5px;top:-20px;width:3px;height:100px;transform-origin:50% 0;background:linear-gradient(transparent,#ffffff59 28%,#fff 66%,#fff 86%,transparent)}
+.c-light.is-empty,.c-light.is-hidden{display:none}
+.c-light.is-regen{--c-primary:var(--c-regen);--c-light:#d5ffe7;--c-violet:var(--c-regen);--c-red:var(--c-regen);--c-pink:#d5ffe7}
+/* Recovered energy: a green halo as wide as the light. */
+.c-halo{display:none;position:absolute;left:0;top:-40px;width:720px;height:320px;transform-origin:0 50%;background:radial-gradient(ellipse 50% 50%,#2fe08a4d,transparent)}
+.is-regen .c-halo{display:block}
+.is-projecting .c-halo{display:none}
+.c-wing.is-hidden,.c-scale.is-docked,.c-scale.is-limited,.is-docked .c-scale.is-open{display:none}
+.is-docked .c-scale.is-docked{display:block}
+.is-warning .c-wing-power .c-scale{display:none}
+.is-warning .c-wing-power .is-limited{display:block}
+.is-limited .is-last{fill:#f1f4f9}
+
+/* ---- orb ----
+ * One element that travels by transform: large in the middle, small under the left wing beside a map or route,
+ * clear of READY (x..329, y..362) and of the lane lamp (365..401 x 472..509). */
+.c-orb{position:absolute;z-index:3;left:800px;top:62px;width:320px;height:320px;text-align:center;transition:transform .55s cubic-bezier(.3,.7,.2,1),opacity .25s linear,visibility 0s}
+.is-docked .c-orb{transform:translate(-446px,212px) scale(.72)}
+.c-orb svg,.c-orb-glow,.c-orb-crest{position:absolute;left:-10px;top:-10px;width:340px;height:340px}
+/* The light on the rings (masks in assets/mist.css). It breathes and sways a little while driving (rr-gauges.js). */
+.c-orb-glow{background:var(--c-primary);opacity:.85;will-change:opacity}
+.c-orb-crest{background:linear-gradient(var(--c-primary) 55%,var(--c-light) 78%,#fff 92%);will-change:transform}
+.c-orb strong{position:absolute;left:40px;top:81px;width:240px;font-family:var(--c-slim);font-size:158px;line-height:134px}
+.speed-three .c-orb strong{font-size:142px}
+.c-orb>span{position:absolute;left:0;top:216px;width:320px;font-family:var(--c-wide);font-size:15px;line-height:24px;letter-spacing:1px;color:#aab4c2}
+.is-docked .c-orb>span{font-size:20px}
+.c-orb-line{stroke:var(--c-primary)}
+.c-stop-light{stop-color:var(--c-light)}
+.c-stop-primary{stop-color:var(--c-primary)}
+
+/* On a route the speed is on the head-up display and on the left wing, unless the driver asks for it here too. */
+#g20.is-guided:not(.keeps-speed) .c-orb{opacity:0;visibility:hidden;transition:opacity .2s linear,visibility 0s .2s}
+
+/* ---- readings ---- */
+#c-top{position:absolute;z-index:6;left:680px;top:16px;width:560px;height:40px;display:flex;align-items:center;justify-content:space-between;font-family:var(--c-wide);font-size:23px;line-height:40px;white-space:nowrap;text-shadow:var(--c-shadow);color:#eef2f8}
+#g20-clock,#g20-outside{width:110px}
+#g20-outside{text-align:right}
+#c-gears{display:flex}
+#c-gears b{width:58px;text-align:center;font-size:21px;color:#8d99a9}
+#c-gears b.is-on{color:#fff;font-size:28px;text-shadow:0 0 14px var(--c-primary),0 0 4px #000}
+/* Over a map the foot is dark, or, with the notches switched on, only the shapes behind the readings are. */
+.c-shade,.c-notch{display:none;position:absolute;left:0;pointer-events:none}
+.c-shade{z-index:2;top:590px;width:1920px;height:130px;background:linear-gradient(transparent,#01020440 25%,#010204c0 58%,#010204f5 84%,#010204)}
+.is-projecting .c-shade,.has-notch .c-notch{display:block}
+.has-notch .c-shade{display:none}
+.is-warning .c-shade{clip-path:polygon(0 0,1402px 0,1402px 65px,100% 65px,100% 100%,0 100%)}
+.c-notch{z-index:3;top:0;fill:#020305;stroke:var(--c-light);stroke-width:1.5;stroke-opacity:.34}
+.c-foot>span:not(.c-odometer){position:relative}
+.c-foot>span:not(.c-odometer)::before{content:"";position:absolute;z-index:-1;top:-34px;width:220px;height:100px;background:radial-gradient(closest-side,#010204d9,#010204b0 35%,#01020450 68%,transparent)}
+#g20-mode::before{left:-70px}
+#g20-propulsion::before{right:-86px}
+.c-level,.c-foot{position:absolute;z-index:4;top:670px;height:32px;display:flex;align-items:center;font-size:25px;line-height:32px;white-space:nowrap;color:var(--c-dim);text-shadow:var(--c-shadow)}
+.c-level b{width:78px;margin-left:12px;font-family:var(--c-wide);font-size:21px;color:#fff}
+.c-level span{font-family:var(--c-wide);font-size:17px;text-transform:uppercase}
+.c-level em{font-family:var(--c-wide);font-size:21px;color:#fff}
+.c-level i{width:170px;height:3px;margin:0 20px 0 6px;background:#ffffff38}
+.c-level u{display:block;height:3px;background:var(--c-light);transform:scaleX(0);transform-origin:0 50%;transition:transform .4s ease-out}
+.c-level svg{flex:none;fill:none;stroke:#dbe5ef;stroke-width:2;stroke-linejoin:round}
+.c-level-fuel{left:120px}
+.c-level-battery{right:120px}
+.c-foot{left:660px;width:600px;top:678px;justify-content:space-between}
+.c-foot>span{width:180px;font-family:var(--c-wide);font-size:18px;text-transform:uppercase}
+.c-foot>span:not(.c-odometer){text-shadow:0 0 3px #000,0 1px 8px #000,0 0 16px #000;color:#e3e9f1}
+.c-foot em{font-size:21px;color:#fff}
+.c-foot .c-odometer{text-align:center}
+.c-foot #g20-propulsion{text-align:right}
+#g20[data-drive="SPORT"] #g20-mode{color:#ff7468}
+#g20[data-drive="ECO"] #g20-mode{color:var(--c-regen)}

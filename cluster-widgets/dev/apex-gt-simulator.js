@@ -13,6 +13,11 @@ const PROFILES = [
     options: ['Adaptativo', 'Reduzido', 'Azul Polar', 'Vermelho Sport', 'Violeta'],
   },
   {
+    // RR runs on G20's root element, so it is told by its own and comes first.
+    rootId: 'c-top', name: 'RR', title: 'R&R', cleanupEvent: 'g20-cleanup',
+    preference: 'rrLight', preferenceId: 'rr_light', options: ['Luar', 'Champanhe', 'Aurora', 'Rubi'],
+  },
+  {
     rootId: 'g20', name: 'G20', title: 'G20', cleanupEvent: 'g20-cleanup',
     preference: 'g20Color', preferenceId: 'g20_color',
     options: ['Vermelho Sport', 'Vermelho GT', 'Azul Oceano', 'Azul Escuro', 'Verde', 'Âmbar', 'Roxo'],

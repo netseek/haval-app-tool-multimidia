@@ -10,6 +10,7 @@ const requiredFolders = [
   'source/v1.0/ApexGT',
   'source/v1.0/G20',
   'source/v1.0/VectorGT',
+  'source/v1.0/RR',
   'Themes/SportRed',
   'Themes/SportRedLite',
 ];
@@ -19,7 +20,7 @@ const missingFolders = requiredFolders.filter(
 );
 
 // These themes navigate by themselves and read canonical keys only.
-const wrongIntegration = ['source/v1.0/ApexGT', 'source/v1.0/G20', 'source/v1.0/VectorGT'].filter((folder) => {
+const wrongIntegration = ['source/v1.0/ApexGT', 'source/v1.0/G20', 'source/v1.0/VectorGT', 'source/v1.0/RR'].filter((folder) => {
   const theme = themes.find((candidate) => candidate.folder === folder);
   return theme?.keyboard !== 'none' || theme?.telemetry !== 'injected';
 });

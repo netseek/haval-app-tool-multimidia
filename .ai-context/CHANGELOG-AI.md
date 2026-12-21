@@ -1,3 +1,95 @@
+# R&R 0.9.0 - ready for a car test - 2026-12-20
+
+- Checklist and install steps: `cluster-widgets/source/v1.0/RR/TESTE-NO-CARRO.md` (uses `scripts/Deploy-Theme-To-Car.ps1 -Theme RR`, debug build only).
+- Checked here: the package in `Themes/v1.0/RR` is the current build, the manifest parses, adb exists. No car was connected, so nothing was installed.
+- Next: connect to the car, run the script, fill in the checklist.
+
+# R&R 0.9.0 - speed in the middle over a map, option for it on a route - 2026-12-20
+
+- A map without turn-by-turn leaves the round speed and the wings in their usual places. With turn-by-turn the speed is hidden; the new theme option `rrRouteSpeed` ("Velocidade com navegação", Ocultar/Mostrar, default Ocultar) keeps it on the left. A speed camera alone still moves it to the left, as its card takes the middle.
+- Commands: `npm run build`, `npm run check` in RR; `npm run check` in `cluster-widgets`. Browser only: not tried on the car, not published, nothing committed.
+- A confirmar no carro: how much of the map the orb hides; that both options show in the app; the points under 0.8.0.
+- Next: owner's opinion; then a debug deploy to the car.
+
+# R&R 0.8.0 - map from side to side - 2026-12-20
+
+- Owner asked for the map across the full width. The theme no longer fades it out at both sides; only the outer 150 px are a little darker. The app already draws it 1920 px wide; on card 0 and during a warning the app itself ends it before x 1498, so there it stops at the car's card.
+- A wide, weak shade stays behind the menu, small ones behind the car's READY and ESP; the menu's neighbour lines are brighter over a map.
+- Commands: `python scripts/bake-sky.py`, `npm run build`, `npm run check` in RR; `npm run check` in `cluster-widgets`. Browser only: not tried on the car, not published, nothing committed.
+- A confirmar no carro: green lamps and the menu over a light map in daylight; that the real cluster map has no buttons at its sides; the points under 0.7.1.
+- Next: owner's opinion; then a debug deploy to the car.
+
+# R&R 0.7.1 - map edge at height B, gentler fade - 2026-12-20
+
+- Owner picked height B (40 px up) and asked for a less aggressive fade. The map is half visible at the same height as in B, but the fade is 260 px long with one easing instead of 176 px with two (`sky_above` in `scripts/bake-sky.py`). Replaces the 80 px of 0.7.0.
+- Commands: `python scripts/bake-sky.py`, `npm run build`, `npm run check` in RR; `npm run check` in `cluster-widgets`. Browser only: not tried on the car, not published, nothing committed.
+- A confirmar no carro: a pause of about 1 s right after opening, seen on the first page of a fresh browser (theme or browser: unknown); the points under 0.7.0.
+- Next: owner's opinion; then a debug deploy to the car.
+
+# R&R 0.7.0 - no round speed on a route, map up to the wing numbers - 2026-12-20
+
+- With active directions the round speed is hidden (`is-guided`, set in `rr-route.js`): the driver has it on the HUD. The left wing still shows it. A map without a route, or a speed camera alone, keeps it.
+- Four heights of the map edge were compared (0, 40, 80, 120 px up). 80 px, at the numbers, is in use, with a soft dark ellipse behind the turn-by-turn text over a map. Constant: `line + 86` in `scripts/bake-sky.py`.
+- Commands: `python scripts/bake-sky.py`, `npm run build`, `npm run check` in RR; `npm run check` in `cluster-widgets`. Browser only: not tried on the car, not published, nothing committed.
+- A confirmar no carro: nothing numeric shows the speed on the cluster during a route if the HUD is off; the points under 0.6.0.
+- Next: owner's pick of the height; then a debug deploy to the car.
+
+# R&R 0.6.0 - own turn-by-turn, softer map edge, optional notches - 2026-12-20
+
+- New `src/rr-route.js` and `rr-route.css`: turn-by-turn without a box, floating on the stars, with arrows drawn for R&R (every manoeuvre in the contract, real roundabout angle and exit, lanes). It wraps `createTbtCard` in this theme only; the shared card, G20 and the bridge are unchanged.
+- The sky now gives way to the map over about 175 px instead of 58. The dark foot is a separate layer.
+- New theme option `rrNotch` ("Notch na base", Desligado/Ligado, default Desligado): notches behind fuel, odometer and battery. SPORT/HEV have a shadow, no notch.
+- Commands: `python scripts/bake-sky.py`, `npm run build`, `npm run check` in RR; `npm run check` in `cluster-widgets`. Browser only: not tried on the car, not published, nothing committed.
+- A confirmar no carro: route data from a real AA/CarPlay trip, legibility of the thin distance digits in daylight, the option showing in the app's theme settings; the points under 0.5.0.
+- Next: owner's opinion; then a debug deploy to the car.
+
+# R&R 0.5.0 - map below the wings, soft edges, warp stars - 2026-12-20
+
+- Owner disliked the dark patch behind the menu over a map, wanted the map to stop below the gauges with the stars above it, and stars that accelerate with the speed like a warp.
+- One baked mask per state (`.c-horizon` in `assets/mist.css`) replaces three overlapping ones. The map shows from about y 240 to 690; anything the phone draws above that (its own directions at the top) is covered.
+- New `src/rr-stars.js`: canvas 1920x340, 230 stars, 30 fps at most, still at 0 km/h, now also over a map. `assets/stars.webp` is gone.
+- Commands: `python scripts/bake-sky.py`, `npm run build`, `npm run check` in RR; `npm run check` in `cluster-widgets`. Browser only: not tried on the car, not published, nothing committed. No shared, bridge, contract or Android change.
+- A confirmar no carro: cost of the star canvas on the head unit, whether the long lines distract at speed, how much of the map is enough; the points under 0.4.0.
+- Next: owner's opinion; then a debug deploy to the car.
+
+# R&R 0.4.0 (was Celeste) - one-line menu, whole wing on card 0 - 2026-12-20
+
+- Owner named the theme R&R. Folder and files are `RR` / `rr-*` (the app builds the download address from the folder name); the name in `theme.xml` is `R&amp;R`. Preference `celesteLight` is now `rrLight`. The worktree and branch keep the name celeste.
+- New `src/rr-menu.js` and `rr-menu.css` replace G20's menu here only: card 1 has the settings, card 3 the climate, no power, rpm, graph, trip or tyres. Same keys and commands to the car as before. The percentage readout is gone; the wing's scale stays.
+- Card 0 keeps the whole right wing, over the car's card. Only a warning still shortens it.
+- `dev/theme-catalog.mjs` reads `&amp;` in a manifest. No bridge, contract or Android change.
+- Commands: `npm run build`, `npm run check` in RR; `npm run check` in `cluster-widgets`. Browser only: not tried on the car, not published, nothing committed.
+- A confirmar no carro: how much of the car's real card 0 the wing covers; ESP now turns off with one OK while its line is in front; the points under 0.3.0.
+- Next: owner's opinion; then a debug deploy to the car.
+
+# Celeste 0.3.0 - wallpaper, calmer blue, 200 km/h, softer orb - 2026-12-20
+
+- Owner asked for a wallpaper, less saturated blue, speed up to 200 and a finer, lightly animated glow on the circle.
+- `scripts/bake-sky.py` now draws a night valley (Milky Way, mountains, still water) as `car-bg.png`; `assets/sky.webp` is the same without stars, which drift in the page. No lane marks: the car draws its own.
+- Luar is a greyer blue. Speed scale 0..200 (docked step 40). Orb glow is two masked pictures (`assets/mist.css`): one breathes, one sways 7 degrees. Same rule as the stars: only while driving, never over a map (checked).
+- Commands: `python scripts/bake-sky.py`, `npm run build`, `npm run check` in Celeste; `npm run check` in `cluster-widgets`. Browser only: not tried on the car, not published, nothing committed. No shared, bridge, contract or Android change.
+- A confirmar no carro: whether the car's blue ground in the middle still shows over the wallpaper (the simulator draws it), smoothness, daylight contrast.
+- Next: owner's opinion; then a debug deploy to the car.
+
+# Celeste 0.2.0 - closer to the original concept - 2026-12-20
+
+- Owner approved the layout and asked for colours, motion and typefaces closer to the original, and the right wing in percent of power (0..100), original colour for use and a green halo for recovery.
+- Changed in `cluster-widgets/source/v1.0/Celeste`: `src/celeste-gauges.js`, `celeste.css`, `celeste-menu.css`, `celeste-colors.js` (Aurora is violet now: green is kept for recovery), `index.html`, `scripts/bake-sky.py`, new `scripts/bake-fonts.py`, `assets/`, `scripts/build.mjs`, `scripts/check.py`, README, manifest; package rebuilt; version in `dev/check-ac-focus-themes.mjs`. No shared, bridge, contract or Android change.
+- Percent uses G20's limits: 140 kW used, 50 kW recovered. The menu page Potencia still shows kW.
+- Motion: stars drift and the clouds turn over only while the car moves; nothing runs at a standstill or over a map (checked). Transforms and opacity only, 30 fps at most.
+- Commands: `python scripts/bake-fonts.py`, `python scripts/bake-sky.py`, `npm run build`, `npm run check` in Celeste; `npm run check` in `cluster-widgets`. Browser only: not tried on the car, not published, nothing committed.
+- Risks, a confirmar no carro: smoothness with masked light and moving stars, thin digits in daylight, plus the points under 0.1.0.
+- Next: owner's opinion; then a debug deploy to the car.
+
+# Celeste 0.1.0 - trial theme (night sky, moon speedometer) - 2026-12-20
+
+- Branch `feature/theme-celeste-trial`, from v11 `bedf0074`, in `.claude/worktrees/celeste`. The uncommitted VectorGT/G20 work in the v11 worktree was not touched and is not in here.
+- New `cluster-widgets/source/v1.0/Celeste` and package `Themes/v1.0/Celeste`. Reuses G20's `g20.js` and `g20-menu.js` unchanged. No bridge, contract or Android change.
+- Registered in `dev/theme-catalog.mjs`, `check-catalog.mjs`, `check-cluster-visibility.mjs`, `check-ac-focus-themes.mjs`, `apex-gt-simulator.js`.
+- Commands: `python scripts/bake-sky.py`, `npm run build` and `npm run check` in Celeste (24 layouts against lamps, steering wheel and warning area; menu, colours, cleanup), `npm run check` in G20 and in `cluster-widgets`. Browser only: not tried on the car, not published, Theme Lab page not opened.
+- Risks, a confirmar no carro: car's blue ground behind the pool of light, opening on card 0, daylight contrast, CSS mask cost of the sky panels, lanes and car ahead near the orb.
+- Next: owner's opinion on the look; then a debug deploy to the car (`scripts/Deploy-Theme-To-Car.ps1`).
+
 ## VectorGT 1.0.25 - Entorno, menu and guidance
 
 - Added optional OEM centre view via G20/src/g20-menu.js and VectorGT index.html, retaining five visible pager slots. Only VectorGT opts in. UP from Power opens Entorno. Keep the active projection and warning priority. Validate OEM detections and margins on the physical panel. The browser shows simulated data.
