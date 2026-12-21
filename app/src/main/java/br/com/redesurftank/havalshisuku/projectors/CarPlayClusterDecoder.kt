@@ -39,7 +39,8 @@ class CarPlayClusterDecoder(
     private fun run() {
         try {
             val format = MediaFormat.createVideoFormat("video/avc", config.width, config.height).apply {
-                setByteBuffer("csd-0", ByteBuffer.wrap(config.sps))
+                // The level raised (CarPlayClusterStreamProtocol.Config.keepsDecoderOf): a level change keeps it running.
+                setByteBuffer("csd-0", ByteBuffer.wrap(config.decoderSps()))
                 setByteBuffer("csd-1", ByteBuffer.wrap(config.pps))
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1024 * 1024)
                 setInteger(MediaFormat.KEY_PRIORITY, 0)

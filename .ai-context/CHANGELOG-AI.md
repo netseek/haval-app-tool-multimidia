@@ -1,3 +1,9 @@
+## 2026-12-21 — CarPlay map on the cluster: no decoder restart when only the level changes
+
+- The phone's cluster stream changes its H.264 level with load; each change restarted the map decoder (map blank ~1 s, 29 times in 14 min with Waze on 12-20). The decoder now starts at level 0x2a or higher and keeps running on a level-only change; the `config` event records what changed.
+- Files: `CarPlayClusterStreamProtocol.kt` + test, `CarPlayClusterDecoder.kt`, `CarPlayClusterVideoHost.kt`, `docs/architecture/carplay-early-mount-cluster.md`.
+- Validated: `CarPlayClusterStreamProtocolTest` 11 tests pass (5 new); `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`, built from the shared checkout, other sessions' uncommitted edits included). Full unit suite not run. Not tried on the car.
+
 ## 2026-12-19 — Key alert in dealer mode; CarPlay map widget
 
 - Modo Concessionária also turns the key alert off. The CarPlay map widget stops decoding with the main screen off and takes the map back when Android Auto unlinks.

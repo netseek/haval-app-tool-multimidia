@@ -20,11 +20,56 @@ object CarPlayClusterStreamProtocol {
     data class Header(val type: Int, val length: Int)
 
     /** Decoder setup: csd-0/csd-1 in Annex B, and the size of the NAL length prefix. */
-    class Config(val width: Int, val height: Int, val sps: ByteArray, val pps: ByteArray, val nalLength: Int) {
+    class Config(
+        val width: Int, val height: Int, val sps: ByteArray, val pps: ByteArray, val nalLength: Int,
+        /** SPS NAL units in [sps]; the level rules below need exactly one. */
+        val spsCount: Int = 1
+    ) {
         /** The phone repeats its setup with every key frame; only a different one restarts the decoder. */
         fun sameAs(other: Config?): Boolean = other != null && width == other.width && height == other.height &&
             nalLength == other.nalLength && sps.contentEquals(other.sps) && pps.contentEquals(other.pps)
+
+        private val single get() = spsCount == 1 && sps.size > SPS_LEVEL
+        val profile: Int get() = if (single) sps[SPS_LEVEL - 2].toInt() and 0xff else -1
+        val constraints: Int get() = if (single) sps[SPS_LEVEL - 1].toInt() and 0xff else -1
+        /** level_idc (0x28 = 4.0, 0x2a = 4.2); -1 when unknown. */
+        val level: Int get() = if (single) sps[SPS_LEVEL].toInt() and 0xff else -1
+
+        /** Short tag for the durable log: tells whether two setups differ, nothing else. */
+        val hash: String get() = "%08x".format(31 * sps.contentHashCode() + pps.contentHashCode())
+
+        /** Same setup except the SPS level byte. */
+        fun levelOnlyChangeFrom(other: Config?): Boolean {
+            if (other == null || !single || !other.single || sameAs(other)) return false
+            if (width != other.width || height != other.height || nalLength != other.nalLength) return false
+            if (!pps.contentEquals(other.pps) || sps.size != other.sps.size) return false
+            for (i in sps.indices) if (i != SPS_LEVEL && sps[i] != other.sps[i]) return false
+            return true
+        }
+
+        /** The level the decoder is started with: never below [DECODER_LEVEL]. */
+        val decoderLevel: Int get() = if (level < 0) level else maxOf(level, DECODER_LEVEL)
+
+        /**
+         * The phone lowers and raises the level with its load (0x2a, 0x29, 0x28: car 11-30) without changing
+         * anything else; every change restarted the decoder and blanked the map for ~1 s (car 12-20: 29 times in
+         * 14 min with Waze). A decoder started at [decoderLevel] decodes those streams as they are, so a change
+         * up to that level keeps it running. A higher level, or any other change, still restarts it.
+         */
+        fun keepsDecoderOf(running: Config?): Boolean =
+            running != null && levelOnlyChangeFrom(running) && level <= running.decoderLevel
+
+        /** [sps] with the level raised to [decoderLevel], for the decoder's csd-0. */
+        fun decoderSps(): ByteArray {
+            if (!single || decoderLevel == level) return sps
+            return sps.copyOf().also { it[SPS_LEVEL] = decoderLevel.toByte() }
+        }
     }
+
+    /** Highest level the phone sent for the cluster (car 11-30 and 12-20); 1920x720 fits it with room. */
+    const val DECODER_LEVEL = 0x2a
+    /** Start code (4), NAL header (1), profile_idc, constraint flags, then level_idc. */
+    private const val SPS_LEVEL = 7
 
     fun int32(b: ByteArray, at: Int): Int =
         (b[at].toInt() and 0xff shl 24) or (b[at + 1].toInt() and 0xff shl 16) or
@@ -62,10 +107,11 @@ object CarPlayClusterStreamProtocol {
             }
             return out.toByteArray().takeIf { it.isNotEmpty() }
         }
+        val spsCount = payload[pos].toInt() and 0x1f
         val sps = sets(payload[pos++].toInt() and 0x1f) ?: return null
         if (pos >= length) return null
         val pps = sets(payload[pos++].toInt() and 0xff) ?: return null
-        return Config(width, height, sps, pps, nalLength)
+        return Config(width, height, sps, pps, nalLength, spsCount)
     }
 
     /**

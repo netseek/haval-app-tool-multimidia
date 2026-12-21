@@ -1,3 +1,24 @@
+# CarPlay map on the cluster "reconnecting" with Waze — investigation, 2026-12-20
+
+Investigation 12-20; the fix was approved and done on 12-21 (last three points). Nothing installed.
+Evidence: car log `cluster-events-20261220.log` (and 12-19), pulled 22:46; `dumpsys dropbox` (no CarPlay or Impulse entry in the window; the 15:36 crash is the known boot-time one).
+
+- What restarts is the **map** stream (`carplay_cluster_video`), not Waze's turn card. The card decoder started once (15:44:03), stayed `shown` until the trip ended at 15:57:44, and received no new config.
+- Trip 15:37-15:58: map wanted 15:44:00 -> 15:57:49 without a single change (no demand flapping), socket never closed, no `decoder_failed`, no session drop, no app restart. Inside it: 43 configs from the phone, 43 decoder restarts, and the map went blank 29 times: 15:44:05, :17, :28, :32, :52, :56, :59; 15:45:11, :17, :21, :24, :27, :37, :58; 15:46:08; 15:49:50, :52; 15:50:05, :15, :36, :38, :41; 15:51:15, :17, :25, :27, :55; 15:52:02, 15:52:59. Each lasts about 1 s (median 1.05 s, the longest 12.5 s, 210 s in all today). Quiet 15:46-15:49 and 15:53-15:57.
+- Whole day: 235 map configs over 5 trips (11:26-12:19 the same). On 12-19: 19.
+- Cause, from code: `CarPlayClusterVideoHost.onConfig` restarts the decoder whenever the phone's avcC is not byte-identical (`Config.sameAs`); the helper already forwards only a changed avcC. The phone does change it mid-stream: on 11-30 the avcC level moved with load (0x2a, 0x29, 0x28), each a decoder restart (`docs/architecture/carplay-early-mount-cluster.md`, Stage 3). Restarts come in chains of 2-4 within 1-2 s: each new decoder asks for a key frame, and the next key frame comes with yet another avcC.
+- Not proven: that today's changes are level only. The durable log keeps only width/height; the helper logs the first 10 avcCs to logcat only (gone).
+- Proposed fix, for the owner to approve (map decoder on D3 only; no Activity, Surface, focus or handoff change, so the regression contract is untouched):
+  1. Durable: add to the `config` event the SPS profile/constraint/level bytes, SPS/PPS sizes and a short hash, plus `restart=true/false`.
+  2. A setup that differs only in the SPS level byte (same size, profile, everything else) does not restart the decoder: start the codec with the level raised to the highest one, so lower levels decode on the same codec.
+  3. Any other change still restarts, as today.
+- Test: one Waze drive; expect few or no `live=false` in the trip, and the new fields show what changed.
+- 2026-12-21, owner approved; done on v10: points 1-3 as proposed. `Config.decoderSps` gives the decoder (D3 map and the hub widget's) the level raised to 0x2a; `Config.keepsDecoderOf` keeps it on a level-only change up to that level; the reader logs `action=start|restart|keep|same|invalid` with profile, constraints, level, SPS/PPS sizes and hash. The turn card decoder is unchanged.
+- Risk: if the phone also changed another SPS field with the level, it still restarts (log shows it). A decoder that rejects level 4.2 for a lower-level stream is not expected on this SoC, not proven: watch for `decoder_failed`.
+- Not installed (other sessions are testing builds). Next: install with the owner's OK, one Waze drive, then `grep "kind=config"` in that day's log: expect `action=keep` and almost no `live=false`.
+
+Commands: `adb pull` of cluster-diagnostics, `dumpsys dropbox`, `logcat -d`; `:app:testDebugUnitTest --tests *CarPlayClusterStreamProtocolTest*` (11 pass), `:app:assembleDebug` OK.
+
 # Key alert in dealer mode; CarPlay map widget — 2026-12-19
 
 - Owner decided both points left from the PR #178 review. No theme, bridge or contract change; the CarPlay map on D3, its Activity and the handoff are untouched.

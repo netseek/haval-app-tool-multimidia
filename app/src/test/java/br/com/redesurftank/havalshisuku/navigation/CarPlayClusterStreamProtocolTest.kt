@@ -33,6 +33,55 @@ class CarPlayClusterStreamProtocolTest {
         assertFalse(a.sameAs(null))
     }
 
+    private fun withLevel(level: Int) = config.clone().also { it[8 + 3] = level.toByte(); it[8 + 8 + 3] = level.toByte() }
+    private fun parse(b: ByteArray) = CarPlayClusterStreamProtocol.config(b, b.size)!!
+
+    @Test fun readsProfileConstraintsAndLevel() {
+        val c = parse(config)
+        assertEquals(0x64, c.profile)
+        assertEquals(0x00, c.constraints)
+        assertEquals(0x2a, c.level)
+        assertEquals(parse(config.clone()).hash, c.hash)
+        assertFalse(c.hash == parse(withLevel(0x28)).hash)
+    }
+
+    @Test fun aLevelChangeUpToTheDecoderLevelKeepsTheDecoder() {
+        val running = parse(config) // 0x2a
+        assertTrue(parse(withLevel(0x29)).keepsDecoderOf(running))
+        assertTrue(parse(withLevel(0x28)).keepsDecoderOf(running))
+        // Started low, the decoder still runs at 0x2a: going back up keeps it too.
+        val low = parse(withLevel(0x28))
+        assertEquals(0x2a, low.decoderLevel)
+        assertTrue(running.keepsDecoderOf(low))
+        // Above what the decoder was started with: restart.
+        assertFalse(parse(withLevel(0x33)).keepsDecoderOf(running))
+        assertTrue(running.keepsDecoderOf(parse(withLevel(0x33))))
+        assertFalse(running.keepsDecoderOf(null))
+        assertFalse(running.keepsDecoderOf(parse(config.clone()))) // same setup: nothing to keep
+    }
+
+    @Test fun anyOtherChangeStillRestarts() {
+        val running = parse(config)
+        val profile = withLevel(0x29).also { it[8 + 8 + 1] = 0x4d }
+        assertFalse(parse(profile).keepsDecoderOf(running))
+        val pps = withLevel(0x29).also { it[it.size - 6] = 0x3d }
+        assertFalse(parse(pps).keepsDecoderOf(running))
+        val size = withLevel(0x29).also { it[3] = 0x00; it[2] = 0x05 } // 1280 wide
+        assertFalse(parse(size).keepsDecoderOf(running))
+        val body = withLevel(0x29).also { it[8 + 8 + 6] = 0x55 }
+        assertFalse(parse(body).keepsDecoderOf(running))
+    }
+
+    @Test fun theDecoderGetsTheRaisedLevelAndNothingElseChanges() {
+        val low = parse(withLevel(0x28))
+        val sps = low.decoderSps()
+        assertEquals(0x2a, sps[7].toInt())
+        assertArrayEquals(low.sps.copyOf().also { it[7] = 0x2a }, sps)
+        assertEquals(0x28, low.sps[7].toInt()) // the setup itself is untouched
+        val c = parse(config)
+        assertTrue(c.decoderSps() === c.sps)
+    }
+
     @Test fun truncatedOrAbsurdConfigsAreRefused() {
         for (n in 0 until config.size - 4) CarPlayClusterStreamProtocol.config(config, n)?.let {
             assertTrue("length $n", it.pps.isNotEmpty() && it.sps.isNotEmpty())
