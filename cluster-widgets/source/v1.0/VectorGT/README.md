@@ -1,4 +1,4 @@
-# VectorGT 1.0.39
+# VectorGT 1.0.40
 
 A BMW-inspired v1.0 instrument theme for the 1920 × 720 cluster. Minimum bridge 1.0.2.
 The centre holds the instrument menu below the navigation card. During projection the menu moves to the right and the gear moves up. The host owns card selection.

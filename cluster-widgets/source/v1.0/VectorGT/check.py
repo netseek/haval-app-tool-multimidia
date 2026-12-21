@@ -698,7 +698,11 @@ with sync_playwright() as pw:
         assert run("""() => {
             const controls = [...document.querySelectorAll('.g20-ac')];
             const [temp, fan] = controls.map(e => e.getBoundingClientRect());
-            return temp.top === fan.top && temp.right < fan.left && temp.bottom < 380 &&
+            const root = document.querySelector('#g20');
+            const top = root.matches('.is-projecting') ? 268 : root.matches('.has-lanes') ? 260 :
+                root.matches('.has-route') ? 222 : 150;
+            return document.querySelector('#g20-menu').getBoundingClientRect().top === top &&
+                temp.top === fan.top && temp.right < fan.left && temp.bottom < 400 &&
                 controls.every(e => getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)');
         }""")
     page.wait_for_timeout(600)

@@ -1,3 +1,8 @@
+# VectorGT 1.0.40 - lower climate controls
+- Pushed 1.0.39 first (0fec0e49) and verified the v11 remote with git ls-remote. Separate 1.0.40 release lowers the climate group 24 px in the centre, with route or lane guidance and in the right dial during projection. No power card or bridge changes.
+- Changed VectorGT/src/vector.css, check.py, README.md, package.json, theme.xml, Themes/v1.0/VectorGT bundle and manifest, dev/check-ac-focus-themes.mjs and AI logs.
+- npm run build and npm run check in VectorGT, npm run check in cluster-widgets and git diff --check passed. Chrome captures reviewed in central, lane and map modes. Next verify real foreground clearance on the vehicle.
+
 # VectorGT 1.0.39 - climate status and timed hint
 - Local only. VectorGT/src/footer.js uses the existing maxauto push for an active-only status. No new key or command. VectorGT/src/vector.css moves AUTO and RECIRCULAR above the controls, highlights focused uppercase labels and fades the shortcut after four seconds. Also updated README.md, check.py, package.json, theme.xml, generated VectorGT package, dev/check-ac-focus-themes.mjs and AI logs.
 - npm run build and npm run check in VectorGT and cluster-widgets npm run check passed. Chrome kept visibility visible at near-zero opacity in the first test. Fixed with backwards fill and a hidden resting state. Checked actual timeout and reentry, mocked MAX-AUTO on/off, map and no map, ZIP CRC and git diff --check. Hardware readability and actual host maxauto event pending. v11 remote still 1.0.37.

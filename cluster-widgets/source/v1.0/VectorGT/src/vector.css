@@ -429,10 +429,10 @@
 /* Keep the factory lane display open beneath the two climate controls. */
 #g20-menu[data-view="ac"] .g20-menu-head,
 #g20-menu[data-view="ac"]::before{display:none}
-#g20-menu[data-view="ac"]{top:126px;height:164px;--ac-width:392px}
-.has-route:not(.is-projecting) #g20-menu[data-view="ac"]{top:198px}
-.has-lanes:not(.is-projecting) #g20-menu[data-view="ac"]{top:236px}
-.is-projecting #g20-menu[data-view="ac"]{top:244px;--ac-width:324px}
+#g20-menu[data-view="ac"]{top:150px;height:164px;--ac-width:392px}
+.has-route:not(.is-projecting) #g20-menu[data-view="ac"]{top:222px}
+.has-lanes:not(.is-projecting) #g20-menu[data-view="ac"]{top:260px}
+.is-projecting #g20-menu[data-view="ac"]{top:268px;--ac-width:324px}
 #g20 #g20-menu[data-view="ac"] section[data-page="ac"]{
     display:grid;grid-template-columns:repeat(2,1fr);column-gap:16px;
     width:var(--ac-width);height:128px;left:calc(50% - var(--ac-width) / 2);top:0
