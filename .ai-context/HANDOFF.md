@@ -1,3 +1,10 @@
+# R&R 0.9.0 - in v11, theme options in the simulator - 2026-12-20
+
+- R&R was merged into `feature/new-screen-enhancements-v11`. The Theme Lab now accepts `rrNotch` and `rrRouteSpeed` (it threw an error); the theme's own page takes `?rrNotch=Ligado&rrRouteSpeed=Mostrar`. The package for the car is unchanged.
+- Commands: `npm run build`, `npm run check` in RR; `npm run check` in `cluster-widgets`; both options switched on and off in the Lab. Not tried on the car.
+- Known: `npm run check` in G20 fails on v11, also before R&R: its published `app.html` is older than its source.
+- Next: owner's test on the car with `TESTE-NO-CARRO.md`.
+
 # R&R 0.9.0 - ready for a car test - 2026-12-20
 
 - Checklist and install steps: `cluster-widgets/source/v1.0/RR/TESTE-NO-CARRO.md` (uses `scripts/Deploy-Theme-To-Car.ps1 -Theme RR`, debug build only).

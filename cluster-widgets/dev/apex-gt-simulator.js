@@ -16,6 +16,8 @@ const PROFILES = [
     // RR runs on G20's root element, so it is told by its own and comes first.
     rootId: 'c-top', name: 'RR', title: 'R&R', cleanupEvent: 'g20-cleanup',
     preference: 'rrLight', preferenceId: 'rr_light', options: ['Luar', 'Champanhe', 'Aurora', 'Rubi'],
+    // Its other settings (theme.xml): the first value is the default.
+    others: { rrNotch: ['Desligado', 'Ligado'], rrRouteSpeed: ['Ocultar', 'Mostrar'] },
   },
   {
     rootId: 'g20', name: 'G20', title: 'G20', cleanupEvent: 'g20-cleanup',
@@ -120,6 +122,13 @@ export function installApexGtSimulator(frameWindow) {
   const storageKey = `haval.${profile.name}.${profile.preference}`;
   const preferenceKeys = new Set([profile.preference, profile.preferenceId]
     .flatMap((key) => [key, `app.preferences.${key}`]));
+  const others = profile.others || {};
+  // Named like the theme, like its id in theme.xml (rr_notch), with or without the prefix.
+  const otherName = (key) => {
+    const bare = String(key).replace(/^app\.preferences\./, '');
+    return Object.keys(others).find((name) => name === bare || name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`) === bare);
+  };
+  const otherKey = (name) => `haval.${profile.name}.${name}`;
   const validOption = (value) => (profile.options.includes(value) ? value : profile.options[0]);
 
   const originalControl = frameWindow.control;
@@ -199,10 +208,26 @@ export function installApexGtSimulator(frameWindow) {
       ...createClusterAcFocusMock(() => frameWindow.localStorage),
       getPreference(key, defaultValue) {
         assertActive();
+        const other = otherName(key);
+        if (other) {
+          try {
+            const stored = frameWindow.localStorage?.getItem(otherKey(other));
+            return others[other].includes(stored) ? stored : others[other][0];
+          } catch {
+            return others[other][0];
+          }
+        }
         return preferenceKeys.has(key) ? displayPreference : defaultValue;
       },
       savePreference(key, value) {
         assertActive();
+        const other = otherName(key);
+        if (other) {
+          const chosen = others[other].includes(value) ? value : others[other][0];
+          try { frameWindow.localStorage?.setItem(otherKey(other), chosen); } catch { /* as below */ }
+          send(`app.preferences.${other}`, chosen);
+          return;
+        }
         if (!preferenceKeys.has(key)) {
           throw new Error(`${profile.title} Theme Lab mock rejects unsupported preference: ${key}`);
         }

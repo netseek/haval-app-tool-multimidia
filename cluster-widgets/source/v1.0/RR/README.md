@@ -45,7 +45,7 @@ npm run check   # needs python + playwright + Chrome
   takes the top of the middle.
 - **Warning**: nothing of the theme is painted from x 1402 on, except the battery line at the foot. The right wing shortens, or goes when a map is up too.
 
-Try it: open `index.html` in a browser (`?card=0`, `?map=1&route=Faixas`, `?lamps`, `?warning=1`).
+Try it: open `index.html` in a browser (`?card=0`, `?map=1&route=Faixas`, `?lamps`, `?warning=1`, `?rrNotch=Ligado`, `?rrRouteSpeed=Mostrar`).
 
 A confirmar no carro: the pool of light against the car's real blue ground, the size of the opening on card 0, contrast
 in daylight, smoothness with the stars and the masked light moving, and that the car ahead and the lanes stay clear of the orb.
