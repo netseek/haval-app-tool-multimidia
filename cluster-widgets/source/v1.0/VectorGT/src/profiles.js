@@ -2,15 +2,16 @@
     "use strict";
 
     // The colour is a theme setting (<stateVariable>vectorGTProfile</stateVariable> in theme.xml), changed
-    // in Telas or on the theme's own Aparência page. Names must match the <options> there.
+    // in Telas or on the theme's Configurações menu. Names must match the <options> there.
     var PREFERENCE = "vectorGTProfile";
     var CANONICAL = "app.preferences." + PREFERENCE;
     var SNAKE = "vectorGT_profile";
+    var WALLPAPERS = ["Gradiente", "Prisma", "Fluxo", "Matriz"];
+    var WALL_KEY = "vectorGTWallpaper";
     var PALETTES = [
         { name: "Adaptativo", primary: "#298cff", light: "#7deaff", deep: "#123788" },
-        { name: "Reduzido", primary: "#84b5d4", light: "#dbf5ff", deep: "#27445a" },
         { name: "Azul Polar", primary: "#008dff", light: "#83faff", deep: "#0038a6" },
-        { name: "Vermelho Sport", primary: "#e33149", light: "#ff766f", deep: "#7b1424" },
+        { name: "Vermelho Sport", primary: "#ef2410", light: "#ff4821", deep: "#800e03" },
         { name: "Violeta", primary: "#9b5cff", light: "#c7a0ff", deep: "#4b218a" }
     ];
 
@@ -25,28 +26,69 @@
         var canonicalSeen = false;
         var disposed = false;
 
+        function paint(palette) {
+            if (disposed || !palette) return;
+            ["primary", "light", "deep"].forEach(function (tone) { root.style.setProperty("--g20-" + tone, palette[tone]); });
+            root.setAttribute("data-color", palette.name);
+        }
+
         function apply(palette) {
             if (disposed || !palette || palette === current) return;
             current = palette;
-            ["primary", "light", "deep"].forEach(function (tone) { root.style.setProperty("--g20-" + tone, palette[tone]); });
-            root.setAttribute("data-color", palette.name);
+            paint(palette);
             if (options.onChange) options.onChange();
         }
 
-        var saved = null;
+        var wallpaper;
+        function setWallpaper(name) {
+            if (disposed || WALLPAPERS.indexOf(name) < 0 || name === wallpaper) return;
+            var initial = wallpaper === undefined;
+            wallpaper = name;
+            root.setAttribute("data-wall", name);
+            // Respect non-theme wallpaper sources and avoid enabling D1 on default load.
+            if (!initial || name !== WALLPAPERS[0]) {
+                try {
+                    if (window.Android && typeof window.Android.setThemeBackground === "function")
+                        window.Android.setThemeBackground(name === WALLPAPERS[0] ? "car-bg.png" : name.toLowerCase() + ".webp");
+                } catch (error) {}
+            }
+            if (options.onChange) options.onChange();
+        }
+        var saved = null, savedWall;
+
         try {
             if (window.Android && typeof window.Android.getPreference === "function") {
+                savedWall = window.Android.getPreference(WALL_KEY, WALLPAPERS[0]);
                 saved = find(window.Android.getPreference(PREFERENCE, PALETTES[0].name));
             }
         } catch (error) {}
         apply(saved || PALETTES[0]);
+        setWallpaper(WALLPAPERS.indexOf(savedWall) >= 0 ? savedWall : WALLPAPERS[0]);
 
         return {
-            keys: [CANONICAL],
+            keys: [CANONICAL, "app.preferences." + WALL_KEY],
+            wallpapers: {
+                names: WALLPAPERS,
+                current: function () { return wallpaper; },
+                // Keep previews in the WebView. Only a commit may change the host background.
+                preview: function (name) { if (!disposed && WALLPAPERS.indexOf(name) >= 0) root.setAttribute("data-wall", name); },
+                cancel: function () { if (!disposed) root.setAttribute("data-wall", wallpaper); },
+                select: function (name) {
+                    if (disposed || name === wallpaper || WALLPAPERS.indexOf(name) < 0) return;
+                    setWallpaper(name);
+                    try {
+                        if (window.Android && typeof window.Android.savePreference === "function") window.Android.savePreference(WALL_KEY, name);
+                    } catch (error) {}
+                }
+            },
             names: PALETTES.map(function (palette) { return palette.name; }),
             palettes: PALETTES,
             current: function () { return current.name; },
+            preview: function (name) { paint(find(name)); },
+            cancel: function () { paint(current); },
             update: function (key, value, allowAliases) {
+                if (key === "app.preferences." + WALL_KEY || key === "app.preferences.vector_gt_wallpaper" ||
+                    (allowAliases && (key === WALL_KEY || key === "vector_gt_wallpaper"))) return setWallpaper(value);
                 if (key === CANONICAL) canonicalSeen = true;
                 else if (canonicalSeen || !(key === "app.preferences." + SNAKE || (allowAliases && (key === PREFERENCE || key === SNAKE)))) return;
                 apply(find(value));
@@ -63,5 +105,5 @@
         };
     }
 
-    window.G20Colors = { create: create, PALETTES: PALETTES };
+    window.G20Colors = { create: create, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS };
 })();

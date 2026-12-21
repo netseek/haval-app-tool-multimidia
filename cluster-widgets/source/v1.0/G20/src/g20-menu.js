@@ -36,16 +36,40 @@
 
     function create(options) {
         var root = options.root, mount = options.mount, state = options.state, colors = options.colors;
-        // VectorGT shares this menu with its own dial and colours: no curve there, and no preview.
+        // VectorGT shares this menu with its own dial and colours: appearance previews live inside its settings.
         var curve = window.G20Geometry && window.G20Geometry.menuItem;
         // Only themes with a transparent centre can expose the factory lane view.
         var surroundings = mount.getAttribute("data-oem-view");
-        var pages = surroundings ? PAGES.concat({ id: "oem", title: surroundings }) : PAGES;
-        var previews = typeof colors.preview === "function";
+        var pages = surroundings ? [{ id: "oem", title: surroundings }].concat(PAGES) : PAGES;
+        if (mount.getAttribute("data-hide-tires") === "true") {
+            pages = pages.filter(function (page) { return page.id !== "tires"; });
+        }
+        var speedView = mount.getAttribute("data-speed-view");
+        if (speedView) pages.unshift({ id: "speed", title: speedView });
+        var settings = SETTINGS, choices = null;
+        if (colors.wallpapers) {
+            pages = pages.filter(function (p) { return p.id !== "look"; }).map(function (p) {
+                return p.id === "vehicle" ? { id: "vehicle", title: "Configurações", list: true } : p;
+            });
+            settings = SETTINGS.concat([
+                { title: "Cor", field: "color", choices: colors },
+                { title: "Fundo", field: "wallpaper", choices: colors.wallpapers }
+            ]);
+        }
+        var previews = !colors.wallpapers && typeof colors.preview === "function";
         var disposed = false, frame = null;
         var card = 0, pageIndex = 0, open = false;
         var settingIndex = 0, colorIndex = 0, graph = "power", trip = "A";
         var pending = null, note = "", noteTimer = null, pagerTimer = null;
+        var picker = speedView && window.VectorPicker(root, function (target) {
+            if (disposed || card !== 1 || options.warning()) return;
+            if (target === "content") showPager(0);
+            if (target === "oem") {
+                pageIndex = pages.findIndex(function (item) { return item.id === "oem"; });
+                hidePager();
+            }
+            schedule();
+        });
         var lastKeyAt = -Infinity;
         var regenBeforeOnePedal = null;
         var history = { power: [], speed: [] };
@@ -64,7 +88,7 @@
             '<section data-page="tires"><div class="g20-tires">',
             ["FL", "FR", "RL", "RR"].map(function (id) { return '<div class="g20-tire g20-tire-' + id + '"><strong data-g20="tire-' + id + '">--</strong></div>'; }).join(""),
             curve ? '<i class="g20-car-top"></i><svg class="g20-leads" width="268" height="272" viewBox="0 0 268 272" aria-hidden="true"><path d="M0 88H58L75 74M268 88H210L193 74M0 246H58L75 232M268 246H210L193 232"/></svg>' : '<svg class="g20-car" viewBox="0 0 80 150" aria-hidden="true"><path d="M22 8Q40 0 58 8Q68 14 69 32L70 112Q70 136 60 142Q40 149 20 142Q10 136 10 112L11 32Q12 14 22 8Z"/><path d="M19 46Q40 37 61 46L56 62Q40 57 24 62ZM24 112Q40 117 56 112L60 126Q40 133 20 126Z"/></svg>', '</div><p class="g20-unit">psi</p></section>',
-            '<section data-page="vehicle" class="g20-list">', SETTINGS.map(function (item) { return '<div class="g20-row g20-cut"><i class="g20-edge"></i><span>' + item.title + '</span><b data-g20="set-' + item.field + '">--</b></div>'; }).join(""), '</section>',
+            '<section data-page="vehicle" class="g20-list">', settings.map(function (item) { return '<div class="g20-row g20-cut"><i class="g20-edge"></i><span>' + item.title + '</span><b data-g20="set-' + item.field + '">--</b></div>'; }).join(""), '</section>',
             '<section data-page="look" class="g20-list">', colors.palettes.map(function (palette) { return '<div class="g20-row g20-cut"><i class="g20-edge"></i><i class="g20-swatch" style="background:' + palette.primary + '"></i><span>' + palette.name + '</span><b></b></div>'; }).join(""), '</section>',
             '<section data-page="ac"><div class="g20-ac g20-cut" data-focus="temp"><i class="g20-edge"></i><span>Temperatura</span><strong data-g20="ac-temp">--</strong><div class="g20-rail"><i data-g20="ac-rail"></i></div></div>',
             '<div class="g20-ac g20-cut" data-focus="fan"><i class="g20-edge"></i><span>Ventilação</span><strong data-g20="ac-fan">--</strong><div class="g20-fan" data-g20="ac-bars">', new Array(8).join("<i></i>"), '</div></div>',
@@ -73,8 +97,10 @@
             // G20: a line runs out from under the title, bends down and ends in three bars, one per page
             // name: the one before, the current one and the next. The outer two names only slide in.
             curve ? '<div class="g20-pager" aria-hidden="true"><svg width="200" height="130" viewBox="-20 0 200 130"><path pathLength="1" d="M172 42H54Q46 42 40 48L-9 97Q-16 104-16 113V123"/></svg><i></i><i></i><i></i><div data-g20="names">' + new Array(6).join("<span></span>") + '</div></div>'
-                : '<div class="vector-pager" aria-hidden="true"><div data-g20="names">' + new Array(6).join("<span></span>") + '</div></div>'
+                : ""
         ].join("");
+        var selector = !curve && window.G20Status && window.G20Status.createSelector
+            ? window.G20Status.createSelector(mount, pages) : null;
 
         var el = Object.create(null);
         Array.prototype.forEach.call(mount.querySelectorAll("[data-g20]"), function (node) { el[node.getAttribute("data-g20")] = node; });
@@ -117,7 +143,7 @@
 
         // Shown when the page changes; `step` is the way the names travel.
         function showPager(step) {
-            Array.prototype.forEach.call(el.names.children, function (name, index) {
+            if (curve) Array.prototype.forEach.call(el.names.children, function (name, index) {
                 name.textContent = pages[(pageIndex + index - 2 + pages.length) % pages.length].title;
             });
             if (curve && pagerTimer !== null && step) {
@@ -151,6 +177,7 @@
 
         function view() {
             if (card === 3) return "ac";
+            if (choices) return "look";
             var id = pages[pageIndex].id;
             return id === "power" && open ? "graph" : id;
         }
@@ -215,16 +242,22 @@
             el["ac-recycle"].classList.toggle("is-on", state.acRecycle === 1);
         }
 
+        function tripTitle(which) {
+            if (selector) return which === "A" ? "Trip" : "Trip B";
+            return "Viagem " + which;
+        }
+
         function hint(current) {
             if (note) return note;
+            if (choices) return "OK: confirmar · ↩: cancelar";
             if (current === "ac") return "Segure OK: Auto · ↩: Recircular";
             if (current === "power") return "OK: gráfico";
             if (current === "graph") return "↑↓: " + (graph === "power" ? "velocidade" : "potência") + " · ↩";
-            if (current === "trip") return trip === "A" ? "OK: Viagem B" : "OK: Viagem A · segure: zerar";
-            if (current === "tires" || current === "oem") return "";
+            if (current === "trip") return "OK: " + (trip === "A" ? tripTitle("B") : tripTitle("A") + " · segure: zerar");
+            if (current === "speed" || current === "tires" || current === "oem") return "";
             if (!open) return "OK: " + (current === "look" ? "escolher cor" : "ajustar");
             if (current === "vehicle") {
-                var field = SETTINGS[settingIndex].field;
+                var field = settings[settingIndex].field;
                 if (field === "regen") return state.onePedal === 1 ? "OK: sair do One-Pedal" : "Segure OK: One-Pedal";
                 if (field === "propulsion" && state.propulsion === 0 && state.reserve !== null) return "Segure OK: " + (state.reserve === 2 ? "Inteligente" : "Prioritário");
             }
@@ -234,11 +267,15 @@
         function render() {
             frame = null;
             if (disposed || card === 0) return;
+            if (choices && options.warning()) finishChoices(false);
             var current = view();
+            if (picker) picker.render(current, options.warning());
             if (surroundings) root.classList.toggle("oem-view", current === "oem");
             mount.setAttribute("data-view", current);
+            if (colors.wallpapers) mount.classList.toggle("wall-options", choices === colors.wallpapers);
             sections.forEach(function (section) { section.hidden = section.getAttribute("data-page") !== current; });
-            text("title", current === "ac" ? "Clima" : current === "trip" ? "Viagem " + trip : current === "graph" ? (graph === "speed" ? "Velocidade" : "Potência") : pages[pageIndex].title);
+            text("title", current === "ac" ? "Clima" : current === "trip" ? tripTitle(trip) : current === "graph" ? (graph === "speed" ? "Velocidade" : "Potência") : pages[pageIndex].title);
+            if (selector) selector(choices ? "vehicle" : current, choices ? settings[settingIndex].title : el.title.textContent, root.classList.contains("is-projecting"));
             el.dots.hidden = card === 3;
             dots.forEach(function (dot, index) { dot.classList.toggle("is-on", index === pageIndex); });
             mount.classList.toggle("is-open", open);
@@ -258,11 +295,22 @@
                 text("tire-" + id, value === null || value <= 0 ? "--" : number(value / 6.89476));
             });
             if (current === "vehicle") renderList("vehicle", settingIndex, function (row, index) {
-                var item = SETTINGS[index];
-                text("set-" + item.field, settingLabel(item));
+                var item = settings[index];
+                text("set-" + item.field, item.choices ? item.choices.current() : settingLabel(item));
                 row.classList.toggle("is-pending", Boolean(pending && Object.prototype.hasOwnProperty.call(pending, item.field)));
             });
-            if (current === "look") renderList("look", curve && !open ? colors.names.indexOf(colors.current()) : colorIndex, function (row, index) { row.classList.toggle("is-active", colors.names[index] === colors.current()); });
+            if (current === "look") {
+                var source = choices || colors;
+                renderList("look", curve && !open ? colors.names.indexOf(colors.current()) : colorIndex, function (row, index) {
+                    if (choices) {
+                        row.hidden = index >= source.names.length;
+                        var label = row.querySelector("span");
+                        var name = source.names[index] || "";
+                        if (label.textContent !== name) label.textContent = name;
+                    }
+                    row.classList.toggle("is-active", source.names[index] === source.current());
+                });
+            }
             if (current === "ac") renderAc();
             text("hint", hint(current));
             el.hint.classList.toggle("is-note", Boolean(note));
@@ -314,7 +362,7 @@
         }
 
         function settingKey(long) {
-            var item = SETTINGS[settingIndex];
+            var item = settings[settingIndex];
             if (item.field === "regen" && state.onePedal === 1) {
                 var restore = regenBeforeOnePedal === null ? 0 : regenBeforeOnePedal;
                 send([[ONE_PEDAL_KEY, 0], [item.key, restore]], { onePedal: 0 });
@@ -337,9 +385,24 @@
             send([[item.key, next]], expected);
         }
 
+        function finishChoices(commit) {
+            if (!choices) return;
+            var source = choices;
+            choices = null;
+            if (commit) source.select(source.names[colorIndex]);
+            else source.cancel();
+        }
+
         function mainKey(key) {
             var page = pages[pageIndex].id;
             var step = key === "UP" ? -1 : key === "DOWN" ? 1 : 0;
+            if (choices) {
+                if (step) {
+                    colorIndex = (colorIndex + step + choices.names.length) % choices.names.length;
+                    choices.preview(choices.names[colorIndex]);
+                } else if (key === "ENTER" || key === "BACK") finishChoices(key === "ENTER");
+                return;
+            }
             if (key === "BACK") {
                 if (!open) pageIndex = 0;
                 else if (page === "look" && previews) colors.cancel();
@@ -355,8 +418,13 @@
                 else if (key === "ENTER_LONG" && trip === "B") send([], { tripBDistance: 0 }, "RESET_DRIVE_INFO");
             } else if (page === "vehicle") {
                 if (!open) { if (key === "ENTER") open = true; }
-                else if (step) settingIndex = (settingIndex + step + SETTINGS.length) % SETTINGS.length;
-                else if (key === "ENTER" || key === "ENTER_LONG") settingKey(key === "ENTER_LONG");
+                else if (step) settingIndex = (settingIndex + step + settings.length) % settings.length;
+                else if (settings[settingIndex].choices) {
+                    if (key === "ENTER") {
+                        choices = settings[settingIndex].choices;
+                        colorIndex = choices.names.indexOf(choices.current());
+                    }
+                } else if (key === "ENTER" || key === "ENTER_LONG") settingKey(key === "ENTER_LONG");
             } else if (page === "look") {
                 if (!open) { if (key === "ENTER") { open = true; colorIndex = colors.names.indexOf(colors.current()); } }
                 else if (step) {
@@ -416,6 +484,10 @@
                 // With the car's warning on screen the menu is hidden, so keys belong to the warning.
                 if (disposed || card === 0 || options.warning()) return;
                 var key = typeof keyName === "string" ? keyName.toUpperCase() : "";
+                if (picker && card === 1 && !open && picker.key(key, mount.classList.contains("is-paging"))) {
+                    hidePager();
+                    return;
+                }
                 if (["UP", "DOWN", "ENTER", "BACK", "ENTER_LONG", "BACK_LONG"].indexOf(key) < 0) return;
                 var now = Date.now();
                 if (now - lastKeyAt < 50) return;
@@ -428,7 +500,8 @@
             onCardChanged: function (value) {
                 var next = Number(value);
                 if (disposed || value === null || value === "" || [0, 1, 3].indexOf(next) < 0) return;
-                if (next !== card) { open = false; if (previews) colors.cancel(); clearNote(); hidePager(); }
+                if (picker && next !== card) picker.close();
+                if (next !== card) { finishChoices(false); open = false; if (previews) colors.cancel(); clearNote(); hidePager(); }
                 card = next;
                 if (surroundings && card !== 1) root.classList.remove("oem-view");
                 mount.hidden = card === 0;
@@ -451,7 +524,9 @@
             },
             cleanup: function () {
                 if (disposed) return;
+                finishChoices(false);
                 disposed = true;
+                if (picker) picker.close();
                 if (frame !== null) window.cancelAnimationFrame(frame);
                 clearNote();
                 hidePager();

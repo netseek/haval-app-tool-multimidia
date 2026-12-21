@@ -1,8 +1,17 @@
 // Standalone preview only. Reuse the G20 browser harness, with VectorGT controls.
 (function () {
     "use strict";
+    window.addEventListener("keydown", function (event) {
+        if (event.key === "Home" && !event.repeat) {
+            event.preventDefault();
+            window.onKeyEvent("HOME");
+        }
+    });
     var panel = document.querySelector(".g20-demo-panel");
     if (!panel) return;
+    // The shared preview simulates the factory blue wallpaper with an opaque rect.
+    var stock = document.querySelector('.g20-demo-item rect[fill="url(#g20-demo-blue)"]');
+    if (stock) stock.style.display = "none";
     // Size the sample inside the full-panel layer so the OEM card cutout
     // still uses panel coordinates.
     var map = document.querySelector(".g20-demo-map");
@@ -30,15 +39,6 @@
         propulsion.value = "3";
         window.onDataChanged("car.ev_setting.power_model_config", 3);
     }
-    var car = document.createElement("select");
-    car.setAttribute("aria-label", "Carro na tela de pneus");
-    car.setAttribute("data-send", "app.preferences.vectorGTCar");
-    car.innerHTML = "<option>H6</option><option>H6 GT</option>";
-    controls.appendChild(car);
-    if (params.get("car") === "gt") {
-        car.value = "H6 GT";
-        window.control("vectorGTCar", car.value);
-    }
     var odometer = document.createElement("label");
     odometer.innerHTML = '<input type="checkbox"> Hodômetro';
     var toggle = odometer.firstChild;
@@ -61,4 +61,42 @@
         profile.removeEventListener("input", change);
         toggle.removeEventListener("input", showOdometer);
     }, { once: true });
+})();
+
+// Use the same preference path as the theme configuration panel.
+(function () {
+    "use strict";
+    var controls = document.querySelector('.g20-demo-panel [aria-label="Modo de condução"]');
+    if (!controls) return;
+    var menu = document.createElement("select");
+    menu.setAttribute("aria-label", "Fundo VectorGT");
+    var query = new URLSearchParams(location.search).get("fundo");
+    window.G20Colors.WALLPAPERS.forEach(function (name) {
+        menu.add(new Option(name, name));
+        if (name.toLowerCase() === query) menu.value = name;
+    });
+    controls.parentNode.appendChild(menu);
+    function change(event) {
+        if (event) event.stopPropagation();
+        window.control("vectorGTWallpaper", menu.value);
+    }
+    var root = document.getElementById("g20");
+    function sync() {
+        menu.value = root.getAttribute("data-wall");
+        var image = getComputedStyle(root).getPropertyValue("--wall-image").trim();
+        document.querySelectorAll(".g20-demo-back,.g20-demo-mask").forEach(function (el) {
+            el.style.backgroundImage = image ? 'url("' + menu.value.toLowerCase() + '.webp")' : "";
+        });
+        controls.parentNode.closest(".g20-demo-panel").querySelector("[data-color]").value = root.getAttribute("data-color");
+    }
+    var observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-wall", "data-color"] });
+    menu.addEventListener("input", change);
+    change();
+    sync();
+    window.addEventListener("g20-cleanup",function () {
+        observer.disconnect();
+        menu.removeEventListener("input", change);
+        menu.remove();
+    },{once:true});
 })();
