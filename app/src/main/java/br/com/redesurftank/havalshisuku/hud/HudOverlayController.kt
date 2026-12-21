@@ -17,6 +17,7 @@ import br.com.redesurftank.havalshisuku.managers.PowerFlowMapper
 import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.models.CarConstants
 import br.com.redesurftank.havalshisuku.models.PowerFlow
+import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy
 import br.com.redesurftank.havalshisuku.utils.ShizukuUtils
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -118,6 +119,7 @@ object HudOverlayController {
             if (startedAtMs != 0L) return@post
             startedAtMs = SystemClock.elapsedRealtime()
             ServiceManager.getInstance().addDataChangedListener(dataListener)
+            br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.addListener(shownSpeedListener)
             // Not every theme subscribes to it, so ask for it ourselves.
             ServiceManager.getInstance().ensureKeysMonitored(listOf(KEY_EV_POWER_PCT))
             seedFromCache()
@@ -139,7 +141,8 @@ object HudOverlayController {
                 return@post
             }
             endDemo()
-            if (wanted()) publish() else closeHosts()
+            // Also when nothing is wanted any more: publish() stops the map feed, then closes.
+            publish()
         }
     }
 
@@ -223,7 +226,31 @@ object HudOverlayController {
         }
     }
 
+    // ---- the phone's own turn card ----
+
+    private var picture: CarPlayTurnCardPolicy.Picture? = null
+
+    /** CarPlayTurnCard: the card the phone draws when its app sends no guidance (null = none). Any thread. */
+    fun onPicture(update: CarPlayTurnCardPolicy.Picture?) {
+        main.post {
+            if (update == picture) return@post
+            picture = update
+            publish()
+        }
+    }
+
     // ---- car data ----
+
+    private val shownSpeedListener = Runnable { if (refreshWideArcs()) main.post { publish() } }
+
+    /** Follows the speed the car's HUD shows. True when the arcs changed width. Any thread. */
+    @Synchronized private fun refreshWideArcs(): Boolean {
+        val shown = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.shownKmh(speedKmh)?.toDouble() ?: return false
+        val wide = HudOverlayModel.wideArcs(shown, wideArcs)
+        if (wide == wideArcs) return false
+        wideArcs = wide
+        return true
+    }
 
     private fun seedFromCache() {
         val sm = ServiceManager.getInstance()
@@ -249,11 +276,10 @@ object HudOverlayController {
                 val wasMoving = speedKmh > 0.0
                 speedKmh = PowerFlowMapper.parseNumber(value).takeIf { it.isFinite() && it in 0.0..300.0 } ?: 0.0
                 HudMapFeed.setCarSpeed(speedKmh)
-                val wide = HudOverlayModel.wideArcs(HudOverlayModel.shownSpeedKmh(speedKmh), wideArcs)
+                val arcsChanged = refreshWideArcs()
                 val moving = speedKmh > 0.0
                 val stopDemo = !wasMoving && moving && demoDriveStartMs != 0L
-                if (wide != wideArcs || wasMoving != moving || stopDemo) {
-                    wideArcs = wide
+                if (arcsChanged || wasMoving != moving || stopDemo) {
                     main.post {
                         if (stopDemo) stopDemoDrive()
                         publish()
@@ -348,7 +374,8 @@ object HudOverlayController {
             // A demo is a moving drive even with the car parked. Otherwise the real speed:
             // 0 hides the blue approach chevrons.
             speedKmh = if (demoDriveStartMs != 0L || demoMapStartMs != 0L) DEMO_DRIVE_SPEED_MPS * 3.6 else speedKmh,
-            scriptedDemo = demoDriveStartMs != 0L
+            scriptedDemo = demoDriveStartMs != 0L,
+            picture = picture
         )
     }
 

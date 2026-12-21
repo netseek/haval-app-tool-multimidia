@@ -128,6 +128,7 @@ var stateManager = new StateManager({
     brightness: 100,
     fuelRange: 0,
     fuelPercent: 0,
+    fuelTankLiters: 60,
     fuelDisplayUnit: 'liters',
     batteryRange: 0,
     batteryPercent: 0,
@@ -151,6 +152,17 @@ var stateManager = new StateManager({
     tripAnalysisScore: null,
     menuFocusArea: 'main',
     focusedAjustesItem: 'ajuste_driving',
+
+    // "Câmera" menu (components/camera). clusterCameraState is pushed by the host.
+    cameraSource: 'avm360',
+    cameraPosition: 'direita',
+    cameraOverMap: 'nao',
+    cameraShow: 'menu',
+    cameraDirections: 'ocultar',
+    cameraNight: 'sim',
+    cameraConfigPage: 'main',
+    cameraConfigFocus: 'camera_source',
+    clusterCameraState: 'off',
 });
 
 var getState = function (key) { return stateManager.get(key); };

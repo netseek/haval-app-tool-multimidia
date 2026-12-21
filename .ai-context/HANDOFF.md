@@ -1,4 +1,163 @@
+# Key alert in dealer mode; CarPlay map widget — 2026-12-19
+
+- Owner decided both points left from the PR #178 review. No theme, bridge or contract change; the CarPlay map on D3, its Activity and the handoff are untouched.
+- Key alert: its preference is now `KEY_WARNING_ENABLED` (same stored name, `key_warning_enabled`) and is in Modo Concessionária's off-list, so it stops on enter, at boot in the mode, and comes back on exit with the user's choice.
+- CarPlay widget: `CarPlayHubMapPolicy` (new). Its decoder stops while the main screen is off (`MainScreenGate`) and returns with it. It also re-checks when Android Auto links or unlinks (`AndroidAutoClusterController.addSessionListener`), so with two phones and no route the map comes back when Android Auto leaves.
+- Files: `StealthModeManager.kt`, `SharedPreferencesKeys.kt`, `KeyWarningAlert.kt`, `BasicSettingsScreen.kt`, `CarPlayHubMap.kt`, `CarPlayHubMapPolicy.kt`, `CarPlayClusterController.kt`, `AndroidAutoClusterController.kt`.
+- Risk: the widget's map may take a few seconds to return after the screen comes on (new decoder, key frame, 3 s retry limit). The listener wiring has no automatic test.
+- Next, on the car: MAPA widget with CarPlay, screen off then on; two phones without a route, disconnect Android Auto; enter and leave the mode with the key alert on.
+
+# PR #178 review: the four smaller items — 2026-12-19
+
+- Owner asked for them after the entry below. Branch `fix/v10-review-minor-items`, for v10. Minimalist 1.0.18, ApexGT 1.0.23. No bridge or contract change.
+- Minimalist, radar: "Ocultar" and "Compacto" hide only the card's guidance, so the speed camera alert shows over the camera. The compact line gives way to it; with the host's card the theme now also subscribes to `app.navigation.radar`, only once "Compacto" is in use.
+- Minimalist, map: a camera with no picture for 10 s (`createCameraWatch`; "starting" counts too) no longer blocks or covers the map. It is still asked for, and takes the map's place again when live. `ClusterCameraHost` hides its view when a live picture stops, so a frozen frame is not left over the map.
+- ApexGT: the speed graph (value and bars) uses the dial's `shownSpeed`.
+- Max A/C: a climate choice made since the app started holds back only the 20 s start-up check (`max_ac_skip`, reason `user_choice`). Changes on the car's own controls count when one valid value replaces another; the fan does not count with AUTO on. A driver profile that restores a temperature at boot would look the same and skip that one check. The next ignition is not affected.
+- Bottom bar: a cluster map shown before `BottomBarService` is up waits in `ClusterServiceStartLatch`, starts when the bar is ready, and is dropped if the trip ends first.
+- Tests: see `CHANGELOG-AI.md`. The wiring (SurfaceView, ServiceManager events, the bar's start) has no automatic test.
+- Next, on the car: pinned camera over the map near a speed camera; change the A/C in the first 20 s of a hot start with Max A/C on; "Iniciar serviço na projeção no cluster" right after a cold boot with a route running.
+- The two points left (CarPlay widget, key alert in dealer mode) are in the entry "Key alert in dealer mode; CarPlay map widget".
+
+# PR #178 review: four fixes — 2026-12-19
+
+- Source: another developer's review of PR #178 at `0dfebe8f`, checked against the code. The owner asked for its four main fronts (A-D). Branch `fix/v10-review-speed-camera-map`, for v10.
+- A, speed: `SpeedSelection` ignores the SDK for the cross-check once it has been silent for 2 s and the gauge moved after its last value. A gauge stuck while the SDK moved is still rejected. With both sources dead the last number stays, as before.
+- B, 360° view: the root helper repeated its write after ~1.6 s without looking at the gear. R or a closed screen now creates a cancel file that it checks before each write. See `docs/avm-camera-commands.md`.
+- C, camera: watchdog for a stream with no frames, frame arrays given back after an interruption, and the hub asks again when Shizuku comes up (`ImpulseStreams.onShizukuReady`).
+- D, Android Auto: with the MAPA widget already streaming, a route starting got no new LIVE, so D3 stayed without the map and without retries. D3 now takes over the running stream (`aa_cluster_state`, reason `d3_adopted_*`). When the route ends with the widget open, D3 also gives up its "map shown" flag.
+- Tests: pure logic only (see `CHANGELOG-AI.md`). The wiring (telnet, Shizuku, Android Auto Service, GL) is not covered by them.
+- Next, on the car: MAPA widget open, then start and end a route; wheel-button view, then R at once (parked, foot on the brake; `camera_view` should log `cancelled=true`); Launcher camera widget right after a cold boot; normal speed at 60/100.
+- The smaller items are in the entry above.
+
+# ApexGT navigation card position; two stale CI tests — 2026-12-18
+
+- Draft PR v10 -> `bobaoapae/preview`: #178. Its images live on the fork branch `pr-assets/v10-preview`; keep that branch.
+- Owner approved fixing three points found while preparing it. Branch `fix/v10-apexgt-card-and-ci-tests`, for v10.
+- Card: since 2026-12-04 every theme had it at y = 80, over ApexGT's drive mode ("NORMAL"). The default Topo position now uses the theme's `<TurnByTurn x/y>` again (ApexGT 130; Default and Minimalist 80). No theme, bridge or contract change. See `docs/architecture/tbt-host-card.md` §4.1, §11.
+- `check-cluster-visibility.mjs`: the Minimalist sandbox also loads `getBarInsets`.
+- Virtual cluster regression: new `MainScreenGate` fake, plus a check that each engine state reaches it once.
+- On Windows, run these two checks on an LF checkout with JDK 17: with CRLF files `check-ac-focus-themes` fails ("live telemetry subscription"), and JDK 11 stops the Java one.
+- Risk: a third-party theme with `owner="host"` and its own `x`/`y` now places the card there (clamped to the safe area).
+- Tests: see `CHANGELOG-AI.md`. Next: CI on PR #178; on the car, the card on ApexGT over the map.
+
+# Tank size change did not reach an open cluster — 2026-12-18
+
+- Bug (from PR #29, kept in #32): `prefsListener` in `InstrumentProjector2.kt` handled the two tank keys inside a block whose key list did not include them. A new size (manual, or a model recognised late) only showed after the theme reloaded.
+- Fix: both keys added to the list. New `ClusterPreferenceListenerTest` checks that every key handled in the block is listed. Branch `fix/v10-tank-size-live-update`, for v10.
+- Seen on a temporary emulator (patched `simulator` build, fake car and FDBus data): Default 48 -> 44 L live; ApexGT and Minimalist 44 L at 55; speed 100 on the fallback, 97 from FDBus, 100 again when it goes; key alert on display 0 only, nothing in the three themes.
+- Not tried on the car. The project's own `simulator` build cannot show the cluster: it never sends the EV/drive mode values (`NumberFormatException` in `MainMenu`).
+- Owner: the key alert (PR #31) stays as it is, on display 0 only; legacy themes are no longer used (PRs #29-#32 did not change them).
+- Owner: keep the manual tank size setting (PR #29) for now. Automatic detection has no 61 L (HEV2 MY26), and no confirmed code for the HEV2 Flex (55 L).
+- For the owner to try: AVD `Impulse_v10_teste` (patched simulator build, fixed fake data).
+- Tests: see `CHANGELOG-AI.md`.
+
+# Tank size sent to the themes (`fuelTankLiters`) — 2026-12-18
+
+- Owner: the themes get a tank size variable set by the backend, default 60 L, 55 L where it applies.
+- App: `control('fuelTankLiters', …)` in the page-load snapshot and when the model or the manual value changes. An unrecognised model is now 60 L (was 55); known codes keep their size in `FuelTankPolicy`.
+- Themes: litres = `fuelPercent` × `fuelTankLiters`, the same sum as the dashboard card. Default 1.4.55, Minimalist 1.0.17 (info screen), ApexGT 1.0.22. ApexGT's build also picked up the shared text-only turn card fix that was already in v10.
+- Removed: PR #29's `fuelVolumeLiters` and the HEV2 curve from ClusterService message 113 (`clusterFuel113`). Trade-off: the HEV2 no longer uses those measured points, so cluster and dashboard agree but follow the percentage.
+- Contract: additive `control()` key, no version change. Older themes keep 55 L until updated; Minimalist and ApexGT reach cars only from `bobaoapae/preview`.
+- Files: `FuelTankPolicy.kt` + test, `FuelTankSettings.kt`, `InstrumentProjector2.kt`, `ServiceManager.java`, `ClusterMsgData.java`, `BottomBarUI.kt`, `DashboardCardLayout.kt` + test, the three themes, `THEME_GUIDE.md`, `themes-contract-v1.md`, version pins in `check-ac-focus-themes.mjs` and `check-package.mjs`.
+- Tests: see `CHANGELOG-AI.md`. Next, on the car: same litres on cluster and dashboard in the three themes; change the manual value with the cluster open.
+
+# One speed source; "Ajuste de velocidade" removed — 2026-12-18
+
+- PRs #29, #30 and #31 are merged into v10 on GitHub (23063d555). Branch `feature/v10-single-speed-source` is this change and the tank size one on top. Not installed.
+- Owner: the new FDBus speed replaces the old formula everywhere, in the backend, and the adjustment setting goes away.
+- `VehicleSpeed` feeds the cluster, themes, HUD arcs, radar (diagnostics path too) and the dashboard card. Moving/parked checks and trip distance still use the SDK speed.
+- v1.0 themes keep their formula; the bridge sends `ClusterSpeedPolicy.themeInput`. See `docs/architecture/themes-contract-v1.md`. The theme edit from PR #30 (`selectedVehicleSpeed`) was dropped.
+- `SpeedSelection` cross-check: the allowed gap now grows 3 % with speed. With the owner's HUD reading (100 at a real 94) the original limits dropped a healthy signal.
+- Tests: see `CHANGELOG-AI.md`. `check-cluster-visibility` already fails on v10 (`getBarInsets`, stale test) and will turn the preview PR red.
+- Fallback (PR author, via the owner): FDBus can take a while to deliver in rare cases, so the old 1.07 formula (`ClusterSpeedPolicy.displayed`, without the adjustment) covers a missing or late signal. It replaces PR #30's `raw * 1.03 + 1.8` estimate, in the cross-check too.
+- Risk: on PR #30's HEV2 the fallback may read up to about 2 km/h over the gauge near 100.
+- Next, on the car: compare cluster, HUD and dashboard at 60/100/120; start without FDBus; a radar over the limit; the three v1.0 themes.
+
+# Minimalist camera: Mostrar reduced to two options; guide lines retry — 2026-12-18
+
+- Owner: the side camera sometimes stayed up without "Sempre"; keep it simple. Minimalist 1.0.16: Mostrar = Neste menu (default) / Sempre; the whole row is greyed out and skipped when the camera is not centred (Sempre is centred-only; OK did nothing on the right, owner 2026-12-18). Em curvas / Ponto cego / Ambos removed with `cameraTriggers.js`; a saved old value falls back to Neste menu. Bridge and contract unchanged (the turn light / steering keys stay in the app for other themes).
+- Guide lines late in R: see `docs/architecture/camera-vision.md` (2026-12-18). The write tool repeats the write; failed writes retry after 1 s x3; log gains `tries` / `sinceWantedMs`.
+- Tests: `check-minimalist-camera.mjs`, `CameraGuideLinesTest`, `CameraViewTest`, `CompatTranslationLayerTest`, `:app:assembleDebug` OK. Theme built to `Themes/v1.0/minimalist`. Installed on the car 2026-12-18 (app 09:31, theme 09:42, in P); the owner tested it and asked for the push.
+- Next: read `camera_guide_lines` `sinceWantedMs` after real reverse manoeuvres (not yet read: nothing driven in R since the install).
+
+# Side camera stayed up during the fuel-door popup — 2026-12-14
+
+- Cause: `alarm_his_info_list` is only pushed on a change, so the first 063 after an app start was taken as the baseline and raised no INFO (car, 18:26:53).
+- Fix: `seedAlarmListForRefuel()` in `InstrumentProjector2.kt` reads the list before the car changes it.
+- Tests: `RefuelReadyAlertTest` OK in a clean copy (HEAD + this edit). Not tried on the car by this session.
+- Next: check on the car after a head-unit restart (063 stays in the list until then). The warning-visibility session is putting the edit in its own car build.
+
+# Warning badge follows the car's own card — 2026-12-14
+
+- On the car since 18:43 (P): same code as df492bbb (CarPlay turn card and `seedAlarmListForRefuel` included) + this change. Committed on v10.
+- Files: `projectors/CarWarningCard.kt` + test (new), `RefuelReadyAlert.kt` + test, `ServiceManager.java`, `ServiceManagerEventType.java`, `InstrumentProjector2.kt` (event, recompute, clear re-check, `carCard` log field, `watchCarCardForRefuel`). Doc: `docs/architecture/cluster-warning-visibility.md`.
+- Park: `DRIVES_BADGE = false` in `CarWarningCard.kt`. Revert: drop the files/hunks above.
+- Commands: `oatdump` of two OEM services (read-only), `setprop log.tag.ClusterService V` (reset), focused unit tests 42/42 (full suite not run), `:app:assembleDebug -x installCarPlayAgentDependencies`.
+- Not tested: two separate cards queued, driving, power-on with cards already up, head unit asleep and back. Driving-assist popups are not in this signal (they never raised the badge).
+- Fuel door: INFO on every press. Weak spot: pressed while already unlocked, the % only dips to 99 for <0.3 s; a missed read would show WARN.
+
+# Camera guide lines in reverse and 360° — 2026-12-14
+
+- Owner request: keep the path lines in R and on the 360° view; hidden only on "Principal" out of R.
+- Files: `CameraGuideLines.kt`, `ClusterCameraHost.kt`, `CameraGuideLinesTest.kt`, `docs/architecture/camera-vision.md`. Theme unchanged.
+- Risk: the switch takes 1–2 s, so lines appear a moment after changing view or gear. Hub widgets showing 360° are not covered.
+- Installed 2026-12-14 17:59 (P), worktree build of 5838feef + these files only (no CarPlay WIP). Seen on the car: lines back on the 360° view. Next: check Principal (hidden), Ambas (shown) and R.
+- Validation: `CameraGuideLinesTest` 3/3 and `:app:assembleDebug` OK (`-x installCarPlayAgentDependencies`); 360° seen on the car.
+
+# Modo Concessionária and HUD — 2026-12-14
+
+- HUD overlay and radar alert stayed on in the mode; fixed (files: `StealthModeManager.kt`, `ServiceManager.java`, `HudOverlayController.kt`). Not installed.
+- Risk: at each boot in the mode the whole off-list is written again (same values as on enter; the exit snapshot is untouched).
+- Next: install, then on the car enter the mode with a HUD style and radar on, confirm the HUD is factory-only, exit and confirm both come back.
+- Commands: `gradlew :app:testDebugUnitTest :app:assembleDebug -x installCarPlayAgentDependencies` (11 test failures, none from this change by location).
+
+# 360° camera view on open — 2026-12-12 (v10 dfa562c9) + 2026-12-13 button-only change (v10, installed)
+
+- 2026-12-13 owner: when the car opens the camera by itself it must keep the car's own view, so the general setting is REMOVED (code, UI, `AVM_DEFAULT_VIEW`). Only a wheel-button open with a view chosen for that button changes it; theme `TRIGGER_AVM_CAMERA` (button 0) keeps the car's view. Built in a throwaway worktree `../haval-cv-build` (HEAD + only this change, so the Minimalist session's uncommitted `showSides` hunks stay out): `CameraViewTest` 7/7, `assembleDebug` OK. Installed on the car 2026-12-13 13:18:22 (after the Minimalist session's hold test). Car prefs: `avmDefaultView=sides` left in haval_prefs, now unread (remove with the edit + `kill -9` trick if wanted), `steeringAvmView_b1_short=sides` with button 1 short = `open_avm_once` (set by the owner through the new pop-up, so the UI works).
+- Worktree build trap: a fresh worktree needs `local.properties` and `scripts/carplay-native-analysis/agent/node_modules` copied from the main checkout, or `generateCarPlayBridgeAssetsDebug` fails.
+
+- (2026-12-12, superseded) What: general setting "Vista da câmera 360° ao abrir" (Segurança; pref `avmDefaultView`) + per-wheel-button view for "Abrir a camera sem interrupções" (picking that action pops up the view list; prefs `steeringAvmView_b<1|2>_<short|double|long>`; "Padrão" = use the general setting). Never in R; side-by-side released (soft switch 0) on close or R.
+- Files: `models/CameraView.kt`, `managers/CameraViewSelector.kt`, `managers/CameraViewTool.java` (root, app_process via telnet), hooks in `ServiceManager.java` (data-change gear + preview_status, OPEN_AVM_ONCE), `SharedPreferencesKeys.kt` (AVM_DEFAULT_VIEW), `BasicSettingsScreen.kt` (selector + dialog + 6 `avmViewPrefKey`s), `ThemeBridgeImpl.kt` (TRIGGER_AVM_CAMERA bug fix: `.key`, button 0), test `CameraViewTest.kt`.
+- Validated: `:app:testDebugUnitTest --tests CameraViewTest` 7/7, `:app:assembleDebug` OK; installed 19:55 on the car. On car (stopped, P): theme TRIGGER_AVM_CAMERA now opens the camera; with `avmDefaultView=sides` the open applied side-by-side 1.3 s after open (readback 20, event `camera_view ok=true`); close → `soft 0` released; helper direct: side-by-side→front 9, right 12, sides 20, `sel 9` refused.
+- Not validated: the Settings UI and pop-up on the car screen; a real wheel press with a per-button view; reverse gear path; which side 3/4 really is (labels "esquerda"/"direita" inferred). The installed build predates the `reason` label fix (compiled only).
+- Car state left: `avmDefaultView=sides` set by hand in haval_prefs (owner's requested behaviour; change in Settings).
+- Trap: editing haval_prefs.xml by hand — Impulse respawns seconds after `am force-stop` and writes its old in-memory map back. Edit, then `kill -9` the pid in the same command.
+
+# Camera view control investigation — 2026-12-11
+
+- Owner reports an unreleased AutoPanel feature: 4-camera mosaic (views switched ~200 ms apart, each tile labelled with its age) + a bar button for one view. Method unknown; lead = `tsh.reg` ExecCmd. See project memory `project-avm-view-control`.
+
+- Question: can Android choose the 360° camera view? **Yes (proven 2026-12-11 18:20, car in P):** write VHAL `HUT6_SGL_VIEW_SEL` (557854845 / 0x2140307d) while the 360° screen is open: 1 = front, 2 = rear, 3/4 = the two sides; readback `HAP_FD2_SIGVIEWINDCN` becomes 9/10/11/12. Values 5–11, 15 and 0 were ignored in that layout. With the screen closed it does nothing. Write path: root `app_process` tool → `car_service` `ICarProperty.setProperty` (scratch prototype `AvmView`, not in the repo).
+- **Side-by-side view (2026-12-12):** `HUT6_VIEW_SOFTSWITCHCMD` (557854773) = 1 shows both side cameras (readback 20); 0 goes back. `SEL=20` and `sys.avm.view_mode_state` 8–24 do not work.
+- Impulse bug found, not fixed: theme bridge `TRIGGER_AVM_CAMERA` passes `OPEN_AVM_ONCE.name` but `SteeringWheelCustomActionType.fromKey` wants `open_avm_once`, so it does nothing. A direct IVC open is closed by Impulse in 0.2 s while stopped when `disableAvmCarStopped` is on.
+- Full command inventory (view, open/close, display, touch frame, host `ExecCmd` numbers, do-not-call list): `docs/avm-camera-commands.md`.
+- Not done: which side is 3 vs 4; switching speed (the 200 ms mosaic); values 5–11 from other layouts; touch frame `HUT32_*` untested; nothing wired into Impulse. No code changed.
+- Earlier dead ends: `sys.avm.view_mode_state`, `preview_mode_state`, `radar_view_mode`, `sys.rvc.view_mode` 0..7 (2026-11-05) and `input keyevent` 768-775 (2026-12-11) do nothing. `HUT17_AVMSWTREQ` is probably an amplifier-frame audio signal.
+- Trap: the cluster went black during the sweep because another session reinstalled Impulse at 18:21 (`app_start` in cluster-diagnostics), not because of the camera.
+
 # Theme study handoff — 2026-10-12
+
+## 2026-12-14 - Cartao de manobra do Waze (CarPlay) no cluster
+
+Estado: codigo pronto (cluster e HUD), no v10; **instalado no carro 2026-12-14 18:27** (e258bffa + esta mudanca):
+helper novo montado com `card=1`, socket `impulse_cp_card` aberto, HUD e projetores no ar, sem crash. Duas telas extras provadas no carro com o helper novo
+montado a mao de manha; arquivos de teste removidos.
+Recepcao, decoder e desenho do HUD provados no carro com a captura, sem iPhone.
+Proximos passos (com o iPhone): rota no Waze, ver `carplay_turn_card` no log; sair e voltar ao
+CarPlay; Google Maps deve manter o card normal; conferir o HUD no vidro; depois dirigir.
+Riscos: iPhone recusar a segunda tela (cai para so o mapa); iPhone nao responder ao pedido de key frame.
+Detalhes: docs/architecture/carplay-early-mount-cluster.md e tbt-host-card.md secao 13.
+2026-12-14 23:43: teste com iPhone ok (Waze). 12-15 00:05 instalado e no v10 (copia limpa C:/wt-tc3 = 761ac903 +
+mudanca de avisos de outra sessao + esta): card do cluster fechado em volta do conteudo (`compact`), HUD com seta sobre
+distancia e "em seguida" embaixo (`stacked`, ate 0.8x). Visto no carro parado. Falta: dirigir; quadros de transicao do
+telefone (587x167, 420x145) aparecem por ~0.3 s ao abrir.
+12-15 00:10-00:17: gravacoes do cartao e do mapa completo (Waze, parado): cartao so tem imagem (sem SEI/dados);
+mapa completo sem a pilula de manobra, com e sem a tela do cartao. Helper restaurado (url mapa, card=1, sem gravacao).
+12-18 (dono: nome de rua longo deixa tudo pequeno; sem carro): cluster ate 640 px de largura na mesma escala (era 485);
+HUD com pecas dimensionadas separadamente (seta/distancia fixas, linha longa ajustada ou omitida abaixo de 0.5x).
+Testes ok; NAO instalado nem visto no carro. Ainda nao sabemos onde o Waze poe o nome da rua dirigindo.
+Proximo no carro: rua longa no Waze; opcional testar tela do cartao mais larga (960x240) para o Waze nao encolher.
 
 ## Scope
 
@@ -1183,3 +1342,655 @@ previous task list (e.g. right after a move to D3); the listener corrects visibi
 refresh lands, the 5 s watchdog remains the backstop. BottomBar AA readiness can be one refresh late.
 Next: on the car, CarPlay and AA 0→3→0 moves (mask hole, `theme-mirror-cluster` classes), and BACK
 lag (`dismiss_warning pressLagMs=`) on the next multi-warning boot.
+
+### Update 2026-12-05 10:40 — belt held on the door+belt card after the door closes (07ebaab8)
+
+Owner on the car, 09:27–09:28: startup BACKs closed belt then tyre correctly (second press 2.84 s
+after the reveal, accepted thanks to 91ba4278; `pressLagMs` 1–4). Then: belt standing → open door →
+one card; close door → the car keeps the card showing the belt until BACK. Impulse hid it on door
+close (`active=false reason=TELEMETRY:car.ipk_light.door_warning+holdoff`, belt vector `{1,0,0,0,0}`
+lamp-gated, only the door was holding the card).
+
+Change: `ClusterWarningPolicy.doorHoldsBeltOnCard` (door 0→active while the belt vector is active)
+sets `beltHeldByDoorCard` in IP2; `lampLitOrBeltHeld` makes the belt lamp count as lit while held.
+Released on BACK of the belt card, belt vector inactive, or `clearAcknowledgements` (POWER_ON).
+Durable log: `warning_belt_hold held= reason=`.
+
+Validation: `--tests '*ClusterWarning*'` 21 pass (new `doorOpeningHoldsTheBeltOnTheCardAfterTheDoorCloses`).
+My LAN push failed (86/176 MB at ~50 KB/s); the car's 10:30:18 install (another session, HAVAL_SEEK,
+gateway 192.168.33.77) already contains 07ebaab8 (checked `doorHoldsBeltOnCard` in the installed dex).
+
+Open: at 09:28:13 BACK 1.06 s after the door reopened the card was ignored by Impulse (lockout from
+the door's onset); unknown whether the car accepted it. Next: owner repeats belt+door open/close/BACK
+and checks `warning_belt_hold` lines.
+
+## 2026-12-05 — Refuel INFO timed by the unlock percentage
+
+The refuel INFO (de155f51) no longer uses a fixed 8 s. `InstrumentProjector2.startRefuelInfo` now
+reads vendor property `0x214053fc` (unlock %, 0..100) every 250 ms while the INFO is up, and
+`RefuelReadyAlert.decide` ends it 4 s after the % first reads 100 (5 s if unreadable, 30 s cap),
+with no clear hold-off. BACK still closes it at once. The % is not shown on the label (owner).
+Signals for future own notifications (popup, %, lasting unlock, probable button press) are in
+`docs/architecture/refuel-ready-alert.md` § Future.
+
+Files: `projectors/RefuelReadyAlert.kt`, `projectors/InstrumentProjector2.kt`,
+`RefuelReadyAlertTest.kt`, `docs/architecture/refuel-ready-alert.md`.
+Risk: one extra Shizuku binder read every 250 ms for ~5 s per press only. Not yet seen on the car;
+next fuel stop: check `refuel_ready_info` lines (`unlocked afterMs`, `hide REFUEL_UNLOCKED`) in
+cluster-diagnostics against when the car's popup closes.
+
+### Update 2026-12-06 — map card-edge fade no longer shows the car's gauges (ea87d6ad, bottom-bar session)
+- Cause: the AA/CarPlay map SurfaceView cuts through the window (masks included); with the native card/warning up its last 154 px fade to transparent, so the car's own range/battery gauge showed through (owner photo 2026-12-04).
+- Fix: `projectors/MapInsetFade.kt`, a view just above the SurfaceView in both hosts, redraws the native masks in the band (0 -> full over the first 30%). Rows without a mask still dissolve into the car's card.
+- Validation: clean export, `*ClusterMap*`/`*AaCluster*`/`*CarPlayCluster*` 25/25, assembleDebug OK. NOT installed on the car yet, and not seen with a warning up.
+- Risk: the view draws the mask container via View.draw(); if the masks change while the band is up it redraws only on the next window/look change.
+
+### Update 2026-12-06 11:00 — D3 global mask built off main, task snapshots warmed (9a9deaf1)
+
+Stall monitor, boot window 10–20 s after start (2026-12-04/05): global mask composite (decode + scale
++ Kotlin per-pixel luminance loop, 1920×720) on main at `onPageFinished` and on D1-ready, 0.4–1.4 s
+each; first main-thread shell read still blocking once (~2.2 s); WebView `getActiveNetwork` 4.6–7.5 s
+(Chromium, not changed); bottom-bar first compose 2.2–2.6 s at +3 s (not changed); GPU
+`nSyncAndDrawFrame` waits mostly mid-drive, up to 35 s (known hab issue, not changed).
+
+Changes: `projectors/ClusterMaskComposer.kt` (new: daemon `cluster-mask-build` thread; bundled
+`d3_mask.png` — verified opaque — converted once per process with a ColorMatrix filter). IP2:
+`obtainGlobalMaskBase` never builds on the caller's thread; `requestGlobalMaskBuild` /
+`onGlobalMaskBuilt` (generation counter, superseded builds dropped); `prewarmGlobalMask` at
+projector creation and on D1 background change; while a build is pending the mask on screen stays
+(no per-mask fallback flash). Owner rule (2026-12-06): the mask must not appear after the theme —
+measured window projector→page-finished 1.2–8 s, so the composite should be ready first;
+`native_mask_built themeWaitedMs=` shows any wait (expected 0). The pre-existing D1-wallpaper hold
+can still show the theme before the mask (by design, e.g. 2026-12-05 09:27). `DisplayAppLauncher.
+warmTaskSnapshots` from `ForegroundService.shizukuBinderReceived`. `MainThreadStallMonitor.
+formatStack` keeps the caller of ShizukuUtils/ShizukuPersistentShell.
+
+Validation: in a throwaway worktree (HEAD + only these hunks; the main checkout's unit tests don't
+compile because of another session's untracked Robolectric `MapInsetFadeTest`): `:app:assembleDebug`
++ `--tests '*MainThreadStall*' '*DisplayAppLauncher*' '*ClusterWarning*'` — 150 pass. Not installed:
+another session installed at 10:48:39 on network PAULO (car 192.168.0.101). Next: install, then check
+`native_mask_built` (buildMs, themeWaitedMs=0) and that no `convertLuminanceToAlpha` /
+first-read shell stalls remain at boot; mask looks identical.
+
+## AA map boot race: Impulse starts at system ready — 2026-12-06
+
+Field: on 2026-12-05 the 11:23 trip had no AA D3 map. The root mount log (`/data/local/tmp/aa-cluster-early.log`,
+read via telnet) showed `MOUNT_LATE 21`: that boot ran ~5 s slow (OEM IVC trace at 26.9 s vs ~22 s), Impulse
+reached the mount at 21 s, Android Auto was already up, so it stayed stock all trip. 16 such boot-time
+MOUNT_LATE lines in the log (~7% of boots). Not the theme, the card, or MainScreenGate.
+
+Boot timeline (12-06, `/proc/<pid>/stat` start times): system_server 6.0 s, OEM persistent apps
+8.5–10.9 s, idle until boot animation exit (13.4 s), Impulse 13.6 s (first of the boot broadcast, receiver
+priority 999), AA 16.2 s (bound by a system component, no receiver to beat). telnetd is up at 2.7 s.
+
+Change (d016fd5d):
+- `services/EarlyStartListenerService.kt`: no-op directBootAware notification listener; NMS binds it at
+  system ready, starting the process ~9 s. Enabled automatically by `ServiceManager` via Shizuku
+  (`early_start_listener_enabled`); fresh installs start early from the second boot.
+- `App`: early start (sys.boot_completed != 1) runs only the mount; the rest of start-up (`runStartup`)
+  waits for BootReceiver (LOCKED_BOOT_COMPLETED) or a 500 ms `sys.boot_completed` watcher. Normal starts
+  unchanged.
+- Two old bugs that always failed the attach-time mount (the background retry did the work ~0.4 s
+  later): StrictMode NetworkOnMainThreadException on the loopback telnet (now `permitNetwork` for that
+  call only), and `TelnetClientWrapper.executeCommand` returning at telnetd's login prompt (new
+  `executeUntilMarker`, exact-line marker typed as `A""A_...`; the echo wraps on this shell). Script:
+  `trap '' HUP`, uptime with 0.01 s.
+- `aa_early_mount` event (result, processStartMs, attachStart/EndMs, startupMs, reason).
+- `StartupAppManager.onBootCompleted` waits ≤10 s while the mount retry is still running.
+
+Validation: assembleDebug + unit tests (known 3 Windows failures only). Car, cold boot 11:08: Impulse
+8.96 s, `MOUNT_EARLY all 10.33`, `aa_early_mount result=1` (attach 9.52–10.35 s, no retry), AA 13.85 s;
+start-up at 11.5 s on the boot broadcast; CarPlay reload + SystemUI refresh unchanged and OK. Not yet
+checked: a phone session's D3 map on this boot.
+
+Also committed 78dfc5c0 (MainScreenGate: AA/CarPlay D3 maps close on engine_state main screen off).
+On the car since 12-05 11:20; gate events fire, but no screen-off yet with a map live.
+
+Next (owner decision): CarPlay early mount. Impulse now starts before the CarPlay processes (~14–15 s),
+so binding the CarPlay patch + cluster helper at attach would remove the boot host reload and the
+SystemUI overlay refresh (Regra 43). Needs an iPhone session test per the CarPlay contract.
+Risk: if NMS ever stops binding the listener early, behaviour falls back to the old 13.6 s start.
+
+### Update 2026-12-06 14:15 — local copy of internet (IMAGE_URL) wallpapers (b40b7af8)
+
+Question from the owner: is a wallpaper picked from the internet (Web tab / Wallhaven) kept locally?
+Before: only in Coil's default disk cache — CE `cacheDir/image_cache` (absent before user unlock,
+which comes ~15.5 s, after the app starts at 14.7–23 s), trimmable by the system, and subject to the
+server's freshness headers (Wallhaven: `max-age=2592000` with a large `Age`). Offline + stale → D1
+black and D3 masks held by `ClusterBackgroundSync`.
+
+Change: `ClusterBackgroundSync.enqueueRemote` success writes the decoded bitmap once (daemon thread
+`wallpaper-mirror`, tmp + rename; JPEG 95, PNG if alpha) to device-protected
+`files/wallpaper-cache/<sha256(url)[0..40]>.img`; newest 3 copies kept (`mirrorsToPrune`, current never
+deleted). `resolveStillBackground` IMAGE_URL: memory → local copy (`FromFile`, no network) → Coil.
+`InstrumentProjector.loadRemoteImage` paints the `FromFile` copy via `loadFileBackground`. What the user
+selects and the prefs are unchanged; the first start after install still downloads once, then copies.
+
+Validation: throwaway worktree (HEAD 736353d4 + these 3 files): `:app:assembleDebug` +
+`--tests '*ClusterBackgroundSync*' '*ClusterWarningPolicy*' '*MainThreadStallMonitor*'` pass
+(ClusterBackgroundSyncTest 10/10, 3 new). Not installed (owner: wait for the other session). Car
+currently uses PRESET, so to see it: pick an internet wallpaper, check
+`/data/user_de/0/br.com.redesurftank.havalshisuku/files/wallpaper-cache/`, then cold start offline.
+
+## CarPlay early mount + self-compile window — 2026-12-06
+
+- `CarPlayEarlyMount` + `assets/carplay_early/carplay-early-mount.sh`: at Impulse start (main process, background thread after the AA mount) binds the staged CarPlay APKs + cluster helper before the CarPlay processes start. Only with a plan recorded by `ensureMounted` for this build (lastUpdateTime stamp); CP_LATE/CP_RACE fall back to the old reload. Event `carplay_early_mount`; root log `/data/local/tmp/carplay-early.log`.
+- Car cold boot 11:29: AA MOUNT_EARLY 10.30 (AA 15.29), `CP_EARLY CPCL_MOUNTED` 11.46 (CarPlay 13.84/14.93), helper ALREADY, no host reload, no SystemUI refresh, helper mapped in host, APK MD5s = contract pins, NavigationBar present, no CarPlay crash. NOT yet tested with an iPhone session (icons, D0/D3 video, D3 map) — required by the CarPlay contract.
+- Self-compile no longer uses `-f`: a reboot during the forced recompile (60–100 s after an install) left no compiled code; boot 11:19 attach ran 7 s late and both mounts were LATE (likely also 12-05 11:23).
+
+### Update 2026-12-06 14:28 — map fades into the insets in its shader (00673ac5), on the car
+- The ea87d6ad overlay drew the insets over the map (owner saw their edges). Now ClusterMapRenderer draws the band's captured insets under the map (unit 2).
+- Installed 14:25:56 (push + pm install), self_compile 14:27:36. D3 screenshot 14:28 with WARN up and CarPlay live: map fades smoothly into the bottom inset, no edge over the map, no car gauge visible.
+- Still visible by design: the Minimalist bottom-right inset is slightly lighter than black where no map is.
+
+### Update 2026-12-06 14:35 — BACK presses before the warnings were read are applied (e472f3e9)
+
+Owner report, boot 13:53: car on, both cards (belt `{1,0,0,0,0}` + TPMS `{0,0,1,0}`) closed with BACK,
+then Impulse showed WARN. cluster-events-20261206: BeanInputService `keyevent_notify` at 19.24/19.38 s
+(press 1, before `input_listener_registered` 20.08 s) and 20.45/20.60 s (press 2, `cluster_input_key
+BACK` 20.62 s, dispatched with no D3 projector: first create failed 22.4 s `InvocationTargetException`,
+RETRY_1 at 28.5 s); warnings first read 28.37 s (`warning_state_changed` THEME_LOAD, 2 cards,
+dismissed=false); page finished 31.5 s.
+
+Change: `ServiceManager` keeps BACK press times (uptime < 3 min, max 10) until claimed;
+DISMISS_WARNING carries `keptForProjector`. IP2 `replayBootPressesIfDue` (from syncInitialWarnings,
+recomputeWarningState, and kept presses) waits for the belt key's value, claims once, closes one card per
+press top first (`ClusterWarningPolicy.bootPressDismissals`, presses ≤ 60 s old), logs
+`warning_boot_presses_replayed` (pressAgesMs, cardsShowing, closed, alarmList). Risk: a warning that
+started between the press and the first read would be closed too (60 s bound). Card order at first read
+is not known (all onsets equal), so with fewer presses than cards the wrong one may close.
+`BootPrestartTrace` keeps the ≤2 same-pid lines within 20 ms after a `keyevent_notify` line (the key code
+is on them) — diagnostic only; press 1 above would still be lost until we act on that.
+
+Validation: worktree hmask (HEAD 00673ac5 + these 6 files): assembleDebug + ClusterWarningPolicyTest 23,
+BootPrestartTraceTest 5, ClusterBackgroundSyncTest 10 pass. Not installed (owner: not yet). On the car,
+check the next boot for `warning_boot_presses_replayed` and the `boot_prestart_trace_line` after each
+keyevent_notify.
+
+## AA map stops mid-route / never goes LIVE: retry the request — 2026-12-07 (8f43d9cf, d700bee0)
+
+Owner report 12-07: the AA map on D3 stopped mid-trip several times (also minutes before 18:30 today),
+and once never came up. cluster-events 12-05..07:
+- Boot race is NOT the cause: every boot since d016fd5d logged `aa_early_mount result=1` and
+  `carplay_early_mount CP_EARLY_CPCL_MOUNTED`.
+- Drops: `aa_cluster_map kind=surface live=false shown=true` at 12-05 13:57:03 (4 s after live),
+  14:01:15, 16:44:43; 12-06 18:16:55 (0.8 s after live), 22:25:19; 12-07 18:04:20 (40 s after live).
+  Each time AA still owned navigation (`navigation_owner` unchanged), the main screen was on, no theme
+  request / setting / secondary-app change was logged. The map stayed off until navigation re-took
+  ownership (12-06 22:07:57, 12-05 22:13:06) — i.e. a fresh setOutput brings it back. Pre-existing
+  (12-05 is before the early mount). Likely the Service leaving LIVE (state/reason went only to
+  logcat). The stall watchdog only runs while live, so it never fired.
+- Never LIVE: 12-06 18:20:03–18:23:19 AA owned navigation for 3 min, the request never reached LIVE
+  (normally ~2 s after AA takes ownership).
+
+Change (AndroidAutoClusterController + AaClusterStallPolicy, AA only):
+- LIVE → not LIVE by the Service while the map is still wanted (`kind=drop`), a stall restart
+  (`kind=stall`), or a request not LIVE 10 s after delivery (`kind=start`) re-requests the stream
+  (setOutput(null), reconcile after 1.5 s — same as the stall restart), first after 5 s (drop) / 10 s
+  (start), then 10/20/40 s and once a minute while still wanted. Stops when the route ends, the
+  session stops, the screen goes off or the map is live. Our own resets clear surfaceAttached first,
+  so they never read as a drop. Never restarts AA itself.
+- Durable events: `aa_cluster_state` (Service state + reason on each change; on a drop also
+  settingOn/requested/session/navigating/secondaryApp/mainScreenOff/owner/surfaceValid),
+  `aa_cluster_drop_restart` (kind, attempt, state, dropAgeMs), `aa_cluster_drop_resumed`.
+
+Validation: build worktree C:/pr152lf/pwr: AaClusterStallPolicyTest 5, AaClusterDemandPolicyTest 4,
+AaClusterCommandReceiverTest 2, DisplayAppLauncherAndroidAutoClusterGuardTest 49 pass; assembleDebug OK
+(needs `npm ci` in scripts/carplay-native-analysis/agent by hand + `-x installCarPlayAgentDependencies`:
+Gradle Exec cannot start `npm` on Windows). Not yet on the car. On the car: after a drop, look for
+`aa_cluster_state` (which state/reason the Service sent) then `aa_cluster_drop_restart` /
+`aa_cluster_drop_resumed`. If a drop keeps recurring, the reason field says what to fix in the Service.
+Also seen, not addressed: `projector_create_failed displayId=3 INITIALIZE` on every boot, RETRY_1 works.
+
+## qcarcam direct-client probe — 2026-12-07
+
+Probe only, app untouched. A root NDK program opens qcarcam input 4 via `libais_client.so`
+directly (ION or AHardwareBuffer dmabuf fds) and gets a steady 30.0 fps at ~0.7 % of a core, vs
+~22 % for today's qcarcam_test+dump+convert chain at cap 30. Report and integration plan:
+`docs/handoff/QCARCAM-DIRECT-PROBE-2026-12-07.md`; code in `scripts/experimental/qcarcam-direct-probe/`.
+Open: EGLImage sampling of RGB_888 gralloc (untested), two clients on input 4 (untested),
+standalone qcarcam_test bench number untrustworthy (see report).
+Follow-up same day: EGLImage sampling of the R8G8B8 AHardwareBuffer works (EXTERNAL_OES and 2D,
+pixel-exact, 30 fps, ~2 % CPU); the AIS client loads and streams from an isolated classloader
+namespace via the `sphal` linker namespace (plain dlopen refused) → helper can be a JNI lib inside
+Impulse's root `:camera` service; SIGKILL mid-stream then reopen is clean. Recommendation in the report.
+
+## In-Impulse direct camera path — 2026-12-07
+
+Implemented the qcarcam direct client inside Impulse (new module `camera-native/`, AIDL `openDirect`/`directBuffers`,
+`CameraFeedService`, `CameraSource`, `GlFanout`). Direct path first, silent fallback to qcarcam_test.
+Harness on the car (no install): 30.2 fps, 2/303 drops, correct image. **Not yet tested as an installed app.**
+Risks: two-process HardwareBuffer hand-off and service lifecycle untested; firmware-specific ABI (fingerprint
++ fallback guard it). Kill switch: `/data/local/tmp/impulse-cam/no-direct`. Build needed
+`-x installCarPlayAgentDependencies -x generateCarPlayBridgeAssetsDebug` (npm not runnable from Gradle here).
+Unit tests: 1172 run, 11 fail, all pre-existing/environmental (`/bin/sh` on Windows; steering pinned hash).
+Details: `docs/handoff/QCARCAM-DIRECT-PROBE-2026-12-07.md` § Implementation.
+Next: install on the car (coordinate with the CarPlay session), check `camera_stream mode=direct` in
+cluster-diagnostics, reverse/AVM/recorder, CPU vs. the old chain.
+2026-12-08: installed (CarPlay session, 07:03) and confirmed live (`camera_stream mode=direct`). A/B with the kill switch,
+same view: all camera-related CPU 44.0% → 14.1% of a core. Resolution is fixed by the host: input 4 offers only 1760x720@30.
+
+## Câmera menu in Minimalist — 2026-12-08
+
+Uncommitted in the main checkout on `feature/new-screen-enhancements-v10`.
+
+Files: `bridge/{IBridgeContext,ThemeBridgeImpl,CompatTranslationLayer}.kt` (+ its test),
+`projectors/{ClusterCameraHost,InstrumentProjector2}.kt`,
+`streams/{GlFanout,ImpulseStreams,ImpulseHubService}.kt`,
+`cluster-widgets/source/v1.0/minimalist/` (`components/camera/`, `mainMenu.js`, `main.js`,
+`state.js`, `night.style.css`, `theme.xml`), `Themes/v1.0/minimalist/{app.html,theme.xml}`,
+`cluster-widgets/{package.json,dev/check-minimalist-camera.mjs}`, THEME_GUIDE and architecture docs.
+
+Risks, all to confirm on the car:
+- Surface order on D3 (camera above the AA/CarPlay map, under the WebView).
+- Stopping and re-requesting the phone map when "Sobrepor mapa" changes (1.2 s debounce).
+- CPU with the camera on the cluster and a map or app running.
+- "Principal" is whatever view the car's AVM has selected (rear by default).
+- A regular app sent to the cluster would have the camera drawn over it.
+
+Next steps: install the debug APK and Minimalist 1.0.17 (renumbered 1.0.10 at commit) on the car (a stale
+`/data/local/tmp/app.html` overrides the theme in debug builds); publish the theme OTA only
+after that check.
+
+### Follow-up, same day
+
+Centro = full XML app area; Ambas added (`ClusterCameraHost` accepts `full`). Note that Minimalist
+overrides the XML area for apps at runtime (`updateAppDimensions`, e.g. x=400 y=0 1120×720 with the
+default mask); the camera follows the XML, as asked. To check on the car: 360° centred is enlarged
+2.7× and shows only the middle 30% of its height; graph labels over a pinned camera may be faint.
+
+### Centred camera area, final
+
+The centred camera follows the map, not the XML rect (this supersedes the note above): theme bar
+insets, and x=1498 on card 0. Not mirrored: the manual `aaClusterMapCustomBounds` preference, which
+no screen in the app writes. With a bar set to "Só com/sem Projeção" the camera follows the bars as
+drawn, since the camera does not count as a projection.
+
+## 2026-12-08 — Refuel INFO closes 500 ms later
+
+Owner request: `AFTER_UNLOCK_MS` 4000 → 4500 and the no-reading fallback 5000 → 5500. BACK still
+closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
+
+### Installed on the car — 2026-12-08 08:16
+
+Debug APK from v10 `4c2976f6` + the uncommitted camera changes; Minimalist 1.0.17 copied into
+`files/themes/minimalist` (previous `app.html` / `theme.xml` kept as `*.bak-pre-camera`; the car had
+1.0.15). AOT-compiled. Impulse process restarted once so the theme reloaded.
+
+Seen on the car: Câmera item present, 360° on the right live in under a second, Principal centred
+at 1920×720 with the side options, no crash or camera error logged, steering keys working. One CPU
+sample with the camera on: Impulse 89% of one core (no baseline). The owner was testing live; map
+interplay, warnings, the car's card and Ambas are not yet confirmed.
+
+### Version at commit
+
+The owner asked for the preview branch version + 0.0.1: `bobaoapae/preview` ships Minimalist 1.0.9,
+so this is 1.0.10 (it replaces the local 1.0.16/1.0.17 numbering). The car's copy still says 1.0.17
+and will not be offered 1.0.10 as an update; copy the files over when installing.
+
+### Second round, same day (after commit `f9db2c8d`)
+
+Uncommitted: `ClusterCameraHost.kt`, `GlFanout.kt`, `InstrumentProjector2.kt`,
+`AaClusterVideoHost.kt` (`NATIVE_CARD_LEFT` now internal), the Minimalist camera files and
+`night.style.css`, the check script, built theme and docs.
+
+To confirm on the car (none of it run there):
+- warning over a centred camera: crop at x=1498, fade into the native masks, no seam;
+- the camera surface is now translucent (needed for that fade): check the picture looks as before;
+- right camera over a running AA/CarPlay map (layer order is from code reading only);
+- readability of the speed and menu with the new side bars; "Ambas" keeps a shorter left fade so
+  the top view stays visible.
+
+### Posição Centro → Direita did nothing on the car — 2026-12-09 (fixed, theme only)
+
+Cause: `handleSteeringWheelKey` runs twice per wheel key (`window.onKeyEvent` plus
+`bridge.subscribeKeys`); its 50 ms debounce drops the copy only if the first run ends in time. The new
+side-shade canvases made that run take longer on the car, so the copy toggled the position straight
+back (car log: side rect, then the centred rect 76–250 ms later, on every ENTER). Fix in
+`minimalist/src/core/main.js`: the debounce window also starts when handling ends (`finally`);
+`cameraScreen.js` keeps drawn shade masks in a Map. Reproduced in the simulator with a 150 ms
+`toDataURL` and each key sent twice; after the fix each ENTER toggles once. Built theme md5
+`0b67083edc9c32351243326cdcc6abf0` copied to the car (previous kept `app.html.bak-camera-r5`), Impulse
+restarted once. Not yet confirmed by the owner pressing the keys. Risk: none outside Minimalist key
+handling (debounce is only longer by the handling time).
+
+### Camera tweaks from the owner — 2026-12-09 (theme only, on the car, not committed)
+
+- No "Iniciando câmera…" text: the picture appears when the host reports `live` ("Câmera indisponível" stays).
+- "Câmera oculta pelo mapa" fades after 4 s (once per appearance).
+- New option "Direções" (after "Sobrepor mapa", enabled only for Centro + Sobrepor mapa = Sim): `ocultar`
+  (default) hides the host's TBT card while the camera covers the map (`html.camera-tbt-off` hides
+  `#impulse-tbt-host` and the theme's own `.dashboard-tbt-strip`), `compacto` shows a one-line TBT at the top
+  (`camera/compactTbt.js`, theme-drawn, subscribes to `app.navigation.directions` only when first wanted),
+  `padrao` leaves the card alone. No bridge, contract or Kotlin change.
+- Map no longer stops when merely selecting "Câmera" with Sobrepor mapa = Sim: `blocksMap` is true only
+  while the camera is pinned (Sempre visível = Sim). The slow return of the map came from that stop
+  (AA/CarPlay slot restart). Unpinning still restarts the map; blocking nothing at all would be a one-line change.
+- Theme md5 `be12467905e61407097451eeb3be0507` on the car (backup `app.html.bak-camera-r6`). Simulator-tested
+  (host card stand-in, notice timer, option cycling, `dev/check-minimalist-camera.mjs`). Not yet seen on the car.
+
+### Second round installed on the car — 2026-12-08 09:11
+
+Debug APK (v10 `f9db2c8d` + the uncommitted second round) via `adb push` + `pm install -r -t`;
+Minimalist 1.0.10 copied into `files/themes/minimalist` (previous files kept as `*.bak-camera-r1`).
+
+Seen on the car: camera live in direct mode, centred "Principal" with the side bars (one screenshot);
+the owner switched card 0 <-> 1 with the wheel and the camera went 1498 px + fade <-> 1920 px each
+time (logs only, no picture of the faded edge); LEFT/RIGHT keys still delivered after the install.
+
+Not checked: warning crop, right camera over a map, popup position, "Ambas". The car went out of
+reach about 09:13 (PC back on the home Wi-Fi).
+- `cmd package compile -m speed -f` answered Success but dumpsys still said `quicken`: recheck and
+  recompile on the next connection (boot-time AA mount is sensitive to slow starts).
+- With "Sobrepor mapa = Sim" the AA cluster stream was still `streaming=true` (no map shown on D3 and
+  no theme `setAaClusterMapEnabled` call seen in logcat). Who asked for it: A confirmar.
+
+## 2026-12-08 — Overscan reverted while the car is off
+
+- Files: `services/BottomBarService.kt`, `broadcastReceivers/BottomBarBootReceiver.kt`. Not committed.
+- Car check: power off, confirm `wm overscan` is 0 and `bottom_bar_overscan_power screenOn=false` is in cluster-diagnostics; power on, no inset before the bar, bar overscan back after.
+- Risks: engine_state 10 (ACC) and 14 count as screen off, so apps run under the bar there. If the head unit loses power without an off event, or Shizuku is down then, the saved overscan stays.
+- Installed on the car 2026-12-08 21:33 (debug, includes the uncommitted camera changes), AOT compiled. Bar service running, D0 overscan (0,0,0,10) with the screen on. Power cycle not yet checked.
+
+### Camera sizing, 2026-12-08 evening (uncommitted; app on the car, theme not)
+
+Replaces the "match width, crop top and bottom" rule for the centred camera (owner). The theme asks
+for the picture's own rectangle: centred 360° 700x720, Principal 1056x720, Ambas 1756x720; right
+1360..1920 x 95..660. `ClusterCameraHost` treats a centred rectangle as full screen.
+To confirm on the car: the warning / card-0 fade in this new form (`GlFanout.setEdgeFade`).
+Shared checkout note: `BottomBarService.kt` / `BottomBarBootReceiver.kt` had another session's edits;
+leave them out of camera commits and camera APKs.
+
+At 21:33 another session installed a build of this checkout, which already holds these app changes
+(installed APK md5 = the checkout's 21:32 APK). The Minimalist theme on the car is still the 09:11
+one: with that pair the centred camera has a hard edge on card 0 and is hidden during warnings,
+until the new theme is copied. Unit tests not rerun after this round.
+
+~21:42: new theme copied to the car (md5 e617bd26..., 1.0.10; backups `*.bak-camera-r2`), Impulse
+restarted; camera live, owner testing with the wheel.
+
+### Soft edges for the side camera, 2026-12-08 night (uncommitted, not on the car)
+
+Owner: on Direita, no black filling around the camera; the picture itself dissolves on the curve of
+the theme's side mask. `ClusterCameraHost` + `GlFanout.setFade` (was `setEdgeFade`): a non-centred
+rectangle gets a left fade (45 % of its width) and 48 px top/bottom, to transparent; the native
+masks under it are drawn back. Theme: ramp, black above/below and the CSS fades are gone for
+Direita; Centro unchanged. Needs app **and** theme together (new theme on the old app = hard edges).
+To confirm on the car: the look over wallpaper and over a running map.
+Note for car screenshots: `screencap -d 4` has no wallpaper (transparent comes out black) and its
+PNG is opaque, so it cannot be overlaid on `-d 1`.
+
+21:55 app (md5 7f950b69...) and theme installed. Owner on the car: the right-hand black fade was
+missing (the theme had switched `.mask-panel.right` off). 22:00 theme-only fix (md5 9ec3a431...,
+backup `app.html.bak-camera-r4`): the right panel stays, thinned by a canvas-made CSS mask exactly
+where the app lets the picture through (`SIDE_FADE_*` in cameraLogic.js must match
+`ClusterCameraHost`; the check script asserts it). "OK para config" now hides after 5 s.
+After the restart the camera was live. Owner confirmed on the car: the right side looks right.
+Still to see: the warning / card-0 fade over the full-screen camera, and the side camera over a
+running map. Rounds two to four are committed together on v10 (the "uncommitted" notes above are
+how they stood at the time).
+
+## Camera detection + night enhancement probe — 2026-12-08 (probe only)
+
+Report: `DOCS/handoff/CAMERA-DETECTION-PROBE-2026-12-08.md`; code `scripts/experimental/camera-detection-probe/`
+(force-added; the folder is gitignored). No app code changed, nothing installed.
+
+- Real-time detection works with **YOLOv8n 320 on the TFLite GPU delegate**: 16–17 ms per frame,
+  ~18–20 % of one core at 10 Hz. Cars found reliably; a partly hidden person ~10 m away scored 0.30–0.39.
+- Not usable: NNAPI (no vendor driver), YOLO11n on the GPU (wrong output, TFLite 2.16.1), anything at 416 on the GPU
+  (hangs in `hab_msg_dequeue` after 3–16 frames), Mirage for live boxes (1.1–1.9 s per frame; fine as a scene describer).
+- Night: a tone-curve LUT (0.2 ms build, per-pixel step in the shader) is as good as Zero-DCE++ (22 ms CNN at 87x60) on these frames.
+- Night frames are cluster screenshots (`screencap -d 4`), not raw qcarcam frames: Impulse's camera stream was open all evening.
+- Risks: Ultralytics weights are AGPL-3.0 (A confirmar); the 416 hang may affect other GPU clients (A confirmar);
+  GPU contention with the WebView cluster not measured.
+- Next: people/animals behind the car (day and night) with the camera free; GL readback → detector → shader overlay
+  prototype in GlFanout per the report's recommendation.
+- Car state: `/data/local/tmp/detp/` (~140 MB of probe binaries, models and frames); `/data/local/tmp/det/` deleted.
+- Commands: `tfl_detect` / `benchmark_model` / `mirage_probe` / `zdce_bench` on stored frames; `qcarcam_probe -n 3 -d`
+  only at 07:51 with the camera idle. No Gradle build, no unit tests (no app code touched).
+
+### Update 2026-12-09 17:50 — boot BACK replay: no press reached the head unit (06ad73cd)
+
+Owner: after power-on, BACK took a long time to clear WARN again. Car (home LAN 192.168.1.69) runs the
+12-08 21:55 camera build; its pulled base.apk contains `warning_boot_presses_replayed`,
+`wallpaper-cache`, `cluster-mask-build`. Boot 17:28 (cluster-events-20261209): Impulse 13.9 s,
+`aa_early_mount result=1`, `carplay_early_mount CP_EARLY`, input listener 18.6 s, boot prestart trace
+(18.7–20 s) has NO `keyevent_notify`, warnings read 29.1 s (belt + TPMS), page finished 32.3 s; first
+`cluster_input_key BACK` at 17:35:14 (closed belt), 17:35:16 (closed TPMS, WARN off). So the owner's
+early presses (likely < ~18 s) never reached the head unit; the cluster gets the wheel keys directly.
+No HU signal of the car closing a card is known (alarm list unchanged) — a confirmar.
+
+Change: the replay now logs once per boot even with no presses (`presses`, `uptimeMs`,
+`claimedEarlier`). Validation: hmask worktree (origin 7bd40d3d + this file): assembleDebug +
+ClusterWarningPolicyTest 23 pass. Not installed.
+
+## 2026-12-09 — Camera vision options (enhancer + detector)
+
+- **Done, pushed to v10:** the two options and their implementation; design in `docs/architecture/camera-vision.md`; numbers and images in `DOCS/handoff/CAMERA-DETECTION-PROBE-2026-12-08.md` (addendum).
+- **Files:**
+  - `streams/GlFanout.kt` (effects programs, `visionTick`, labels);
+  - new `streams/CameraVisionSettings.kt`, `CameraToneCurves.kt`, `CameraDetections.kt`, `CameraDetector.kt`;
+  - `SharedPreferencesKeys` (2 keys), `BasicSettingsScreen` (2 toggles);
+  - `app/build.gradle.kts` (TFLite deps, arm64-only TFLite libs, `noCompress tflite`);
+  - `assets/camera_detect/` and `assets/licenses/camera-detect/NOTICE`;
+  - `CameraVisionMathTest`;
+  - harness `scripts/experimental/camera-detection-probe/harness/`.
+- **Not done:** install and a look with the live camera, day and night (Impulse not installed by this session, per the CarPlay session's rule).
+- **Risks:**
+  - GPU contention with the WebView cluster and the projections (the app-freeze history in libgsl/hab);
+  - GPU memory held while the detector option is on;
+  - a run over 2 s parks the detector until the next process start (durable event `camera_detect kind=stalled`);
+  - night tuning was only checked on cluster screenshots.
+- **Next:**
+  - install, turn both options on, and watch reverse at night;
+  - check `cluster-diagnostics` `camera_detect` (ready/stats);
+  - tune the `CameraToneCurves` constants if the look is too strong.
+- **Car state:** `/data/local/tmp/fxh/` (harness dex) and `/data/local/tmp/detp/` (probe files, GPU cache). The 189 MB harness APK copy was deleted.
+
+## 2026-12-10 — Camera vision v2 (detector tuning + options moved to Minimalist)
+
+Installed on the car 09:37 (parked): debug APK from a clean worktree (HEAD + this change only, CarPlay assets copied in, same
+file list as the usual build) and Minimalist 1.0.11 copied into `files/themes/minimalist` (old files `*.bak-camera-r7`). Theme
+reloaded and logged `setClusterCameraVision enhance=true detect=false` (its defaults: the keys are new), so **detection is off
+until the owner turns on Câmera > Avançado > Detecção de objetos**. Direct camera path confirmed this morning
+(`camera_stream mode=direct state=live`, 08:36/08:46/09:06).
+
+Changes:
+- Missed car: the detector's 320 input aliased (one bilinear tap for a 3.3× shrink). Owner's frame: SUV 0.32 → 0.44 with
+  four taps (`GlFanout.camDet`). Threshold 0.30 for every class (was 0.40 for vehicles).
+- Outline: mask 160 × 160 from the interpolated logit (`CameraDetections.paintMask`, `EDGE_LOGIT`, `BOX_PAD`, `MASK_KEEP`),
+  box easing (`BOX_EASE`), shader line where the mask crosses 0.5 (`FX_BODY`).
+- Options: bridge 1.0.5 `setClusterCameraVision` → `CameraVisionSettings.set`; removed from `BasicSettingsScreen`. Minimalist
+  menu restructured (`cameraLogic.js` pages, `cameraScreen.js` popup + `handleBack`, `main.js` BACK hook, CSS
+  `.camera-advanced`). The "OK para config" hint was never hidden at start (visible when centred on the car): fixed.
+
+Validation: unit tests 9/9, camera rules check ok, dev preview key flow, harness on the car (`suv.raw` made from the owner's
+08:49 cluster screenshot; old overlays are baked into it, the new SUV outline is the thin one). Harness CPU with detect only:
+45 % of one core for the harness process (same as before).
+
+Risks / next:
+- Threshold 0.30 for vehicles may add false "carro" hits; the 2-of-3 tracker should keep one-offs off. Watch on the car.
+- `MASK_KEEP` 0.4 lags the outline ~0.1 s behind a moving object.
+- Live check needed: turn detection on, reverse near parked cars, screenshot `screencap -d 4`.
+- Publishing Minimalist 1.0.11 to the catalog is not done (bobaoapae/preview).
+
+Commands: `./gradlew :app:testDebugUnitTest --tests "*CameraVisionMathTest*"`, `node cluster-widgets/dev/check-minimalist-camera.mjs`,
+`npm run build` (Minimalist), worktree `assembleDebug -x installCarPlayAgentDependencies -x generateCarPlayBridgeAssetsDebug`,
+harness `FxMain … suv.raw … detect`, push + `pm install -r -t`.
+
+### Update 10:06 — effects on the cluster only, loading chip (installed)
+
+Recordings (impulse-home's recorder is a hub subscriber) had the enhancement and detection burnt in; now only the cluster's own
+picture gets them (`Output.effects` = not owned). Post-processing for recordings is a possible future feature in impulse-home's
+player, not started. While the model loads, the cluster picture shows a pulsing "Detecção iniciando" chip. Harness: `FX_SUB=1`
+adds a subscriber output (`<out>.sub.rgba`), checked plain. Installed 10:06 while parked (owner was in the Avançado popup);
+detection still off on the car (theme default) until the owner turns it on.
+
+### Update 13:43 — loading chip moved
+
+Owner: the chip at the top right was mostly hidden. It is now centred at the bottom of the rear picture, 96 px (of 720) up so it
+clears Minimalist's bottom bar, or above a side picture's soft edge. Harness-checked on the car, installed 13:43 while parked.
+Owner dropped recording post-processing (no follow-up).
+
+## CarPlay guidance without a maneuver distance — 2026-12-11 (399153ec)
+
+Owner question: can CarPlay with Google Maps / Waze give arrows and the D3 map? A report from another
+car (not measured on ours: this car has no CarPlay route since 12-07, only `carplay_session stopped`
+and silent-stream restarts) said Apple Maps sends state + road + maneuver + distance; Google Maps sent
+road + maneuver with no distance; Waze sent only state 0 (no route).
+
+Code before: `CarPlayHudPolicy.textDirections` needed a guiding state AND road AND distance AND a known
+unit, else inactive → no arrows and no cluster map (`CarPlayMapDemandPolicy` needs `navigating`).
+
+Change: guiding state (ROUTE_SET / PROCEED_TO_ROUTE) + road = active. No distance or an unknown unit →
+`distance=""`, `distanceM=null` (never guessed); the mapped turn/exit still go out; unmapped maneuver
+stays text-only. Road still required; other states unchanged. HUD already handles an arrow with no
+distance (AA does it too); theme contract unchanged (same fields, empty distance).
+
+Validation: CarPlayHudPolicyTest 25 (new: roadAndManeuverWithoutDistance…, missingRoadFailsClosed;
+updated proceedToRoute), CarPlayGuidanceTest 18, CarPlayGuidanceReaderTest 5, CarPlayMapDemandPolicyTest 6,
+HudOverlayModelTest 28 pass; assembleDebug OK (build worktree C:/pr152lf/pwr). Not on the car.
+Open: needs an iPhone route with Google Maps — check `carplay_guidance_trace kind=sample`
+(hasDistance=false hasRoad=true active=true) and whether `carplay_cluster_video` follows (the phone
+only sends cluster video if the app supports the CarPlay cluster display: A confirmar). Waze: nothing
+to do on our side if it really sends no route; an always-on map while CarPlay is linked would only
+help if Waze sends cluster video (A confirmar).
+
+## 2026-12-11 — Overscan fix missing from the car build
+
+- Inset before the bar at boot: the APK on the car (installed 2026-12-10 13:43) has neither `startOverscanPowerMonitoring` nor `bottom_bar_overscan_power`, and still writes overscan in the boot receiver. The fix is uncommitted, so a build made outside the main checkout drops it.
+- Next: commit `BottomBarService.kt` + `BottomBarBootReceiver.kt`, install, test a power cycle.
+
+## 2026-12-11 — Minimalist camera "Mostrar"
+Files: minimalist `camera/{cameraLogic,cameraScreen,cameraTriggers(new),compactTbt}.js`, `core/{main,state}.js`, `styles/night.style.css`,
+shared `car/carConstants.js`, `runtime/clusterRuntime.js`, `bridge/ThemeBridgeImpl.kt`, `dev/check-minimalist-camera.mjs`,
+THEME_GUIDE, themes-contract-v1, built `Themes/v1.0/minimalist/app.html`. Theme version left at 1.0.11.
+Commands: check script, `npm run build`, preview `minimalist-theme-dev`.
+Risks / not verified:
+- Turn-light and hazard values only seen at rest ("0") on the car; the 60/40 deg and 3 s thresholds are guesses to tune while driving.
+- The camera may take a moment to start when called (it stays warm only 5 s after release): measure for the blind spot.
+- Centro with "Sobrepor mapa = Não" and a map running: a called camera stays hidden by the map (existing rule).
+Installed 2026-12-11 10:38 (parked): worktree build of d957a848 + the `ThemeBridgeImpl.kt` lines, theme copied (backup
+`app.html.bak-camera-r8`). On the car the four keys are listed and readable (0/0/0/-11) and the saved "Sempre visível = Sim" shows
+as "Sempre". Not yet tried: any triggered mode on the car (owner's setting left at Sempre).
+
+### Update 2026-12-11 — detection parked, night de-bloom
+
+- Owner: detection unreliable at speed, so parked: `CameraVisionSettings.DETECTION_ENABLED = false` (theme value ignored; Minimalist's row still shows but does nothing; another session was editing Minimalist camera files, so the row was left).
+- Night enhancer de-bloom: `CameraVeil.kt` (dark-channel veil at 160x64), curves built after it, tile equalisation off, target 0.30, light unsharp. Day unchanged (scaled by darkness).
+- Tuned on owner recordings 2026-12-09 19:43-20:08 (USB stick, /mnt/media_rw/1878-31DF/Android/data/com.havalh6.viewer/files/recordings, root via telnet to read). Before/after: DOCS/handoff/camera-night-debloom-before-after.jpg.
+- Validation: CameraVisionMathTest 10/10; harness on the car with the new APK on 3 night frames (old vs new shader); installed 2026-12-11 10:59 parked (P), no crash, theme sent enhance=true detect=false. Not yet seen live at night.
+- Risk: noise grows inside big lamp glows (gain cap 2.9x). Next: try SCI (tiny low-light model) offline on the same frames.
+
+## Max AC na partida a frio — 2026-12-11
+
+Arquivo: `app/src/main/java/br/com/redesurftank/havalshisuku/managers/ServiceManager.java`
+(`scheduleMaxAcStartupCheck`, `traceMaxAc`, `enableMaxAcOn(String trigger)`). O Max AC não
+rodava nunca na partida a frio porque só ouvia a transição de `driving_ready`, que acontece
+antes do app subir. Agora há uma leitura ao vivo 20 s após o init, como a cortina já fazia.
+
+Comandos: `gradlew :app:assembleDebug -x installCarPlayAgentDependencies` (ok); push +
+`pm install -r -t` + `cmd package compile -m speed -f` no carro (192.168.1.69). O APK incluiu
+alterações locais não commitadas de outras sessões (bottom bar, câmera Minimalist etc.).
+
+Verificado no carro: o check roda e decide (`max_ac_skip below_threshold`, 25 °C < 35 °C).
+Não verificado: a ativação de fato (precisa cabine ≥ limite) e o tempo de 20 s contra o HVAC
+aceitar comandos tão cedo. Risco: se o app reiniciar com o carro ligado e a cabine quente, o
+Max AC liga de novo (intencional). Próximo passo: num dia quente, conferir `max_ac_activate`
+em `cluster-diagnostics`; o dono pode baixar o limite (padrão 35 °C, não configurado).
+
+### Update 2026-12-11 17:31 — SCI on the camera
+
+- Owner chose SCI after the offline compare (DOCS/handoff/camera-night-sci-compare.jpg). New `streams/CameraSci.kt` (weights + GLSL, MIT notice inside), `GlFanout.updateSci()` (conv1 pass per frame, flipV=true) and fxBody (conv2/conv3, luma gain mixed by `CameraVeil.night`). Veil now scaled by `night()` (0.32→0.24 mean) instead of darkness().
+- Validation: CameraVisionMathTest 11/11; harness on car matches prototype after fixing an upside-down f1 texture; frame rate/CPU unchanged in harness; installed 17:31 parked, live day picture OK. Not seen live at night yet.
+- Risk: extra GPU work per frame (one camera-sized pass + 25 fetches/pixel), unmeasured as GPU time.
+
+## 2026-12-11 — Camera card-edge fade, OEM gauge showing through
+Files: `projectors/ClusterCameraHost.kt` (`masksChanged`, `refreshInsets`, `logInsets`), `projectors/InstrumentProjector2.kt` (`updateNativeMaskViews` now wraps `applyNativeMaskViews` and calls `ClusterCameraHost.masksChanged()`).
+Cause (inferred from the order of events in cluster-diagnostics): with a warning already up at theme load, the camera is placed ~0.4 s after `PAGE_STARTED`, before the native masks are visible, so the insets copy under the card-edge fade came out empty and the car's gauge showed through. The camera now copies the insets again when the masks change (150 ms debounce).
+On the car: the first build (17:29) was reported as "still shows"; the 18:03 build (same fix + ac9708ba + `logInsets`) was reported fine. cluster-diagnostics 18:06: `cluster_camera kind=insets masks=true shown=true size=144x720 bottomOpaquePct=100` with a warning up. Why the 17:29 report differed is not known (A confirmar).
+Risk: one inset copy + GL upload per mask update while the camera is up; `logInsets` samples ~3000 pixels per copy (log line only). AA and CarPlay maps copy their insets the same way and never re-copy on mask changes: same weakness possible, left alone (kept isolated).
+
+## 2026-12-12 — Camera denoise + sharpening (day and night), mild day contrast
+
+- Files: `streams/GlFanout.kt`, `streams/CameraVeil.kt`, `CameraVisionMathTest.kt`, `docs/architecture/camera-vision.md`, `DOCS/handoff/camera-clean-sharpen-*.jpg`.
+- Commands: worktree build `:app:testDebugUnitTest --tests '*CameraVisionMathTest*' :app:assembleDebug -x installCarPlayAgentDependencies -x generateCarPlayBridgeAssetsDebug` (12/12, OK); installed on the car in P.
+- Risks: GPU now ≈ 22–25 ms per night frame (of 33): watch for dropped camera frames on the cluster; the "Melhoria noturna" switch now also drives the daytime filter.
+- Next: check live at night and on a dull day; owner should clean the rear lens (smudge low right).
+
+## 2026-12-12 — Camera sharpening "forte" default
+
+- File: `streams/GlFanout.kt` (constants + 8-tap local contrast in `CLEAN_FN`); docs `camera-vision.md`.
+- Risk: crunchier grain/halo on very high-contrast edges (guide lines). Revert = constants back to 2.0 / 0.06 / 0.05 and drop LOCAL_CONTRAST.
+- Next: owner to judge live at night.
+
+## 2026-12-12 — Camera guide lines auto hide/show
+
+- Files: `streams/CameraGuideLines.kt`, `streams/GuideLinesTool.java`, `streams/ImpulseStreams.kt`, `app/proguard-rules.pro`, test, `camera-vision.md`.
+- Risk: lines reappear ~1 s after the car's camera screen opens (root telnet + app_process). If Impulse dies while hidden, the lines stay hidden until the next camera-screen open (that write shows them).
+- Revert/off: pref `camera_hide_guide_lines` = false.
+
+## 2026-12-12 — CarPlay map for Waze (installed 19:35, works) + D0 black recovered
+
+- **Measured on the car:** Waze with an active route sent only guidance state 0 (19:21); Google/Apple Maps guidance and the D3 map worked (18:46-18:57).
+- **Change:** see `docs/architecture/carplay-early-mount-cluster.md`, "Map for apps without route guidance". Files: `navigation/CarPlayNavigationAppState.kt` (new), `CarPlayNavigationMonitor.kt`, `CarPlayMapDemandPolicy.kt`, `CarPlayClusterController.kt`, two tests.
+- **Car, 19:38, in P:** a new Waze route opened the D3 map in 0.8 s, with Waze's own map (screenshot + `carplay_phone_navigating`).
+- **Next:** end a Maps route and check that the map closes (Waze: closed at 19:43:50).
+- **Risk:** if CarPlay keeps the navigation state on after a Maps route ends, the map would stay open longer than before.
+- **D0 black (cause unknown):** the OEM decoder was stuck; recovery steps in the same document. If it returns, capture logcat before restarting anything.
+
+## 2026-12-12 — Waze turn data over CarPlay: open, continue 12-13
+
+- **Goal (owner):** Waze turns as data for the HUD and the turn card. No picture reading for now.
+- **Change:** guidance is requested at route start, like the OEM app: `navigation/CarPlayGuidanceRequest.kt` (new, 4 tests), `CarPlayNavigationMonitor.kt`. Background, test table and next steps: `docs/architecture/carplay-early-mount-cluster.md`, "Waze turn data".
+- **On the car since 20:15:** this change plus the camera-view work. Waze still sent nothing, with the cluster display on and off.
+- **RISK, check first:** Google/Apple Maps guidance was NOT tested with this change. Start a Maps route and look for `carplay_guidance_trace kind=sample state=1`. If it is missing, revert this commit.
+- **Car state:** cluster display back on (`advertise=1`, CarPlay restarted 20:22), test files removed. Not checked after that: iPhone reconnected, map on D3.
+- Checks: CarPlay, NavigationOwnership and AA cluster unit tests, `:app:assembleDebug` (`-x installCarPlayAgentDependencies`).
+
+## 2026-12-12 — Night shadow floor
+
+- File: `streams/GlFanout.kt` (one line in the SCI branch); docs + `DOCS/handoff/camera-night-shadow-floor.jpg`.
+- Note: Impulse restarted twice at 19:49 before this install (not this session); another session's build may have been replaced.
+
+## Max AC: limite, saída manual e rótulos — 2026-12-13
+
+Arquivos: `managers/MaxAcPolicy.kt` (regras + teste), `ServiceManager.java`, `InstrumentProjector2.kt`,
+`BottomBarUI.kt`, `BottomBarV2Components.kt`, `mainAcControl.js` (Minimalist), `themes-contract-v1.md`.
+Instalado no carro em 2026-12-13 ~18:40 (APK + Minimalist); não commitado. O build do Minimalist
+inclui as mudanças de câmera não commitadas da outra sessão (1.0.13).
+
+Não verificado no carro: ativação com 34 °C, saída ao mexer no ventilador/temperatura e os rótulos
+com o Max AC ligado (cabine abaixo do limite). Conferir `max_ac_end reason=user_change` em
+`cluster-diagnostics`. Risco: mudança vinda do próprio carro até 4 s após uma escrita automática é
+ignorada. Conhecido: se o Impulse reiniciar com o Max AC ligado e a cabine já abaixo do limite, o A/C
+fica em 7/16 °C sem Max AC ativo (visto em 12/12 13:42).
+
+## 2026-12-12 — Minimalist camera: shorter side fades on "Principal" (1.0.13)
+- Owner: the side fades hide part of the principal view. Only that view changes: CSS fade left 22% → 10%, right 22% → 16% (menus on the right need it); 360 and "Ambas" unchanged; the right stays 0 with the car's card/warning.
+- Files: minimalist `night.style.css`, `cameraScreen.js` (class `principal`), `theme.xml`, built `Themes/v1.0/minimalist`.
+- Checks: `check-minimalist-camera.mjs` ok, computed fades checked in the simulator, `npm run build`. NOT installed, not seen on the car, not committed.
+- Also checked: AA and CarPlay maps copy the card-edge insets only when the map window/card changes, never when the masks change (same weakness as the camera had; not observed). Not changed.
+
+## 2026-12-12 — Side-by-side in the cluster camera: centre strip removed
+- Owner asked: a side-by-side choice in the theme camera, restored after the car's 360° screen closes; strip with buttons removed.
+- Measured (car in P, 20:16): the soft switch does nothing with the 360° screen closed, so a theme option is NOT added. Open test: does the picture keep side-by-side if the screen closes without `soft 0`?
+- Done: while `CameraViewSelector` holds side-by-side, `GlFanout` draws only the two flanks (452 of 1056 columns each), joined in the middle; cleared at once on screen close and on R. Files: `streams/GlFanout.kt`, `managers/CameraViewSelector.kt`.
+- Limit: if another view is tapped on the car's own screen while side-by-side is held, the cluster picture still has its centre removed until the screen closes (not tested).
+- Checks: assembleDebug, `CameraViewTest`, `CameraVisionMathTest` pass. NOT installed, the crop not seen on the car, not committed.
+- 2026-12-13 ~13:20: theme 1.0.13 (shorter fades) copied to the car (previous: `app.html.bak-camera-r9`). The app part (strip removal) is NOT installed yet: waiting for the camera-view session's install; build from a clean worktree, the main checkout holds other sessions' unfinished A/C and bottom-bar edits.
+- 2026-12-13 18:33 (car in P): app installed = a407e388 + my `CameraViewSelector`/`GlFanout` hunks (clean worktree). App restarted, theme loaded, no crash. Strip removal not yet seen on the car.
+- Hold test 2026-12-13 13:16 (owner, wheel button): side-by-side does NOT stay after the screen closes (single view 2 s and 15 s later; the app's `soft 0` ran at close, a close without it was not tried). So no theme option.
+- Seen during the test: parking guide lines appeared on the cluster camera and `camera_guide_lines ok=false` was logged (value=1 not confirmed). Not investigated.
+
+## 2026-12-14 — Camera "Lateral" tried and removed; side cameras findings
+
+- Built a "Lateral" choice cut from the 360° top view (Minimalist 1.0.14, bridge 1.0.6); the owner wanted the
+  car's real side camera instead, so it was removed before committing. Theme is 1.0.15; bridge stays 1.0.5.
+- The real side camera (`SEL` 3/4) shows only while the car's 360° screen is open and does not survive closing
+  (`docs/avm-camera-commands.md`). Open question for later, with the owner: open the screen on a blind spot
+  (covers the centre display; behaviour at road speed untested).
+- Committed with this: the shorter fades and the side-by-side strip removal. The strip removal also applies to
+  hub subscribers' copies of the picture while side-by-side is on (not gated on `effects`).
+- Validation: camera checks, `npm run build`, `:app:assembleDebug`, `CameraViewTest`, `CameraVisionMathTest`,
+  `CompatTranslationLayerTest` (stale 1.0.5 expectation fixed). Strip removal not yet seen on the car.

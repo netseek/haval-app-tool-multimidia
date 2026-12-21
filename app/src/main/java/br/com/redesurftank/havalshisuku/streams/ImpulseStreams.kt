@@ -46,17 +46,59 @@ object ImpulseStreams {
         CameraSource(App.getContext(), fanout) { state -> setState(StreamProtocol.STREAM_CAMERA, state) }
     }
 
+    // ── Camera demand ────────────────────────────────────────────────────────
+
+    /** Who is watching the camera (the hub's clients, the cluster). Main thread only. */
+    private val cameraUsers = HashSet<String>()
+
+    /** Start (or keep) the camera for [user]. Also the retry after it was unavailable. */
+    fun useCamera(user: String) {
+        cameraUsers.add(user)
+        camera.start()
+        CameraGuideLines.onCameraDemand(true)
+    }
+
+    /** [user] is done; the camera stops only when nobody else is watching. */
+    fun releaseCamera(user: String) {
+        if (cameraUsers.remove(user) && cameraUsers.isEmpty()) {
+            camera.stopSoon()
+            CameraGuideLines.onCameraDemand(false)
+        }
+    }
+
     // ── States ───────────────────────────────────────────────────────────────
 
     fun state(stream: String): Int = states[stream] ?: StreamProtocol.STATE_UNAVAILABLE
 
     fun snapshot(): Map<String, Int> {
-        if (!states.containsKey(StreamProtocol.STREAM_CAMERA)) {
-            states[StreamProtocol.STREAM_CAMERA] =
-                if (camera.available()) StreamProtocol.STATE_AVAILABLE else StreamProtocol.STATE_UNAVAILABLE
-        }
+        refreshCamera()
         states.putIfAbsent(StreamProtocol.STREAM_MAP, StreamProtocol.STATE_UNAVAILABLE)
         return HashMap(states)
+    }
+
+    /** Shizuku is up and allowed. Any thread. Widgets told "unavailable" at boot hear of it now. */
+    @JvmStatic
+    fun onShizukuReady() {
+        // Nobody asked for the streams yet: the first snapshot will find out.
+        if (states.containsKey(StreamProtocol.STREAM_CAMERA)) refreshCamera()
+    }
+
+    private fun refreshCamera() {
+        val stream = StreamProtocol.STREAM_CAMERA
+        val old = states[stream]
+        val next = CameraStreamPolicy.refreshed(old) { camera.available() }
+        if (old == null) {
+            states.putIfAbsent(stream, next)
+            return
+        }
+        // replace: the camera may have gone live meanwhile.
+        if (next == old || !states.replace(stream, old, next)) return
+        Log.w(TAG, "stream $stream -> $next (available now)")
+        main.post {
+            stateListeners.forEach { runCatching { it(stream, next) } }
+            // Users that asked while it was unavailable only retry while they see that state.
+            if (cameraUsers.isNotEmpty()) camera.start()
+        }
     }
 
     fun addStateListener(l: (String, Int) -> Unit) = stateListeners.add(l)

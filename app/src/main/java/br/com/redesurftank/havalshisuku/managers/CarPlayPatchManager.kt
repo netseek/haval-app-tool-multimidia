@@ -269,6 +269,7 @@ object CarPlayPatchManager {
     fun removeMounts(): Boolean {
         try {
             Log.i(TAG, "Removing CarPlay HVAC focus mounts...")
+            CarPlayEarlyMount.clearPlan("remove_mounts")
             CarPlayClusterHelperManager.unmount("remove_mounts")
             sh("umount -l '$SYSTEM_APP_PATH' 2>/dev/null || true")
             sh("umount -l '$SYSTEM_SERVICE_PATH' 2>/dev/null || true")
@@ -308,6 +309,7 @@ object CarPlayPatchManager {
             val bundledPatchInstall = ensureBundledPatchesInstalled(App.getContext())
             if (!bundledPatchInstall.success) {
                 Log.e(TAG, "Skipping CarPlay HVAC focus auto-mount because bundled patch install failed")
+                CarPlayEarlyMount.clearPlan("bundled_install_failed")
                 return
             }
             if (bundledPatchInstall.refreshed) {
@@ -326,6 +328,17 @@ object CarPlayPatchManager {
                 Log.d(TAG, "No CarPlay HVAC focus patch installed, skipping auto-mount")
             }
 
+            // A CarPlay process started while the early mount was binding: it may hold stock code.
+            if (!mountChanged && CarPlayEarlyMount.raced()) {
+                Log.w(TAG, "CarPlay early mount raced the host start; reloading as before")
+                mountChanged = true
+            }
+            if (isPatchInstalled() && isMounted()) {
+                CarPlayEarlyMount.recordPlan(CarPlayClusterHelperManager.earlyMountArgs())
+            } else {
+                CarPlayEarlyMount.clearPlan("not_mounted")
+            }
+
             if (mountChanged) {
                 reloadCarPlayProcessesAfterPatchMount("AUTO_MOUNT_AFTER_BOOT")
             } else if (helperChanged) {
@@ -333,6 +346,7 @@ object CarPlayPatchManager {
             }
         } catch (e: Exception) {
             Log.e(TAG, "CarPlay auto-mount failed", e)
+            runCatching { CarPlayEarlyMount.clearPlan("auto_mount_failed") }
         }
     }
 

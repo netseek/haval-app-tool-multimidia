@@ -95,7 +95,6 @@ private const val STOCK_SETTINGS_ACTIVITY = "com.android.settings.Settings"
  * the AA rail icon that sits under the bar stays visible and tappable.
  */
 internal const val ANDROID_AUTO_BOTTOM_BAR_LEFT_PASSTHROUGH_PX = 100
-internal const val DASHBOARD_FUEL_TANK_CAPACITY_LITERS = 55f
 private const val DASHBOARD_MEDIA_VOLUME_MIN = 0
 private const val DASHBOARD_MEDIA_VOLUME_MAX = 30
 private const val DASHBOARD_COLLAPSE_DRAG_THRESHOLD_PX = 80f
@@ -844,13 +843,8 @@ fun FloatingSwipeHudOverlay(hud: BottomBarState.SwipeHudData) {
                                         .height(hudHeightDp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(
-                                                Brush.horizontalGradient(
-                                                        0.0f to Color.Transparent,
-                                                        0.10f to Color(0xF00C1017),
-                                                        0.5f to Color(0xFC0C1017),
-                                                        0.90f to Color(0xF00C1017),
-                                                        1.0f to Color.Transparent
-                                                )
+                                                // Solid: the old edge fade looked washed out at the sides.
+                                                SolidColor(Color(0xFC0C1017))
                                         )
                         ) {
                                 Column(
@@ -1020,6 +1014,7 @@ fun AcQuickMenuContent() {
         }
 
         val isPowerOn = hvacPower == "1"
+        val isMaxAcActive = rememberMaxAcActive()
 
         fun ensurePowerOn() {
                 if (!isPowerOn) {
@@ -1038,12 +1033,8 @@ fun AcQuickMenuContent() {
                         .padding(bottom = 8.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(
-                                Brush.horizontalGradient(
-                                        0.0f to Color.Transparent,
-                                        0.08f to Color(0xF20F131A),
-                                        0.92f to Color(0xF20F131A),
-                                        1.0f to Color.Transparent
-                                )
+                                // Solid: the old edge fade looked washed out at the sides.
+                                SolidColor(Color(0xF20F131A))
                         )
         ) {
                 Column(
@@ -1185,12 +1176,25 @@ fun AcQuickMenuContent() {
                                 ) {
                                         Text(
                                                 text = "VELOCIDADE DO AR",
+                                                maxLines = 1,
                                                 style = labelStyle.copy(
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = Color.LightGray
                                                 )
                                         )
+                                        if (isMaxAcActive) {
+                                                Text(
+                                                        text = "MAX AUTO ON",
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        style = labelStyle.copy(
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaxAcGreen
+                                                        )
+                                                )
+                                        }
                                         Text(
                                                 text = if (!isPowerOn || fanSpeed == 0) "OFF" else "Nível $fanSpeed",
                                                 style = TextStyle(
@@ -2567,7 +2571,13 @@ private fun BoxScope.BottomBarNewContent(
                                         }
                                 },
                                 onFanClick = {
-                                        BottomBarState.isAcMenuExpanded = !BottomBarState.isAcMenuExpanded
+                                        // Impulse Home's A/C panel when it has taken the climate popup over;
+                                        // our own quick menu otherwise.
+                                        val impulseHomePanel =
+                                                br.com.redesurftank.havalshisuku.services.ViewerClimateBridgeService
+                                                        .requestPanel()
+                                        BottomBarState.isAcMenuExpanded =
+                                                !impulseHomePanel && !BottomBarState.isAcMenuExpanded
                                         if (BottomBarState.isAcMenuExpanded) {
                                                 BottomBarState.isMenuExpanded = false
                                                 BottomBarState.isSettingsMenuExpanded = false
@@ -4994,12 +5004,14 @@ fun BottomBarMenus() {
                                 // Custom Vertical Slider Overlay. Deliberately outside the gutter
                                 // inset below: it positions itself from an absolute root coordinate
                                 // captured in the bar window, so an extra inset would double-count.
-                                if (BottomBarState.activeSliderType != null) {
+                                if (BottomBarState.activeSliderType != null &&
+                                        !replacedByImpulseHomePanel(BottomBarState.activeSliderType)) {
                                         VerticalSliderOverlay()
                                 }
 
                                 // Floating Horizontal Swipe HUD Overlay (strictly Modern v2)
-                                if (isModern && BottomBarState.activeSwipeHud != null) {
+                                if (isModern && BottomBarState.activeSwipeHud != null &&
+                                        !replacedByImpulseHomePanel(BottomBarState.activeSwipeHud?.type)) {
                                         FloatingSwipeHudOverlay(hud = BottomBarState.activeSwipeHud!!)
                                 }
 
@@ -5259,8 +5271,9 @@ private fun rememberDashboardVehicleSnapshot(
 ): DashboardVehicleSnapshot {
         var speed by remember {
                 mutableStateOf(
-                        serviceManager.getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue())
-                                ?: "--"
+                        shownDashboardSpeed(
+                                serviceManager.getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue())
+                        )
                 )
         }
         var gear by remember {
@@ -5480,13 +5493,15 @@ private fun rememberDashboardVehicleSnapshot(
         }
 
         DisposableEffect(Unit) {
+                val speedListener = Runnable { speed = shownDashboardSpeed(null) }
+                br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.addListener(speedListener)
                 val listener =
                         object : br.com.redesurftank.havalshisuku.listeners.IDataChanged {
                                 override fun onDataChanged(key: String, value: String?) {
                                         if (value == null) return
                                         when (key) {
                                                 CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue() ->
-                                                        speed = value
+                                                        speed = shownDashboardSpeed(value)
                                                 CarConstants.CAR_BASIC_GEAR_STATUS.getValue() ->
                                                         gear = value
                                                 CarConstants.CAR_DRIVE_SETTING_DRIVE_MODE
@@ -5585,7 +5600,10 @@ private fun rememberDashboardVehicleSnapshot(
                                 }
                         }
                 serviceManager.addDataChangedListener(listener)
-                onDispose { serviceManager.removeDataChangedListener(listener) }
+                onDispose {
+                        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.removeListener(speedListener)
+                        serviceManager.removeDataChangedListener(listener)
+                }
         }
 
         return DashboardVehicleSnapshot(
@@ -6713,7 +6731,12 @@ private fun DashboardSettingsPanel(
                                         detail =
                                                 formatDashboardFuelLitersAndRange(
                                                         snapshot.fuelPercent,
-                                                        snapshot.fuelRange
+                                                        snapshot.fuelRange,
+                                                        rememberFuelTankConfig(
+                                                            androidx.compose.ui.platform.LocalContext.current
+                                                                .createDeviceProtectedStorageContext()
+                                                                .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+                                                        ).capacityLiters
                                                 ),
                                         accent = Color(0xFFFFC857),
                                         icon = Icons.Default.LocalGasStation,
@@ -8981,6 +9004,10 @@ private fun formatGear(value: String): String {
         }
 }
 
+/** The same speed the cluster shows; [sdkValue] only matters before the first gauge reading. */
+private fun shownDashboardSpeed(sdkValue: String?): String =
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.shownKmh(sdkValue?.toDoubleOrNull())?.toString() ?: "--"
+
 private fun formatSpeed(value: String): String {
         return value.toFloatOrNull()?.roundToInt()?.toString() ?: "--"
 }
@@ -9247,7 +9274,7 @@ fun ClassicTempControlSection(
                                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                         indication = null
                                 ) {
-                                        if (sliderType != null) {
+                                        if (sliderType != null && !openImpulseHomePanelInstead(sliderType)) {
                                                 BottomBarState.sliderPositionX = centerX
                                                 BottomBarState.activeSliderType = sliderType
                                         }
@@ -9295,7 +9322,7 @@ fun ClassicFanControlSection(
                                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                         indication = null
                                 ) {
-                                        if (sliderType != null) {
+                                        if (sliderType != null && !openImpulseHomePanelInstead(sliderType)) {
                                                 BottomBarState.sliderPositionX = centerX
                                                 BottomBarState.activeSliderType = sliderType
                                         }
@@ -9333,7 +9360,7 @@ fun ClassicVolumeControlSection(
                                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                         indication = null
                                 ) {
-                                        if (sliderType != null) {
+                                        if (sliderType != null && !openImpulseHomePanelInstead(sliderType)) {
                                                 BottomBarState.sliderPositionX = centerX
                                                 BottomBarState.activeSliderType = sliderType
                                         }
@@ -9681,6 +9708,7 @@ internal fun FanControlSection(
         var dismissJob by remember { mutableStateOf<Job?>(null) }
         var centerX by remember { mutableFloatStateOf(0f) }
         val isAcMenuExpanded = BottomBarState.isAcMenuExpanded
+        val isMaxAcActive = rememberMaxAcActive()
         val isActive = isPowerOn && speed > 0
         val currentSpeedRef by rememberUpdatedState(speed)
         // The gesture block below is created once (pointerInput(Unit)); without these it keeps calling the
@@ -9816,6 +9844,12 @@ internal fun FanControlSection(
                                         modifier = Modifier.align(Alignment.BottomEnd),
                                         sizeScale = metrics.iconScale
                                 )
+                                if (isMaxAcActive) {
+                                        FanMaxLabel(
+                                                modifier = Modifier.align(Alignment.BottomStart),
+                                                sizeScale = metrics.iconScale
+                                        )
+                                }
                         }
                 }
 
@@ -10713,6 +10747,20 @@ enum class VisualAidType {
         FAN,
         VOLUME
 }
+
+/**
+ * With Impulse Home's improved A/C popup available, the bar's own fan and temperature
+ * popups (slider and swipe HUD) are not shown: the improved popup replaces them.
+ * Volume keeps its own.
+ */
+private fun replacedByImpulseHomePanel(type: BottomBarState.SliderType?): Boolean =
+        type != null && type != BottomBarState.SliderType.VOLUME &&
+                br.com.redesurftank.havalshisuku.services.ViewerClimateBridgeService.hasPanel()
+
+/** A tap on a classic fan/temperature control opens that popup instead of the slider. */
+private fun openImpulseHomePanelInstead(type: BottomBarState.SliderType): Boolean =
+        type != BottomBarState.SliderType.VOLUME &&
+                br.com.redesurftank.havalshisuku.services.ViewerClimateBridgeService.requestPanel()
 
 @Composable
 fun VerticalSliderOverlay() {

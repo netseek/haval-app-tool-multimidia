@@ -1920,6 +1920,8 @@ html.cluster-disabled body {
         var root = options.root;
         var mount = options.mount;
         var display = options.display || null;
+        // A velocidade do mostrador (apex-speed.js): o gráfico não pode mostrar outra.
+        var shownSpeed = options.shownSpeed || function (raw) { return raw; };
         var disposed = false;
         var frame = null;
         var feedbackTimer = null;
@@ -2057,7 +2059,7 @@ html.cluster-disabled body {
         function renderGraph() {
             selectTabs("graph", graphIndex);
             var metric = graphIndex === 0 ? "power" : "speed";
-            var value = graphIndex === 0 ? power() : state.speed;
+            var value = graphIndex === 0 ? power() : shownSpeed(state.speed);
             text("graph-value", number(value, graphIndex === 0 ? 1 : 0));
             text("graph-unit", graphIndex === 0 ? "kW" : "km/h");
             text("graph-range", graphIndex === 0 ? "−100 / 100 kW" : "0 / 180 km/h");
@@ -2065,6 +2067,7 @@ html.cluster-disabled body {
             graphBars.forEach(function (bar, index) {
                 var sampleIndex = index - (18 - samples.length);
                 var sample = sampleIndex >= 0 ? samples[sampleIndex] : null;
+                if (metric === "speed" && sample !== null) sample = shownSpeed(sample);
                 var ratio = sample === null ? 0 : Math.min(1, Math.abs(sample) / (metric === "speed" ? 180 : 100));
                 var height = Math.max(2, ratio * 100).toFixed(1) + "%";
                 if (bar.style.height !== height) bar.style.height = height;
@@ -2957,7 +2960,11 @@ function createTbtCard() {
         // Text-only guidance (CarPlay today: street + distance, no confirmed maneuver) must not
         // show an invented arrow; same rule as the host HUD's text style.
         const textOnly = !String(d.turn || '').trim() && (d.turn_id == null || d.turn_id === '') && !hasDistanceM;
-        maneuver.style.display = textOnly ? 'none' : '';
+        // Hide only the glyph: the turn distance shares this column, and hiding the whole
+        // column dropped CarPlay's "150 m" from the card (car 11-27: street only).
+        maneuver.style.display = '';
+        glyph.style.display = textOnly ? 'none' : '';
+        maneuver.classList.toggle('is-text-only', textOnly);
         if (!textOnly) applyTurnGlyph(String(d.turn || '').toUpperCase(), d.exit_number, d.turn_angle, d.roundabout_cw);
         street.textContent = d.street || '';
         applyLanes(readLanes(d));
@@ -3321,9 +3328,8 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
     var root = document.getElementById("apex-gt");
     if (!root) return;
 
-    var FUEL_TANK_LITERS = 55;
     var display = window.ApexDisplay ? window.ApexDisplay.create({ root: root }) : null;
-    var menus = window.ApexMenus ? window.ApexMenus.create({ root: root, mount: document.getElementById("apex-menus"), display: display }) : null;
+    var menus = window.ApexMenus ? window.ApexMenus.create({ root: root, mount: document.getElementById("apex-menus"), display: display, shownSpeed: shownSpeed }) : null;
     var speedCalibration = window.ApexSpeed ? window.ApexSpeed.create() : null;
     var projection = window.ApexProjection ? window.ApexProjection.create({ root: root }) : null;
     var tbt = window.ApexTbt ? window.ApexTbt.create({ root: root }) : null;
@@ -3345,7 +3351,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
     var state = {
         speed: null, rpm: null, odometer: null, gear: null,
         driveMode: null, propulsionMode: null, insideTemp: null, outsideTemp: null,
-        tempUnit: null, fuel: null, battery: null, fuelRange: null, batteryRange: null,
+        tempUnit: null, fuel: null, fuelTank: 60, battery: null, fuelRange: null, batteryRange: null,
         trip: null, consumption: null, voltage: null, current: null,
         carPlayInDash: false, projectionMirrorInDash: false, aaClusterInDash: false, carPlayClusterInDash: false, projectionPreparingD3: false
     };
@@ -3382,7 +3388,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
     var aliases = {
         carSpeed: "speed", engineRPM: "rpm", odometer: "odometer", gearState: "gear",
         drivingMode: "driveMode", evMode: "propulsionMode", inside_temp: "insideTemp",
-        outside_temp: "outsideTemp", tempUnit: "tempUnit", fuelPercent: "fuel",
+        outside_temp: "outsideTemp", tempUnit: "tempUnit", fuelPercent: "fuel", fuelTankLiters: "fuelTank",
         batteryPercent: "battery", fuelRange: "fuelRange", batteryRange: "batteryRange"
     };
     var gearLabels = { "0": "N", "1": "N", "2": "D", "3": "P", "4": "R" };
@@ -3442,16 +3448,20 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
         return Number.isFinite(power) ? power : null;
     }
 
+    // Mostrador, ponteiro e gráfico usam a velocidade calibrada (a do HUD), não a bruta da ponte.
+    function shownSpeed(raw) {
+        return speedCalibration ? speedCalibration.display(raw) : raw;
+    }
+
     function render() {
         renderFrame = null;
         if (disposed) return;
         var power = signedPower();
         var totalRange = state.fuelRange === null || state.batteryRange === null ? null : state.fuelRange + state.batteryRange;
         var tempUnit = state.tempUnit === 1 ? "°F" : "°C";
-        // Mostrador e ponteiro usam a velocidade calibrada (a do HUD), não a bruta do CAN.
-        var shownSpeed = speedCalibration ? speedCalibration.display(state.speed) : state.speed;
-        text("speed-value", format(shownSpeed));
-        root.classList.toggle("speed-three-digits", shownSpeed !== null && Math.round(shownSpeed) >= 100);
+        var speed = shownSpeed(state.speed);
+        text("speed-value", format(speed));
+        root.classList.toggle("speed-three-digits", speed !== null && Math.round(speed) >= 100);
         text("power-value", format(power === null ? null : Math.max(0, power)));
         text("regen-value", format(power === null ? null : Math.min(0, power)));
         text("vector-power-value", format(power));
@@ -3470,7 +3480,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
         text("engine-rpm", format(state.rpm));
         if (elements["rpm-readout"]) elements["rpm-readout"].hidden = state.rpm === null || state.rpm <= 0;
         text("fuel-percent", state.fuel === null ? "--" : format(state.fuel) + "%");
-        text("fuel-liters", format(state.fuel === null ? null : state.fuel * FUEL_TANK_LITERS / 100, 1));
+        text("fuel-liters", format(state.fuel === null ? null : state.fuel * state.fuelTank / 100, 1));
         text("fuel-range", format(state.fuelRange));
         fill("fuel-fill", state.fuel);
         text("battery-percent", state.battery === null ? "--" : format(state.battery) + "%");
@@ -3484,9 +3494,9 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
         root.classList.toggle("is-regenerating", power !== null && power < 0);
         root.classList.toggle("projection-active", state.carPlayInDash || state.projectionMirrorInDash || state.aaClusterInDash || state.carPlayClusterInDash);
         root.classList.toggle("projection-preparing", state.projectionPreparingD3);
-        if (!lastGaugeReading || lastGaugeReading.speed !== shownSpeed || lastGaugeReading.power !== power) {
-            lastGaugeReading = { speed: shownSpeed, power: power };
-            window.dispatchEvent(new CustomEvent("apex-telemetry", { detail: { speed: shownSpeed, power: power } }));
+        if (!lastGaugeReading || lastGaugeReading.speed !== speed || lastGaugeReading.power !== power) {
+            lastGaugeReading = { speed: speed, power: power };
+            window.dispatchEvent(new CustomEvent("apex-telemetry", { detail: { speed: speed, power: power } }));
         }
     }
 
@@ -3552,6 +3562,7 @@ window.ApexShared = { createAcFocusPreference: createAcFocusPreference, getAdjus
             if ((field === "insideTemp" || field === "outsideTemp") && (value === -1 || value === 255)) value = null;
             if (field !== "insideTemp" && field !== "outsideTemp" && field !== "current" && value !== null && value < 0) value = null;
             if ((field === "fuel" || field === "battery") && value !== null && value > 100) value = null;
+            if (field === "fuelTank" && !(value > 0)) return;
         }
         if (state[field] === value) return;
         state[field] = value;

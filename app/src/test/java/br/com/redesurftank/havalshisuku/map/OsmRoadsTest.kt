@@ -334,4 +334,48 @@ class OsmRoadsTest {
         assertTrue(kotlin.math.hypot(f.x - n.x, f.y - n.y) >= HudArArrow.MAP_FINISH_MIN_PX - 0.5f)
         assertTrue(f.w >= HudArArrow.MAP_MIN_PX - 0.5f)
     }
+
+    @Test
+    fun `the drawn window needs fewer tiles than the 900 m circle, and the right ones`() {
+        // Mid-tile, heading north: the window is 720 m ahead, 300 m each side, 60 m behind.
+        val lat = -22.9050
+        val lon = -43.1150
+        val car = OsmRoads.tileOf(lat, lon)
+        val north = OsmRoads.windowTiles(lat, lon, 0.0, 720.0, 300.0, 60.0)
+        val circle = OsmRoads.tilesAround(lat, lon, 900.0)
+        assertTrue(car in north)
+        assertTrue("window ${north.size} vs circle ${circle.size}", north.size < circle.size)
+        assertTrue(north.all { it in circle })
+        // The tile 700 m ahead is in the window; the one 700 m behind is not.
+        val aheadTile = OsmRoads.tileOf(lat + 700.0 / 110_540.0, lon)
+        val behindTile = OsmRoads.tileOf(lat - 700.0 / 110_540.0, lon)
+        assertTrue(aheadTile in north)
+        assertTrue(behindTile !in north || behindTile == car)
+        // Turned east, the window follows: the tile 700 m east is in, the one 700 m north is not.
+        val east = OsmRoads.windowTiles(lat, lon, 90.0, 720.0, 300.0, 60.0)
+        val eastTile = OsmRoads.tileOf(lat, lon + 700.0 / (111_320.0 * kotlin.math.cos(Math.toRadians(lat))))
+        assertTrue(eastTile in east)
+        assertTrue(aheadTile !in east || aheadTile == car)
+    }
+
+    @Test
+    fun `corridor ahead is nearest first, as long as asked, and scales with speed`() {
+        val lat = -22.9050
+        val lon = -43.1150
+        val car = OsmRoads.tileOf(lat, lon)
+        val short = OsmRoads.corridorTiles(lat, lon, 0.0, 0.0, 2_500.0, 600.0)
+        val long = OsmRoads.corridorTiles(lat, lon, 0.0, 0.0, 4_600.0, 600.0)
+        assertTrue(car in short)
+        assertTrue(long.size > short.size)
+        assertTrue(short.all { it in long })
+        // The far end is on the heading line: 4.6 km north, within the last tiles.
+        val far = OsmRoads.tileOf(lat + 4_600.0 / 110_540.0, lon)
+        assertTrue(far in long && far !in short)
+        // Nearest first: the car's own tile before the far one.
+        assertTrue(long.indexOf(car) < long.indexOf(far))
+        // Reach: 150 s of road, 2.5 km at the least, 6 km at the most.
+        assertEquals(2_500.0, OsmRoads.aheadReachM(10f), 0.001)
+        assertEquals(30.5 * 150.0, OsmRoads.aheadReachM(30.5f), 0.5)
+        assertEquals(6_000.0, OsmRoads.aheadReachM(80f), 0.001)
+    }
 }

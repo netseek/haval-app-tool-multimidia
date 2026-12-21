@@ -49,6 +49,7 @@ import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.managers.UsbMediaInfoReader
 import br.com.redesurftank.havalshisuku.models.BottomBarState
 import br.com.redesurftank.havalshisuku.models.CarConstants
+import br.com.redesurftank.havalshisuku.models.EngineState
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import br.com.redesurftank.havalshisuku.ui.components.BottomBarContent
 import br.com.redesurftank.havalshisuku.ui.components.BottomBarMenus
@@ -581,6 +582,7 @@ class BottomBarService : LifecycleService() {
         // Initial check for Frida status
         updateFridaStatus(prefs)
 
+        startOverscanPowerMonitoring() // before showBottomBar: it already writes overscan
         showBottomBar()
         startLeftNavPaneWatcher()
         scheduleLeftNavPaneCheck("start")
@@ -616,6 +618,9 @@ class BottomBarService : LifecycleService() {
         // Initial timer start
         resetAutoHideTimer()
 
+        // A cluster map that showed before this service was up (boot).
+        br.com.redesurftank.havalshisuku.managers.ClusterServiceStartLatch.takeWaiting()
+                .forEach { (source, reason) -> requestServiceStartForClusterMap(source, reason) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -3676,7 +3681,10 @@ class BottomBarService : LifecycleService() {
             return
         }
 
-        val isRestored = lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
+        val isRestored = BottomBarGeometry.usesRestoredOverscan(
+                lastPackage,
+                lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
+        )
         val overscanValueRaw = settings.overscan
         val overscanValuePx = effectiveOverscanPx(overscanValueRaw, isRestored)
         val yOffsetPx = (settings.yOffset * density).toInt()
@@ -3687,7 +3695,7 @@ class BottomBarService : LifecycleService() {
         )
 
         lifecycleScope.launch(Dispatchers.IO) {
-            ShizukuUtils.runCommandAndGetOutput(arrayOf("wm", "overscan", "0,0,0,$overscanValuePx"))
+            writeOverscan(overscanValuePx)
             withContext(Dispatchers.Main) {
                 // Apply custom yOffset relative to the logical bottom (where y=0 is the edge)
                 lp.y = yOffsetPx
@@ -3762,6 +3770,59 @@ class BottomBarService : LifecycleService() {
             (BottomBarGeometry.effectiveOverscanDp(storedDp, BottomBarState.barHeightDp, restored) *
                             resources.displayMetrics.density)
                     .toInt()
+
+    private val overscanLock = Any()
+    @Volatile private var mainScreenOff = false
+    private var overscanPowerListener: IDataChanged? = null
+
+    /**
+     * Android saves `wm overscan` across reboots, so leaving it set at power-off insets the next boot
+     * before this bar exists. It is 0 while the car's main screen is off (same signal that hides the
+     * cluster, see MainScreenGate). Locked so a write already queued cannot land after the reset.
+     */
+    private fun writeOverscan(bottomPx: Int) {
+        synchronized(overscanLock) {
+            val applied = if (mainScreenOff) 0 else bottomPx
+            ShizukuUtils.runCommandAndGetOutput(arrayOf("wm", "overscan", "0,0,0,$applied"))
+        }
+    }
+
+    private fun currentOverscanPx(): Int {
+        if (!BottomBarState.isVisible) return 0
+        val storedDp =
+                currentAppSettings?.overscan
+                        ?: br.com.redesurftank.App.getDeviceProtectedContext()
+                                .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+                                .getInt(
+                                        SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key,
+                                        REFERENCE_OVERSCAN
+                                )
+        val restored = BottomBarGeometry.usesRestoredOverscan(
+                lastPackage,
+                lastPackage?.let { BottomBarState.restoredApps.contains(it) } == true
+        )
+        return effectiveOverscanPx(storedDp, restored)
+    }
+
+    private fun startOverscanPowerMonitoring() {
+        val serviceManager = ServiceManager.getInstance()
+        mainScreenOff = !serviceManager.isMainScreenOn // unknown reads as on
+        overscanPowerListener =
+                object : IDataChanged {
+                    override fun onDataChanged(key: String, value: String?) {
+                        if (key != CarConstants.CAR_BASIC_ENGINE_STATE.getValue()) return
+                        val off = !EngineState.isMainScreenOn(value)
+                        if (off == mainScreenOff) return
+                        mainScreenOff = off
+                        br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger.log(
+                                "bottom_bar_overscan_power",
+                                mapOf("screenOn" to !off, "engineState" to value)
+                        )
+                        lifecycleScope.launch(Dispatchers.IO) { writeOverscan(currentOverscanPx()) }
+                    }
+                }
+                        .also { serviceManager.addDataChangedListener(it) }
+    }
 
     /** Applies a bar size (or version) change live: window, overscan and the apps fitted to the bar. */
     private fun observeBarHeight() {
@@ -3974,7 +4035,7 @@ class BottomBarService : LifecycleService() {
         val density = resources.displayMetrics.density
 
         lifecycleScope.launch(Dispatchers.IO) {
-            val overscanCmd: Array<String>
+            val overscanBottomPx: Int
             if (visible) {
                 val settings =
                         currentAppSettings
@@ -3995,8 +4056,10 @@ class BottomBarService : LifecycleService() {
                                     BarSettings(overscan = storedDefault, yOffset = 0)
                                 }
 
-                val isRestored =
+                val isRestored = BottomBarGeometry.usesRestoredOverscan(
+                        lastPackage,
                         lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
+                )
                 val overscanValuePx = effectiveOverscanPx(settings.overscan, isRestored)
                 val yOffsetPx = (settings.yOffset * density).toInt()
 
@@ -4004,7 +4067,7 @@ class BottomBarService : LifecycleService() {
                     lp.height = barHeightPx()
                     lp.y = 0
                 }
-                overscanCmd = arrayOf("wm", "overscan", "0,0,0,$overscanValuePx")
+                overscanBottomPx = overscanValuePx
             } else {
                 withContext(Dispatchers.Main) {
                     BottomBarState.isDashboardExpanded = false
@@ -4021,10 +4084,10 @@ class BottomBarService : LifecycleService() {
                     lp.height = standardBarHeightPx()
                     lp.y = -(20 * density).toInt()
                 }
-                overscanCmd = arrayOf("wm", "overscan", "0,0,0,0")
+                overscanBottomPx = 0
             }
 
-            ShizukuUtils.runCommandAndGetOutput(overscanCmd)
+            writeOverscan(overscanBottomPx)
 
             withContext(Dispatchers.Main) {
                 try {
@@ -4245,11 +4308,7 @@ class BottomBarService : LifecycleService() {
                     lp.y = yOffsetPx
                 }
 
-                lifecycleScope.launch(Dispatchers.IO) {
-                    ShizukuUtils.runCommandAndGetOutput(
-                            arrayOf("wm", "overscan", "0,0,0,$overscanValuePx")
-                    )
-                }
+                lifecycleScope.launch(Dispatchers.IO) { writeOverscan(overscanValuePx) }
             } catch (e: Exception) {
                 Log.e("BottomBarService", "Error adding views", e)
                 stopSelf()
@@ -4473,6 +4532,8 @@ class BottomBarService : LifecycleService() {
         nativeMediaStateListener = null
         audioMuteStateListener?.let { ServiceManager.getInstance().removeDataChangedListener(it) }
         audioMuteStateListener = null
+        overscanPowerListener?.let { ServiceManager.getInstance().removeDataChangedListener(it) }
+        overscanPowerListener = null
         hideResourceOverlay()
         if (instance === this) {
             instance = null
@@ -4777,8 +4838,11 @@ class BottomBarService : LifecycleService() {
          * hide and show again within a trip.
          */
         fun requestServiceStartForClusterMap(source: String, reason: String) {
-            if (!br.com.redesurftank.havalshisuku.managers.ClusterServiceStartLatch.claim(source)) return
-            instance?.restoreDashboardAfterProjectionHandoff(reason)
+            val bar = instance
+            if (!br.com.redesurftank.havalshisuku.managers.ClusterServiceStartLatch
+                            .request(source, reason, ready = bar != null)
+            ) return
+            bar?.restoreDashboardAfterProjectionHandoff(reason)
         }
 
         fun suppressDashboardControlFocusRestore(reason: String = "dashboard_control") {

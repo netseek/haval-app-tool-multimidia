@@ -263,6 +263,7 @@ object CarPlayClusterVideoHost {
         val parent = parentRef?.get()
         view?.let { parent?.removeView(it) } // destroys the surface; the renderer lets go of it first
         view = null
+
         parentRef = null
         aboveRef = null
     }
@@ -333,6 +334,8 @@ object CarPlayClusterVideoHost {
     private fun applyLook() {
         // On the native card the map already stops before the right panel and fades out at its edge.
         renderer?.setLook(leftFade = true, rightFade = !nativeCardShown, edge = if (nativeCardShown) clip.right else -1)
+        // The theme's insets under that fade, so the car's own gauges don't show through it.
+        MapInsetFade.apply(renderer, aboveRef?.get(), clip, if (nativeCardShown) clip.right else -1)
     }
 
     private fun create(parent: FrameLayout): SurfaceView {

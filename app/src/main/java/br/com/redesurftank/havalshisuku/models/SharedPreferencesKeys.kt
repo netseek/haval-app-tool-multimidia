@@ -1,6 +1,8 @@
 package br.com.redesurftank.havalshisuku.models
 
 enum class SharedPreferencesKeys(val key: String, val description: String) {
+    FUEL_TANK_CAPACITY_OVERRIDE("fuel_tank_capacity_override", "Capacidade manual do tanque (litros)"),
+    FUEL_TANK_VARIANT("fuel_tank_variant", "Identificador do modelo usado para a capacidade do tanque"),
     DISABLE_MONITORING("disableMonitoring", "Manter desativado monitoramento de distrações"),
     CLOSE_WINDOW_ON_POWER_OFF("closeWindowOnPowerOff", "Fechar janela ao desligar o veículo"),
     CLOSE_SUNROOF_ON_POWER_OFF("closeSunroofOnPowerOff", "Fechar teto solar ao desligar o veículo"),
@@ -82,6 +84,9 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
             "disableAvmCarStopped",
             "Desativar camera AVM quando o carro está parado"
     ),
+    // ===== Câmera: realce noturno e detecção (CameraVision; ambos desligados por padrão) =====
+    CAMERA_ENHANCE("cameraEnhance", "Realçar imagem da câmera no escuro (brilho, contraste e ofuscamento)"),
+    CAMERA_DETECT("cameraDetect", "Destacar pessoas, animais e veículos na câmera de ré"),
     // ===== Debloat: desativa apps do sistema (OEM) que rodam e consomem RAM/CPU da multimídia =====
     // Reversível (pm install-existing) e reaplicado no boot por ServiceManager.ensureDebloatedSystemApps().
     DISABLE_NATIVE_NAVIGATION("disableNativeNavigation", "Desativar navegador GPS nativo (Neusoft)"),
@@ -389,8 +394,6 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
             "Exibir atalho de projeção (CarPlay/AA) no início do Dock"
     ),
     DASHBOARD_CARD_ORDER("dashboardCardOrder", "Ordem dos cards do dashboard"),
-    ENABLE_SPEED_ADJUSTMENT("enableSpeedAdjustment", "Habilitar ajuste de velocidade no painel"),
-    SPEED_ADJUSTMENT_OFFSET("speedAdjustmentOffset", "Fator de ajuste de velocidade (%)"),
     TRIP_CONSISTENCY_CLUSTER_ACTIVE("tripConsistencyClusterActive", "Indicador discreto de análise de viagem ativa no cluster"),
     TRIP_CONSISTENCY_CLUSTER_SCORE("tripConsistencyClusterScore", "Score de consistência em tempo real no cluster"),
     // Qualquer app pode ser escolhido para abrir na tela principal ao ligar; vazio = nenhum.
@@ -482,6 +485,7 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
             "clusterTbtHostReplacesThemeCard",
             "Card de navegação: o card do Impulse substitui o card próprio do tema"
     ),
+    KEY_WARNING_ENABLED("key_warning_enabled", "Alerta de ausência da chave"),
     RADAR_ENABLED("radarEnabled", "Alerta de radar: ativo"),
     RADAR_DIAGNOSTIC_LOGGING_ENABLED("radarDiagnosticLoggingEnabled", "Alerta de radar: registrar diagnóstico local"),
     RADAR_SHOW_HUD("radarShowHud", "Alerta de radar: mostrar no HUD"),

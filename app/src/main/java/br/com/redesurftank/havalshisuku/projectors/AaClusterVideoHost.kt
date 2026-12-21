@@ -33,7 +33,6 @@ import br.com.redesurftank.havalshisuku.streams.ImpulseStreams
 import br.com.redesurftank.havalshisuku.managers.ClusterSurfaceOutput
 import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import java.lang.ref.WeakReference
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * D3 video under the existing masks/WebView, with retained consumer ownership.
@@ -51,7 +50,7 @@ object AaClusterVideoHost {
     internal const val PANEL_WIDTH = 1920
     private const val PANEL_HEIGHT = 720
     /** Same 70% line apps on D3 clear while the native card or a warning is up. */
-    private const val NATIVE_CARD_LEFT = (PANEL_WIDTH * 0.7f).toInt()
+    internal const val NATIVE_CARD_LEFT = (PANEL_WIDTH * 0.7f).toInt()
 
     @Volatile private var nativeCardShown = false
 
@@ -97,7 +96,7 @@ object AaClusterVideoHost {
         val view = surfaceView ?: return@Runnable
         if (!shown || !live) return@Runnable
         val got = r.frames - framesAtShow
-        val teeAgeMs = SystemClock.elapsedRealtime() - lastFrameAtMs.get()
+        val teeAgeMs = SystemClock.elapsedRealtime() - lastFrameAtMs
         mapEvent("check", "rendererFrames" to got, "teeAgeMs" to teeAgeMs,
             "visible" to (view.visibility == View.VISIBLE), "window" to surfaceClip.toShortString())
         if (got == 0L && teeAgeMs < SURFACE_CHECK_MS) fallbackToTexture("no_renderer_frames")
@@ -110,16 +109,20 @@ object AaClusterVideoHost {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val lastFrameAtMs = AtomicLong()
 
     /** Map fade in once frames flow, and out before it hides; matches the D3 mask crossfade. */
     private const val MAP_FADE_MS = 300L
     /** True once the remote side renders frames; until then the shown map stays transparent. */
     private var live = false
+    /** elapsedRealtime of the last stream frame the map view drew; feeds the stall watchdog. */
+    @Volatile
+    private var lastFrameAtMs = 0L
+
+    fun lastFrameAtMs(): Long = lastFrameAtMs
 
     /** GPU tee (ImpulseStreams): a decoded frame reached the tee. Called on its GL thread. */
     internal fun markFrame() {
-        lastFrameAtMs.set(SystemClock.elapsedRealtime())
+        lastFrameAtMs = SystemClock.elapsedRealtime()
     }
 
     /**
@@ -231,7 +234,6 @@ object AaClusterVideoHost {
         aboveRef = null
         shown = false
         live = false
-        lastFrameAtMs.set(0L)
         generation++
         mapLayer?.let { parent?.removeView(it) }
         mapLayer = null
@@ -276,7 +278,6 @@ object AaClusterVideoHost {
             mainHandler.post { setLive(isLive) }
             return
         }
-        if (!isLive) lastFrameAtMs.set(0L)
         if (live == isLive) return
         live = isLive
         if (surfaceView != null) {
@@ -285,12 +286,6 @@ object AaClusterVideoHost {
         }
         if (isLive && shown) {
             layerViews().forEach { it.animate().alpha(1f).setDuration(MAP_FADE_MS).withLayer().start() }
-        } else if (shown) {
-            // Preserve the consumer for a bounded CLUSTER-only recovery, but never leave
-            // an unauthenticated last frame visible after the stream exits LIVE.
-            layerViews().forEach {
-                it.animate().alpha(0f).setDuration(MAP_FADE_MS).withLayer().start()
-            }
         }
     }
 
@@ -298,7 +293,6 @@ object AaClusterVideoHost {
         val wasShown = shown
         shown = false
         live = false
-        lastFrameAtMs.set(0L)
         if (surfaceView != null) {
             syncSurface()
             return
@@ -326,7 +320,6 @@ object AaClusterVideoHost {
         layerViews().forEach { it.alpha = alpha }
     }
     fun isShown(): Boolean = shown
-    fun lastFrameElapsedRealtimeMs(): Long = lastFrameAtMs.get()
 
     /** The map while frames are on screen, for the card's frost (ClusterCardFrost). Main thread. */
     internal fun frostSource(): ClusterCardFrost.Source? {
@@ -456,6 +449,8 @@ object AaClusterVideoHost {
         }
         // As the TextureView path: the right fade only on card 0, the card-edge fade while the native card is up.
         renderer?.setLook(leftFade = true, rightFade = !nativeCardShown, edge = if (nativeCardShown) next.right else -1)
+        // The theme's insets under that fade, so the car's own gauges don't show through it.
+        MapInsetFade.apply(renderer, aboveRef?.get(), next, if (nativeCardShown) next.right else -1)
     }
 
     private class SurfaceCallback(private val owner: SurfaceView) : SurfaceHolder.Callback {
@@ -562,9 +557,8 @@ object AaClusterVideoHost {
             return false
         }
         override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
-            if (texture === currentTexture && view === textureView) {
-                lastFrameAtMs.set(SystemClock.elapsedRealtime())
-            }
+            // Framework RenderThread owns updateTexImage and GL attachment.
+            lastFrameAtMs = SystemClock.elapsedRealtime()
         }
     }
 

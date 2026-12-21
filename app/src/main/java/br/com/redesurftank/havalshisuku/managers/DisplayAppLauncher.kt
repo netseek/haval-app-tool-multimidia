@@ -9178,6 +9178,24 @@ object DisplayAppLauncher {
         }
     }
 
+    /**
+     * Fill the task-list, activities-dump and AA-audio snapshots off the main thread as soon as
+     * Shizuku is ready, so the first main-thread read after start finds one instead of blocking
+     * on the shell (the one case [snapshotForNonBlockingRead] still blocks; ~2.2 s on the car,
+     * 2026-12-05 09:27:14). Safe to call more than once.
+     */
+    fun warmTaskSnapshots(reason: String) {
+        refreshInBackground(stackListRefreshPending, "stack list warm-up") {
+            readStackListBlocking()
+        }
+        refreshInBackground(activitiesDumpRefreshPending, "activities dump warm-up") {
+            readActivitiesTopDump()
+        }
+        refreshInBackground(audioEvidenceRefreshPending, "AA audio evidence warm-up") {
+            readAndroidAutoAudioPlaybackEvidence(reason)
+        }
+    }
+
     private fun requestStackListRefresh(served: String) {
         refreshInBackground(stackListRefreshPending, "stack list") {
             val fresh = readStackListBlocking()

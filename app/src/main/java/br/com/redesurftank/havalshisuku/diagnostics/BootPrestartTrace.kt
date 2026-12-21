@@ -26,6 +26,10 @@ object BootPrestartTrace {
             "keyevent_notify|seat_belt|tirepress|ipk_light|alarm_his|Msg_IP|door_warning|warning_tts|_warning"
 
     private val PATTERN = Regex(DEVICE_GREP, RegexOption.IGNORE_CASE)
+    private val KEY_NOTIFY = Regex("keyevent_notify", RegexOption.IGNORE_CASE)
+    internal const val KEY_NOTIFY_FOLLOWING_LINES = 2
+    /** Continuation lines are logged in the same instant; a later line is something else. */
+    internal const val KEY_NOTIFY_FOLLOWING_WINDOW_MS = 20L
     private val EPOCH_LINE = Regex("""^\s*(\d+)\.(\d{3})\s+(\d+)\s+(\d+)\s+([VDIWEF])\s+(.*)$""")
 
     private val started = AtomicBoolean(false)
@@ -40,13 +44,29 @@ object BootPrestartTrace {
     @JvmStatic
     fun filter(output: String, ownPid: Int, bootEpochMs: Long, maxLines: Int = MAX_LINES): List<TraceLine> {
         val result = ArrayList<TraceLine>()
+        // On the car the key code of a keyevent_notify line is on the next logcat line(s) of the
+        // same process (2026-12-06: the matched line ended in "keyevent_notify,"), so those are
+        // kept too, even though they do not match.
+        var continuationPid = -1
+        var continuationLeft = 0
+        var continuationFromMs = 0L
         for (raw in output.lineSequence()) {
             val m = EPOCH_LINE.matchEntire(raw) ?: continue
             val pid = m.groupValues[3].toIntOrNull() ?: continue
             if (pid == ownPid) continue
             val text = m.groupValues[5] + " " + m.groupValues[6].trim()
-            if (!PATTERN.containsMatchIn(text)) continue
             val epochMs = m.groupValues[1].toLong() * 1000L + m.groupValues[2].toLong()
+            val isContinuation =
+                    pid == continuationPid && continuationLeft > 0 &&
+                            epochMs - continuationFromMs in 0..KEY_NOTIFY_FOLLOWING_WINDOW_MS
+            if (isContinuation) continuationLeft--
+            val matches = PATTERN.containsMatchIn(text)
+            if (matches && KEY_NOTIFY.containsMatchIn(text)) {
+                continuationPid = pid
+                continuationLeft = KEY_NOTIFY_FOLLOWING_LINES
+                continuationFromMs = epochMs
+            }
+            if (!matches && !isContinuation) continue
             result.add(TraceLine(epochMs, epochMs - bootEpochMs, pid, text))
             if (result.size >= maxLines) break
         }
@@ -68,7 +88,7 @@ object BootPrestartTrace {
                     ShizukuUtils.runCommandAndGetOutput(
                             arrayOf(
                                     "sh", "-c",
-                                    "logcat -d -b all -v epoch 2>/dev/null | grep -iE '$DEVICE_GREP' || true"
+                                    "logcat -d -b all -v epoch 2>/dev/null | grep -iE -A$KEY_NOTIFY_FOLLOWING_LINES '$DEVICE_GREP' || true"
                             )
                     ).orEmpty()
             val bootEpochMs = System.currentTimeMillis() - SystemClock.elapsedRealtime()

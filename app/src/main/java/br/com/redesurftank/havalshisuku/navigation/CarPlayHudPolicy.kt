@@ -162,9 +162,14 @@ class CarPlayHudPolicy {
                 CarPlayDistanceUnit.KILOMETERS -> "km"
                 else -> ""
             }
-            if (road.isEmpty() || value.isEmpty() || suffix.isEmpty()) {
+            if (road.isEmpty()) {
                 return AndroidAutoNavigationTelemetry.inactive()
             }
+            // Report 12-08 (other car, not measured here): Google Maps sent the road and the maneuver
+            // with no distance, and was ignored - no arrows, and no cluster map, since the map follows
+            // active guidance. A guiding state with a road is a route: publish it without the distance.
+            // A distance in an unknown unit is dropped, not guessed.
+            val hasDistance = value.isNotEmpty() && suffix.isNotEmpty()
             // The user wants the arrow and the trip figures, not just text (car 11-27): add the
             // mapped maneuver (CarPlayManeuvers) plus the remaining distance and time when they
             // read as plausible. An unmapped maneuver keeps the text-only card.
@@ -172,10 +177,10 @@ class CarPlayHudPolicy {
             val remainingM = CarPlayManeuvers.meters(raw.mDistanceRemainingDisplayStr, raw.distanceRemainingUnits)
             val remainingS = raw.mTimeRemainingToDestination.takeIf { it in 1..86_400 }?.toInt()
             return AndroidAutoNavigationTelemetry.Directions(
-                active = true, street = road, distance = "$value $suffix",
+                active = true, street = road, distance = if (hasDistance) "$value $suffix" else "",
                 // The HUD and the card read a numeric distance as "has a maneuver": without a mapped
                 // turn it would draw a default arrow, so it stays text-only then.
-                distanceM = turn?.let { CarPlayManeuvers.meters(value, raw.distanceBetweenManeuverUnits) },
+                distanceM = turn?.takeIf { hasDistance }?.let { CarPlayManeuvers.meters(value, raw.distanceBetweenManeuverUnits) },
                 turn = turn?.token.orEmpty(), exitNumber = turn?.roundaboutExit,
                 remainingM = remainingM, remainingS = remainingS
             )

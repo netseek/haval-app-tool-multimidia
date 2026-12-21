@@ -100,6 +100,10 @@ internal class ClusterMapRenderer(
     private var frostRect: RectF? = null
     private var frostRadius = 0f
 
+    // The theme's insets under the card-edge fade band (MapInsetFade), panel pixels. GL thread.
+    private var insetTex = 0
+    private var insetRect: Rect? = null
+
     private val animate = object : Runnable {
         override fun run() {
             if (!stepAlpha()) return
@@ -150,6 +154,35 @@ internal class ClusterMapRenderer(
             this.leftFade = leftFade
             this.rightFade = rightFade
             this.edge = edge
+            draw()
+        }
+    }
+
+    /**
+     * Draws [insets] (the theme's native masks, captured over [rect] in panel pixels) under the map's
+     * card-edge fade, so the map fades into them instead of into the car's own cluster. Null stops.
+     * Takes ownership of the bitmap. Any thread.
+     */
+    fun setInset(insets: Bitmap?, rect: Rect?) {
+        gl.post {
+            if (insets == null || rect == null) {
+                insetRect = null
+            } else if (EGL14.eglMakeCurrent(display, idle, idle, context)) {
+                if (insetTex == 0) {
+                    insetTex = IntArray(1).also { GLES20.glGenTextures(1, it, 0) }[0]
+                }
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, insetTex)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, insets, 0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                insetRect = Rect(rect)
+            }
+            insets?.recycle()
             draw()
         }
     }
@@ -217,6 +250,7 @@ internal class ClusterMapRenderer(
                 if (program != 0) GLES20.glDeleteProgram(program)
                 if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
                 if (snapshotTex != 0) GLES20.glDeleteTextures(1, intArrayOf(snapshotTex), 0)
+                if (insetTex != 0) GLES20.glDeleteTextures(1, intArrayOf(insetTex), 0)
                 if (snapshotFbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(snapshotFbo), 0)
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 if (idle != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, idle)
@@ -413,6 +447,18 @@ internal class ClusterMapRenderer(
             GLES20.glUniform4f(GLES20.glGetUniformLocation(program, "uFrostRect"), frost.left, frost.top, frost.right, frost.bottom)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrostRadius"), frostRadius)
         }
+        // Same rule as uSmall: uInset always on its own unit (2), bound or not.
+        val inset = insetRect?.takeIf { !flip && edgeX >= 0 }
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uInset"), 2)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uInsetOn"), if (inset != null) 1f else 0f)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (inset != null) insetTex else 0)
+        if (inset != null) {
+            GLES20.glUniform4f(
+                GLES20.glGetUniformLocation(program, "uInsetRect"),
+                inset.left.toFloat(), inset.top.toFloat(), inset.width().toFloat(), inset.height().toFloat()
+            )
+        }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
@@ -464,6 +510,9 @@ internal class ClusterMapRenderer(
             uniform float uFrost;
             uniform vec4 uFrostRect;
             uniform float uFrostRadius;
+            uniform sampler2D uInset;
+            uniform float uInsetOn;
+            uniform vec4 uInsetRect;
             varying vec2 vTex;
             varying float vX;
             varying float vY;
@@ -493,7 +542,16 @@ internal class ClusterMapRenderer(
                         a = mix(a, uAlpha, inside);
                     }
                 }
-                gl_FragColor = vec4(rgb * a, a);
+                vec4 outColor = vec4(rgb * a, a);
+                if (uInsetOn > 0.5) {
+                    // The map over the theme's insets: where it fades out, the insets show, not the car.
+                    vec2 iuv = (vec2(vX, vY) - uInsetRect.xy) / uInsetRect.zw;
+                    if (iuv.x >= 0.0 && iuv.x <= 1.0 && iuv.y >= 0.0 && iuv.y <= 1.0) {
+                        vec4 inset = texture2D(uInset, iuv) * uAlpha;
+                        outColor = outColor + inset * (1.0 - a);
+                    }
+                }
+                gl_FragColor = outColor;
             }
         """.trimIndent()
         fun shader(type: Int, source: String): Int {

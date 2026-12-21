@@ -1,6 +1,7 @@
 package br.com.redesurftank.havalshisuku.hud
 
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
+import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy
 import kotlin.math.roundToInt
 
 /**
@@ -479,16 +480,9 @@ object HudOverlayModel {
     // HUD shows, not the car's, so off just under 100 too; 95 kept them wide on a "97".
     const val ARC_WIDE_OFF_KMH = 99.5
 
-    /** Wide arcs for [shownKmh] (the HUD's number, see [shownSpeedKmh]), given whether they were wide ([wasWide]): with hysteresis. */
+    /** Wide arcs for [shownKmh] (the HUD's number, VehicleSpeed), given whether they were wide ([wasWide]): with hysteresis. */
     fun wideArcs(shownKmh: Double, wasWide: Boolean): Boolean =
         if (wasWide) shownKmh >= ARC_WIDE_OFF_KMH else shownKmh >= ARC_WIDE_ON_KMH
-
-    /**
-     * The speed the car's own HUD and cluster show for [vehicleKmh] (car.basic.vehicle_speed):
-     * about 7 % more, the original cluster's formula (InstrumentProjector2.getAdjustedSpeed).
-     * At a real 94 km/h the HUD already shows 100.
-     */
-    fun shownSpeedKmh(vehicleKmh: Double): Double = vehicleKmh * 1.07 - vehicleKmh / 180 * 0.02
 
     /**
      * Both arcs a little wider than tall (owner on the car, 2026-10-26: "um pouquinho mais largo,
@@ -536,9 +530,11 @@ object HudOverlayModel {
      * Where the chevrons travel, [ARC_POWER_R_OUT] + [CHEVRON_ARC_GAP] round the arcs. Two
      * digits: the oval the arcs were until 2026-10-26 (centre 218, 1.3x wide), clear of the new
      * circle, so the chevrons stay where the owner tuned them. Three digits: round the big circle;
-     * its top is out of the HUD there, so the ring stops at [CHEVRON_RING_MIN_Y] on [side]'s side.
+     * its top is out of the HUD there, so the point is held down at [CHEVRON_RING_MIN_Y], still
+     * where its angle puts it across (owner, 2026-12-06: pushed to the right-hand corner it
+     * pointed up from the side, and a bend of a fraction of a degree flipped it to the other).
      */
-    fun chevronRingPoint(deg: Float, wide: Boolean, side: Int = 1): Pair<Float, Float> {
+    fun chevronRingPoint(deg: Float, wide: Boolean): Pair<Float, Float> {
         if (!wide) {
             val r = ARC_POWER_R_OUT + CHEVRON_ARC_GAP
             val rad = Math.toRadians(deg.toDouble())
@@ -546,11 +542,9 @@ object HudOverlayModel {
                 ARC_CY + (kotlin.math.sin(rad) * r).toFloat()
         }
         val rr = ARC_WIDE_R_OUT + CHEVRON_ARC_GAP
-        val hidden = 90f - Math.toDegrees(kotlin.math.asin(((ARC_WIDE_CY - CHEVRON_RING_MIN_Y) / rr).toDouble())).toFloat()
-        val off = deg - 270f
-        val d = if (kotlin.math.abs(off) >= hidden) deg else 270f + (if (off > 0f || (off == 0f && side > 0)) hidden else -hidden)
-        val rad = Math.toRadians(d.toDouble())
-        return ARC_WIDE_CX + (kotlin.math.cos(rad) * rr * ARC_X_SCALE).toFloat() to ARC_WIDE_CY + (kotlin.math.sin(rad) * rr).toFloat()
+        val rad = Math.toRadians(deg.toDouble())
+        return ARC_WIDE_CX + (kotlin.math.cos(rad) * rr * ARC_X_SCALE).toFloat() to
+            maxOf(CHEVRON_RING_MIN_Y, ARC_WIDE_CY + (kotlin.math.sin(rad) * rr).toFloat())
     }
     const val CHEVRON_RING_CX = 218f
     const val CHEVRON_RING_X_SCALE = 1.3f
@@ -618,7 +612,7 @@ object HudOverlayModel {
         val end = if (side > 0) start else 540f - start
         // Far away it follows the road's own bends ([roadDeg], + right) instead of straight up.
         val base = 270f + roadDeg
-        val (x, y) = chevronRingPoint(base + (end - base) * l, wide, side)
+        val (x, y) = chevronRingPoint(base + (end - base) * l, wide)
         // ...and ends exactly as the strip starts (its direction too, a soft turn's own angle).
         val dir0 = chevronStrip(side, sharp, 0f, turnDeg, wide)[0].dir
         val dirBase = -90f + roadDeg
@@ -636,6 +630,27 @@ object HudOverlayModel {
      * the 2x it had, which followed the curves fully).
      */
     const val CHEVRON_ROAD_GAIN = 0.5f
+    /**
+     * On the open road (owner, 2026-12-06: the arrow "too subtle or inexistent"): the bend is
+     * read [CHEVRON_ROAD_AHEAD_S] ahead (40 m at the least, [CHEVRON_ROAD_AHEAD_MAX_M] at the
+     * most), and the share of it grows from [CHEVRON_ROAD_GAIN] at [CHEVRON_ROAD_SLOW_KMH] to
+     * [CHEVRON_ROAD_GAIN_FAST] at [CHEVRON_ROAD_FAST_KMH]: highway bends are gentle (40 m and
+     * half the angle drew under 2 degrees 9 frames in 10 at 70 km/h and over). In town nothing
+     * changes: the 2026-10-27/28 tuning stands.
+     */
+    const val CHEVRON_ROAD_AHEAD_S = 3f
+    const val CHEVRON_ROAD_AHEAD_MAX_M = 150f
+    const val CHEVRON_ROAD_GAIN_FAST = 1.5f
+    const val CHEVRON_ROAD_SLOW_KMH = 50.0
+    const val CHEVRON_ROAD_FAST_KMH = 90.0
+
+    fun roadAheadM(speedKmh: Double): Float =
+        (speedKmh / 3.6 * CHEVRON_ROAD_AHEAD_S).toFloat().coerceIn(CHEVRON_ROAD_AHEAD_M, CHEVRON_ROAD_AHEAD_MAX_M)
+
+    fun roadGain(speedKmh: Double): Float {
+        val t = ((speedKmh - CHEVRON_ROAD_SLOW_KMH) / (CHEVRON_ROAD_FAST_KMH - CHEVRON_ROAD_SLOW_KMH)).coerceIn(0.0, 1.0)
+        return CHEVRON_ROAD_GAIN + (CHEVRON_ROAD_GAIN_FAST - CHEVRON_ROAD_GAIN) * t.toFloat()
+    }
 
     /**
      * The bend (degrees, + right) of the matched [route] (car frame metres, x right, y ahead)
@@ -643,10 +658,11 @@ object HudOverlayModel {
      * anticipates the road's curves (owner, 2026-10-24). Against the route itself, not the
      * screen: a GPS heading off the street does not tilt it. Null when the route is too short.
      */
-    fun roadBendAhead(route: FloatArray): Float? {
+    fun roadBendAhead(route: FloatArray, speedKmh: Double = 0.0): Float? {
         val start = routeHeading(route, 0f, 15f) ?: return null
-        val ahead = routeHeading(route, CHEVRON_ROAD_AHEAD_M - 15f, CHEVRON_ROAD_AHEAD_M + 15f) ?: return null
-        return (angleDiff(ahead, start) * CHEVRON_ROAD_GAIN).coerceIn(-CHEVRON_ROAD_MAX_DEG, CHEVRON_ROAD_MAX_DEG)
+        val m = roadAheadM(speedKmh)
+        val ahead = routeHeading(route, m - 15f, m + 15f) ?: return null
+        return (angleDiff(ahead, start) * roadGain(speedKmh)).coerceIn(-CHEVRON_ROAD_MAX_DEG, CHEVRON_ROAD_MAX_DEG)
     }
 
     /** A bend at least this much the other way before the turn is shown first (see [counterBendBefore]). */
@@ -725,7 +741,7 @@ object HudOverlayModel {
      */
     private fun chevronWay(side: Int, sharp: Boolean, turnDeg: Float = 45f, wide: Boolean = false): FloatArray {
         val deg = if (sharp) CHEVRON_SHARP_START_DEG else CHEVRON_SOFT_START_DEG
-        val (x0, y0) = chevronRingPoint(if (side > 0) deg else 540f - deg, wide, side)
+        val (x0, y0) = chevronRingPoint(if (side > 0) deg else 540f - deg, wide)
         if (!sharp) {
             // At the turn's own angle (owner, 2026-10-25), shortened to stay in the band.
             val th = Math.toRadians(turnDeg.coerceIn(CHEVRON_MIN_DEG, CHEVRON_SHARP_DEG).toDouble())
@@ -861,7 +877,7 @@ object HudOverlayModel {
         val roundaboutExit = tbt.dynamicRoundabout && tbt.rbProgress >= RB_CHEVRON_MIN_PROGRESS && meters <= CHEVRON_ANIM_M
         // "Sempre" (owner, 2026-10-27: it vanished approaching a roundabout and on straight-on
         // steps): the still arrow keeps following the road, upright, where no side is shown.
-        val road = if (always) tbt.route?.takeIf { tbt.routeMatched }?.let { roadBendAhead(it) } ?: 0f else 0f
+        val road = if (always) tbt.route?.takeIf { tbt.routeMatched }?.let { roadBendAhead(it, speedKmh) } ?: 0f else 0f
         val followRoad = if (always) Chevrons(1, 0f, animate = false, sharp = false, lean = 0f, roadDeg = road) else null
         if (tbt.dynamicRoundabout && !roundaboutExit) return followRoad
         val notOurs = tbt.routeMatched && !tbt.routeClear && !scripted && !roundaboutExit
@@ -877,7 +893,11 @@ object HudOverlayModel {
                 ?.takeIf { kotlin.math.abs(it) >= CHEVRON_MIN_DEG && (it > 0f) == (meta > 0f) }
             map ?: meta
         }
-        if (kotlin.math.abs(heading) < CHEVRON_MIN_DEG) return followRoad
+        // A maneuver that names its side (keep, fork, ramp, merge: 25 degrees) points to it near
+        // the turn, soft as it is (owner, 2026-12-06: on the highway the arrow stood upright even
+        // 64 m from the fork). Straight on, or no side given, still follows the road.
+        val sided = !tbt.dynamicRoundabout && (tbt.guideAngle ?: 0f) != 0f
+        if (kotlin.math.abs(heading) < CHEVRON_MIN_DEG && !sided) return followRoad
         val side = if (heading > 0f) 1 else -1
         // The road bends the other way first (owner, 2026-11-24): "Sempre" leans with that bend
         // and the turn's arrows wait until it is behind the car.
@@ -895,7 +915,10 @@ object HudOverlayModel {
         val intensity = if (animate) (1f - meters / CHEVRON_ANIM_M).coerceIn(0f, 1f) else 0f
         // "Sempre" far away: straight up (the turn is still ahead), leaning to the diagonal as it nears.
         val l = ((CHEVRON_ALWAYS_UP_M - meters) / (CHEVRON_ALWAYS_UP_M - CHEVRON_SHOW_M)).coerceIn(0f, 1f)
-        return Chevrons(side, intensity, animate, sharp, lean = l * l * (3 - 2 * l), roadDeg = road, turnDeg = kotlin.math.abs(heading))
+        return Chevrons(
+            side, intensity, animate, sharp, lean = l * l * (3 - 2 * l), roadDeg = road,
+            turnDeg = maxOf(kotlin.math.abs(heading), CHEVRON_MIN_DEG)
+        )
     }
 
     /**
@@ -1070,6 +1093,8 @@ object HudOverlayModel {
         val arcs: Boolean = false,
         /** Speed camera ahead: the card in the turn-by-turn box. On Navegação AR the map stays. */
         val radar: Radar? = null,
+        /** The phone's own turn card, where the arrow and distance go, for apps that send no guidance (Waze). */
+        val picture: CarPlayTurnCardPolicy.Picture? = null,
         /** Three-digit speed: the wide arcs (see [wideArcs]). */
         val wideArcs: Boolean = false,
         /** Approach chevrons above the speed (null = none). */
@@ -1257,6 +1282,53 @@ object HudOverlayModel {
     const val RADAR_VALUE_SIZE = 22f
     const val RADAR_UNIT_SIZE = 14f
     const val RADAR_TOP = TBT_TOP + (TBT_BOTTOM - TBT_TOP - (RADAR_SIGN + RADAR_TEXT_GAP)) / 2
+
+    /** Centre row of the phone's turn card: the big arrow's, also the AR column's icon and distance. */
+    const val PICTURE_CENTER_Y = (TBT_TOP + TBT_BOTTOM) / 2
+    /** Keeps the picture beside the speed, not competing with it. */
+    const val PICTURE_MAX_WIDTH = 128f
+    /**
+     * The phone draws its arrow ~55 px tall and the distance ~28 px. Both lines side by side came out ~17 px: too small
+     * (owner 12-14). Stacked ([CarPlayTurnCardPolicy.stacked]) at 1.17x: too big (owner 12-15 00:01). So at most 0.8x:
+     * arrow ~44 px, distance ~22 px.
+     */
+    const val PICTURE_MAX_SCALE = 0.8f
+
+    /** Below this a piece other than the arrow (a long street, "em seguida") is too small to read: left out. */
+    const val PICTURE_PIECE_MIN_SCALE = 0.5f
+    const val PICTURE_PIECE_GAP = 5f
+
+    /** Left, top and scale of a [width]x[height] turn card: at most [PICTURE_MAX_SCALE], clear of the arcs. */
+    fun picturePlacement(width: Int, height: Int, arcs: Boolean, wideArcs: Boolean): Triple<Float, Float, Float> =
+        picturePieces(listOf(width to height), arcs, wideArcs).single()!!
+
+    /**
+     * Left, top and scale of each piece of the phone's turn card, top to bottom, or null for one left out. The
+     * first (the arrow) sets the size, up to [PICTURE_MAX_SCALE]; the others get the same size when they fit the
+     * width, else less, and are left out below [PICTURE_PIECE_MIN_SCALE] or when the column is full (last first).
+     * So a long street name never shrinks the arrow and distance (owner 12-18).
+     */
+    fun picturePieces(sizes: List<Pair<Int, Int>>, arcs: Boolean, wideArcs: Boolean): List<Triple<Float, Float, Float>?> {
+        val room = TBT_BOTTOM - TBT_TOP
+        val (w0, h0) = sizes.first()
+        var size = minOf(PICTURE_MAX_SCALE, room / h0, PICTURE_MAX_WIDTH / w0)
+        fun scaleOf(i: Int) = if (i == 0) size else minOf(size, PICTURE_MAX_WIDTH / sizes[i].first)
+        val shown = sizes.indices.filter { it == 0 || scaleOf(it) >= PICTURE_PIECE_MIN_SCALE }.toMutableList()
+        fun tall() = shown.sumOf { (sizes[it].second * scaleOf(it)).toDouble() }.toFloat() + PICTURE_PIECE_GAP * (shown.size - 1)
+        while (tall() > room && shown.size > 1) shown.removeAt(shown.lastIndex)
+        if (tall() > room) size = room / h0
+        val out = MutableList<Triple<Float, Float, Float>?>(sizes.size) { null }
+        var top = PICTURE_CENTER_Y - tall() / 2
+        for (i in shown) {
+            val (w, h) = sizes[i]
+            var scale = scaleOf(i)
+            val right = if (arcs) columnRightAt(top + h * scale, h * scale, wideArcs) else BOX_RIGHT
+            scale = minOf(scale, (right - TRIP_MIN_LEFT) / w)
+            out[i] = Triple(columnLeft(w * scale, right), top, scale)
+            top += h * scaleOf(i) + PICTURE_PIECE_GAP
+        }
+        return out
+    }
 
     /** "350" + "m", or "1.2" + "km" from 1 km, as the turn-by-turn distance reads. */
     fun radarDistance(meters: Int): Pair<String, String> {
@@ -1514,7 +1586,8 @@ object HudOverlayModel {
         mapProgress: Float = 0f,
         onRoundabout: Boolean = false,
         speedKmh: Double = 1.0,
-        scriptedDemo: Boolean = false
+        scriptedDemo: Boolean = false,
+        picture: CarPlayTurnCardPolicy.Picture? = null
     ): Frame {
         // "Original" layout: the window is only up for the radar, so draw nothing else.
         if (!config.active) return Frame(tbt = null, powerPercent = null, rpmTenths = null, radar = radar, colors = config.colors.resolved())
@@ -1568,6 +1641,7 @@ object HudOverlayModel {
             rpmTenths = if (config.rpmBar && config.gauges != Gauges.NONE) rpmTenths else null,
             arcs = config.arcs,
             radar = radar,
+            picture = picture.takeIf { config.navigation && radar == null && tbt == null },
             wideArcs = wideArcs,
             chevrons = if (config.chevrons) {
                 chevronsFor(tbt, speedKmh, scriptedDemo, config.chevronsAlways, config.chevronsAlways && config.chevronsEvenHidden)

@@ -23,7 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * on display 3, with the same rules ([CarPlayMapDemandPolicy]).
  *
  * The map is wanted while "Mapa no cluster" in the CarPlay card is on, the theme asked for it (`window.Android.setCarPlayClusterMapEnabled(true)`), CarPlay is
- * linked (`app.carplay.session`), CarPlay is guiding, and no other source owns navigation
+ * linked (`app.carplay.session`), CarPlay is guiding or says that the phone navigates (an app that
+ * sends no guidance, like Waze: map without arrows), and no other source owns navigation
  * ([NavigationOwnership]: the first to share guidance wins), with no app on D1/D3. It is drawn by
  * [CarPlayClusterVideoHost] from the stream of the helper inside com.ts.carplay. The older Frida bridge
  * ([CarPlayCleanMapCoordinator]) only gets the demand while it is enabled.
@@ -47,6 +48,7 @@ object CarPlayClusterController {
         if (!started.compareAndSet(false, true)) return
         br.com.redesurftank.havalshisuku.streams.CarPlayHubMap.start()
         CarPlayClusterVideoHost.start()
+        br.com.redesurftank.havalshisuku.projectors.CarPlayTurnCard.start()
         CarPlayNavigationMonitor.addStateListener {
             BottomBarState.publishCarPlaySession(CarPlayNavigationMonitor.isSessionActive())
             main.post { reconcile("carplay_state") }
@@ -92,16 +94,24 @@ object CarPlayClusterController {
         requested = clusterRequested.get(),
         sessionActive = CarPlayNavigationMonitor.isSessionActive(),
         navigating = CarPlayNavigationMonitor.navigationActive,
+        phoneNavigating = CarPlayNavigationMonitor.phoneNavigating,
         mayShowMap = NavigationOwnership.mayShowMap(NavigationSource.CARPLAY),
-        secondaryAppActive = secondaryAppActive.get()
+        secondaryAppActive = secondaryAppActive.get(),
+        mainScreenOff = br.com.redesurftank.havalshisuku.managers.MainScreenGate.isOff()
     )
+
+    /** MainScreenGate: the car's main screen went off or on. Any thread. */
+    fun onMainScreenChanged(reason: String) {
+        main.post { reconcile("main_screen_$reason") }
+        br.com.redesurftank.havalshisuku.streams.CarPlayHubMap.onMainScreenChanged()
+    }
 
     private fun reconcile(source: String, debounceElapsed: Boolean = false) {
         val sessionActive = CarPlayNavigationMonitor.isSessionActive()
         if (sessionWasActive && !sessionActive) clusterRequested.set(false) // a new link starts over
         sessionWasActive = sessionActive
         val current = inputs()
-        if (!current.sessionActive || !current.navigating) {
+        if (!current.sessionActive || !current.onRoute) {
             ClusterServiceStartLatch.release(ClusterServiceStartLatch.CARPLAY) // the trip is over
         }
         when (CarPlayMapDemandPolicy.decide(current, shown)) {

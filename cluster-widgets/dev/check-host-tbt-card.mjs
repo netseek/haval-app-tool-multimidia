@@ -175,6 +175,54 @@ test('sample shows over no guidance, real pushes wait, then the real state retur
     assert.equal(p.strip().style.display, 'none', 'back to hidden after the sample');
 });
 
+const PICTURE = { src: 'data:image/png;base64,AAAA', w: 180, h: 60 };
+
+test("the phone's own card shows only without guidance, radar or sample", () => {
+    const p = makePage();
+    const t = p.win.__impulseTbt;
+    const shown = () => p.strip().classList.contains('is-picture') && p.strip().style.display === 'flex';
+    t.setPicture(PICTURE);
+    assert.ok(shown());
+    assert.equal(p.strip().find('impulse-tbt-picture').style.width, '270px');
+    t.update('{"v":1,"active":false}');
+    assert.ok(shown(), 'inactive guidance keeps it');
+    t.setRadar(JSON.stringify({ v: 1, active: true, distance_m: 340, limit_kmh: 60 }));
+    assert.ok(!shown() && p.strip().classList.contains('is-radar'), 'radar first');
+    t.setRadar('{"v":1,"active":false}');
+    assert.ok(shown(), 'back after the radar');
+    t.update(ACTIVE);
+    assert.ok(!shown() && p.strip().style.display === 'flex', 'guidance data wins');
+    t.update('{"v":1,"active":false}');
+    t.showSample(5000);
+    assert.ok(!shown(), 'the sample is the normal card');
+    p.runTimers();
+    assert.ok(shown());
+    t.setPicture(null);
+    assert.equal(p.strip().style.display, 'none');
+    assert.ok(!p.strip().classList.contains('is-picture'));
+    for (const bad of [{ ...PICTURE, src: 'http://x/y.png' }, { ...PICTURE, w: 0 }, 'x']) {
+        t.setPicture(bad);
+        assert.equal(p.strip().style.display, 'none');
+    }
+    t.setPicture({ ...PICTURE, w: 640, h: 240 });
+    assert.ok(parseInt(p.strip().find('impulse-tbt-picture').style.height, 10) <= 150, 'stays inside the card');
+});
+
+test('a long street name widens the card instead of shrinking the arrow', () => {
+    const p = makePage();
+    const t = p.win.__impulseTbt;
+    const size = () => {
+        const img = p.strip().find('impulse-tbt-picture');
+        return [parseInt(img.style.width, 10), parseInt(img.style.height, 10)];
+    };
+    t.setPicture({ ...PICTURE, w: 213, h: 110 }); // Waze, car 12-15: the height sets the size
+    assert.deepEqual(size(), [290, 150]);
+    t.setPicture({ ...PICTURE, w: 420, h: 110 }); // same height, long name: same scale, wider
+    assert.deepEqual(size(), [573, 150]);
+    t.setPicture({ ...PICTURE, w: 640, h: 110 }); // past 640 wide it has to shrink
+    assert.ok(size()[0] <= 640 && size()[1] < 150);
+});
+
 test('a theme that rebuilds <body> gets the card back on the next push', () => {
     const p = makePage();
     p.doc.body.children.splice(0).forEach((c) => { c.parentNode = null; });

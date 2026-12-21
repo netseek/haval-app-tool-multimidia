@@ -61,4 +61,28 @@ class ServiceChoiceTest {
         ClusterServiceStartLatch.release(ClusterServiceStartLatch.ANDROID_AUTO)
         ClusterServiceStartLatch.release(ClusterServiceStartLatch.CARPLAY)
     }
+
+    @Test
+    fun clusterMapShownBeforeTheBarIsUpStartsWhenItIs() {
+        val source = ClusterServiceStartLatch.CARPLAY
+        ClusterServiceStartLatch.release(source)
+        assertFalse(ClusterServiceStartLatch.request(source, "shown", ready = false))
+        assertEquals(mapOf(source to "shown"), ClusterServiceStartLatch.takeWaiting())
+        assertTrue(ClusterServiceStartLatch.takeWaiting().isEmpty())
+        assertTrue(ClusterServiceStartLatch.request(source, "shown", ready = true))
+        // Already started this trip: a re-show neither starts nor waits, with or without the bar.
+        assertFalse(ClusterServiceStartLatch.request(source, "shown", ready = true))
+        assertFalse(ClusterServiceStartLatch.request(source, "shown", ready = false))
+        assertTrue(ClusterServiceStartLatch.takeWaiting().isEmpty())
+        ClusterServiceStartLatch.release(source)
+    }
+
+    @Test
+    fun clusterMapWaitingForTheBarIsDroppedWhenTheTripEnds() {
+        val source = ClusterServiceStartLatch.ANDROID_AUTO
+        ClusterServiceStartLatch.release(source)
+        assertFalse(ClusterServiceStartLatch.request(source, "shown", ready = false))
+        ClusterServiceStartLatch.release(source)
+        assertTrue(ClusterServiceStartLatch.takeWaiting().isEmpty())
+    }
 }

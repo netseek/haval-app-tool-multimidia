@@ -233,6 +233,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         TbtHostCard(outerContext, preferences) { event, details -> logClusterPerfEvent(event, details) }
     }
     private val tbtSampleHandler: () -> Boolean = { tbtHostCard.showSample(webView) }
+    private val turnCardListener: () -> Unit = { tbtHostCard.onPicture(webView) }
     // Frosted glass of the card over a projection map (it cannot come from CSS there).
     private var cardFrost: ClusterCardFrost? = null
     // A debug build's external HTML has no manifest, so it keeps its own turn-by-turn card.
@@ -303,6 +304,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private val backgroundSyncListener = ClusterBackgroundSync.Listener {
         ensureUi {
             invalidateGlobalMaskCache()
+            // Rebuild off the main thread now; the mask on screen stays until the new one lands.
+            prewarmGlobalMask("D1_BACKGROUND")
             updateNativeMaskViews()
         }
     }
@@ -432,6 +435,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                                         SharedPreferencesKeys.CLUSTER_TBT_HOST_REPLACES_THEME_CARD.key,
                                         SharedPreferencesKeys.VIRTUAL_CLUSTER_THEME.key,
                                         SharedPreferencesKeys.CLUSTER_FUEL_DISPLAY_UNIT.key,
+                                        SharedPreferencesKeys.FUEL_TANK_CAPACITY_OVERRIDE.key,
+                                        SharedPreferencesKeys.FUEL_TANK_VARIANT.key,
                                         // Background keys: the theme needs to know
                                         // whether anything opaque is painted behind
                                         // it, so re-push clusterBackground via the
@@ -505,6 +510,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                                         null
                                 )
                             }
+                        }
+                        if (key == SharedPreferencesKeys.FUEL_TANK_CAPACITY_OVERRIDE.key ||
+                            key == SharedPreferencesKeys.FUEL_TANK_VARIANT.key) {
+                            evaluateJsIfReady(webView, "control('fuelTankLiters', '${fuelTankLiters()}')")
                         }
                         if (key == SharedPreferencesKeys.CLUSTER_FUEL_DISPLAY_UNIT.key) {
                             val unit = getClusterFuelDisplayUnit()
@@ -816,6 +825,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         val alpha = if (hidden) 0f else 1f
         root.alpha = alpha
         root.isVisible = visible && !hidden
+        // A SurfaceView ignores the root's alpha, and a hidden camera must not keep running.
+        ClusterCameraHost.setProjectorVisible(visible && !hidden)
         webView?.alpha = alpha
         webView?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
         if (nativeCardPassThroughActive != nativeCardPassThrough) {
@@ -1509,8 +1520,16 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             pushVirtualDisplayState(1)
                         }
                         ServiceManagerEventType.DISMISS_WARNING -> {
-                            dismissWarnings(args.firstOrNull() as? Long)
+                            dismissWarnings(
+                                    args.firstOrNull() as? Long,
+                                    args.getOrNull(1) as? Boolean ?: false
+                            )
                         }
+                        ServiceManagerEventType.CAR_WARNING_CARD_CHANGED ->
+                                ensureUi {
+                                    recomputeWarningState("CAR_CARD", immediate = true)
+                                    watchCarCardForRefuel()
+                                }
                         ServiceManagerEventType.APP_GEOMETRY_CHANGED -> {
                             // Mask hole only. Do NOT syncSecondaryDisplayApps here:
                             // sync → resizeApp → this event was a feedback loop that
@@ -1577,6 +1596,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         handler.post(watchdogRunnable)
         preferences.registerOnSharedPreferenceChangeListener(prefsListener)
         TbtHostCard.sampleHandler = tbtSampleHandler
+        CarPlayTurnCard.listener = turnCardListener
         bridgePrefsListener = br.com.redesurftank.havalshisuku.bridge.PreferencePushListener(this@InstrumentProjector2) { virtualKey, value ->
             themeBridge?.pushOnDataChanged(virtualKey, value)
         }
@@ -1584,6 +1604,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         ClusterBackgroundSync.addListener(backgroundSyncListener)
         ServiceManager.getInstance().addServiceManagerEventListener(eventListener)
         br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.addTaskSnapshotListener(taskSnapshotListener)
+        // The theme page takes 1.2-8 s to finish; build the global mask meanwhile so both show together.
+        handler.post { prewarmGlobalMask("PROJECTOR_CREATE") }
         window?.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         window?.addFlags(
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
@@ -1606,6 +1628,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         // cover the map, so the map needs no mask hole.
         AaClusterVideoHost.attachParent(root, above = nativeMaskContainer)
         CarPlayClusterVideoHost.attachParent(root, above = nativeMaskContainer)
+        ClusterCameraHost.attachParent(root, below = webView, masks = nativeMaskContainer) { state ->
+            evaluateJsIfReady(webView, "control('clusterCameraState', '$state')")
+        }
         cardFrost = ClusterCardFrost(root, { webView }) {
             CarPlayClusterVideoHost.frostSource()
                 ?: AaClusterVideoHost.frostSource()
@@ -1645,6 +1670,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         tsrJob = null
         tpmsJob?.cancel()
         tpmsJob = null
+        refuelInfoJob?.cancel()
+        refuelInfoJob = null
+        refuelWatchJob?.cancel()
+        refuelWatchJob = null
         artworkEncodingJob?.cancel()
         artworkEncodingJob = null
         scope.cancel()
@@ -1660,12 +1689,15 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.removeTaskSnapshotListener(taskSnapshotListener)
         dataChangedListener?.let { ServiceManager.getInstance().removeDataChangedListener(it) }
         dataChangedListener = null
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.removeListener(shownSpeedListener)
         vehiclePropertyReader.close()
         cardFrost?.stop()
         cardFrost = null
         AaClusterVideoHost.detachParent()
         CarPlayClusterVideoHost.detachParent()
+        ClusterCameraHost.detachParent()
         if (TbtHostCard.sampleHandler === tbtSampleHandler) TbtHostCard.sampleHandler = null
+        if (CarPlayTurnCard.listener === turnCardListener) CarPlayTurnCard.listener = null
         tbtHostCard.clear()
 
         // Hardening: Explicitly destroy WebView to prevent leaks and broken channels
@@ -1747,6 +1779,30 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         }
         dataChangedListener = listener
         ServiceManager.getInstance().addDataChangedListener(listener)
+        br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.addListener(shownSpeedListener)
+    }
+
+    private val shownSpeedListener = Runnable { publishShownSpeed() }
+
+    /** Any thread. The only publisher of speed while [VehicleSpeed] has a reading. */
+    private fun publishShownSpeed() {
+        val shown = br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current()?.toString() ?: return
+        val key = CarConstants.CAR_BASIC_VEHICLE_SPEED.value
+        if (SportTelemetryBatchPolicy.shouldBatch(
+                        isSportTheme = isSportThemeActive(),
+                        key = key,
+                        hasThemeSubscription = { hasThemeSubscription(key) }
+                )
+        ) {
+            enqueueSportTelemetry(key, shown)
+            return
+        }
+        ensureUi {
+            val themeKey = br.com.redesurftank.havalshisuku.bridge.BridgeContractTranslator.translateCanonicalToThemeKey(key)
+            listOf(themeKey, key).firstOrNull { subscribedKeys.contains(it) }
+                    ?.let { themeBridge?.pushOnDataChanged(it, shown) }
+            evaluateJsIfReady(webView, "control('carSpeed', '$shown')")
+        }
     }
 
     private fun handleDataChanged(key: String, value: String) {
@@ -1818,6 +1874,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             if (previous == value) return
             lastSentValues[key] = value
 
+            // publishShownSpeed sends the gauge speed; the SDK's is only used before the first reading.
+            if (key == CarConstants.CAR_BASIC_VEHICLE_SPEED.value && br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.current() != null) return
+
             // Sport 0.16.44 consumes these rapidly-changing values through the legacy control()
             // channel. Keep only the latest sample inside one 30 fps frame so the UI Handler is
             // not flooded with evaluateJavascript calls ahead of steering-wheel input. A theme
@@ -1847,7 +1906,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 tbtHostCard.onData(webView, key, value)
                 when (key) {
                     CarConstants.CAR_BASIC_VEHICLE_SPEED.value -> {
-                        val speedStr = getAdjustedSpeed(value)
+                        val speedStr = shownSpeed(value)
                         evaluateJsIfReady(webView, "control('carSpeed', '$speedStr')")
                     }
                     CarConstants.CAR_BASIC_TOTAL_ODOMETER.value -> {
@@ -2021,6 +2080,19 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                         }
                     }
                     val previousValue = currentWarningValue(key)
+                    if (ClusterWarningPolicy.doorHoldsBeltOnCard(
+                                    key,
+                                    previousValue,
+                                    currentValue,
+                                    currentWarningValue(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value)
+                            )
+                    ) {
+                        setBeltHeldByDoorCard(true, "DOOR_OPENED")
+                    } else if (key == CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value &&
+                                    !ClusterWarningPolicy.isWarningValueActive(currentValue)
+                    ) {
+                        setBeltHeldByDoorCard(false, "BELT_CLEARED")
+                    }
                     trackWarningOnset(key, currentValue)
                     val cardStanding = isCardConditionStanding(cardId)
 
@@ -2132,7 +2204,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 values = values,
                 previousBatteryVoltage = batteryVoltage,
                 previousBatteryCurrent = batteryCurrent,
-                adjustSpeed = ::getAdjustedSpeed
+                adjustSpeed = ::shownSpeed
             )
         batteryVoltage = result.batteryVoltage
         batteryCurrent = result.batteryCurrent
@@ -2200,6 +2272,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                                         super.onPageStarted(view, url, favicon)
                                         view?.let { markWebViewLoading(it, "PAGE_STARTED", url) }
                                         tbtHostCard.onPageStarted()
+                                        ClusterCameraHost.clearRequest()
                                     }
 
                                     override fun onReceivedError(
@@ -2397,6 +2470,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         updates["recycle"] = sm.getData(CarConstants.CAR_HVAC_CYCLE_MODE.value) ?: "0"
         updates["auto"] = sm.getData(CarConstants.CAR_HVAC_AUTO_ENABLE.value) ?: "0"
         updates["aion"] = sm.getData(CarConstants.CAR_HVAC_ANION_ENABLE.value) ?: "0"
+        updates["maxauto"] = if (sm.isMaxAcActive) "1" else "0"
 
         val tempUnit = sm.getData(CarConstants.CAR_CONFIGURE_DEFAULT_TEMP_UNIT.value)
         updates["tempUnit"] = if (tempUnit == "1") "°F" else "°C"
@@ -2433,6 +2507,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 sm.getData(CarConstants.CAR_EV_INFO_FUEL_MODE_REMAIN_ODOMETER.value) ?: "0"
         updates["batteryRange"] =
                 sm.getData(CarConstants.CAR_EV_INFO_ELECTRIC_MODE_REMAIN_ODOMETER.value) ?: "0"
+        br.com.redesurftank.havalshisuku.utils.FuelTankConfigStore.requestVariantRefresh(preferences)
+        updates["fuelTankLiters"] = fuelTankLiters()
         updates["fuelDisplayUnit"] = getClusterFuelDisplayUnit()
         updates["hideSpeedometerOnMaps"] = getHideSpeedometerOnMaps().toString()
         updates["v2TripInfo"] = getV2TripInfo().toString()
@@ -2460,8 +2536,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         updates["tripAnalysisScore"] = if (tripAnalysisScore >= 0) tripAnalysisScore.toString() else "null"
 
         // Speed and Engine
-        val speedStr = getAdjustedSpeed(sm.getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.value))
-        updates["carSpeed"] = speedStr
+        updates["carSpeed"] = shownSpeed(sm.getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.value))
         updates["engineRPM"] = sm.getData(CarConstants.CAR_BASIC_ENGINE_SPEED.value) ?: "0"
 
         // Modes and Settings
@@ -2545,6 +2620,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 updates["recycle"] = sm.getData(CarConstants.CAR_HVAC_CYCLE_MODE.value) ?: "0"
                 updates["auto"] = sm.getData(CarConstants.CAR_HVAC_AUTO_ENABLE.value) ?: "0"
                 updates["aion"] = sm.getData(CarConstants.CAR_HVAC_ANION_ENABLE.value) ?: "0"
+                updates["maxauto"] = if (sm.isMaxAcActive) "1" else "0"
                 val tempUnit = sm.getData(CarConstants.CAR_CONFIGURE_DEFAULT_TEMP_UNIT.value)
                 updates["tempUnit"] = if (tempUnit == "1") "°F" else "°C"
                 updates["outside_temp"] =
@@ -2600,6 +2676,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private fun syncInitialWarnings() {
         val webView = this.webView ?: return
         restoreDismissalsIfDue()
+        replayBootPressesIfDue("THEME_LOAD")
 
         for (key in monitoredWarningKeys) {
             // Momentary alerts reach the theme from live telemetry only — never replayed
@@ -2629,11 +2706,17 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private fun recomputeWarningState(reason: String, immediate: Boolean = false) {
         // Retried here because theme load can come before the car connection has any values.
         restoreDismissalsIfDue()
+        seedAlarmListForRefuel()
+        replayBootPressesIfDue(reason)
         refreshWarningCardTopAnchor()
         val hasCanWarning = unacknowledgedBadgeWarnings().isNotEmpty()
-        val active = hasCanWarning || refuelInfoActive
-        // Only while something is up: a clear keeps the last label through its hold-off.
-        if (active) warningKind = RefuelReadyAlert.warningKind(hasCanWarning, refuelInfoActive)
+        val carCard = CarWarningCard.badge
+        val active = carCard ?: (hasCanWarning || refuelInfoActive)
+        // Only while something is up: a clear keeps the last label through its hold-off. The refuel
+        // INFO's own timer may end just before the car's popup does; keep INFO until the car clears.
+        if (active && (hasCanWarning || refuelInfoActive || !isWarningActive)) {
+            warningKind = RefuelReadyAlert.warningKind(hasCanWarning, refuelInfoActive)
+        }
 
         if (active) {
             cancelPendingWarningClear()
@@ -2645,8 +2728,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         // own popup lingers for a moment before it closes, and dropping the layout out from
         // under it looks like the same mismatch as leaving it up too long — just in the other
         // direction. A BACK press is exempt: the popup closes with it, so the layout should
-        // follow immediately.
-        if (isWarningActive && !immediate) {
+        // follow immediately. So is the car saying its card is gone: nothing lingers.
+        if (isWarningActive && !immediate && carCard == null) {
             scheduleWarningClear(reason)
             return
         }
@@ -2661,7 +2744,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             warningClearRunnable = null
             // Re-check rather than trusting the decision made when this was queued: a warning
             // may have arrived, or been acknowledged, during the hold-off.
-            if (unacknowledgedBadgeWarnings().isEmpty() && !refuelInfoActive) {
+            val stillUp =
+                    CarWarningCard.badge
+                            ?: (unacknowledgedBadgeWarnings().isNotEmpty() || refuelInfoActive)
+            if (!stillUp) {
                 applyWarningState(false, "$reason+holdoff")
             }
         }
@@ -2688,9 +2774,15 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         CarPlayClusterVideoHost.setNativeCardShown(
                 currentCard == ClusterCardIds.NATIVE_CARD || (isWarningActive && !isWarningDismissed)
         )
+        syncClusterCameraArea()
         // The CarPlay map's eligibility reads the same warning/card state; nothing re-checked it
         // when that state changed, so a dismissed warning never let the map in.
         CarPlayCleanMapCoordinator.inputsChanged()
+    }
+
+    private fun syncClusterCameraArea() {
+        val warning = isWarningActive && !isWarningDismissed
+        ClusterCameraHost.setCarArea(currentCard == ClusterCardIds.NATIVE_CARD || warning, warning)
     }
 
     private fun applyWarningState(active: Boolean, reason: String) {
@@ -2724,6 +2816,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             "active" to active,
                             "dismissed" to dismissed,
                             "reason" to reason,
+                            // What decided: the car's own card, or unknown = the CAN keys below.
+                            "carCard" to (CarWarningCard.badge?.toString() ?: "unknown"),
                             "holding" to
                                     unacknowledgedBadgeWarnings()
                                             .take(6)
@@ -2877,6 +2971,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     /** Forget every acknowledgement, saved ones included, so standing warnings show again. */
     private fun clearAcknowledgements(reason: String) {
+        setBeltHeldByDoorCard(false, reason)
         val cleared = dismissedCards.toList()
         dismissedCards.clear()
         dismissedCardSnapshots.clear()
@@ -2948,6 +3043,52 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         persistDismissals()
     }
 
+    /** Main thread. True once this projector took (or found taken) ServiceManager's early presses. */
+    private var bootPressesClaimed = false
+
+    /**
+     * Apply the BACK presses made before the warnings were known (ClusterWarningPolicy.
+     * bootPressDismissals), once. Waits for the car's warning values: judging before them
+     * would see no cards and drop the presses for good. True when a card was closed.
+     */
+    private fun replayBootPressesIfDue(reason: String): Boolean {
+        if (bootPressesClaimed) return false
+        if (currentWarningValue(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value) == null) return false
+        bootPressesClaimed = true
+        // Logged even with no presses, so every boot shows the replay ran and what it saw
+        // (2026-12-09 17:28: nothing reached the head unit, and the boot left no trace of that).
+        val claimed = ServiceManager.getInstance().claimEarlyBackPresses()
+        val presses = claimed.orEmpty()
+        val nowMs = System.currentTimeMillis()
+        val cardsTopFirst =
+                unacknowledgedBadgeWarnings().map { ClusterWarningPolicy.cardIdFor(it.first) }.distinct()
+        val closed = ClusterWarningPolicy.bootPressDismissals(presses, cardsTopFirst, nowMs)
+        val beltCard = ClusterWarningPolicy.cardIdFor(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value)
+        for (cardId in closed) {
+            if (cardId == beltCard) setBeltHeldByDoorCard(false, "BOOT_PRESS")
+            dismissedCards.add(cardId)
+            dismissedCardSnapshots[cardId] =
+                    ClusterWarningPolicy.cardKeysFor(cardId).associateWith {
+                        currentWarningValue(it) ?: ""
+                    }
+        }
+        if (closed.isNotEmpty()) persistDismissals()
+        logClusterPerfEvent(
+                "warning_boot_presses_replayed",
+                mapOf(
+                        "reason" to reason,
+                        "presses" to presses.size,
+                        "uptimeMs" to SystemClock.elapsedRealtime(),
+                        "claimedEarlier" to (claimed == null),
+                        "pressAgesMs" to presses.joinToString("/") { (nowMs - it).toString() }.ifEmpty { "none" },
+                        "cardsShowing" to cardsTopFirst.joinToString("/").ifEmpty { "none" },
+                        "closed" to closed.joinToString("/").ifEmpty { "none" },
+                        "alarmList" to alarmListForTrace()
+                )
+        )
+        return closed.isNotEmpty()
+    }
+
     private fun loadSavedDismissals(): List<ClusterWarningPolicy.SavedDismissal> {
         val raw =
                 preferences.getString(SharedPreferencesKeys.CLUSTER_WARNING_DISMISSED_CARDS.key, null)
@@ -2992,11 +3133,22 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     /** The lamp is lit now, or was within ClusterWarningPolicy.LAMP_OFF_LATCH_MS. */
     private fun isLampLit(lamp: String): Boolean =
-            ClusterWarningPolicy.isLampLitWithLatch(
-                    currentWarningValue(lamp),
-                    lampLastLitAt[lamp],
-                    SystemClock.elapsedRealtime()
-            )
+            ClusterWarningPolicy.lampLitOrBeltHeld(lamp, beltHeldByDoorCard) {
+                ClusterWarningPolicy.isLampLitWithLatch(
+                        currentWarningValue(it),
+                        lampLastLitAt[it],
+                        SystemClock.elapsedRealtime()
+                )
+            }
+
+    /** See ClusterWarningPolicy.doorHoldsBeltOnCard. */
+    @Volatile private var beltHeldByDoorCard = false
+
+    private fun setBeltHeldByDoorCard(held: Boolean, reason: String) {
+        if (beltHeldByDoorCard == held) return
+        beltHeldByDoorCard = held
+        logClusterPerfEvent("warning_belt_hold", mapOf("held" to held, "reason" to reason))
+    }
 
     /** Last alarm-list value traced, so the car re-emitting an unchanged list logs nothing. */
     @Volatile private var lastTracedAlarmList: String? = null
@@ -3005,20 +3157,125 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private var refuelInfoActive = false
     /** What the theme's label shows: RefuelReadyAlert.KIND_WARN or KIND_INFO. */
     private var warningKind = RefuelReadyAlert.KIND_WARN
-    private val refuelInfoExpired = Runnable { stopRefuelInfo("REFUEL_INFO_EXPIRED", immediate = false) }
+    /** Reads the unlock percentage while the refuel INFO is up; null otherwise. */
+    private var refuelInfoJob: Job? = null
+    /** Looks for a tank release just after a car card appears; null otherwise. */
+    private var refuelWatchJob: Job? = null
 
+    /**
+     * The list as it stands before the car changes it. The car pushes the list only on a change,
+     * so without this the first fuel-door press after a start was taken as the baseline and
+     * missed: no INFO, and the side camera stayed over the car's popup (2026-12-14 18:26).
+     */
+    private fun seedAlarmListForRefuel() {
+        if (lastAlarmListForRefuel != null) return
+        lastAlarmListForRefuel = ServiceManager.getInstance()
+                .getData(CarConstants.CAR_IPK_SETTING_ALARM_HIS_INFO_LIST.value)
+                ?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Raises the INFO, then reads the unlock percentage every [RefuelReadyAlert.POLL_MS] until
+     * [RefuelReadyAlert.decide] says the car's popup has closed. Polling runs only for these few
+     * seconds, never in the background.
+     */
     private fun startRefuelInfo() {
         refuelInfoActive = true
-        handler.removeCallbacks(refuelInfoExpired)
-        handler.postDelayed(refuelInfoExpired, RefuelReadyAlert.INFO_MS)
+        refuelInfoJob?.cancel()
         logClusterPerfEvent("refuel_ready_info", mapOf("action" to "show"))
         recomputeWarningState("REFUEL_INFO")
+        refuelInfoJob =
+                scope.launch(Dispatchers.IO) {
+                    val startedAt = SystemClock.elapsedRealtime()
+                    var unlockedAt: Long? = null
+                    var anyReading = false
+                    while (isActive) {
+                        val percent =
+                                RefuelReadyAlert.parsePercent(
+                                        vehiclePropertyReader.readPropertyAsString(
+                                                RefuelReadyAlert.UNLOCK_PERCENT_PROPERTY_ID
+                                        )
+                                )
+                        val now = SystemClock.elapsedRealtime()
+                        if (percent != null) anyReading = true
+                        if (unlockedAt == null && percent != null && percent >= 100) {
+                            unlockedAt = now
+                            logClusterPerfEvent(
+                                    "refuel_ready_info",
+                                    mapOf("action" to "unlocked", "afterMs" to (now - startedAt))
+                            )
+                        }
+                        if (RefuelReadyAlert.decide(now - startedAt, unlockedAt?.let { now - it }, anyReading)) {
+                            val reason =
+                                    when {
+                                        unlockedAt != null -> "REFUEL_UNLOCKED"
+                                        anyReading -> "REFUEL_INFO_MAX"
+                                        else -> "REFUEL_INFO_NO_READING"
+                                    }
+                            // The car's popup is already gone by now: no extra hold-off.
+                            withContext(Dispatchers.Main.immediate) {
+                                stopRefuelInfo(reason, immediate = true)
+                            }
+                            break
+                        }
+                        delay(RefuelReadyAlert.POLL_MS)
+                    }
+                }
+    }
+
+    /**
+     * The alarm list names the fuel-door popup only on the first press of a trip (it is a history).
+     * The unlock percentage climbs on every press, within about 1 s of the car's card, so a card
+     * that comes with a climbing percentage is that popup. The car clearing its card ends the INFO.
+     */
+    private fun watchCarCardForRefuel() {
+        refuelWatchJob?.cancel()
+        refuelWatchJob = null
+        when (CarWarningCard.badge) {
+            null -> return
+            false -> {
+                stopRefuelInfo("CAR_CARD_CLEARED", immediate = true)
+                return
+            }
+            true -> if (refuelInfoActive) return
+        }
+        refuelWatchJob =
+                scope.launch(Dispatchers.IO) {
+                    val startedAt = SystemClock.elapsedRealtime()
+                    var previous: Int? = null
+                    while (isActive &&
+                            SystemClock.elapsedRealtime() - startedAt < RefuelReadyAlert.WATCH_MS) {
+                        val percent =
+                                RefuelReadyAlert.parsePercent(
+                                        vehiclePropertyReader.readPropertyAsString(
+                                                RefuelReadyAlert.UNLOCK_PERCENT_PROPERTY_ID
+                                        )
+                                )
+                        if (RefuelReadyAlert.isReleasing(previous, percent)) {
+                            logClusterPerfEvent(
+                                    "refuel_ready_info",
+                                    mapOf(
+                                            "action" to "release_seen",
+                                            "percent" to (percent ?: -1),
+                                            "afterMs" to (SystemClock.elapsedRealtime() - startedAt)
+                                    )
+                            )
+                            withContext(Dispatchers.Main.immediate) {
+                                if (CarWarningCard.badge == true && !refuelInfoActive) startRefuelInfo()
+                            }
+                            break
+                        }
+                        previous = percent ?: previous
+                        delay(RefuelReadyAlert.WATCH_POLL_MS)
+                    }
+                }
     }
 
     private fun stopRefuelInfo(reason: String, immediate: Boolean) {
         if (!refuelInfoActive) return
         refuelInfoActive = false
-        handler.removeCallbacks(refuelInfoExpired)
+        refuelInfoJob?.cancel()
+        refuelInfoJob = null
         logClusterPerfEvent("refuel_ready_info", mapOf("action" to "hide", "reason" to reason))
         recomputeWarningState(reason, immediate)
     }
@@ -3087,6 +3344,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             ClusterWarningPolicy.cardKeysFor(cardId).any { key ->
                 ClusterWarningPolicy.raisesWarningBadge(key, currentWarningValue(key), ::isLampLit)
             }
+
+    /** Tank size for the theme, which turns the fuel percentage into litres like the dashboard card. */
+    private fun fuelTankLiters(): String =
+            br.com.redesurftank.havalshisuku.utils.FuelTankConfigStore.get(preferences).capacityLiters.toString()
 
     private fun getClusterFuelDisplayUnit(): String {
         val unit =
@@ -3975,7 +4236,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     }
 
     override fun carMainScreenOff() {
-        ensureUi { root.visibility = View.INVISIBLE }
+        ensureUi {
+            root.visibility = View.INVISIBLE
+            ClusterCameraHost.setProjectorVisible(false)
+        }
     }
 
     override fun carMainScreenOn() {
@@ -4071,23 +4335,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         }
     }
 
-    private fun getAdjustedSpeed(value: Any?): String {
-        val speedValue = value?.toString()?.toDoubleOrNull() ?: 0.0
-        val enableAdjustment =
-                preferences.getBoolean(SharedPreferencesKeys.ENABLE_SPEED_ADJUSTMENT.key, false)
-        val offset = preferences.getFloat(SharedPreferencesKeys.SPEED_ADJUSTMENT_OFFSET.key, 0f)
-
-        // Formula to match the original instrument cluster
-        val adjustedSpeed = speedValue * 1.07 - speedValue / 180 * 0.02
-        val finalSpeed =
-                if (enableAdjustment) {
-                    adjustedSpeed * (1.0 + (offset / 100.0))
-                } else {
-                    adjustedSpeed
-                }
-
-        return finalSpeed.toInt().toString()
-    }
+    private fun shownSpeed(sdkValue: String?): String =
+            (br.com.redesurftank.havalshisuku.diagnostics.speed.VehicleSpeed.shownKmh(sdkValue?.toDoubleOrNull()) ?: 0).toString()
 
     private fun getSavedClusterDisplay(): String {
         if (testDefaultDisplayOverrideActive) {
@@ -4193,9 +4442,19 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
      */
     override fun dismissWarnings() = dismissWarnings(null)
 
-    /** [pressedAtMs]: wall-clock time of the steering BACK press, null when unknown (theme call). */
-    private fun dismissWarnings(pressedAtMs: Long?) {
+    /**
+     * [pressedAtMs]: wall-clock time of the steering BACK press, null when unknown (theme call).
+     * [keptForReplay]: ServiceManager also kept this press because the warnings were not known
+     * yet; it is applied with the other early presses by [replayBootPressesIfDue], not here.
+     */
+    private fun dismissWarnings(pressedAtMs: Long?, keptForReplay: Boolean = false) {
         ensureUi {
+            if (keptForReplay) {
+                if (replayBootPressesIfDue("DISMISS")) {
+                    recomputeWarningState("BOOT_PRESS_REPLAY", immediate = true)
+                }
+                return@ensureUi
+            }
             refreshWarningCardTopAnchor()
             val showing = unacknowledgedBadgeWarnings()
             if (showing.isEmpty() && refuelInfoActive) {
@@ -4270,6 +4529,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 return@ensureUi
             }
 
+            if (cardId == ClusterWarningPolicy.cardIdFor(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value)) {
+                setBeltHeldByDoorCard(false, "DISMISS")
+            }
             dismissedCards.add(cardId)
             dismissedCardSnapshots[cardId] =
                     ClusterWarningPolicy.cardKeysFor(cardId).associateWith {
@@ -4334,6 +4596,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     override fun updateHeartbeat() {
         lastHeartbeatTime = System.currentTimeMillis()
+    }
+
+    override fun setClusterCamera(visible: Boolean, view: String, x: Int, y: Int, width: Int, height: Int) {
+        ClusterCameraHost.request(visible, view, x, y, width, height)
     }
 
     override fun refreshDisplayBounds() {
@@ -4446,6 +4712,12 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     }
 
     fun updateNativeMaskViews() {
+        applyNativeMaskViews()
+        // The camera's card-edge fade shows these masks under it: it copies them again.
+        ClusterCameraHost.masksChanged()
+    }
+
+    private fun applyNativeMaskViews() {
         if (!VirtualClusterPreferences.isEnabled(preferences)) {
             nativeMaskContainer?.isVisible = false
             setDisplayedGlobalMask(null)
@@ -4501,6 +4773,14 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
         val cacheKey = buildGlobalMaskCacheKey(folderName)
         val base = obtainGlobalMaskBase(folderName, cacheKey, themeMgr)
+        if (base == null && globalMaskBuildKey == cacheKey) {
+            // The composite is being built off the main thread and calls back here when ready.
+            // Keep whatever mask is up (none on first load) rather than the per-mask fallback.
+            if (displayedGlobalMaskBitmap == null && globalMaskWaitStartedAtMs == 0L) {
+                globalMaskWaitStartedAtMs = SystemClock.elapsedRealtime()
+            }
+            return
+        }
         if (base != null) {
             val framed = applyDisplay3AppHoleToBase(base)
             val hole = display3AppRect?.let { android.graphics.Rect(it) }
@@ -4585,58 +4865,156 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     }
 
     /**
-     * Returns the cached wallpaper × d3_mask composite (no app hole), rebuilding only when
-     * the theme/background identity changes.
+     * Returns the cached wallpaper × d3_mask composite (no app hole), or null while it is being
+     * built. A missing or stale composite is built on [ClusterMaskComposer]'s thread, never on
+     * the caller's (it froze the cluster 0.4–1.4 s per build on the main thread); the build calls
+     * [updateNativeMaskViews] again when it lands. Null with no build pending means the
+     * composite cannot be made (no mask or no wallpaper): the per-mask path applies, as before.
      */
     private fun obtainGlobalMaskBase(
             folderName: String,
             cacheKey: String,
-            themeMgr: br.com.redesurftank.havalshisuku.managers.ThemeManager
+            themeMgr: br.com.redesurftank.havalshisuku.managers.ThemeManager,
+            reason: String = "UPDATE"
     ): android.graphics.Bitmap? {
         val cached = cachedGlobalMaskBase
         if (cached != null && !cached.isRecycled && cachedGlobalMaskKey == cacheKey) {
             return cached
         }
+        if (globalMaskFailedKey == cacheKey) return null
+        requestGlobalMaskBuild(folderName, cacheKey, themeMgr, reason)
+        return null
+    }
 
-        invalidateGlobalMaskCache()
+    /** Key of the composite being built off the main thread, null when none. Main thread. */
+    private var globalMaskBuildKey: String? = null
+    /** Bumped by every request and [invalidateGlobalMaskCache]; a build from an older one is dropped. */
+    private var globalMaskBuildGen = 0
+    /** Key whose build found no mask or wallpaper; cleared by [invalidateGlobalMaskCache]. */
+    private var globalMaskFailedKey: String? = null
+    /** When the theme was live with no mask up, waiting on a build; 0 when not waiting. */
+    private var globalMaskWaitStartedAtMs = 0L
 
-        val assetMaskBitmap: android.graphics.Bitmap? = try {
-            outerContext.assets.open("d3_mask.png").use { stream ->
-                android.graphics.BitmapFactory.decodeStream(stream)
-            }
-        } catch (e: Exception) {
-            null
+    private fun requestGlobalMaskBuild(
+            folderName: String,
+            cacheKey: String,
+            themeMgr: br.com.redesurftank.havalshisuku.managers.ThemeManager,
+            reason: String
+    ) {
+        if (globalMaskBuildKey == cacheKey) return
+        val gen = ++globalMaskBuildGen
+        globalMaskBuildKey = cacheKey
+        val requestedAt = SystemClock.elapsedRealtime()
+        ClusterMaskComposer.execute {
+            val result =
+                    try {
+                        composeGlobalMaskBase(folderName, themeMgr)
+                    } catch (e: Throwable) {
+                        ClusterMaskComposer.logFailure("compose", e)
+                        null
+                    }
+            val buildMs = SystemClock.elapsedRealtime() - requestedAt
+            handler.post { onGlobalMaskBuilt(gen, cacheKey, result, buildMs, reason) }
         }
+    }
 
-        val globalMaskFile = themeMgr.getThemeFile(folderName, "d3_mask.png")
-        val maskBitmap = assetMaskBitmap ?: if (globalMaskFile != null && globalMaskFile.exists()) {
-            android.graphics.BitmapFactory.decodeFile(globalMaskFile.absolutePath)
-        } else null
-
-        if (maskBitmap == null) return null
-
-        return try {
-            val bgBitmap = getBackgroundBitmap(folderName) ?: return null
-            val scaledBg = getCoverScaledBitmap(bgBitmap, 1920, 720)
-            val scaledMask = getCoverScaledBitmap(maskBitmap, 1920, 720)
-            val alphaMask = convertLuminanceToAlpha(scaledMask)
-
-            val result = android.graphics.Bitmap.createBitmap(1920, 720, android.graphics.Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(result)
-            canvas.drawBitmap(scaledBg, 0f, 0f, null)
-
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-            }
-            canvas.drawBitmap(alphaMask, 0f, 0f, paint)
-
+    private fun onGlobalMaskBuilt(
+            gen: Int,
+            cacheKey: String,
+            result: android.graphics.Bitmap?,
+            buildMs: Long,
+            reason: String
+    ) {
+        if (gen != globalMaskBuildGen) {
+            // Superseded (theme/wallpaper changed, or D1 repainted) while building.
+            if (result != null && !result.isRecycled) result.recycle()
+            return
+        }
+        invalidateGlobalMaskCache()
+        if (result != null) {
             cachedGlobalMaskBase = result
             cachedGlobalMaskKey = cacheKey
-            result
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to compose global d3_mask.png", e)
-            null
+        } else {
+            globalMaskFailedKey = cacheKey
         }
+        val waitedMs =
+                if (globalMaskWaitStartedAtMs > 0L) {
+                    SystemClock.elapsedRealtime() - globalMaskWaitStartedAtMs
+                } else 0L
+        globalMaskWaitStartedAtMs = 0L
+        logClusterPerfEvent(
+                "native_mask_built",
+                mapOf(
+                        "ok" to (result != null),
+                        "buildMs" to buildMs,
+                        "reason" to reason,
+                        "themeWaitedMs" to waitedMs,
+                        "themeLive" to isThemeLiveOnDisplay3()
+                )
+        )
+        if (::root.isInitialized) updateNativeMaskViews()
+    }
+
+    /** The composite itself; runs on [ClusterMaskComposer]'s thread. */
+    private fun composeGlobalMaskBase(
+            folderName: String,
+            themeMgr: br.com.redesurftank.havalshisuku.managers.ThemeManager
+    ): android.graphics.Bitmap? {
+        val alphaMask =
+                ClusterMaskComposer.bundledAlphaMask(outerContext) {
+                    getCoverScaledBitmap(it, ClusterMaskComposer.WIDTH, ClusterMaskComposer.HEIGHT)
+                }
+                        ?: run {
+                            // No bundled mask: the theme's own, which may carry alpha, so the
+                            // exact per-pixel conversion.
+                            val globalMaskFile = themeMgr.getThemeFile(folderName, "d3_mask.png")
+                            val maskBitmap =
+                                    if (globalMaskFile != null && globalMaskFile.exists()) {
+                                        android.graphics.BitmapFactory.decodeFile(globalMaskFile.absolutePath)
+                                    } else null
+                            maskBitmap?.let {
+                                convertLuminanceToAlpha(
+                                        getCoverScaledBitmap(it, ClusterMaskComposer.WIDTH, ClusterMaskComposer.HEIGHT)
+                                )
+                            }
+                        }
+                        ?: return null
+
+        val bgBitmap = getBackgroundBitmap(folderName) ?: return null
+        val scaledBg = getCoverScaledBitmap(bgBitmap, ClusterMaskComposer.WIDTH, ClusterMaskComposer.HEIGHT)
+
+        val result = android.graphics.Bitmap.createBitmap(
+                ClusterMaskComposer.WIDTH,
+                ClusterMaskComposer.HEIGHT,
+                android.graphics.Bitmap.Config.ARGB_8888
+        )
+        val canvas = android.graphics.Canvas(result)
+        canvas.drawBitmap(scaledBg, 0f, 0f, null)
+
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        }
+        canvas.drawBitmap(alphaMask, 0f, 0f, paint)
+        return result
+    }
+
+    /**
+     * Start building the global mask now, so it is ready when the theme page finishes. Cheap
+     * on the main thread: reads the theme metadata and prefs, the build itself runs elsewhere.
+     */
+    private fun prewarmGlobalMask(reason: String) {
+        if (!VirtualClusterPreferences.isEnabled(preferences)) return
+        val customThemeDir = getActiveCustomThemeName()
+        val themeMgr = br.com.redesurftank.havalshisuku.managers.ThemeManager.getInstance(outerContext)
+        val metadata = activeThemeMetadata ?: if (customThemeDir.isNotEmpty()) {
+            themeMgr.getThemeMetadata(customThemeDir)
+        } else {
+            themeMgr.getEmbeddedDefaultTheme()
+        }
+        val config = metadata?.nativeMasks ?: return
+        if (!config.hasAnyActiveMask()) return
+        val folderName = metadata.folderName ?: customThemeDir
+        obtainGlobalMaskBase(folderName, buildGlobalMaskCacheKey(folderName), themeMgr, reason)
     }
 
     /** Copy [base] and CLEAR [display3AppRect], or return [base] itself when there is no hole. */
@@ -4740,6 +5118,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         val base = cachedGlobalMaskBase
         cachedGlobalMaskBase = null
         cachedGlobalMaskKey = null
+        globalMaskBuildGen++
+        globalMaskBuildKey = null
+        globalMaskFailedKey = null
         if (base != null && base !== displayedGlobalMaskBitmap && base !== maskCurtainBitmap &&
                 !base.isRecycled) {
             base.recycle()

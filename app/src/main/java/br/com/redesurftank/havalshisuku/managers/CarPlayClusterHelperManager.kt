@@ -42,6 +42,14 @@ object CarPlayClusterHelperManager {
         return output.contains("CPCL_MOUNTED")
     }
 
+    /** Directory and version for CarPlayEarlyMount's next boot, or null when the helper is not wanted. */
+    fun earlyMountArgs(): Pair<String, String>? = runCatching {
+        if (!wanted()) return null
+        val source = directory()
+        if (!File(source, SCRIPT).isFile) return null
+        source.path to version(source)
+    }.getOrNull()
+
     fun unmount(reason: String) {
         log("unmount", reason, runCatching { run("unmount", extract()) }.getOrElse { it.toString() })
     }
@@ -96,6 +104,11 @@ object CarPlayClusterHelperManager {
         safe_top=$SAFE_BAR
         safe_bottom=$SAFE_BAR
         main_safe_bottom=$mainSafeBottom
+        card=1
+        card_width=640
+        card_height=240
+        card_width_mm=98
+        card_height_mm=37
     """.trimIndent() + "\n"
 
     private fun version(source: File): String {

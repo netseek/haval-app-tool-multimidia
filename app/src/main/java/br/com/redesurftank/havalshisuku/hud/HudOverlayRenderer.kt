@@ -7,10 +7,12 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
+import br.com.redesurftank.havalshisuku.navigation.CarPlayTurnCardPolicy
 import br.com.redesurftank.havalshisuku.hud.HudOverlayModel as M
 
 /**
@@ -352,12 +354,35 @@ class HudOverlayRenderer {
             }
         }
         f.radar?.let { drawRadar(canvas, it) }
+        f.picture?.let { drawPicture(canvas, it, f.arcs, f.wideArcs) }
         if (f.arcs) {
             f.powerPercent?.let { drawPowerArc(canvas, it, f.wideArcs) }
             f.rpmTenths?.let { drawRpmArc(canvas, it, f.wideArcs) }
         } else {
             f.powerPercent?.let { drawPowerBar(canvas, it) }
             f.rpmTenths?.let { drawRpmBar(canvas, it) }
+        }
+    }
+
+    // The phone's turn card, light on transparent; multiplied by the text colour so "Azul" stays blue.
+    private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var pictureBitmap: Bitmap? = null
+    private var pictureOf: CarPlayTurnCardPolicy.Picture? = null
+    private val pieceRect = android.graphics.Rect()
+
+    private fun drawPicture(canvas: Canvas, picture: CarPlayTurnCardPolicy.Picture, arcs: Boolean, wideArcs: Boolean) {
+        if (pictureOf !== picture) {
+            pictureOf = picture
+            pictureBitmap = Bitmap.createBitmap(picture.pixels, picture.width, picture.height, Bitmap.Config.ARGB_8888)
+        }
+        picturePaint.colorFilter = PorterDuffColorFilter(textColor, PorterDuff.Mode.MULTIPLY)
+        val pieces = picture.pieces.ifEmpty { listOf(CarPlayTurnCardPolicy.Piece(0, 0, picture.width, picture.height)) }
+        val placed = M.picturePieces(pieces.map { it.width to it.height }, arcs, wideArcs)
+        pieces.forEachIndexed { i, piece ->
+            val (left, top, scale) = placed[i] ?: return@forEachIndexed
+            pieceRect.set(piece.x, piece.y, piece.x + piece.width, piece.y + piece.height)
+            badgeRect.set(left, top, left + piece.width * scale, top + piece.height * scale)
+            canvas.drawBitmap(pictureBitmap!!, pieceRect, badgeRect, picturePaint)
         }
     }
 

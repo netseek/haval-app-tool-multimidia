@@ -284,6 +284,24 @@ internal object ClusterWarningPolicy {
      * [isLampLit] answers for the lamps in [vectorLampGates]; it must be the latched view, or a
      * blink reads as the warning clearing.
      */
+    /**
+     * The door rising while the belt vector stands puts the belt on the car's door+belt card, and
+     * the car keeps that card showing the belt after the door closes, lamp dark or not, until BACK
+     * closes it (owner on the car, 2026-12-05 09:27-09:28; Impulse hid the card on door close,
+     * `reason=TELEMETRY:car.ipk_light.door_warning+holdoff`, gated belt). While held, the belt lamp
+     * counts as lit; the hold ends on BACK on that card, the belt vector clearing, or power-off.
+     */
+    fun doorHoldsBeltOnCard(key: String, previousValue: String?, newValue: String?, beltValue: String?): Boolean =
+            key == CarConstants.CAR_IPK_LIGHT_DOOR_WARNING.value &&
+                    !isWarningValueActive(previousValue) &&
+                    isWarningValueActive(newValue) &&
+                    isWarningValueActive(beltValue)
+
+    /** [isLampLit] with the belt lamp forced lit while [beltHeld]; see [doorHoldsBeltOnCard]. */
+    fun lampLitOrBeltHeld(lamp: String, beltHeld: Boolean, isLampLit: (String) -> Boolean): Boolean =
+            (beltHeld && lamp == CarConstants.CAR_IPK_LIGHT_SEAT_BELT_WARNING_INDICATOR.value) ||
+                    isLampLit(lamp)
+
     fun raisesWarningBadge(key: String, value: String?, isLampLit: (String) -> Boolean): Boolean {
         if (key in badgeExemptWarningKeys) return false
         if (!isWarningValueActive(value)) return false
@@ -347,4 +365,27 @@ internal object ClusterWarningPolicy {
 
     /** A press time older than this is not trusted (clock change, stale event): use handling time. */
     internal const val MAX_PRESS_AGE_MS = 30_000L
+
+    /**
+     * BACK presses made at power-on, before the cluster projector had read the car's warnings.
+     *
+     * The car shows its standing cards from power-on and closes one per press, but Impulse only
+     * learns the warnings later (2026-12-06 13:53: presses at 19.2 and 20.6 s, warnings read at
+     * 28.4 s, so both cards the car had closed came back as WARN). These presses are applied
+     * once, when the warnings are first known: one card per press, top first. The cards' onsets
+     * predate Impulse, so the car's lockout had long passed for each of them.
+     *
+     * Only presses at most [BOOT_PRESS_MAX_AGE_MS] old count, so a press from long before the
+     * first read cannot close a warning that started after it.
+     */
+    fun bootPressDismissals(
+            pressTimesMs: List<Long>,
+            cardsTopFirst: List<String>,
+            nowMs: Long
+    ): List<String> {
+        val presses = pressTimesMs.count { it <= nowMs && nowMs - it <= BOOT_PRESS_MAX_AGE_MS }
+        return cardsTopFirst.distinct().take(presses)
+    }
+
+    const val BOOT_PRESS_MAX_AGE_MS = 60_000L
 }
