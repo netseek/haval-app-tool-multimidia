@@ -8,8 +8,8 @@
 
     function clamp(value) { return Math.max(0, Math.min(1, value)); }
 
-    function create(canvas, root) {
-        var pen = canvas.getContext("2d"), seed = 7, stars = [], pace = 0;
+    function create(canvas, root, after) {      // after(pen): drawn over the stars each frame (the aurora)
+        var pen = canvas.getContext("2d"), seed = 7, stars = [], pace = 0, time = 0;
         // Always the same sky.
         function random() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
 
@@ -21,6 +21,8 @@
             star.z = depth;
             star.age = 0;
             star.light = 0.35 + 0.65 * random() * random();
+            star.float = 0;                         // px risen while the car is slow (owner, 2026-12-20)
+            star.phase = random() * 6.2832;
         }
         for (var i = 0; i < COUNT; i++) {
             var star = {};
@@ -44,36 +46,56 @@
             }
             var trail = 0.32 * Math.pow(pace, 1.3), dots = 1 - clamp(pace * 3);       // standing still, points need more light than lines
             stars.forEach(function (star) {
-                var x = CX + star.x / star.z, y = CY + star.y / star.z;
-                var alpha = shows(x, y) * clamp(star.light * clamp(star.age * 1.6) * clamp(0.45 + (1 - star.z) * 0.9) * (1.2 + dots));
+                var x = CX + star.x / star.z, y = CY + star.y / star.z - star.float;
+                // Slow: each star breathes on its own beat; the beat fades out as the warp starts.
+                var twinkle = 1 - 0.38 * dots * (0.5 + 0.5 * Math.sin(time * (0.9 + 1.4 * star.light) + star.phase));
+                var alpha = shows(x, y) * clamp(star.light * clamp(star.age * 1.6) * clamp(0.45 + (1 - star.z) * 0.9) * (1.2 + dots) * twinkle);
                 if (alpha < 0.05) return;
-                var tail = star.z * (1 + trail), tx = CX + star.x / tail, ty = CY + star.y / tail;
+                var tail = star.z * (1 + trail), tx = CX + star.x / tail, ty = CY + star.y / tail - star.float;
                 if (native && !shows(tx, ty)) { tx = x; ty = y; }
                 var wide = star.z < 0.5 && star.light > 0.5 ? 1 : 0, bucket = wide * SHADES + Math.min(SHADES - 1, Math.floor(alpha * SHADES));
                 if (Math.abs(tx - x) + Math.abs(ty - y) < 1) tx = x - 0.5;      // a round dot
-                (paths[bucket] = paths[bucket] || []).push(x, y, tx, ty);
+                // At warp speed the streak fades towards its tail: the far half goes in a dimmer bucket.
+                var dim = wide * SHADES + Math.max(0, Math.min(SHADES - 1, Math.floor(alpha * SHADES * 0.45)));
+                if (trail > 0.04 && dim !== bucket) {
+                    var mx = (x + tx) / 2, my = (y + ty) / 2;
+                    (paths[bucket] = paths[bucket] || []).push(x, y, mx, my);
+                    (paths[dim] = paths[dim] || []).push(mx, my, tx, ty);
+                } else (paths[bucket] = paths[bucket] || []).push(x, y, tx, ty);
             });
             pen.clearRect(0, 0, WIDTH, HEIGHT);
             pen.lineCap = "round";
+            // Motion blur: with speed, each stroke first lays a wide, faint glow under itself.
+            var blur = clamp((pace - 0.08) * 2.2);
             paths.forEach(function (points, bucket) {
                 pen.beginPath();
                 for (var at = 0; at < points.length; at += 4) { pen.moveTo(points[at + 2], points[at + 3]); pen.lineTo(points[at], points[at + 1]); }
+                if (blur > 0) {
+                    pen.lineWidth = (bucket < SHADES ? 5 : 8) * (1 + blur);
+                    pen.strokeStyle = "rgba(200,214,240," + (0.16 * blur * (bucket % SHADES + 0.7) / SHADES).toFixed(3) + ")";
+                    pen.stroke();
+                }
                 pen.lineWidth = (bucket < SHADES ? 1.6 : 2.8) * (1 + 0.35 * dots);
                 pen.strokeStyle = "rgba(232,238,250," + ((bucket % SHADES + 0.7) / SHADES).toFixed(2) + ")";
                 pen.stroke();
             });
+            if (after) after(pen);
         }
         draw();
 
         return {
             draw: draw,
             fly: function (seconds, speed) {
-                pace = clamp((speed || 0) / 200);
+                // Below 50 km/h the stars only float up and twinkle; the warp builds from 50 to 200 km/h.
+                pace = clamp(((speed || 0) - 50) / 150);
+                time += seconds;
+                var floating = 1 - clamp(pace * 4);
                 var step = seconds * (0.02 + 0.75 * Math.pow(pace, 1.6));
                 stars.forEach(function (star) {
                     star.z -= step * star.z * 1.6;
                     star.age += seconds;
-                    var x = star.x / star.z, y = CY + star.y / star.z;
+                    star.float += seconds * floating * (3 + 9 * (1 - star.z)) * (0.6 + star.light);
+                    var x = star.x / star.z, y = CY + star.y / star.z - star.float;
                     if (star.z < NEAR || Math.abs(x) > 1000 || y < -10 || y > HEIGHT) place(star, 0.8 + 0.2 * random());
                 });
                 draw();

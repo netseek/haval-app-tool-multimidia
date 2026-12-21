@@ -97,4 +97,14 @@ class ThemeManagerCatalogTest {
         folderName = folderName,
         contractVersion = "legacy"
     )
+
+    @Test
+    fun `installed Sport themes without a contract are still marked deprecated`() {
+        val installed = ThemeMetadata("Sport Colors", "", "0.16.44", "", folderName = "SportRed", isLocal = true)
+        val lite = ThemeMetadata("Sport Colors Leve", "", "0.16.40", "", folderName = "sportredlite", isLocal = true)
+        assertTrue(ThemeManager.isDeprecatedTheme(installed))
+        assertTrue(ThemeManager.isDeprecatedTheme(lite))
+        assertFalse(ThemeManager.isDeprecatedTheme(ThemeMetadata("G20", "", "1.0.1", "", folderName = "G20")))
+        assertFalse(ThemeManager.isDeprecatedTheme(ThemeMetadata("My Theme", "", "1.0.0", "", folderName = "SportRed")))
+    }
 }

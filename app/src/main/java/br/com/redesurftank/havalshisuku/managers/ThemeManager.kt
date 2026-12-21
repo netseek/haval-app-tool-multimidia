@@ -89,7 +89,7 @@ class ThemeManager private constructor(val context: Context) {
         internal fun orderForDisplay(themes: List<ThemeMetadata>, selected: String): List<ThemeMetadata> =
             themes.sortedWith(
                 compareByDescending<ThemeMetadata> { it.name == selected }
-                    .thenBy { isTrustedLegacySportCatalogEntry(it) }
+                    .thenBy { isDeprecatedTheme(it) }
                     .thenBy { releaseOrder.indexOf(it.folderName.lowercase()) }
                     .thenBy { it.name.lowercase() }
             )
@@ -102,6 +102,15 @@ class ThemeManager private constructor(val context: Context) {
                 metadata.mainFile == "index.html" &&
                 metadata.contractVersion.equals("legacy", ignoreCase = true)
         }
+
+        /**
+         * The two Sport Colors themes are kept only for those who still use them. The catalog
+         * entry carries contractVersion "legacy", but an installed copy's own theme.xml has no
+         * contract at all, so the folder and the name decide here, not the catalog fields.
+         */
+        internal fun isDeprecatedTheme(metadata: ThemeMetadata): Boolean =
+            isTrustedLegacySportCatalogEntry(metadata) ||
+                TRUSTED_LEGACY_SPORT_METADATA[metadata.folderName.lowercase()]?.name == metadata.name
 
         internal fun defaultRepositoryUrlFor(metadata: ThemeMetadata): String =
             if (isTrustedLegacySportCatalogEntry(metadata)) {

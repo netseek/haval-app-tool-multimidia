@@ -174,7 +174,7 @@ fun CompactThemeCard(
                     )
                 }
 
-                if (ThemeManager.isTrustedLegacySportCatalogEntry(theme)) {
+                if (ThemeManager.isDeprecatedTheme(theme)) {
                     Row(
                         modifier = Modifier.align(Alignment.BottomStart)
                             .padding(4.dp)
@@ -185,7 +185,7 @@ fun CompactThemeCard(
                     ) {
                         Icon(Icons.Default.History, contentDescription = null,
                             tint = Color.White, modifier = Modifier.size(15.dp))
-                        Text("Legado", fontSize = 12.sp, color = Color.White)
+                        Text("Descontinuado", fontSize = 12.sp, color = Color.White)
                     }
                 }
 
@@ -851,14 +851,12 @@ fun TelasTab() {
                                 remember(allThemes, selectedTheme) {
                                     ThemeManager.orderForDisplay(allThemes, selectedTheme)
                                 }
-                        val themeRowScroll = rememberScrollState()
-                        LaunchedEffect(selectedTheme) { themeRowScroll.animateScrollTo(0) }
-                        Row(
-                                modifier =
-                                        Modifier.fillMaxWidth()
-                                                .horizontalScroll(themeRowScroll)
-                                                .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        // A grid now that there are more themes than fit in one row: the cards keep
+                        // their 300 dp and wrap. The selected one still comes first (orderForDisplay).
+                        FlowRow(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             orderedThemes.forEach { theme ->
                               // Keyed by theme: a card's remembered state (e.g. its open

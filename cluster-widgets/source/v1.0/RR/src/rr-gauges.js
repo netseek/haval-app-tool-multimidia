@@ -13,7 +13,7 @@
     var LIMIT = 406;                    // beside a warning (x 1402 on)
     var SPEED = { max: 200, step: 20, docked: 40 }, POWER = { max: 100, step: 20, docked: 20 };
     var MAX_POWER = 140, MAX_REGEN = 50;    // kW at 100 %, as in ../G20/src/g20-geometry.js
-    var FRAME_MS = 33, EASE = 0.22;
+    var FRAME_MS = 33, IDLE_MS = 66, EASE = 0.22;     // idle: slow car and nothing easing, the stars only float
 
     function lerp(from, to, t) { return from + (to - from) * t; }
     function depth(distance) { return (distance - NEAR) / (FAR - NEAR); }
@@ -53,6 +53,10 @@
         var second = box("c-cloud is-b", mist);
         box("c-edge", mist);
         var glow = box("c-glow", view), blade = box("c-blade", light);
+        var grownLast = -1;      // last opacity given to the tip's glow and blade
+        var lit = 0;             // px of the light shown, for the aurora
+        // The aurora streaming out along the light (rr-aurora.js, painted on the stars' canvas).
+        var aurora = window.RRAurora ? window.RRAurora.wing(side, light, side > 0 ? 11 : 29) : null;
 
         var group = node("g", { "class": "c-wing c-wing-" + name }, svg);
         function x(distance) { return (CENTRE + side * distance).toFixed(1); }
@@ -93,13 +97,21 @@
                 var at = value === null ? from : place(Math.abs(value) / scale.max, from, to);
                 light.classList.toggle("is-empty", at - from < 1.5);
                 var open = at - NEAR, high = middle(at) - 62, low = foot(at) + 12;
+                lit = open;
                 transform(view, "translate3d(" + (open - MIST).toFixed(1) + "px,0,0)");
                 transform(mist, "translate3d(" + (MIST - open).toFixed(1) + "px,0,0)");
                 if (halo) transform(halo, "translate3d(" + (from - NEAR - 70) + "px,0,0) scaleX(" + ((at - from + 140) / MIST).toFixed(3) + ")");
                 transform(glow, "translate3d(0," + (foot(at) - 240).toFixed(1) + "px,0) scaleY(" + lerp(0.7, 1.3, depth(at)).toFixed(3) + ")");
+                // Near zero the tip's glow and blade stood alone beside the orb as a white patch: they grow in over
+                // the first 90 px of light instead (owner, 2026-12-20).
+                var grown = Math.max(0, Math.min(1, (at - from - 6) / 90));
+                if (grown !== grownLast) { grownLast = grown; glow.style.opacity = (0.6 * grown).toFixed(2); blade.style.opacity = grown.toFixed(2); }
                 transform(blade, "translate3d(" + open.toFixed(1) + "px," + (high - 100).toFixed(1) + "px,0) scaleY(" + ((low - high) / 100).toFixed(3) + ")");
             },
-            stir: function (amount) { second.style.opacity = amount.toFixed(2); }
+            stir: function (amount) { second.style.opacity = amount.toFixed(2); },
+            aurora: aurora,
+            lit: function () { return lit; },
+            hidden: function () { return light.classList.contains("is-empty") || light.classList.contains("is-hidden"); }
         };
     }
 
@@ -109,7 +121,10 @@
         var left = wing(options.mount, svg, -1, SPEED, "speed"), right = wing(options.mount, svg, 1, POWER, "power");
         options.mount.appendChild(svg);
         var orbGlow = document.getElementById("c-orb-glow"), orbCrest = document.getElementById("c-orb-crest");
-        var stars = window.RRStars.create(document.getElementById("c-stars"), root);
+        var stars = window.RRStars.create(document.getElementById("c-stars"), root, function (pen) {
+            if (!root.classList.contains("is-projecting")) [left, right].forEach(function (side) { if (side.aurora && !side.hidden()) side.aurora.paint(pen); });
+        });
+        var surge = { speed: 0, power: 0 }, before = { speed: null, power: null };
         var target = { speed: null, power: null }, now = { speed: null, power: null };
         var levels = { fuel: document.getElementById("c-fuel-bar"), battery: document.getElementById("c-battery-bar") };
         var frame = null, last = 0, disposed = false, breath = 0;
@@ -126,13 +141,19 @@
             if (!(limited && docked)) right.draw(now.power, from, limited ? LIMIT : LAST);
         }
 
-        // The sky moves only while the car does. Over a map the stars go on alone.
-        function drifts() { return target.speed > 0 && !page.classList.contains("cluster-disabled"); }
+        // The sky is alive even when parked (the stars float and twinkle, owner 2026-12-20), but over a map it moves
+        // only while the car does. Over a map the stars go on alone.
+        function drifts() {
+            if (page.classList.contains("cluster-disabled")) return false;
+            return target.speed > 0 || !root.classList.contains("is-projecting");
+        }
+        var easing = false;
 
         function step(time) {
             frame = null;
             if (disposed) return;
-            if (time - last < FRAME_MS - 2) { wake(); return; }
+            var gap = easing || (now.speed || 0) > 50 ? FRAME_MS : IDLE_MS;
+            if (time - last < gap - 2) { wake(); return; }
             var seconds = Math.min(0.1, (time - last) / 1000);
             last = time;
             var moving = false;
@@ -142,8 +163,20 @@
                 if (Math.abs(gap) < 0.15) now[name] = target[name];
                 else { now[name] += gap * EASE; moving = true; }
             });
+            easing = moving;
             draw();
             var drifting = drifts();
+            // The aurora: how much of the scale is lit, and how fast it climbs (a fast climb rushes out like smoke).
+            [["speed", left, SPEED.max], ["power", right, POWER.max]].forEach(function (item) {
+                var name = item[0], value = now[name] === null ? 0 : Math.abs(now[name]);
+                var climb = before[name] === null || seconds <= 0 ? 0 : Math.max(0, (value - before[name]) / seconds / item[2]);
+                before[name] = value;
+                surge[name] += (Math.min(1, climb / 0.5) - surge[name]) * (climb > 0 ? 0.25 : 0.06);
+                if (item[1].aurora) {
+                    item[1].aurora.set(item[1].lit(), Math.min(1, value / item[2]), surge[name]);
+                    item[1].aurora.fly(seconds);
+                }
+            });
             if (drifting) {
                 stars.fly(seconds, now.speed);
             }
@@ -174,7 +207,11 @@
                     transform(levels[item[0]], "scaleX(" + (item[1] === null ? 0 : item[1] / 100).toFixed(3) + ")");
                 });
             },
-            layout: function () { draw(); stars.draw(); wake(); },
+            layout: function () {
+                draw(); stars.draw();
+                [left, right].forEach(function (side) { if (side.aurora) side.aurora.recolour(); });
+                wake();
+            },
             cleanup: function () {
                 disposed = true;
                 if (frame !== null) window.cancelAnimationFrame(frame);

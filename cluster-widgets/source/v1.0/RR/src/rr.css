@@ -90,6 +90,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .c-orb-line{stroke:var(--c-primary)}
 .c-stop-light{stop-color:var(--c-light)}
 .c-stop-primary{stop-color:var(--c-primary)}
+.c-stop-light{stop-color:var(--c-light)}
 
 /* On a route the speed is on the head-up display and on the left wing, unless the driver asks for it here too. */
 #g20.is-guided:not(.keeps-speed) .c-orb{opacity:0;visibility:hidden;transition:opacity .2s linear,visibility 0s .2s}
@@ -109,9 +110,6 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .is-warning .c-shade{clip-path:polygon(0 0,1402px 0,1402px 65px,100% 65px,100% 100%,0 100%)}
 .c-notch{z-index:3;top:0;fill:#020305;stroke:var(--c-light);stroke-width:1.5;stroke-opacity:.34}
 .c-foot>span:not(.c-odometer){position:relative}
-.c-foot>span:not(.c-odometer)::before{content:"";position:absolute;z-index:-1;top:-34px;width:220px;height:100px;background:radial-gradient(closest-side,#010204d9,#010204b0 35%,#01020450 68%,transparent)}
-#g20-mode::before{left:-70px}
-#g20-propulsion::before{right:-86px}
 .c-level,.c-foot{position:absolute;z-index:4;top:670px;height:32px;display:flex;align-items:center;font-size:25px;line-height:32px;white-space:nowrap;color:var(--c-dim);text-shadow:var(--c-shadow)}
 .c-level b{width:78px;margin-left:12px;font-family:var(--c-wide);font-size:21px;color:#fff}
 .c-level span{font-family:var(--c-wide);font-size:17px;text-transform:uppercase}

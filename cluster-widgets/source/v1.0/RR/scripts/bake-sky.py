@@ -79,6 +79,14 @@ TONES = (0.85, 0.95, 1.13)              # a cool grey
 rgb = np.stack([light * tone for tone in TONES], axis=2)
 rgb *= smooth((H - y) / 90)[:, :, None] * 0.85 + 0.15
 rgb += ((rng.random((H, W)) - 0.5) * (light > 0.6))[:, :, None]      # hides the steps of the gradients
+# Owner, 2026-12-20: no valley and no light. Black, easing into a dark grey only towards the foot; the stars stay on
+# top (below). The landscape above is still computed for sky_part, which keeps stars off the lower half.
+STARS = 1.45
+FLOOR = 430                         # black down to y 430, then towards a very dark blue at the bottom edge (owner)
+BLUE = (3, 9, 30)
+fade = smooth((y - FLOOR) / (H - FLOOR))
+rgb = np.stack([fade * tone for tone in BLUE], axis=2)
+rgb += ((rng.random((H, W)) - 0.5) * (fade > 0.02))[:, :, None]     # dither: no bands in the gradient
 
 
 def save(pixels):
@@ -121,7 +129,7 @@ for size, count, peak in ((1, 720, 130), (2, 230, 205), (3, 46, 255)):
 still = np.zeros((H, W))
 still[:SH] = stars * smooth((sy - 10) / 40) * smooth((SH - sy) / 120)
 still *= sky_part * smooth((np.hypot((x - CX) / 262, (y - 540) / 290) - 1) / 0.15)
-save(rgb + still[:, :, None]).save(root / "car-bg.png", optimize=True)
+save(rgb + STARS * still[:, :, None]).save(root / "car-bg.png", optimize=True)
 
 # Light inside a wing, for the right side: distance 170..890 from the middle, y 120..380.
 MW, MH = 720, 260

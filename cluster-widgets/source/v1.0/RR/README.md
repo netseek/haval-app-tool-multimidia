@@ -8,7 +8,8 @@ picture and shape here is drawn by this repository, and the theme uses no Rolls-
 | File | Job |
 |---|---|
 | `src/rr-route.js` | Turn-by-turn: the theme's own arrows, lanes and layout. The shared card still reads the data and is kept off the page |
-| `src/rr-stars.js` | The stars: they fly out of the orb, faster and in longer lines as the speed grows. One 1920x340 canvas, still at 0 km/h |
+| `src/rr-stars.js` | The stars: they fly out of the orb, faster and in longer lines as the speed grows. One 1920x340 canvas. Below 50 km/h, parked included, they only float up slowly and twinkle (15 fps, still over a map); from 50 to 200 km/h the warp builds, each streak fading towards its tail over a faint wide glow (motion blur) |
+| `src/rr-aurora.js` | Aurora curtains and rising motes streaming out along each wing's lit part towards the tip, in the wing's colour; a fast climb of the needle rushes and spreads them like smoke. Painted on the stars' canvas (no canvas of its own: extra canvases inside the moving wings measured as the cost on the car) |
 | `src/rr-gauges.js` | The wings, the breathing light of the orb, and the one loop behind all motion: 30 fps at most, stopped at a standstill. Over a map only the stars and the wings move |
 | `src/rr.js` | P R N D, and the orb that moves aside for a map or a route (`is-docked`) |
 | `src/rr-colors.js` | The four lights. Names must match `theme.xml` (checked) |
