@@ -145,8 +145,21 @@ object CarPlayClusterVideoHost {
                 when (header.type) {
                     CarPlayClusterStreamProtocol.TYPE_CONFIG -> {
                         val next = CarPlayClusterStreamProtocol.config(payload, header.length)
-                        event("config", "width" to (next?.width ?: -1), "height" to (next?.height ?: -1))
-                        onConfig(next)
+                        val current = config
+                        val action = when {
+                            next == null -> "invalid"
+                            next.sameAs(current) -> "same"
+                            next.keepsDecoderOf(current) -> "keep"
+                            current == null -> "start"
+                            else -> "restart"
+                        }
+                        // What changed in the phone's setup, so a restart can be told apart (car 12-20).
+                        event("config", "width" to (next?.width ?: -1), "height" to (next?.height ?: -1),
+                            "action" to action, "profile" to (next?.profile ?: -1),
+                            "constraints" to (next?.constraints ?: -1), "level" to (next?.level ?: -1),
+                            "sps" to (next?.sps?.size ?: -1), "pps" to (next?.pps?.size ?: -1),
+                            "hash" to (next?.hash ?: "-"))
+                        if (action != "keep") onConfig(next)
                     }
                     CarPlayClusterStreamProtocol.TYPE_FRAME -> if (header.length > 8) {
                         frames++

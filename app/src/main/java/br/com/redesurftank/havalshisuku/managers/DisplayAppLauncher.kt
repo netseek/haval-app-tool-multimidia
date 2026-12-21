@@ -8286,6 +8286,14 @@ object DisplayAppLauncher {
 
             // First try to find if it's already on another display and move it
             val taskInfo = findTaskForPackage(packageName)
+            // The app's overscan goes in before it reaches the front: a resumed app keeps the
+            // padding from the first inset it sees, i.e. the previous app's (car, 2026-12-20).
+            BottomBarService.prepareOverscanForLaunch(
+                packageName,
+                restored = (taskInfo != null && taskInfo.displayId != 0) ||
+                    BottomBarState.restoredApps.contains(packageName),
+                reason = "LAUNCH_MAIN"
+            )
             if (taskInfo != null && taskInfo.displayId != 0) {
                 // Save current bounds before moving away
                 saveCurrentBounds(packageName, taskInfo)

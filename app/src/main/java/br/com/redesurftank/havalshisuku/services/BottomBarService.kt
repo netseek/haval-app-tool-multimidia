@@ -3681,10 +3681,7 @@ class BottomBarService : LifecycleService() {
             return
         }
 
-        val isRestored = BottomBarGeometry.usesRestoredOverscan(
-                lastPackage,
-                lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
-        )
+        val isRestored = lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
         val overscanValueRaw = settings.overscan
         val overscanValuePx = effectiveOverscanPx(overscanValueRaw, isRestored)
         val yOffsetPx = (settings.yOffset * density).toInt()
@@ -3787,6 +3784,31 @@ class BottomBarService : LifecycleService() {
         }
     }
 
+    /**
+     * Writes [packageName]'s overscan before it comes to the front. An app brought back to the
+     * front (YouTube Music, proven on the car 2026-12-20) keeps the padding from the first inset
+     * it sees and ignores later decreases, so the value the monitoring loop writes ~1 s later
+     * came too late: the app kept the previous app's overscan. The loop then writes the same
+     * value again, which changes nothing. Blocking shell call: call it off the main thread.
+     */
+    private fun prepareOverscanFor(packageName: String, restored: Boolean, reason: String) {
+        if (!BottomBarState.isVisible) return
+        val storedDefault =
+                br.com.redesurftank.App.getDeviceProtectedContext()
+                        .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+                        .getInt(
+                                SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key,
+                                REFERENCE_OVERSCAN
+                        )
+        val settings = getSettingsForPackage(packageName, storedDefault)
+        val px = effectiveOverscanPx(settings.overscan, restored)
+        Log.w(
+                "BottomBarService",
+                "[OVERSCAN_PREPARE] App: $packageName | Overscan: ${settings.overscan}dp(${px}px) | restored=$restored | reason=$reason"
+        )
+        writeOverscan(px)
+    }
+
     private fun currentOverscanPx(): Int {
         if (!BottomBarState.isVisible) return 0
         val storedDp =
@@ -3797,10 +3819,7 @@ class BottomBarService : LifecycleService() {
                                         SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key,
                                         REFERENCE_OVERSCAN
                                 )
-        val restored = BottomBarGeometry.usesRestoredOverscan(
-                lastPackage,
-                lastPackage?.let { BottomBarState.restoredApps.contains(it) } == true
-        )
+        val restored = lastPackage?.let { BottomBarState.restoredApps.contains(it) } == true
         return effectiveOverscanPx(storedDp, restored)
     }
 
@@ -4056,10 +4075,8 @@ class BottomBarService : LifecycleService() {
                                     BarSettings(overscan = storedDefault, yOffset = 0)
                                 }
 
-                val isRestored = BottomBarGeometry.usesRestoredOverscan(
-                        lastPackage,
+                val isRestored =
                         lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
-                )
                 val overscanValuePx = effectiveOverscanPx(settings.overscan, isRestored)
                 val yOffsetPx = (settings.yOffset * density).toInt()
 
@@ -4821,6 +4838,15 @@ class BottomBarService : LifecycleService() {
             val service = instance ?: return 0
             if (!BottomBarState.isVisible) return 0
             return service.barHeightPx()
+        }
+
+        /** See [prepareOverscanFor]. No-op when the bar service is not running. */
+        fun prepareOverscanForLaunch(packageName: String, restored: Boolean, reason: String) {
+            try {
+                instance?.prepareOverscanFor(packageName, restored, reason)
+            } catch (e: Exception) {
+                Log.e("BottomBarService", "[OVERSCAN_PREPARE] failed for $packageName", e)
+            }
         }
 
         fun requestBarRestoreAfterExternalFocus(packageName: String?, reason: String) {

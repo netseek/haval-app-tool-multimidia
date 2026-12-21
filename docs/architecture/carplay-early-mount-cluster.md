@@ -135,7 +135,12 @@ First install (20:41): no picture. The phone repeats its avcC with every key fra
 decoder, and each restart asked for another key frame (about 10 per second). Fixed on both ends: only a
 different setup is forwarded and restarts the decoder. Second install (20:51): live at 21:03:58, 3.3 s after
 the session, with the TBT card and the theme over it; main CarPlay normal. The avcC level changes with load
-(0x2a, 0x29, 0x28), each a decoder restart. Not checked: driving, card changes, native card window, warnings,
+(0x2a, 0x29, 0x28), each a decoder restart. Seen again with Waze on 12-20: 43 setups in a 14-minute trip, the map blank for
+~1 s 29 times, in chains of 2-4 (each new decoder asks for a key frame, the next one came with another level).
+Since 12-21 the decoder starts at level 0x2a or higher (`Config.decoderSps`), and a setup that differs only in the
+SPS level, up to that, keeps it running (`Config.keepsDecoderOf`); any other change still restarts it. The
+`carplay_cluster_video kind=config` event records `action` (start/restart/keep/same/invalid), profile,
+constraints, level, SPS/PPS sizes and a hash, so a restart shows what changed. Not checked: driving, card changes, native card window, warnings,
 handover with Android Auto, long sessions.
 
 ## Stage 2 verification so far (2026-11-30, on the car, separate process, not in CarPlay)

@@ -721,6 +721,82 @@ VectorGT inner panels reviewed. No theme changes. BMW describes layout-specific 
 - The centre menu moves right for projection. The OEM card and warnings suppress the right scale. The car drawing is decorative. Contract, bridge and resolution unchanged.
 - Next verify real foreground clearance, longest host navigation card, day maps, warning transitions and WebView performance in the car. Commands and checks in CHANGELOG-AI.
 
+# Voice-adapter binder fetched again (windows, sunroof, curtain) — 2026-12-21
+
+- Owner approved the fix from the investigation below (third pass). Files: `ServiceManager.java` (own hunks only; the cluster-probe hunks in the same file belong to another session), new `VoiceAdapterBinderPolicy.kt` + test, `docs/architecture/android-flow.md`.
+- Not changed: the power-off trigger (still `car.dms.work_state` -> 0) and the lock trigger. The new events show at the next power-offs whether the DMS trigger ever has a change to report (`power_off_dms_state`) and why a lock did nothing (`lock_trigger_refused`, `window_close_*`).
+- Risk: with `IDvr` absent on a car, AVM-on-stop speed events cost one pool lookup every 2 s while stopped (logged only on change).
+- Not installed: another session was installing on the car at 20:25-20:28. Next, on the car: cold boots, then `grep -E "voice_adapter_binders|window_close|lock_trigger_refused|power_off_dms_state"` in cluster-diagnostics; a power-off and a lock with a window open.
+- Tests: see `CHANGELOG-AI.md`.
+
+# CarPlay map on the cluster "reconnecting" with Waze — investigation, 2026-12-20
+
+Investigation 12-20; the fix was approved and done on 12-21 (last three points). Nothing installed.
+Evidence: car log `cluster-events-20261220.log` (and 12-19), pulled 22:46; `dumpsys dropbox` (no CarPlay or Impulse entry in the window; the 15:36 crash is the known boot-time one).
+
+- What restarts is the **map** stream (`carplay_cluster_video`), not Waze's turn card. The card decoder started once (15:44:03), stayed `shown` until the trip ended at 15:57:44, and received no new config.
+- Trip 15:37-15:58: map wanted 15:44:00 -> 15:57:49 without a single change (no demand flapping), socket never closed, no `decoder_failed`, no session drop, no app restart. Inside it: 43 configs from the phone, 43 decoder restarts, and the map went blank 29 times: 15:44:05, :17, :28, :32, :52, :56, :59; 15:45:11, :17, :21, :24, :27, :37, :58; 15:46:08; 15:49:50, :52; 15:50:05, :15, :36, :38, :41; 15:51:15, :17, :25, :27, :55; 15:52:02, 15:52:59. Each lasts about 1 s (median 1.05 s, the longest 12.5 s, 210 s in all today). Quiet 15:46-15:49 and 15:53-15:57.
+- Whole day: 235 map configs over 5 trips (11:26-12:19 the same). On 12-19: 19.
+- Cause, from code: `CarPlayClusterVideoHost.onConfig` restarts the decoder whenever the phone's avcC is not byte-identical (`Config.sameAs`); the helper already forwards only a changed avcC. The phone does change it mid-stream: on 11-30 the avcC level moved with load (0x2a, 0x29, 0x28), each a decoder restart (`docs/architecture/carplay-early-mount-cluster.md`, Stage 3). Restarts come in chains of 2-4 within 1-2 s: each new decoder asks for a key frame, and the next key frame comes with yet another avcC.
+- Not proven: that today's changes are level only. The durable log keeps only width/height; the helper logs the first 10 avcCs to logcat only (gone).
+- Proposed fix, for the owner to approve (map decoder on D3 only; no Activity, Surface, focus or handoff change, so the regression contract is untouched):
+  1. Durable: add to the `config` event the SPS profile/constraint/level bytes, SPS/PPS sizes and a short hash, plus `restart=true/false`.
+  2. A setup that differs only in the SPS level byte (same size, profile, everything else) does not restart the decoder: start the codec with the level raised to the highest one, so lower levels decode on the same codec.
+  3. Any other change still restarts, as today.
+- Test: one Waze drive; expect few or no `live=false` in the trip, and the new fields show what changed.
+- 2026-12-21, owner approved; done on v10: points 1-3 as proposed. `Config.decoderSps` gives the decoder (D3 map and the hub widget's) the level raised to 0x2a; `Config.keepsDecoderOf` keeps it on a level-only change up to that level; the reader logs `action=start|restart|keep|same|invalid` with profile, constraints, level, SPS/PPS sizes and hash. The turn card decoder is unchanged.
+- Risk: if the phone also changed another SPS field with the level, it still restarts (log shows it). A decoder that rejects level 4.2 for a lower-level stream is not expected on this SoC, not proven: watch for `decoder_failed`.
+- Not installed (other sessions are testing builds). Next: install with the owner's OK, one Waze drive, then `grep "kind=config"` in that day's log: expect `action=keep` and almost no `live=false`.
+
+Commands: `adb pull` of cluster-diagnostics, `dumpsys dropbox`, `logcat -d`; `:app:testDebugUnitTest --tests *CarPlayClusterStreamProtocolTest*` (11 pass), `:app:assembleDebug` OK.
+
+# Windows not closing at power-off; curtain not opening after 18:00 — investigation, 2026-12-20
+
+Investigation only: no code changed, nothing installed. Fixes below wait for the owner's approval.
+Evidence: car logs `cluster-events-20261218/19/20.log`, prefs, live logcat.
+
+## Curtain, today 18:13: stopped by the temperature limit
+
+- `sunroof_curtain_check now=18:13 timeInRange=true` -> `sunroof_curtain_skip reason=temp_above_max outsideTemp=37.5 maxTemp=28.0`. Time window, trigger (`driving_ready_event`) and `hasRun` were all fine.
+- It never tried again: `evaluateCurtainSchedule` sets `curtainOpenActedThisWindow = true` before the temperature is checked. The timer runs at 18:28 and 18:43 logged only `curtain_schedule_next`, without reading the temperature.
+- 22:18, 22:24, 22:30, 22:35 (new processes): 28.5 against 28.0, skipped too. Same on 12-18 08:48.
+- Not proven: that 37.5 came from a sensor heated while parked (car off since 16:20). No later reading exists for that drive, so a retry at 18:28 might also have been refused.
+- Proposed: mark the window as done only when the open command is sent without error; until then re-check at each 15 min timer run. Separately, the owner decides whether 28 °C is right for the evening (the setting also has "Desabilitada").
+
+## Windows: "ao desligar" listens to the wrong signal, and the car binder can be missing
+
+1. Trigger. `CLOSE_WINDOW_ON_POWER_OFF` (and the sunroof one) runs on an event `car.dms.work_state == 0` (driver-monitor camera), not on ignition. On the owner's car it was already 0 with the car on (12-20 22:38 and 22:40, and 12-03 23:40; `driving_ready_state=1`, `engine_state=11`), so there is no change to 0 left to report at power-off. `car.frs_setting.distraction_detection_enable` was 0 as well.
+   - Not proven: that turning distraction detection off is what keeps it at 0, or how it behaves on a drive. If so, Impulse's own "disable monitoring" option would stop this automation. No power-off was captured live.
+   - The owner also has "ao trancar" on, which would hide the problem. That path ran on 11 lock events in the 3 days.
+2. Binder. `vehicle` (IVehicle, voice adapter) is fetched once in `initializeServices`; if missing, init goes on and nothing fetches it again. Proven on 12-19 07:55: `sunroof_curtain_actuate_error ... IVehicle ... null object reference`. In that session neither the power-off at 08:11 nor the lock at 08:14 could close anything. `closeAllWindow` only writes the error to logcat.
+   - Likely a boot race, not proven: on 12-20 22:17 the voice adapter process started at 14.2 s and Impulse finished init at 20.1 s. Frequency unknown: only two sessions logged a use of the binder, and one had it null.
+3. Lock after the head unit is off. Logs stop about 3-6 min after most power-offs; a later lock is not seen. On 12-19 13:25 and 12-20 12:17 there was no lock action before the log ended (not locked, or a guard refused it: guards only write to logcat).
+- Same trigger and binder code in `bobaoapae/preview` (c93373e9) and `master`: not fixed anywhere.
+- Proposed: (a) trigger on `driving_ready_state` going on -> off, re-read about 3 s later (12-19 08:11 shows off -> on within 11 s); this event did arrive before all 11 locks (`carPoweredOff=true`); (b) fetch `vehicle` again when null or dead, for windows, sunroof and curtain; (c) read the window state a few seconds later, retry once; one window failing must not skip the others; (d) durable events `window_close_request` (trigger, ready, lock, dms, binder, status before), `window_close_result` (status after) and `window_close_skip` (reason).
+- Risk to accept: (a) closes the windows at every power-off, also with people still inside.
+- Test on the car: only "ao desligar" on, a window open, power off without locking; then only "ao trancar"; then a cold boot with the binder forced to null.
+
+## Second pass, 2026-12-21 (car off, offline evidence only)
+
+- History: the DMS trigger dates from the first commit (dd39eb27, 2025-07-31). No commit or doc measured it. `docs/features.md` only states "motor desligado (DMS state = 0)". Bluetooth and hotspot "ao desligar" (606a3b7f) use `driving_ready_state` instead.
+- OEM: in `BeanAdapterService.vdex`, `getWorkState car.dms.work_state: dmsType = ` sits in the driver-monitoring wrapper (`DMSInfoWrapper`, `mDmsType`), next to `get/setDistractionDetectionEnable`, fatigue and face detection. It is the camera module's state, not an ignition signal. What its values mean is still to confirm: decompiling needs a tool not on this PC (jadx/vdexExtractor), and the IVC and voice-adapter APKs are not in `apks/beantech`.
+- Recordings: the only `dms.work_state` values on this PC are 0, all with the car on (12-03 23:40, 12-20 22:38, 22:40). There is no recording of it at 1, or across a drive or a power-off.
+- Binder: no durable trace of any other `vehicle`/`dvr`/`vehicleModel` use, so how often it is null stays unknown (1 of the 2 sessions that logged a use).
+- Curtain temperature: only 9 readings in 3 days (curtain traces plus one theme console line). Whether 37.5 was a heat-soaked sensor cannot be settled from logs.
+- Open questions for the trigger fix: the window-close option should probably wait until the driver has left (door opened and closed, as users describe it) rather than fire on the ignition alone. `car.basic.door_status` ({0,0,0,0,0,0} when shut) is already subscribed.
+- Proposed next step, before any fix: a local-only (uncommitted) durable trace of `dms.work_state`, `distraction_detection_enable`, `driving_ready_state`, `engine_state`, `door_status`, `door_lock_status`, `window_status`, `outside_temp`, and each `closeAllWindow` result (binder null / exception / status). A few days of normal use answer all three questions. Faster alternative: owner at the car, with the DMS off and then on: ignition on, a short drive, park, power off, open and close the door, lock; adb logcat on H6Viewer `CarSignal`.
+
+## Third pass, 2026-12-21: "worked in 63, broke later" — the binder regression
+
+- Releases 63 to 85: `initializeServices` returned false when `VoiceAdapterService` was not alive yet, and `ForegroundService` called `restart()` until it was. Impulse never ran without the `vehicle` (IVehicle) binder.
+- From release 89 (stable, 2026-10-06) on, and on v10: commit 691c5f4d ("Stabilize CarPlay baseline and Shizuku autostart") changed this to "continuing without vehicle/dvr/model binder pool". The binder is never fetched again for that boot. Windows, sunroof and curtain all use `vehicle`, so all three silently do nothing until the next boot.
+- That matches bobaoapae issue #138 (releases 80-89): closing windows on mirror fold or power-off, closing sunroof/curtain and opening the sunroof on start "work only right after install, then stop". Release 63 is fine. After an install the app starts with the car already up. After a reboot it starts early and can win the race against the voice adapter. Seen on the owner's car on 12-19 07:55 (null for the whole session).
+- Since d016fd5d (12-06, v10 only) Impulse starts at system ready, earlier still, which should make the race more frequent. Not measured.
+- Fold mirror -> lock (130a3da1, 2026-08-28, in release 89): not the main cause. Both triggers end in the same `closeAllWindow()` on the same binder. Differences that can matter on other models: lock requires a live `driving_ready_state` of 0/-1 and a readable speed <= 0; mirror fold only checked speed and P. `door_lock_status` 1 = locked was measured on one car only. On the owner's HEV the lock path passed its guards 11/11 (BT shutdown events). Nothing recorded from a PHEV.
+- Proposed fix (needs approval): fetch the voice-adapter binders again when null or dead, right before each use (windows, sunroof, curtain, doors, AVM, car info), with a durable event when it is missing or recovered. That restores the pre-89 guarantee without restarting the whole init. Separately, a durable event when the lock or DMS trigger refuses to act, so a PHEV report can be read.
+
+Commands: `adb pull` of cluster-diagnostics, `run-as cat` of prefs, `logcat`, `dumpsys dropbox` (only `ts.car.diag` crashes readable; older entries lost). Tests: none, no code changed.
+
 # Key alert in dealer mode; CarPlay map widget — 2026-12-19
 
 - Owner decided both points left from the PR #178 review. No theme, bridge or contract change; the CarPlay map on D3, its Activity and the handoff are untouched.
