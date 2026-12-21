@@ -38,22 +38,28 @@
     // Continue the lower tangent beyond the last tick. Both metal lips
     // turn into the sill at y=706, leaving the scale calibration untouched.
     function rim() {
-        return "M610 122 L303 142 Q284.5 143.5 " + point(.966, 0)
-            + trace(.966, -.15, 0) + " Q214.7 706 234 706 H758 V703 H243"
+        return "M518 138 H302 Q290 138 " + point(.966, 0)
+            + trace(.966, -.15, 0) + " Q214.7 706 234 706 H533 L536 703 H243"
             + " Q223.3 703 " + point(-.15, 10)
-            + trace(-.15, .966, 10) + " Q290.7 146.5 311 145 L610 125Z";
+            + trace(-.15, .966, 10) + " Q296 144 306 144 H518Z";
+    }
+
+    // Leave the central lane window and the native warning strip open.
+    function lateralTrim() {
+        var half = '<path fill="url(#rail-gold)" d="M86 162L118 124H648V127H130L100 162Z'
+            + ' M212 604L228 620H778V624H220L204 604Z"/>'
+            + '<path fill="url(#glint)" d="M118 119H648V132H118Z M222 613H778V631H222Z"/>';
+        return '<g class="rail-trim">' + half
+            + '<g transform="translate(1920 0) scale(-1 1)">' + half + '</g></g>';
     }
 
     function sill() {
-        // Each half meets its mirror at x=960. With a warning, the right
+        // Stop the metal lips before the mode labels. With a warning, the right
         // extension stops at the existing lower OEM cover boundary.
         var half = '<path fill="url(#glass)" d="M181 610H234L270 687H217Z"/>'
-            + '<path fill="none" stroke="#8baac0" stroke-width="1.5" d="M234 610L267 680Q272 690 288 690H751"/>'
-            + '<path fill="none" stroke="url(#inlay)" stroke-width="3" d="M553 690H748Q760 690 767 682L808 636"/>'
-            + '<path fill="none" stroke="#d9e9f5" stroke-width="3" d="M756 704.5Q769 704.5 779 693L827 640Q834 632 848 632H960"/>'
-            + '<path fill="none" stroke="#4e6d87" stroke-width="1.5" d="M792 700L835 651Q841 644 854 644H960"/>'
+            + '<path fill="none" stroke="#8baac0" stroke-width="1.5" d="M234 610L267 680Q272 690 288 690H531"/>'
             + '<path fill="url(#inlay)" d="M535 680L560 644H565L540 680Z M546 680L571 644H573L548 680Z"/>';
-        return '<g class="sill"><path fill="#02060c" d="M772 708L835 635H1085L1148 708Z"/>'
+        return '<path class="odo-notch" fill="#000" d="M755 720C796 720 801 674 846 674H1074C1119 674 1124 720 1165 720Z"/><g class="sill">'
             + '<clipPath id="warning-sill"><path d="M0 653H518V0H960V720H0Z"/></clipPath>'
             + half + '<g class="right-sill" transform="translate(1920 0) scale(-1 1)">' + half + '</g></g>';
     }
@@ -72,9 +78,25 @@
         return gradient("metal", vertical, [
             [0,"#c8dbe7"], [.18,"#f7fbff"], [.36,"#aac1d4"], [.41,"#fff"],
             [.54,"#c2d1e1"], [.77,"#8398b0"], [.94,"#f4fbff"], [1,"#fff4da"]
-        ]) + gradient("glass", vertical, [
-            [0,"#092335"], [.15,"#103853"], [.38,"#03101e"], [.52,"#123d5d"],
+        ]) + gradient("blade", vertical, [
+            [0,"#304564",.09],[.32,"#50617e",.20],[.52,"#7c627e",.35],
+            [.72,"var(--glass-mid)",.59],[.88,"var(--glass-hot)",.79],
+            [.97,"var(--glass-gold)",.9],[1,"#fff7eb",.94]
+        ]) + gradient("blade-depth", 'gradientUnits="userSpaceOnUse" x1="280" y1="500" x2="442" y2="401"', [
+            [0,"#040816",.78],[.12,"#15223e",.38],[.42,"#fff4de",.09],
+            [.74,"#c4d9ff",.02],[.96,"#060916",.53],[1,"#badbff",.46]
+        ]) + gradient("blade-sky", 'x1=".3" y1="0" x2=".7" y2="1"', [
+            [0,"#daeaff",0],[.24,"#bdd8ff",.04],[.38,"#a1bfe2",.19],
+            [.39,"#44506b",.08],[.68,"#020516",.02],[1,"#fff5d7",.24]
+        ]) + gradient("rail-gold", 'x2="1" y2="0"', [
+            [0,"#a66844"], [.19,"#ffbe83"], [.47,"#ffe2b7"], [.82,"#df9660"], [1,"#fff2d1",.72]
+        ]) + gradient("champagne", vertical, [[0,"#fff5db"],[.55,"#ffcf94"],[1,"#b37750"]])
+        + gradient("glass", vertical, [
+            [0,"#102336"], [.15,"#244565"], [.38,"#030b17"], [.52,"#214868"],
             [.72,"#07192b"], [.87,"#193b54"], [.97,"#436177"], [1,"#0c2132"]
+        ]) + gradient("level-lens", 'gradientUnits="userSpaceOnUse" x1="50" y1="610" x2="68.1" y2="601.6"', [
+            [0,"#000",.5],[.12,"#000",.1],[.23,"#fff",.46],[.45,"#fff",.08],
+            [.68,"#000",.04],[.92,"#000",.4],[1,"#fff",.35]
         ]) + gradient("prism", 'x1=".25" y1=".1" x2=".78" y2=".65"', [
             [0,"#17415b",.74], [.6,"#0c1f36",.42], [1,"#020813",0]
         ]) + gradient("backing", 'gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="610"', [
@@ -101,22 +123,14 @@
             [.48,"var(--g20-deep)",.06], [.8,"var(--g20-primary)",.48], [1,"var(--g20-light)",.94]
         ]) + gradient("signal", 'gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="610" y2="100"', [
             [0,"var(--g20-light)"], [.25,"var(--g20-primary)"], [1,"var(--g20-deep)"]
-        ]) + gradient("rays", vertical, [[0,"#1e65de",0],[.72,"var(--g20-primary)",.16],[1,"#235ca4",0]])
-            + '<pattern id="facets" width="66" height="58" patternUnits="userSpaceOnUse">'
-            + '<path fill="#a1dcff" opacity=".052" d="M0 0H66L14 25ZM0 58L14 25 51 58Z"/>'
-            + '<path fill="none" stroke="#78b5e2" stroke-opacity=".09" d="M0 0L14 25 66 0M14 25L51 58M0 58L66 20"/></pattern>'
+        ])
+            + '<pattern id="facets" width="40" height="69.282" patternUnits="userSpaceOnUse">'
+            + '<path fill="#edf8ff" opacity=".065" d="M0 0H40L20 34.641Z"/>'
+            + '<path fill="#000817" opacity=".09" d="M0 69.282H40L20 34.641Z"/>'
+            + '<path fill="none" stroke="#dcf3ff" stroke-opacity=".17" stroke-width="1.3" d="M0 0L40 69.282M40 0L0 69.282M0 0H40M0 34.641H40M0 69.282H40"/></pattern>'
             + '<pattern id="refraction" width="26" height="23.83" patternUnits="userSpaceOnUse" patternTransform="rotate(-6.84)">'
             + '<path fill="#101e54" opacity=".09" d="M0 0H26V5H0Z"/><path fill="#ffe6b9" opacity=".13" d="M0 12H26V16H0Z"/></pattern>'
             + '<radialGradient id="glint"><stop stop-color="#ffe7b6"/><stop offset="1" stop-color="#fdb976" stop-opacity="0"/></radialGradient>';
-    }
-
-    function horizon() {
-        var lines = "";
-        for (var i = -6; i <= 6; i++) {
-            var x1 = 960 + i * 33, x2 = 960 + i * 55;
-            lines += "M" + (x1 - 3) + " 414h6L" + (x2 + 10) + " 614h-20Z";
-        }
-        return '<path class="detail horizon" d="' + lines + '" fill="url(#rays)"/>';
     }
 
     // Define the insets in left-dial coordinates. The right dial mirrors
@@ -246,12 +260,20 @@
         return ribbon(levelBase, levelBase + (levelTop - levelBase) * percent / 100, -120, -98);
     }
 
+    // Two translucent strokes reuse the live geometry, with no frame-sized blur.
+    function halo(id) {
+        return '<use class="detail outer-light" xlink:href="#' + id + '" stroke-width="32" opacity=".09"/>'
+            + '<use class="detail outer-light" xlink:href="#' + id + '" stroke-width="14" opacity=".21"/>';
+    }
+
     function sideGauge(right) {
+        var id = right ? "charge-fill" : "fuel-fill";
         var icon = right
             ? '<path d="M7 2H21V6H25V32H3V6H7Z"/><path fill="currentColor" stroke="none" d="M16 8L7 21H13L11 30 21 16H15Z"/>'
             : '<path d="M1 31H22M4 31V4H19V31M4 16H19M19 19H22Q25 19 25 22V26Q25 30 28 30T31 26V12L25 5M27 8V14H31"/>';
         var html = '<g class="side-gauge"><path class="meter" d="' + levelBand(100) + '"/>'
-            + '<path class="level"/>'
+            + halo(id) + '<path class="level" id="' + id + '"/>'
+            + '<path class="detail" fill="url(#level-lens)" d="' + levelBand(100) + '"/>'
             + '<path fill="none" stroke="url(#metal)" stroke-width="3" d="M72 519 H21 Q7.6 519 '
             + point(levelTop-.02,-121) + trace(levelTop-.02,levelBase,-121) + ' Q88 694 108 694H195"/>'
             + '<path fill="none" stroke="currentColor" stroke-opacity=".65" d="' + rail(levelBase,levelTop,-97) + '"/>';
@@ -271,41 +293,61 @@
         return .3 + value * (value < 0 ? .003 : .007);
     }
 
+    // Fixed apertures let the two glass sheets slide out from behind the scale.
+    // The same edges constrain the live HTML reflections in the speed view.
+    var nearGlass = "M217 369L326 246L553 602H343Z";
+    var farGlass = "M331 245L429 152L729 602H560Z";
+    function blade(shape, rear) {
+        return '<g class="' + (rear ? 'second-glass' : 'first-glass') + '" clip-path="url(#' + (rear ? 'far' : 'near') + '-window)">'
+            + '<g class="sliding-pane"><path fill="url(#blade)" d="' + shape + '"/>'
+            + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" d="' + shape + '"/>'
+            + '<path fill="url(#blade-sky)" stroke="#d6eaff" stroke-width="2" stroke-opacity=".38" d="' + shape + '"/>'
+            + '</g></g>';
+    }
+
     function face(right) {
+        var id = right ? "power-fill" : "speed-fill";
         var html = '<g class="' + (right ? 'power' : 'velocity') + '"' + (right ? ' transform="translate(1920 0) scale(-1 1)"' : '') + '>';
         html += '<g class="wing">'
             + '<path class="detail" fill="url(#backing)" d="' + ribbon(.012,.99,60,350) + '"/>'
             + innerPanel()
-            + '<path class="track" fill="url(#glass)" d="' + ribbon(0,1,4,62) + '"/>'
-            + '<path class="live" fill="url(#signal)"/>'
-            + '<path class="detail" fill="url(#lens)" d="' + ribbon(0,1,6,61) + '"/>'
-            + '<path class="detail" fill="url(#facets)" d="' + ribbon(0,1,6,61) + '"/>'
-            + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 64, 230) + '"/>'
+            + '<path class="scale-bed" fill="#050b13" fill-opacity=".86" d="' + ribbon(.002,.988,75,151) + '"/>'
+            + '<g class="blade-stack detail">'
+            + blade(nearGlass, false) + blade(farGlass, true)
+            + '</g>'
+            + '<path class="detail gold-trim" fill="url(#champagne)" d="M381 231L429 182H545V186H435L392 231Z M304 614H543L550 624H307Z"/>'
+            + '<path class="detail gold-trim" fill="none" stroke="#ffcf95" stroke-width="3" d="M546 620L575 662H756L776 682H812"/>'
+
+            + '<path class="track" fill="url(#glass)" d="' + ribbon(0,1,4,74) + '"/>'
+            + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)"/>'
+            + '<path class="detail" fill="url(#lens)" d="' + ribbon(0,1,6,73) + '"/>'
+            + '<path class="detail" fill="url(#facets)" d="' + ribbon(0,1,6,73) + '"/>'
+            + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 75, 230) + '"/>'
+            + '<path class="detail" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="9" d="' + rail(0,.969,69) + '"/>'
             + '<path class="rim" fill="url(#metal)" d="' + rim() + '"/>'
-            + '<path class="edge" d="' + rail(-.15,.966,10) + '"/>'
+            + '<path class="edge" d="' + rail(-.15,.966,10) + " Q296 144 306 144 H518" + '"/>'
             + '<path class="detail" fill="none" stroke="#e4f9ff" stroke-width="1.2" stroke-opacity=".36" d="' + rail(.025,.98,18) + '"/>'
-            + '<path fill="none" stroke="#030a15" stroke-width="6" d="' + rail(.006,.993,64) + '"/>'
-            + '<path fill="none" stroke="#87aac6" stroke-width="1.5" d="' + rail(.006,.993,64) + '"/>';
-        if (right) html += '<path fill="#12384a" fill-opacity=".18" d="' + ribbon(0, 0.3, 6, 61) + '"/>'
-            + '<text class="detail regen-label" transform="translate(222 543) rotate(65) scale(-1 1)" text-anchor="middle">REGEN</text>';
+            + '<path fill="none" stroke="#030a15" stroke-width="6" d="' + rail(.006,.993,75) + '"/>'
+            + '<path fill="none" stroke="#87aac6" stroke-width="1.5" d="' + rail(.006,.993,75) + '"/>';
+        if (right) html += '<path fill="#12384a" fill-opacity=".18" d="' + ribbon(0, 0.3, 6, 73) + '"/>'
+            + '<g class="detail regen-setting" transform="translate(229 559) rotate(65) scale(-1 1)">'
+            + '<text class="regen-label" text-anchor="middle">REGEN</text>'
+            + '<path d="M-39 7h23l1.5 3h-23Z"/><path d="M-12 7h23l1.5 3h-23Z"/><path d="M15 7h23l1.5 3h-23Z"/></g>';
         var marks = right ? [0, 25, 50, 75, 100] : [0, 40, 80, 120, 160, 200];
         marks.forEach(function (value) {
             var t = right ? powerPosition(value) : value / 200;
             var baseline = t === 1 ? 175 : t === 0 ? 600 : y(t) + 10;
             // The end labels sit inside the two horizontal caps.
-            var labelX = x(t) + 76;
-            if (value === 40) labelX -= 10; // Leave room for the fixed speed sign.
+            var labelX = x(t) + 86;
+            if (value === 40) labelX -= 20; // Leave room for the fixed speed sign.
             if (value === 200) labelX += 6;
             var size = value === 40 ? 27 : 33;
-            html += '<path class="detail tick" d="M' + point(t, 5) + 'h' + (right && !value ? 73 : 30) + '"/>'
-                + '<text class="detail number" style="font-size:' + size + 'px" transform="translate(' + labelX + ' ' + baseline + ')' +
+            // The top cap is the last mark. A second horizontal tick cuts through the bend.
+            if (t < .999) html += '<path class="detail tick" d="M' + point(t, 5) + 'h' + (right && !value ? 73 : 30) + '"/>';
+            html += '<text class="detail number" style="font-size:' + size + 'px" transform="translate(' + labelX + ' ' + baseline + ')' +
                 (right ? ' scale(-.88 1)' : ' scale(.88 1)') + '" text-anchor="' + (right ? 'end' : 'start') + '">' + value + (right && value === 100 ? '%' : '') + '</text>';
         });
         html += '<path class="cursor" stroke="#011023" stroke-width="1" fill="#fff"/></g>';
-        // Only the rim and a narrower glass lip stay in front of the OEM
-        // energy diagram. The native drawing reaches x=1717 near the foot.
-        if (right) html += '<g class="native-lip"><path fill="url(#glass)" d="' + ribbon(.007,.994,11,34) + '"/>'
-            + '<path fill="none" stroke="#758ba3" stroke-width="1.5" d="' + rail(.007,.994,34) + '"/></g>';
         html += sideGauge(right);
         return html + '</g>';
     }
@@ -320,8 +362,8 @@
             // Traverse the long blade, then the upper caps. Side facets trail
             // their row slightly. Both wings clone the same timing.
             var offset = station * 45 + (kind === "side-cell" ? -22 : 0);
-            el.style.cssText = "--left:" + left + "px;top:" + top + "px;--width:" + width
-                + "px;height:" + height + "px;--offset:" + offset + "ms;--period:" + (3.8 + Math.random() * 4.6).toFixed(2)
+            el.style.cssText = "--left:" + left + "px;--top:" + top + "px;--width:" + width
+                + "px;--height:" + height + "px;--offset:" + offset + "ms;--period:" + (3.8 + Math.random() * 4.6).toFixed(2)
                 + "s;--phase:-" + (Math.random() * 9).toFixed(2)
                 + "s;--peak:" + (.40 + Math.random() * .28).toFixed(2);
             leftHost.appendChild(el);
@@ -337,10 +379,15 @@
         for (var i = 0; i < 10; i++) {
             var top = 604 - i * 24;
             var main = row("main-cell", lowerGlass[0][0], top, i);
+            // Reuse the ten stations and six trailing glints on the taller pair.
+            main.style.setProperty("--pane-y", (580 - i * 30) + "px");
+            main.style.setProperty("--pane-x", (320 - i * 16) + "px");
             main.style.setProperty("--sport-width", (lowerGlass[1][0].right(top) - lowerGlass[1][0].left(top)) + "px");
             main.style.setProperty("--eco-width", (lowerGlass[2][0].right(top) - lowerGlass[2][0].left(top)) + "px");
             if (i < 6) {
                 var side = row("side-cell", lowerGlass[1][1], top, i + 1);
+                side.style.setProperty("--pane-y", (564 - i * 56) + "px");
+                side.style.setProperty("--pane-x", (528 - i * 36) + "px");
                 var eco = lowerGlass[2][1];
                 side.style.setProperty("--eco-left", eco.left(top) + "px");
                 side.style.setProperty("--eco-width", (eco.right(top) - eco.left(top)) + "px");
@@ -464,7 +511,19 @@
         var mount = options.mount;
         mount.innerHTML = '<svg viewBox="0 0 1920 720" width="1920" height="720" aria-hidden="true"><defs>'
             + '<clipPath id="lane-window"><path d="M0 0H780V720H0Z M1140 0H1920V720H1140Z"/></clipPath>'
-            + paints() + insetFade() + insetClips() + '</defs>' + horizon() + sill()
+            + '<clipPath id="near-window"><path d="' + nearGlass + '"/></clipPath>'
+            + '<clipPath id="far-window"><path d="' + farGlass + '"/></clipPath>'
+            + '<clipPath id="blade-window"><path d="' + nearGlass + farGlass + '"/></clipPath>'
+            + '<linearGradient id="rear-depth" href="#blade-depth" gradientTransform="translate(198 0)"/>'
+            + paints() + insetFade() + insetClips() + '</defs>' + sill() + lateralTrim()
+            + '<g class="single-rail">'
+            + '<g class="rail-pane"><path fill="url(#glass)" d="M132 144H252L660 611H540Z"/>'
+            + '<path id="single-speed" fill="url(#signal)"/>'
+            + '<path fill="url(#facets)" d="M132 144H252L660 611H540Z"/></g>'
+            + '<g class="rail-light"><path fill="url(#blade)" d="M207 144H301L710 611H615Z"/>'
+            + '<path d="M207 144L615 611H710" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/></g>'
+            + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="7" d="M590 611H540L132 144H220"/>'
+            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="9" d="M590 611H540L132 144H220"/></g>'
             + face(false) + face(true) + '</svg>';
         function gauge(selector, position) {
             var group = mount.querySelector(selector);
@@ -475,9 +534,10 @@
                     if (previous === value) return;
                     previous = value;
                     var t = Math.max(0, Math.min(1, position(value)));
-                    live.setAttribute("d", value === null ? "" : ribbon(Math.min(t, zero), Math.max(t, zero), 5, 60));
+                    live.setAttribute("d", value === null ? "" : ribbon(Math.min(t, zero), Math.max(t, zero), 5, 72));
                     live.classList.toggle("charging", t < zero);
-                    cursor.setAttribute("d", value === null ? "" : "M" + point(t, -8) + "l72 -4v8Z");
+                    if (zero > 0) group.classList.toggle("recovering", t < zero);
+                    cursor.setAttribute("d", value === null ? "" : "M" + point(t, -8) + "l82 -4v8Z");
                 },
                 level: function (value) {
                     if (percent === value) return;
@@ -491,12 +551,20 @@
         window.G20Gauges.renderLoad = glint.update;
         var reading = document.getElementById("vector-power");
         var primary = reading.querySelector("b"), secondary = reading.querySelector("small");
+        var single = mount.querySelector("#single-speed"), previousSpeed;
         var speed = gauge(".velocity", function (value) { return value / 200; });
         var power = gauge(".power", powerPosition);
         // The host already coalesces telemetry into one render per frame.
         return {
             set: function (kmh, kw) {
                 speed.draw(kmh);
+                if (previousSpeed !== kmh) {
+                    // Horizontal ends stay flush with the rail at 0 and 200 km/h.
+                    var fraction = Math.max(0, Math.min(1, (kmh || 0) / 200));
+                    single.setAttribute("d", fraction ? "M547 611l" + (-408 * fraction) + " " +
+                        (-467 * fraction) + "h60L607 611Z" : "");
+                    previousSpeed = kmh;
+                }
                 var value = percent(kw);
                 power.draw(value);
                 var percentLabel = (value === null ? "--" : Math.round(value)) + "%";
@@ -514,6 +582,12 @@
             }
         };
     }
-    window.G20Gauges = { create: create, percent: percent, appBounds: [240, 90, 1440, 540] };
+    // Offset the same curve used for the right dial, including its rounded tip.
+    function selectorSegment(index, compact) {
+        var row = compact ? 214 + index * 43 : 258 + index * 41;
+        var t = (610 - row) / 466, half = 15 / 466;
+        return { x: 1920 - x(t) - 151, y: row, path: rail(t + half, t - half, 151) };
+    }
+    window.G20Gauges = { selectorSegment: selectorSegment, create: create, percent: percent, appBounds: [240, 90, 1440, 540] };
 })();
 

@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent
 package = root.parents[2] / "Themes/v1.0/VectorGT"
-for asset in ("theme.xml", "thumbnail.png"):
+for asset in ("theme.xml", "thumbnail.png", "car-bg.png", "prisma.webp", "fluxo.webp", "matriz.webp"):
     assert (root / asset).read_bytes() == (package / asset).read_bytes()
 assert (root / "dist/app.html").read_bytes() == (package / "app.html").read_bytes()
 profiles = ElementTree.parse(package / "theme.xml").findtext(".//options").split(", ")
@@ -22,6 +22,7 @@ with sync_playwright() as pw:
             getAvailableKeys: () => '["car.basic.vehicle_speed"]',
             getPreference: (key, fallback) => fallback,
             savePreference: (key, value) => { window.saved = [key, value]; },
+            setThemeBackground: path => { window.wallPath = path; },
             subscribe: keys => { window.subscribed = JSON.parse(keys); },
             unsubscribe: keys => { window.unsubscribed = JSON.parse(keys); }
         };
@@ -99,6 +100,9 @@ with sync_playwright() as pw:
         });
     }""")
     assert "app.preferences.vectorGTProfile" in run("subscribed")
+    assert "app.preferences.vectorGTWallpaper" in run("subscribed")
+    assert run("G20Colors.WALLPAPERS") == ElementTree.parse(package / "theme.xml").findtext(
+        ".//configuration[stateVariable='vectorGTWallpaper']/options").split(", ")
     assert "app.preferences.vectorGTOdometer" in run("subscribed")
     clock = page.locator("#g20-clock")
     odometer = page.locator(".g20-odometer")
@@ -129,7 +133,7 @@ with sync_playwright() as pw:
     assert page.locator("#g20-odometer").inner_text() == "999999"
     for selector in ["#g20-mode", "#g20-propulsion"]:
         box = page.locator(selector).bounding_box()
-        assert box["y"] >= 630 and box["y"] + box["height"] < 700
+        assert box["y"] >= 665 and box["y"] + box["height"] <= 720
         assert 560 <= box["x"] and box["x"] + box["width"] <= 1360
     assert "car.basic.vehicle_speed" in run("subscribed")
     assert page.locator("#g20-speed").inner_text() == "--"
@@ -142,6 +146,10 @@ with sync_playwright() as pw:
     page.wait_for_timeout(550)
     assert run("""() => getComputedStyle(document.querySelector('.sill')).clipPath.includes('lane-window')""")
     assert odometer.bounding_box()["y"] >= 670
+    assert page.locator(".odo-notch").bounding_box()["y"] >= 669
+    notch = route.locator(".route-notch")
+    assert notch.bounding_box()["width"] == route.bounding_box()["width"]
+    assert notch.evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(0, 0, 0)"
     assert route.is_visible() and route.locator(".vector-turn g").get_attribute("transform")
     assert route.bounding_box()["y"] >= 64 and route.bounding_box()["y"] + route.bounding_box()["height"] < 195
     nav(dict(active=True, turn="KEEP_RIGHT", lanes=[[dict(s=1,h=True)],[dict(s=5,h=False)]]))
@@ -163,8 +171,20 @@ with sync_playwright() as pw:
     assert page.locator(".power .side-gauge").is_visible()
     assert page.locator(".velocity .side-gauge").is_visible()
     assert page.locator(".g20-lens").is_visible()
-    assert page.locator(".power .rim").is_visible()
-    assert page.locator(".native-lip").is_visible()
+    assert page.locator(".power .rim").is_hidden()
+    assert page.locator(".single-rail").is_visible()
+    page.wait_for_function("""() => ['.rail-pane', '.rail-light'].every(selector =>
+        getComputedStyle(document.querySelector(selector)).clipPath.startsWith('inset(0%'))""", timeout=1600)
+    assert run("getComputedStyle(document.querySelector('.single-rail')).transform") == "matrix(1, 0, 0, 1, 78, 0)"
+    def check_lateral_speed():
+        for selector in [".g20-speed strong", ".g20-speed > span"]:
+            box = page.locator(selector).bounding_box()
+            assert abs(box["x"] + box["width"] / 2 - 700) < 2
+            blade_edge = 301 + 78 + (box["y"] + box["height"] - 144) * 409 / 467
+            assert box["x"] > blade_edge, (selector, box, blade_edge)
+    check_lateral_speed()
+    assert page.locator(".rail-trim").evaluate("e => getComputedStyle(e).opacity") == "1"
+    assert page.locator(".velocity .wing").is_hidden()
     assert page.locator(".power .live").is_hidden()
     assert page.locator(".power .number").first.is_hidden()
     assert page.locator("#vector-power").is_visible()
@@ -177,9 +197,86 @@ with sync_playwright() as pw:
         onDataChanged("car.drive_setting.drive_mode", 2);
     }""")
     frame()
+    assert page.locator("#g20.speed-view").count() == 1
+    assert page.locator(".vector-docked").text_content() == "01Velocidade"
+    assert page.locator(".odo-notch").bounding_box()["height"] == 46
+    assert page.locator(".blade-stack .sliding-pane:visible").count() == 4
+    assert run("""() => {
+        const delay = selector => getComputedStyle(document.querySelector(selector)).animationDelay;
+        const panes = [...document.querySelectorAll('.sliding-pane')];
+        return panes.length === 4 && panes.every(e => e.getAnimations().some(a =>
+            a.animationName === 'pane-enter' && a.playState === 'running')) &&
+            delay('.first-glass .sliding-pane') === '0.46s' &&
+            delay('.second-glass .sliding-pane') === '0.82s' &&
+            [...document.querySelectorAll('.glass-flare')].every(wing =>
+                getComputedStyle(wing).clipPath.includes('#blade-window') &&
+                [...wing.children].filter(cell => cell.offsetHeight).length === 16);
+    }""")
+    def press(key):
+        page.wait_for_timeout(75)
+        run("onKeyEvent",key)
+        frame()
+    press("BACK")
+    picker = page.locator("#vector-picker")
+    assert picker.is_visible()
+    press("DOWN")
+    press("ENTER")
+    press("DOWN")
+    page.wait_for_timeout(3100)
+    assert picker.is_hidden() and page.locator(".single-rail").is_visible()
+    page.locator(".wing").first.wait_for(state="hidden", timeout=1500)
+    press("HOME")
+    run("onCardChanged(3)")
+    frame()
+    assert picker.is_hidden()
+    assert run("""() => document.getAnimations().some(a => a.animationName === 'climate-in')""")
+    assert run("""() => document.querySelector('.rail-rim').getAnimations()
+        .some(a => a.transitionProperty === 'stroke-dashoffset')""")
+    page.wait_for_timeout(160)
+    # Interrupt climate, then return to the saved Lateral view without a delayed reset.
+    run("onCardChanged(0)")
+    assert page.locator(".power .wing").is_hidden() and page.locator(".g20-lens").is_visible()
+    assert run("""() => document.querySelector('.rail-rim').getAnimations()
+        .some(a => a.transitionProperty === 'stroke-dashoffset')""")
+    run("control('aaClusterInDash',true)")
+    frame()
+    assert page.locator(".single-rail").is_hidden() and page.locator(".velocity .wing").is_visible()
+    assert page.locator(".power .wing").is_hidden()
+    run("control('aaClusterInDash',false)")
+    frame()
+    run("onCardChanged(1)")
+    frame()
+    assert page.locator("#g20.lateral").count() == 1
+    page.wait_for_function("!document.querySelector('.g20-speed').getAnimations().length")
+    check_lateral_speed()
+    run("onCardChanged(1)")
+    frame()
+    for key in ["HOME","DOWN","ENTER","UP","ENTER","HOME","HOME"]:
+        press(key)
+    page.locator(".single-rail").wait_for(state="hidden", timeout=1500)
+    assert page.locator("#g20.oem-view").count() == 1
+    assert page.locator(".vector-docked").text_content() == "02Entorno"
+    run("onKeyEvent('DOWN')")
+    frame()
+    page.wait_for_timeout(80)
+    run("onKeyEvent('DOWN')")
+    frame()
+    assert page.locator('.vector-choice[aria-current] span').inner_text() == 'Trip'
+    page.wait_for_timeout(240)
+    run("onKeyEvent('ENTER')")
+    frame()
+    page.wait_for_timeout(180)
+    assert run("""() => {
+        const bars = [...document.querySelectorAll('.vector-pager path')];
+        return bars[6].getAnimations().length > 0 && bars[7].getAnimations().length > 0;
+    }""")
+    run("onKeyEvent('UP')")
+    frame()
+    assert page.locator(".vector-pager path.selected").count() == 1
+    page.wait_for_timeout(400)
+    assert page.locator(".vector-docked").is_hidden()
     assert page.locator("#g20-speed").inner_text() == "118"
     assert page.locator(".g20-lens").is_hidden()
-    assert page.locator(".native-lip").is_hidden()
     assert page.locator(".power .live").is_visible()
     assert page.locator(".vector-car").count() == 0
     # Sweep both pointers through the quadratic corner. The top of each
@@ -226,7 +323,9 @@ with sync_playwright() as pw:
         assert km_box["y"] == pct_box["y"] + pct_box["height"]
         assert km_box["x"] - pct_box["x"] == (18 if side == "fuel" else -18)
     assert page.locator(".velocity .sheen").is_visible()
-    assert page.locator(".horizon").is_visible()
+    for rim in page.locator(".wing .rim").all():
+        assert rim.get_attribute("d").startswith("M518 138 H302")
+        assert rim.get_attribute("d").endswith("H518Z")
     assert run("""() => {
         const marks = [...document.querySelectorAll('.velocity .number')];
         return marks.slice(1).every((node, i) => {
@@ -259,7 +358,7 @@ with sync_playwright() as pw:
     project(True)
     sweep("open")
     settle()
-    assert page.locator(".horizon").is_hidden()
+    assert page.locator(".vector-wall").is_hidden()
     assert page.locator(".glass-flare").first.is_hidden()
     assert page.locator(".velocity .sheen").is_hidden()
     assert run("document.getAnimations().every(a => a.animationName !== 'facet-pulse')")
@@ -283,7 +382,14 @@ with sync_playwright() as pw:
     frame()
     dial = page.locator("#drive-reading")
     gear = page.locator("#g20-gear")
-    assert dial.is_visible() and gear.bounding_box()["y"] < 100
+    assert dial.is_visible()
+    def check_compact_gear():
+        box = gear.bounding_box()
+        assert box["y"] > 118 and box["y"] + box["height"] < 195, box
+        assert box["x"] > 1300 and box["x"] + box["width"] < 1402, box
+    check_compact_gear()
+    wall = page.locator(".vector-wall")
+    assert wall.is_visible() and "data:image/png" in wall.evaluate("el => getComputedStyle(el).backgroundImage")
     assert dial.locator("strong").inner_text() == "0,0"
     assert dial.locator("small").inner_text() == "REGEN 24 kW"
     for cmd, clear in [("onCardChanged(0)", "onCardChanged(1)"),
@@ -292,14 +398,24 @@ with sync_playwright() as pw:
         run(cmd)
         frame()
         assert dial.is_hidden() and gear.is_visible()
+        check_compact_gear()
+        assert wall.is_hidden()
         run(clear)
         frame()
         assert dial.is_visible()
     settle()
     assert page.locator("#vector-power small").text_content() == "-24 kW"
     assert page.locator("#vector-power b").text_content() == "-48%"
-    assert run("""['::before','::after'].every(part => getComputedStyle(
-        document.querySelector('.g20-menu-head h2'),part).content !== 'none')""")
+    assert page.locator('.vector-choice[aria-current] b').text_content() == "03"
+    for level, count in [(2, 1), (0, 2), (1, 3), (None, 0)]:
+        run("v => onDataChanged('car.ev_setting.energy_recovery_level', v)", level)
+        frame()
+        assert page.locator(".regen-setting path").evaluate_all("""bars =>
+            bars.filter(b => getComputedStyle(b).fill === 'rgb(71, 238, 176)').length""") == count
+    for enabled, expected_level in [(1, "pedal"), (0, "0")]:
+        run("v => onDataChanged('car.ev.setting.pedal_control_enable', v)", enabled)
+        frame()
+        assert page.locator(".regen-setting").get_attribute("data-level") == expected_level
     assert page.locator(".g20-metric-kw b").inner_text() == "-48%"
     assert page.locator(".power .number").all_text_contents() == ["0","25","50","75","100%"]
     assert run("[-60,-50,-25,0,70,140,180,null].map(G20Gauges.percent)") == [-100,-100,-50,0,50,100,100,None]
@@ -377,6 +493,16 @@ with sync_playwright() as pw:
             return Math.abs(center('strong') - center('span')) < 0.5;
         })""")
     check_units()
+    rpm_field = page.locator(".g20-metric-rpm")
+    power_field = page.locator(".g20-metric-kw")
+    for rpm in [None, 2400, 0]:
+        run("v => onDataChanged('car.basic.engine_speed', v)", rpm)
+        frame()
+        page.wait_for_function("""[...document.querySelectorAll('[data-page="power"] .g20-metric')]
+            .every(el => el.getAnimations().length === 0)""")
+        assert rpm_field.is_visible() == bool(rpm)
+        box = power_field.bounding_box()
+        assert abs(box["x"] + box["width"] / 2 - (1082 if rpm else 960)) < .5
     hint = page.locator("#ev-hint")
     for propulsion, speed, amps, cue in [
         (3, 80, 39, "leaf"), (3, 80, 40, "lift"), (3, 80, 49, "lift"),
@@ -480,32 +606,31 @@ with sync_playwright() as pw:
     frame()
     assert page.locator(".velocity .sport-cut").is_hidden()
     assert page.locator(".velocity .eco-cut").is_hidden()
-    for section in ["power", "trip", "tires", "vehicle", "look"]:
+    for section in ["power", "trip", "vehicle"]:
         if section != "power":
             page.wait_for_timeout(65)  # Wheel events within 50 ms are debounced.
             run("onKeyEvent('DOWN')")
             frame()
         assert page.locator(f'[data-page="{section}"]').is_visible(), section
-        if section == "tires":
-            assert page.locator(".vector-pager span").all_text_contents() == ["Potência", "Viagem", "Pneus", "Veículo", "Aparência"]
-            car = page.locator(".g20-tires")
-            def car_image():
-                return car.evaluate("el => getComputedStyle(el,'::before').backgroundImage")
-            h6 = car_image()
-            assert "data:image/webp;base64," in h6
-            run("control('vectorGTCar','H6 GT')")
+        if section == "trip":
+            # The earlier interruption test selected B. Toggle back to A.
+            assert page.locator(".vector-choice[aria-current] span").text_content() == "Trip B"
+            page.wait_for_timeout(75)
+            run("onKeyEvent('ENTER')")
             frame()
-            assert "data:image/webp;base64," in car_image() and h6 != car_image()
-            assert car.evaluate("el => getComputedStyle(el,'::before').opacity") == "0.74"
-    for key, expected in [("DOWN",["Veículo","Aparência","Entorno","Potência","Viagem"]),
-                          ("UP",["Pneus","Veículo","Aparência","Entorno","Potência"])]:
+            assert page.locator(".vector-docked span").text_content() == "Trip"
+        if section == "vehicle":
+            assert page.locator(".vector-choice[aria-current] b").text_content() == "08"
+            assert page.locator(".vector-choice[aria-disabled]").count() == 3
+            assert "Pneus" not in page.locator(".vector-choice span").all_text_contents()
+    for key, expected in [("DOWN", "01"), ("DOWN", "02"), ("UP", "01"), ("UP", "08")]:
         page.wait_for_timeout(70)
         run("onKeyEvent", key)
         frame()
-        assert page.locator(".vector-pager span").all_text_contents() == expected
-        if key == "DOWN":
+        assert page.locator(".vector-choice[aria-current] b").inner_text() == expected
+        if expected == "02":
             assert page.locator("#g20.oem-view").count() == 1
-            assert run("""() => getComputedStyle(document.querySelector('#g20')).backgroundImage === 'none'""")
+            assert wall.is_hidden()
             assert page.locator('#g20-menu section:visible').count() == 0
             assert page.locator('#g20-menu footer').is_hidden()
             run("onCardChanged(3)")
@@ -517,30 +642,84 @@ with sync_playwright() as pw:
     assert page.locator("#g20.oem-view").count() == 0
     pager = page.locator(".vector-pager")
     page.wait_for_timeout(350)
-    assert pager.is_visible()
-    assert pager.evaluate("el => getComputedStyle(el).opacity") == "1"
+    assert pager.locator(".vector-choice:visible").count() == 8
     assert pager.evaluate("""el => {
-        const slots = [...el.querySelectorAll("span")];
-        const boxes = slots.map(s => s.getBoundingClientRect());
-        return boxes.every((b,i) => b.y === boxes[0].y && (!i || b.x >= boxes[i-1].right - .1))
-            && Number(getComputedStyle(slots[0]).opacity) < Number(getComputedStyle(slots[1]).opacity);
+        const boxes = [...el.querySelectorAll(".vector-choice")].map(s => s.getBoundingClientRect());
+        return boxes.every((b,i) => b.x > 1300 && b.y > 230 && (!i || b.top >= boxes[i-1].bottom))
+            && boxes[0].right < boxes[4].right && boxes[4].right > boxes[7].right;
     }""")
-    assert page.locator('[data-page="look"] .is-active b').is_hidden()
+    assert "Configurações" in pager.inner_text()
     assert page.locator('.g20-swatch').evaluate_all("""items => new Set(items.map(
-        i => getComputedStyle(i, '::after').animationDelay)).size""") == 5
-    pager.wait_for(state="hidden", timeout=4000)
-    for key in ["ENTER", "DOWN", "ENTER"]:
-        page.wait_for_timeout(65)
-        run("onKeyEvent", key)
+        i => getComputedStyle(i, '::after').animationDelay)).size""") == 4
+    pager.locator(".vector-choice").first.wait_for(state="hidden", timeout=4000)
+    page.wait_for_timeout(320)
+    dock = pager.locator(".vector-docked")
+    assert dock.is_visible() and dock.bounding_box()["y"] > 520
+    assert dock.text_content().startswith("08")
+    assert pager.locator(".vector-choice:visible").count() == 0
+    for key in ["ENTER", "UP", "ENTER", "DOWN"]:
+        press(key)
+    assert run("document.querySelector('#g20').dataset.wall") == "Prisma"
+    assert run("window.wallPath") is None and run("window.saved") is None
+    press("ENTER")
+    assert run("saved") == ["vectorGTWallpaper", "Prisma"]
+    for key in ["ENTER", "DOWN"]:
+        press(key)
+    assert run("document.querySelector('#g20').dataset.wall") == "Fluxo"
+    press("BACK")
+    assert run("document.querySelector('#g20').dataset.wall") == "Prisma"
+    assert run("saved") == ["vectorGTWallpaper", "Prisma"]
+    assert run("wallPath") == "prisma.webp"
+    assert "data:image/webp" in wall.evaluate("el => getComputedStyle(el).backgroundImage")
+    run("control('vectorGTWallpaper','Matriz')")
     frame()
-    assert run("saved") == ["vectorGTProfile", "Reduzido"]
-    assert page.locator(".number").first.is_hidden()
-    assert flare.is_hidden() and load.is_hidden()
-    assert run("document.getAnimations().every(a => a.animationName !== 'facet-pulse')")
-    assert page.locator(".velocity .sheen").is_hidden()
+    assert run("wallPath") == "matriz.webp"
+    run("onDataChanged('app.preferences.vectorGTWallpaper','Fluxo')")
+    frame()
+    assert run("wallPath") == "fluxo.webp"
+    for key in ["UP", "ENTER", "DOWN"]:
+        press(key)
+    assert run("document.querySelector('#g20').dataset.color") == "Azul Polar"
+    assert run("saved") == ["vectorGTWallpaper", "Prisma"]
+    press("BACK")
+    assert run("document.querySelector('#g20').dataset.color") == "Adaptativo"
+    for key in ["ENTER", "DOWN", "ENTER", "BACK"]:
+        press(key)
+    assert run("saved") == ["vectorGTProfile", "Azul Polar"]
+    assert page.locator(".number").first.is_visible()
+    assert profiles == ["Adaptativo", "Azul Polar", "Vermelho Sport", "Violeta"]
+    run("onDataChanged('app.preferences.vectorGTProfile','Reduzido')")
+    assert run("document.querySelector('#g20').dataset.color") == "Azul Polar"
     run("onCardChanged(3)")
     frame()
-    assert page.locator('[data-page="ac"]').is_visible()
+    def check_climate():
+        assert wall.is_hidden()
+        assert page.locator('[data-page="ac"]').is_visible()
+        assert run("""() => {
+            const controls = [...document.querySelectorAll('.g20-ac')];
+            const [temp, fan] = controls.map(e => e.getBoundingClientRect());
+            const root = document.querySelector('#g20');
+            const top = root.matches('.is-projecting') ? 268 : root.matches('.has-lanes') ? 260 :
+                root.matches('.has-route') ? 222 : 150;
+            return document.querySelector('#g20-menu').getBoundingClientRect().top === top &&
+                temp.top === fan.top && temp.right < fan.left && temp.bottom < 400 &&
+                controls.every(e => getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)');
+        }""")
+    page.wait_for_timeout(600)
+    check_climate()
+    flags = page.locator(".g20-ac-flags")
+    assert flags.bounding_box()["y"] < page.locator(".g20-ac").first.bounding_box()["y"]
+    max_auto = flags.locator(".vector-max-auto")
+    assert max_auto.is_hidden()
+    run("control('maxauto', 1)")
+    assert max_auto.is_visible()
+    run("control('maxauto', '0')")
+    assert max_auto.is_hidden()
+    shortcut = page.locator("#g20-menu footer")
+    assert shortcut.is_visible()
+    shortcut.evaluate("e => e.getAnimations().find(a => a.animationName === 'climate-hint-out').finish()")
+    assert shortcut.is_hidden()
+    assert page.locator(".g20-odometer").bounding_box()["y"] >= 670
     run("control('warningActive', true)")
     frame()
     assert page.locator("#g20-menu").is_hidden()
@@ -554,7 +733,8 @@ with sync_playwright() as pw:
     assert page.locator(".g20-lens").bounding_box()["width"] <= 342
     run("control('warningActive', false)")
     frame()
-    assert page.locator(".power .rim").is_visible()
+    assert page.locator(".power .rim").is_hidden()
+    assert page.locator(".single-rail").is_visible()
     assert page.locator(".g20-lens").bounding_box()["width"] > 342
     assert page.locator("#vector-power").is_visible()
     run("onCardChanged(1)")
@@ -562,10 +742,20 @@ with sync_playwright() as pw:
     frame()
     assert page.locator("#g20-menu").is_visible()
     assert run("document.querySelector('#g20').classList.contains('is-projecting')")
+    page.wait_for_timeout(100)
+    run("onKeyEvent('DOWN')")
+    press("UP")
+    page.wait_for_timeout(350)
+    assert pager.locator(".vector-choice:visible").count() == 1
+    assert pager.locator("[aria-current] b").text_content() == "08"
+    assert pager.locator("path").count() == 8
+    assert pager.locator("path.selected").count() == 1
+    assert pager.locator("svg").evaluate("el => getComputedStyle(el).opacity") == "1"
+    assert page.locator('[data-page="vehicle"]').evaluate("el => getComputedStyle(el).opacity") == "1"
     def centre(selector):
         box = page.locator(selector).bounding_box()
         return box["x"] + box["width"] / 2
-    assert centre("#g20-menu") == 1498 and centre("#g20-gear") == 1440
+    assert centre("#g20-menu") == 1498 and centre("#g20-gear") == 1368
     delta = abs(centre(".g20-speed strong") - centre(".g20-speed > span"))
     assert delta < .5, delta
     assert page.locator(".g20-speed > span").bounding_box()["y"] > 370
@@ -576,13 +766,14 @@ with sync_playwright() as pw:
     }""")
     frame()
     aux = page.locator("#vector-power").bounding_box()
-    assert centre("#vector-power") == centre("#g20-gear")
+    assert centre("#vector-power") == 1440
     assert aux["y"] >= 80 and aux["y"] + aux["height"] < 118 and aux["x"] + aux["width"] < 1538
     assert hint.is_hidden()
     run("onDataChanged('car.drive_setting.drive_mode', 2)")
     frame()
     assert hint.bounding_box()["y"] >= 650
-    assert page.locator('[data-page="ac"]').is_visible()
+    page.wait_for_timeout(600)
+    check_climate()
     run("control('clusterEnabled', false)")
     assert run("getComputedStyle(document.documentElement).opacity") == "0"
     run("control('clusterEnabled', true); cleanup(); cleanup(); onDataChanged('car.basic.vehicle_speed', 10)")

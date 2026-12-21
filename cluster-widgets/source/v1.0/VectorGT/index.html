@@ -11,6 +11,7 @@
 </head>
 <body>
     <main id="g20" data-theme="VectorGT" class="no-odometer" aria-label="VectorGT, painel de instrumentos">
+        <div class="vector-wall" aria-hidden="true"></div>
         <div class="g20-fade g20-fade-left" aria-hidden="true"></div>
         <div class="g20-fade g20-fade-right" aria-hidden="true"></div>
         <div class="g20-cover g20-cover-top" aria-hidden="true"></div>
@@ -29,8 +30,10 @@
             <span id="g20-propulsion">--</span>
         </div>
         <section class="g20-speed" aria-label="Velocidade"><strong id="g20-speed">--</strong><span>km/h</span></section>
-        <div id="g20-tbt" aria-label="Navegação"></div>
-        <section id="g20-menu" data-oem-view="Entorno" aria-label="Menu" hidden></section>
+        <div id="g20-tbt" aria-label="Navegação">
+            <div class="route-notch" aria-hidden="true"></div>
+        </div>
+        <section id="g20-menu" data-speed-view="Velocidade" data-oem-view="Entorno" data-hide-tires="true" aria-label="Menu" hidden></section>
         <svg id="ev-hint" viewBox="0 0 40 40" role="img">
             <g class="ev-leaf" aria-label="Consumo econômico">
                 <path fill="currentColor" d="M8 30C-1 8 21 11 36 3C35 25 27 37 12 32Q20 21 29 14Q16 21 8 30Z"/>
@@ -57,11 +60,16 @@
         <div class="g20-level g20-level-fuel"><b id="g20-fuel">--</b><span><em id="g20-fuel-range">--</em> km</span></div>
         <div class="g20-odometer"><em id="g20-odometer">--</em> km</div>
         <div class="g20-level g20-level-battery"><b id="g20-battery">--</b><span><em id="g20-battery-range">--</em> km</span></div>
+        <div id="vector-picker" hidden>
+            <strong></strong><strong></strong>
+            <small>↑ ↓ &nbsp; Selecionar &nbsp; · &nbsp; OK</small>
+        </div>
     </main>
     <script src="./src/shared-runtime.js" defer></script>
     <script src="./src/navigation.js" defer></script>
     <script src="./src/rails.js" defer></script>
     <script src="./src/profiles.js" defer></script>
+    <script src="./src/picker.js" defer></script>
     <script src="./../G20/src/g20-menu.js" defer></script>
     <script src="./src/footer.js" defer></script>
     <script src="./../G20/src/g20.js" defer></script>

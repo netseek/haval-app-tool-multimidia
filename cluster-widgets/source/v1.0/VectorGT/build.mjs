@@ -10,8 +10,8 @@ const font = fs.readFileSync(path.resolve(root, 'src/plex-regular.woff2'));
 const html = read('index.html')
     .replace(/^[ \t]*<script src="[^"]+(?:g20|vector)-demo\.js" defer><\/script>\n/gm, '')
     .replace(/<link rel="stylesheet" href="\.\/([^"]+)">/g, (_, file) => `<style>\n${read(file)}\n</style>`)
-    .replace(/\.\.\/\.\.\/G20\/assets\/car-(h6|gt)\.webp/g, file =>
-        'data:image/webp;base64,' + fs.readFileSync(path.resolve(root, 'src', file)).toString('base64'))
+    .replace('../car-bg.png', 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'car-bg.png')).toString('base64'))
+    .replace(/\.\.\/(prisma|fluxo|matriz)\.webp/g, file => 'data:image/webp;base64,' + fs.readFileSync(path.join(root, path.basename(file))).toString('base64'))
     .replace('./plex-regular.woff2', 'data:font/woff2;base64,' + font.toString('base64'))
     .replace(/<script src="\.\/([^"]+)" defer><\/script>/g, (_, file) => `<script>\n${read(file)}\n</script>`);
 if (/(?:g20|vector)-demo|\b(?:src|href)=["']\.\/|url\(["']?(?:https?:|\.\.)/.test(html)) throw Error('External resource or demo in package');
@@ -20,5 +20,5 @@ for (const dir of [path.join(root, 'dist'), output]) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'app.html'), html);
 }
-for (const file of ['theme.xml', 'thumbnail.png']) fs.copyFileSync(path.join(root, file), path.join(output, file));
+for (const file of ['theme.xml', 'thumbnail.png', 'car-bg.png', 'prisma.webp', 'fluxo.webp', 'matriz.webp']) fs.copyFileSync(path.join(root, file), path.join(output, file));
 console.log('VectorGT', Buffer.byteLength(html), 'bytes');

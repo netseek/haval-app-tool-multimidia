@@ -1,15 +1,11 @@
-/* Fit the existing G20 route elements between the host status area and
- * the first menu line. The sloped rim uses two static, nested silhouettes. */
 #g20-tbt{
     left:620px;top:64px;width:680px;height:122px;pointer-events:none;
-    --rim:polygon(0 0,100% 0,calc(100% - 54px) 100%,54px 100%);
     --route-accent:var(--g20-light)
 }
-#g20-tbt::before,#g20-tbt::after{
-    position:absolute;content:"";inset:0;clip-path:var(--rim);
-    background:linear-gradient(90deg,var(--route-accent),#273849 22%,#7991a6 50%,#273849 78%,var(--route-accent))
+.route-notch{
+    position:absolute;inset:0;background:#000;
+    clip-path:polygon(0 0,100% 0,100% 34%,93% 100%,7% 100%,0 34%)
 }
-#g20-tbt::after{inset:0 3px 2px;background:#000}
 .is-speeding #g20-tbt{--route-accent:#ff544a}
 #g20-tbt .dashboard-tbt-strip{width:100%;height:100%;z-index:1}
 #g20-tbt .dashboard-tbt-glyph{left:73px;top:19px;color:#f4faff}

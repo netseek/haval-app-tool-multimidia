@@ -90,6 +90,95 @@
 - Risks, a confirmar no carro: car's blue ground behind the pool of light, opening on card 0, daylight contrast, CSS mask cost of the sky panels, lanes and car ahead near the orb.
 - Next: owner's opinion on the look; then a debug deploy to the car (`scripts/Deploy-Theme-To-Car.ps1`).
 
+## VectorGT 1.0.40 - lower climate controls
+- Pushed 1.0.39 first (0fec0e49) and verified the v11 remote with git ls-remote. Separate 1.0.40 release lowers the climate group 24 px in the centre, with route or lane guidance and in the right dial during projection. No power card or bridge changes.
+- Changed VectorGT/src/vector.css, check.py, README.md, package.json, theme.xml, Themes/v1.0/VectorGT bundle and manifest, dev/check-ac-focus-themes.mjs and AI logs.
+- npm run build and npm run check in VectorGT, npm run check in cluster-widgets and git diff --check passed. Chrome captures reviewed in central, lane and map modes. Next verify real foreground clearance on the vehicle.
+
+## VectorGT 1.0.39 - climate status and timed hint
+- Local only. VectorGT/src/footer.js uses the existing maxauto push for an active-only status. No new key or command. VectorGT/src/vector.css moves AUTO and RECIRCULAR above the controls, highlights focused uppercase labels and fades the shortcut after four seconds. Also updated README.md, check.py, package.json, theme.xml, generated VectorGT package, dev/check-ac-focus-themes.mjs and AI logs.
+- npm run build and npm run check in VectorGT and cluster-widgets npm run check passed. Chrome kept visibility visible at near-zero opacity in the first test. Fixed with backwards fill and a hidden resting state. Checked actual timeout and reentry, mocked MAX-AUTO on/off, map and no map, ZIP CRC and git diff --check. Hardware readability and actual host maxauto event pending. v11 remote still 1.0.37.
+
+## VectorGT 1.0.38 - local climate preview after 1.0.37 release
+- Pushed 334f79f7 (1.0.37) to netseek/feature/new-screen-enhancements-v11 and verified git ls-remote. Initial path-based staging returned nonzero, checked staged files and git diff --cached --check before committing.
+- Local only 1.0.38 uses compact transparent controls above the OEM view, inside the right dial during projection. VectorGT/src/vector.css, check.py, README.md, package.json, theme.xml, generated Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. No changes to climate commands or bridge.
+- npm run build and npm run check in VectorGT, cluster-widgets npm run check, git diff --check, ZIP CRC passed. Chrome preview caught wallpaper specificity issue, fixed and reviewed OEM, lanes and projection. Check actual lane and climate overlap on physical display next. No second push.
+
+## VectorGT 1.0.37 - shared lateral speed position
+- Moved the angled rail left by 34 px and aligned speed and km/h at x=700 on native card 0 and lateral card 1. Fixed gold frame unchanged. Removed only Reduzido from theme options, preserving reduced motion and existing bridge keys. Old unsupported profile values fall back to Adaptativo at startup.
+- Files include VectorGT/src/{vector.css,profiles.js,footer.js}, theme.xml, README.md, package.json, check.py, generated Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs.
+- npm run build and npm run check in VectorGT, cluster-widgets npm run check, git diff --check and ZIP CRC passed. Three-digit check initially failed at x=694, corrected by moving right 6 px. Verified both card captures in Chrome at 103 km/h. Local ZIP and PNGs only. Next check physical OEM clearance on the car.
+
+## VectorGT 1.0.36 - lateral trim and staggered return
+- VectorGT/src/rails.js and src/vector.css add gold rails outside the lane opening and shorten lateral exit to 380 ms. Dials return from 240 ms, speed view glass starts at 460/820 ms. Explicitly disable pane animation while hidden so Chrome restarts it. No host, bridge, resolution or telemetry changes.
+- Updated check.py (running animations and gold trim), README.md, package.json, theme.xml, generated Themes/v1.0/VectorGT and dev/check-ac-focus-themes.mjs plus AI logs.
+- npm run build and npm run check in VectorGT, cluster-widgets npm run check, git diff --check, ZIP CRC and Chrome playback passed. Initial visual review found inactive hidden animations and then a CSS delay override. Corrected both and inspected intermediate frames. Local 1.0.36 WebM includes slowed return. Unpublished. Verify native lamp clearance and timing on hardware next.
+
+## VectorGT 1.0.35 - preview and lateral reveal
+- G20/src/g20-menu.js and VectorGT/src/profiles.js place Cor and Fundo last for VectorGT. Up/Down preview locally, Back restores, OK saves and returns. Card change or warning cancels. Native background changes only on commit or preference load/update.
+- VectorGT/src/rails.js and vector.css use a regular triangular SVG tile and staggered rim, glint and glass clips without scaling. No extra frame loop or contract change. Updated README, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs, generated G20 and VectorGT packages and AI logs.
+- npm run build and npm run check in both themes, cluster-widgets npm run check, git diff --check, Chrome visual checks and ZIP CRC passed. Corrected cropped tip by using percentage insets. Initial test timeout from Chrome serializing extra zero lengths resolved by checking the top inset. Local VectorGT-1.0.35.webm and ZIP, unpublished.
+- Next check on the car for WebView clip frame pacing, D1 background and OEM visibility. Projection retains priority over wallpaper.
+
+## VectorGT 1.0.34 - card motion, OEM Lateral and settings
+
+- Local v11 only. Card 0 releases the energy display immediately, uses a single speed rail with reversible 680 ms movement and keeps the left C during projection. Card 1 restores its layout, Card 3 stages climate fields. No native changes. Reviewed BMW video MSIg-Y_8s2A from 1m42. Cor and Fundo now under 08 Configurações, with theme-scoped preferences in Telas and optional setThemeBackground. Test on hardware for actual lane, OEM and D1 wallpaper behaviour and frame pacing.
+- Changed G20/src/g20-menu.js optional settings and G20 bundle, VectorGT src/{footer,profiles,rails,vector-demo}.js, vector.css, bake-studies.py, WebP assets, package, manifest, README, build.mjs, check.py, generated VectorGT package, catalog version test and AI logs.
+- python bake-studies.py, npm run build and npm run check for both themes, cluster-widgets npm run check, git diff --check, Chrome previews with and without map, interrupted changes, reduced motion and ZIP CRC passed. Fixed 40 label crossing sign bounds and waited for actual exit transition in layout test after initial assertions failed. Local VectorGT-1.0.34.webm and ZIP. No deployment or physical car test. Local project skills absent, used repository guides.
+
+## VectorGT 1.0.33 - translucent sliding glass and lower gold trim
+
+- Local v11. The speed view reuses 10 main and 6 trailing facets per dial in fixed SVG apertures. Two 640 ms pane transforms start 175 ms apart. Static gradients, no new timer or filter. Reduced motion disables slide. Gold notch 46 px, lower mode and propulsion labels, black OEM notch preserved.
+- Updated VectorGT src/rails.js, src/vector.css, check.py, README, package and manifest, generated app.html and theme.xml, dev/check-ac-focus-themes.mjs and AI logs.
+- npm run build, npm run check in VectorGT and npm run check in cluster-widgets passed. Playwright Normal, Sport, Eco, OEM, acceleration, regeneration and projection transition previews, ZIP CRC and git diff --check. No deployment or vehicle performance measurement. Verify physical bottom edge clearance, reflections and transitions on the car.
+
+## VectorGT 1.0.32 - layered dials and local layout picker
+
+- Local v11 only. 01 central speed, wider textured rails, dark scale bed, warm paired panes, gold sill and odometer. Home or idle Back opens Content/Layout, UP/DOWN and OK or 3 s select. Home again chooses Entorno within card 1. Native LEFT/RIGHT and real OEM/AC remain vehicle-owned. No HUD, compact layout or camera. Session-only Lateral suspends during projection, warnings and non-custom cards. No bridge edits.
+- VectorGT index, src/{rails,footer,picker,vector-demo}.js, vector.css, README, check.py, theme.xml, package.json, G20/src/g20-menu.js optional integration, both generated bundles and VectorGT manifest, dev/check-ac-focus-themes.mjs, AI logs.
+- npm run build and npm run check passed for both themes and npm run check passed at cluster-widgets. Updated stale initial Entorno and Power index assertions after failures. Chrome Playwright screenshots and additional projection roundtrip, warning and OEM checks passed. ZIP CRC and git diff --check passed. No OTA or hardware test. Next confirm physical HOME/BACK routing and OEM lamp clearance on vehicle. Local Haval skills absent, used project guides.
+
+## VectorGT 1.0.31 - blue gradient, horizontal rims and black navigation notch
+
+- Local v11 only. Preserved OEM / Custom / AC, bridge, masks and 1920x720 geometry. Replaced perspective rays with an indexed PNG. Sport custom card retains red, host wallpaper remains blue. Confirm contrast with real radar and lamps. BMW OS8 FAQ lists Map View and Route Preview as content. Compact map is a standalone concept only, verify native viewport and marker before implementation.
+- Changed VectorGT bake-background.py, car-bg.png, src/rails.js, vector.css, vector-demo.js, navigation.css, index.html, theme.xml, package.json, check.py, README, generated Themes/v1.0/VectorGT bundle, dev/check-ac-focus-themes.mjs and AI logs.
+- python bake-background.py, npm run build, npm run check (theme and cluster-widgets), Chrome Playwright captures, five standalone study views and package ZIP CRC passed. Initial multi-page preview retried using browser.new_context. Corrected Sport background specificity after visual inspection. Local Haval skills absent, used repository guides. No Android, vehicle or OTA test.
+
+## VectorGT - Card 1 navigation feasibility
+
+- Read-only runtime review on v11. Only .ai-context/HANDOFF.md and CHANGELOG-AI.md updated. Used git status, rg and Get-Content on ClusterCardNavigationPolicy, ServiceManager, InstrumentProjector2, THEME_GUIDE, ThemeBridgeImpl and g20-menu.js. Local haval-docs-handoff skill absent, consulted docs/operations/handoff-workflow.md. BMW OS8 FAQ verified, YouTube unavailable.
+- Vehicle controls card changes (133). Forwarding horizontal presses risks OEM desync. Proposal only: keep Card 3 AC, prototype Card 1 categories via UP/DOWN and OK with optional camera. Confirm real HUD support separately. No build, hardware test or deployment. Next verify physical input order before considering any native interception.
+
+## VectorGT 1.0.30 - menu closing sequence, Sport and TBT
+
+- Local v11. Entorno opens first. Regular menu is lower, CSS transitions stagger the bars and retain the selected number and name in the bottom slot. Projected title stays on top. Trip and Trip B remain separate. TBT shoulders fade near the rims. Neutral host background, Sport reds, layered SVG highlights and a small needle shadow. Check the wallpaper, perceived brightness and transition smoothness in the car.
+- VectorGT src/footer.js, rails.js, vector.css, vector-demo.js, index.html, bake-background.py, car-bg.png, check.py, README, package and manifest, G20/src/g20-menu.js, both generated bundles, catalog check and AI logs.
+- python bake-background.py, npm run build and npm run check in G20 and VectorGT, cluster-widgets npm run check, Chrome Playwright dist/video130.py, ZIP CRC and git diff --check passed. Extended interrupt test left Trip B selected. Updated later test to verify persistence then toggle back to Trip, reran successfully. Local dist/VectorGT-130.webm and VectorGT-1.0.30.zip. No OTA or hardware test.
+
+## VectorGT 1.0.29 - compact projected selector
+
+- Local v11. Menu bars use the C rail geometry. With maps keep the selected numbered title and bars visible above the active card. Power is 01, UP reaches 09 Entorno, tires hidden only in VectorGT. Removed its car picker and bundled WebP copies. REGEN moved right by 17 px with 3 px bars. Check compact title and regen visibility on hardware.
+- Changed VectorGT index.html, src/rails.js, footer.js, vector.css, vector-demo.js, check.py, build.mjs, theme.xml, package.json, README, dev/check-ac-focus-themes.mjs, G20/src/g20-menu.js opt-in and both generated packages, AI logs.
+- npm run build and npm run check in G20 and VectorGT, cluster-widgets npm run check, Chrome Playwright dist/video129.py, ZIP CRC and git diff --check passed. First G20 check lacked hasAttribute in simulated DOM. Switched to explicit getAttribute and reran all. Local dist/VectorGT-129.webm and VectorGT-1.0.29.zip. No push or physical test.
+
+## VectorGT 1.0.28 - numbered selector and regeneration setting
+
+- Local v11. List follows right scale, four future rows dimmed and skipped, active number/title moves up. No compact variant. Red Sport palette, smoother gauge caps and thicker TBT rim. REGEN level uses existing telemetry, One-Pedal shown in blue. Verify readability on physical cluster. No device testing or OTA push.
+- Changed VectorGT index.html, src/footer.js, rails.js, profiles.js, vector.css, check.py, README, package and theme manifest, G20/src/g20-menu.js optional selector, both generated bundles, catalog check and AI logs. No Android contract change.
+- npm run build and npm run check in G20 (27 runtime cases) and VectorGT, cluster-widgets npm run check, git diff --check and zip CRC passed. Chrome Playwright previews Sport, Normal, projected Eco with TBT and warning lamps. Moved auxiliary power and limited overlay to clear gear. Local dist/VectorGT-128.webm and VectorGT-1.0.28.zip.
+
+## VectorGT 1.0.27 - route rim, notch, RPM and wallpaper studies
+
+- Local v11. TBT shoulders follow the sketch. Metal lips stop before mode labels, black notch is lower over native lanes. Power moves right with positive RPM or down on a map. Prior 1.0.26 wallpaper retained. Compare demo-only ?fundo=prisma, fluxo, matriz before choosing. Check on car.
+- VectorGT index.html, src/navigation.css, rails.js, vector.css, vector-demo.js, check.py, README, theme.xml, package.json, catalog check, generated app.html and manifest, AI logs. No host changes.
+- npm run build and npm run check in VectorGT, cluster-widgets npm run check, git diff --check, ZIP CRC. Playwright Chrome vector127.py (Eco, Sport, map, native, clock, RPM transitions) and vectorwalls.py (three themes with power and native lanes). Fixed preview input event leaking to shared slider handler and repeated cleanly. Local dist/VectorGT-127.webm and VectorGT-1.0.27.zip. No OTA or physical testing.
+
+## VectorGT 1.0.26 - compact gear and dedicated wallpaper
+
+- Local v11. Compact gear centred at x=1368 below known lamps and clear of the OEM right aperture. Normal retains its large in-dial gear. New 1920x720 static wallpaper and existing v1 native mask regions. The opaque menu backing reuses the image only within the previous 570x580 window. Entorno, maps, warnings and card 0 keep the window open. No Android, bridge or other theme changes.
+- VectorGT bake-background.py, car-bg.png, build.mjs, theme.xml, package.json, check.py, README, index.html, src/vector.css and vector-demo.js, published folder app.html, theme.xml and car-bg.png, dev/check-ac-focus-themes.mjs and AI logs.
+- python bake-background.py, npm run build and npm run check in VectorGT, cluster-widgets npm run check, Playwright Chrome previews (lamps, Eco, Sport, Normal, map, native card and Entorno), ZIP CRC and git diff --check passed. Verify on-car lamp placement, host masks and wallpaper behind actual lane graphics. No physical validation or OTA push.
+
 ## VectorGT 1.0.25 - Entorno, menu and guidance
 
 - Added optional OEM centre view via G20/src/g20-menu.js and VectorGT index.html, retaining five visible pager slots. Only VectorGT opts in. UP from Power opens Entorno. Keep the active projection and warning priority. Validate OEM detections and margins on the physical panel. The browser shows simulated data.
