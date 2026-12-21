@@ -1,3 +1,75 @@
+# VectorGT 1.0.63 - IN e EX antes das temperaturas
+
+- index.html, src/vector.css, check.py, README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes/v1.0/VectorGT. Entrega cumulativa na v11.
+- npm run build, npm run check no tema e em cluster-widgets, git diff --check OK. Chrome Playwright conferiu externa, dupla e lateral.
+- Validar no carro leitura dos subscritos e sensor de cabine.
+
+# VectorGT 1.0.62 - hora e temperaturas
+
+- index.html, src/footer.js, src/vector.css, src/vector-demo.js, theme.xml, check.py, README, package.json, dev/check-ac-focus-themes.mjs e pacote Themes/v1.0/VectorGT. Informações: vectorGTClock e vectorGTTemperatures. Reuso do tick e car.basic.inside_temp.
+- npm run build, npm run check no tema e em cluster-widgets OK. Teste de assinatura inicialmente falhou pois o mock fornecia apenas velocidade. Adicionada chave interna ao mock. Playwright Chrome: 12/24 h, IN/EX, lateral e normal.
+- Verificar persistencia e disponibilidade do sensor na central real. Ausencia indicada por --.
+
+# VectorGT 1.0.61 - Eco e numerais
+
+- src/rails.js, src/vector.css, src/vector-demo.js, check.py, README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes/v1.0/VectorGT. Amarelo 20, vermelho 40, retorno abaixo de 38 e 19.5. Numerais em leituras principais, A/C e odometro.
+- npm run build e npm run check no tema, npm run check em cluster-widgets e git diff --check OK. Playwright Chrome verificou cores normal/lateral, A/C e potencia.
+- Avaliar limiar de 40 e legibilidade das leituras no carro.
+
+# VectorGT 1.0.60 - numerais, Eco e A/C
+
+- bake-digits.py, src/vector-digits.woff2, build.mjs, src/vector.css, src/vector-demo.js, README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes/v1.0/VectorGT. Numerais originais de velocidade. Amarelo disponivel no simulador, laranja no pacote. A/C mais estreito.
+- python bake-digits.py, npm run build, npm run check (tema e cluster-widgets), git diff --check OK. Playwright Chrome: A/C nos dois focos, lateral com ACC, dois e tres digitos, tres cores com mesma carga.
+- Validar leitura dos numerais no carro e escolher cor Eco definitiva.
+
+# VectorGT 1.0.59 - ACC, Eco e A/C
+
+- src/vector.css, footer.js, rails.js, vector-demo.js, check.py, README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes/v1.0/VectorGT. Velocidade lateral x585. Icones Minimalist. Eco laranja a partir de 20, retorno abaixo de 19.5, intensidade em 17 passos. Quatro cores no simulador.
+- Primeiro teste de consumo falhou por iniciar em 19.5 depois de consumo alto. Corrigida a sequencia para cobrir histerese. npm run build e npm run check no tema, npm run check em cluster-widgets e git diff --check OK. Playwright Chrome verificou ACC, ambos focos A/C, cores, intensidade e regeneracao.
+- Confirmar no carro posicao ACC e estado da recirculacao (mantida convencao G20). Sem mudancas de bridge.
+
+# VectorGT 1.0.58 - A/C compacto
+
+- src/footer.js e src/vector.css: AUTO, carro com seta, foco junto ao valor e fade de 240 ms nas secoes e foco. README, package.json, theme.xml, check.py, dev/check-ac-focus-themes.mjs e pacote Themes/v1.0/VectorGT atualizados.
+- npm run build e npm run check no tema, npm run check em cluster-widgets OK. Chrome Playwright confirmou os dois focos, animacao com faixas e transicoes de Potencia, Navegacao e Trip.
+- Conferir no carro alinhamento com indicadores OEM reais e leitura de AUTO. Sem mudancas de comandos.
+
+# VectorGT 1.0.57 - Velocidade sem fundo e barras
+
+- src/vector.css compacta velocidade, unidade e marcha com folga para TBT. Barras deslocadas para a direita e junto ao friso. README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes/v1.0/VectorGT atualizados.
+- npm run build e npm run check no tema, npm run check em cluster-widgets OK. Playwright Chrome conferiu sem fundo com e sem faixas de navegacao e card 0 lateral.
+- Pendente confirmar no carro a leitura entre os icones OEM reais.
+
+# VectorGT 1.0.56 - acabamento e simulador OEM
+
+- src/rails.js prolonga nivel ate y=692 com curva. src/vector-demo.js desenha carro, faixas, 30 e volante apenas no navegador. src/vector.css e bake-modes.py removem sombra duplicada. Atualizados README, package.json, theme.xml, 8 WebP Eco/Sport, Themes/v1.0/VectorGT e dev/check-ac-focus-themes.mjs.
+- python bake-modes.py, npm run build, npm run check no tema e em cluster-widgets OK. Playwright Chrome conferiu Direção e Velocidade sem fundo, inclusive apos ajuste final de comprimento das faixas. Glob rg de bake falhou no Windows, consulta refeita por arquivo.
+- Conferir no carro a transicao do wallpaper D1 e o alinhamento com a imagem OEM real. Sem alteracao da bridge.
+
+# VectorGT 1.0.55 - Direção e Velocidade
+
+- VectorGT/index.html, src/picker.js, src/vector.css, README, check.py, package.json, theme.xml, pacote Themes/v1.0/VectorGT e dev/check-ac-focus-themes.mjs. OK alterna os tres modos na sessao. Dica por 4 s. No lateral a unidade passa para a direita no terceiro modo.
+- npm run build e npm run check no tema, npm run check em cluster-widgets e Playwright Chrome (teclado, normal e lateral) OK. Consulta rg com glob de JS falhou no Windows e foi repetida por diretorio.
+- Conferir leitura sobre as faixas OEM no carro. Sem fundo retira somente a camada web, mantendo D1.
+
+# VectorGT 1.0.54 - indicadores de card
+
+- src/vector.css posiciona barras brancas de 4 px acima do espaco do relogio esquerdo. Atualizados README, package.json, theme.xml, pacote Themes/v1.0/VectorGT e dev/check-ac-focus-themes.mjs.
+- npm run build e npm run check no tema, npm run check em cluster-widgets e git diff --check OK. Playwright Chrome validou OEM, MENU e A/C em Eco.
+- Conferir contraste em sol forte no carro. Sem mudanca de contrato.
+
+# VectorGT 1.0.53 - seletor direito
+
+- Card 1 exibe a escolha atual com fade de 380 ms. UP/DOWN abre a lista da base para a selecao em passos de 95 ms. Projecao continua compacta.
+- VectorGT/src/footer.js, src/vector.css, README, package.json, theme.xml, pacote Themes/v1.0/VectorGT e dev/check-ac-focus-themes.mjs.
+- npm run build e npm run check no VectorGT, npm run check em cluster-widgets, git diff --check e Playwright Chrome (0 para 1, Down e recolhimento) passaram.
+- Pendente validar fluidez e comandos rapidos na WebView do carro.
+
+# VectorGT 1.0.52 - AC, indicadores e cards
+
+- V11 local. VectorGT index.html, src/footer.js e src/vector.css usam icones HVAC do app, sete pas, zero ao desligar, leituras alinhadas e marcador OEM/MENU/AC com legenda temporaria. Sem mudar comandos. README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote OTA atualizados.
+- Primeiro check mostrou controle projetado 5 px abaixo do limite. Ajustado e validados npm run build, npm run check do tema e de cluster-widgets, Chrome/Playwright nos tres cards, AC desligado, mapa, ECO e Sport, ZIP testzip. Conferir leitura no carro. Sem push.
+
 # VectorGT 1.0.51 - ECO e publicação v11
 
 - Consolida 1.0.41 a 1.0.51 na feature/new-screen-enhancements-v11. src/vector.css e src/profiles.js usam tom verde discreto no ECO. bake-modes.py gera variantes Sport e Eco dos quatro fundos, distribuídas via build.mjs. README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote OTA atualizados.

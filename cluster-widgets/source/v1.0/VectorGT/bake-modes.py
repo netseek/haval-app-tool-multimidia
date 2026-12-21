@@ -14,6 +14,8 @@ with sync_playwright() as pw:
         <link rel="stylesheet" href="vector.css">
         <style>
             body { margin: 0 }
+            /* The footer belongs to the live overlay, never to D1. */
+            #g20::after { display: none }
             /* Match the WebView tile origin within the full D1 panel. */
             #g20 .vector-wall::after { background-position: 240px 64px }
             #g20 .vector-wall {

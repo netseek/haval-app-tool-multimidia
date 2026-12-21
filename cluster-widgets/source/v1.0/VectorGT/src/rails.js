@@ -119,9 +119,17 @@
 
     // Fuel and state of charge use the very same lower tangent as the main
     // gauge. Percent grows from the foot up toward the outside corner.
-    var levelTop = 86 / 466, levelBase = -64 / 466;
+    var levelTop = 86 / 466, levelBase = -82 / 466, levelBend = -64 / 466;
     function levelBand(percent) {
-        return ribbon(levelBase, levelBase + (levelTop - levelBase) * percent / 100, -120, -98);
+        if (!percent) return "";
+        var top = levelBase + (levelTop - levelBase) * percent / 100;
+        // Trim the quadratic foot at the actual fill height, even below 11%.
+        var u = Math.sqrt(Math.min(1, percent * 168 / 1800));
+        var corner = x(levelBend) - 120 + 18 * 128 / 275;
+        var start = 108 + 2 * (corner - 108) * u + (108 - corner - 18 * 128 / 275) * u * u;
+        var outer = top >= levelBend ? rail(top, levelBend, -120) : "M" + start + "," + y(top);
+        return outer + " Q" + (108 + (corner - 108) * u) + " 692 108 692" +
+            " L" + point(levelBase,-98) + trace(levelBase,top,-98) + "Z";
     }
 
     // Two translucent strokes reuse the live geometry, with no frame-sized blur.
@@ -139,7 +147,7 @@
             + halo(id) + '<path class="level" id="' + id + '"/>'
             + '<path class="detail" fill="url(#level-lens)" d="' + levelBand(100) + '"/>'
             + '<path fill="none" stroke="url(#metal)" stroke-width="3" d="M72 519 H21 Q7.6 519 '
-            + point(levelTop-.02,-121) + trace(levelTop-.02,levelBase,-121) + ' Q88 694 108 694H195"/>'
+            + point(levelTop-.02,-121) + trace(levelTop-.02,levelBend,-121) + ' Q88 694 108 694H195"/>'
             + '<path fill="none" stroke="currentColor" stroke-opacity=".65" d="' + rail(levelBase,levelTop,-97) + '"/>';
         for (var i = 1; i < 4; i++) {
             var t = levelBase + (levelTop - levelBase) * i / 4;
@@ -292,7 +300,7 @@
         var acceleration = highlight(left, paired[0], root.querySelector(".velocity"));
         var power = highlight(right, paired[1], root.querySelector(".power"));
         var observed = null, lastSpeed = null, lastTime = 0, release = null;
-        var pulse = 0, sportLoad = 0, efficient = false;
+        var pulse = 0, sportLoad = 0, efficient = false, highDraw = false, extremeDraw = false, ecoStep = -1;
 
         function settle() {
             release = null;
@@ -333,6 +341,27 @@
                 sampleSpeed(kmh, moving);
                 acceleration(Math.min(1, pulse + sportLoad * .55));
                 var green = consumption !== null && kw >= 0 && consumption < 20;
+                var high = mode === "ECO" && kw >= 0 && consumption !== null &&
+                    consumption >= (highDraw ? 19.5 : 20);
+                // Red at twice the Eco target. Keep a dead band on the way down.
+                var extreme = high && consumption >= (extremeDraw ? 38 : 40);
+                if (extreme !== extremeDraw) {
+                    extremeDraw = extreme;
+                    root.classList.toggle("extreme-draw", extreme);
+                }
+                // Quantize the existing consumption sample, with no extra animation loop.
+                var step = mode === "ECO" && kw >= 0 && consumption !== null
+                    ? Math.min(16, Math.round(Math.abs(consumption - 20))) : -1;
+                if (step !== ecoStep) {
+                    ecoStep = step;
+                    var blade = root.querySelector("#blade");
+                    if (step < 0) blade.style.removeProperty("--eco-strength");
+                    else blade.style.setProperty("--eco-strength", (.25 + step * .045).toFixed(3));
+                }
+                if (high !== highDraw) {
+                    highDraw = high;
+                    root.classList.toggle("high-draw", high);
+                }
                 if (green !== efficient) {
                     efficient = green;
                     root.classList.toggle("efficient", green);

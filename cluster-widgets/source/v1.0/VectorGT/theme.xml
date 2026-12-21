@@ -1,7 +1,7 @@
 <theme>
     <name>VectorGT</name>
     <description>Escalas diagonais de velocidade e potência, regeneração, cores por modo de condução e visual reduzido.</description>
-    <version>1.0.51</version>
+    <version>1.0.63</version>
     <thumbnail>thumbnail.png</thumbnail>
     <mainFile>app.html</mainFile>
     <decentralized>true</decentralized>
@@ -49,6 +49,24 @@
             <type>boolean</type>
             <default>true</default>
             <stateVariable>vectorGTOdometer</stateVariable>
+            <group>Informações</group>
+        </configuration>
+        <configuration>
+            <id>vector_gt_temperatures</id>
+            <label>Temperaturas</label>
+            <type>combo</type>
+            <options>Externa, Interna e externa</options>
+            <default>Externa</default>
+            <stateVariable>vectorGTTemperatures</stateVariable>
+            <group>Informações</group>
+        </configuration>
+        <configuration>
+            <id>vector_gt_clock</id>
+            <label>Formato da hora</label>
+            <type>combo</type>
+            <options>24h, 12h</options>
+            <default>24h</default>
+            <stateVariable>vectorGTClock</stateVariable>
             <group>Informações</group>
         </configuration>
     </configurations>

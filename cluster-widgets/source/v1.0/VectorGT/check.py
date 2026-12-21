@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     page.add_init_script("""
         window.Android = {
             setAppDefaultDimensions: (...args) => { window.projectedBounds = args; },
-            getAvailableKeys: () => '["car.basic.vehicle_speed"]',
+            getAvailableKeys: () => '["car.basic.vehicle_speed","car.basic.inside_temp"]',
             getPreference: (key, fallback) => fallback,
             savePreference: (key, value) => { window.saved = [key, value]; },
             setThemeBackground: path => { window.wallPath = path; window.wallWrites = (window.wallWrites || 0) + 1; },
@@ -110,6 +110,20 @@ with sync_playwright() as pw:
             assert clock.bounding_box()["x"] < 600
 
     check_notch(False)  # No telemetry yet.
+    assert "car.basic.inside_temp" in run("subscribed")
+    run("control('vectorGTClock','12h')")
+    for raw, display, period in [("00:03", "12:03", "AM"), ("12:15", "12:15", "PM"), ("21:42", "9:42", "PM")]:
+        clock.evaluate("(e,t) => e.textContent=t", raw)
+        assert clock.text_content() == display and clock.get_attribute("data-period") == period
+    run("onDataChanged('app.preferences.vectorGTClock','24h')")
+    assert clock.text_content() == "21:42" and clock.get_attribute("data-period") is None
+    run("control('vectorGTTemperatures','Interna e externa');onDataChanged('car.basic.inside_temp',22)")
+    frame()
+    assert page.locator("#vector-temperatures sub + span").count() == 2
+    assert page.locator("#vector-inside").inner_text().startswith("22")
+    run("onDataChanged('app.preferences.vectorGTTemperatures','Externa')")
+    frame()
+    assert page.locator("#vector-cabin").is_hidden()
     run("onDataChanged('car.basic.total_odometer', 0)")
     frame()
     check_notch(True)
@@ -171,9 +185,8 @@ with sync_playwright() as pw:
     def check_lateral_speed():
         for selector in [".g20-speed strong", ".g20-speed > span"]:
             box = page.locator(selector).bounding_box()
-            assert abs(box["x"] + box["width"] / 2 - 700) < 2
-            blade_edge = 301 + 78 + (box["y"] + box["height"] - 144) * 409 / 467
-            assert box["x"] > blade_edge, (selector, box, blade_edge)
+            assert abs(box["x"] + box["width"] / 2 - 585) < 2
+            assert box["x"] + box["width"] < 720, (selector, box)
     check_lateral_speed()
     assert page.locator(".rail-trim").evaluate("e => getComputedStyle(e).opacity") == "1"
     assert page.locator(".velocity .wing").is_hidden()
@@ -205,13 +218,13 @@ with sync_playwright() as pw:
                 [...wing.children].filter(cell => cell.offsetHeight).length === 16);
     }""")
     def right_footer():
-        return run("""() => ['.power .dial-frame .gold-trim', '#g20-outside',
+        return run("""() => ['.power .dial-frame .gold-trim', '#vector-temperatures',
             '.g20-level-battery b', '.g20-level-battery span', '#g20-propulsion'].map(selector => {
                 const box = document.querySelector(selector).getBoundingClientRect();
                 return [box.x, box.y, box.width, box.height];
             })""")
     # Let the preceding lateral-to-normal card transition finish first.
-    page.wait_for_function("""() => ['.power .wing', '#g20-outside'].every(selector =>
+    page.wait_for_function("""() => ['.power .wing', '#vector-temperatures'].every(selector =>
         !document.querySelector(selector).getAnimations().some(a => a.playState === 'running'))""")
     resting_footer = right_footer()
     run("control('warningActive',true)")
@@ -250,6 +263,12 @@ with sync_playwright() as pw:
         page.wait_for_timeout(75)
         run("onKeyEvent",key)
         frame()
+    press("ENTER")
+    assert page.locator("#g20.speed-clear").count() and page.locator(".vector-wall").is_hidden()
+    press("ENTER")
+    assert page.locator("#g20.speed-left").count() and page.locator(".vector-wall").is_visible()
+    press("ENTER")
+    assert not page.locator(".speed-left,.speed-clear").count()
     press("BACK")
     picker = page.locator("#vector-picker")
     assert picker.is_visible()
@@ -295,7 +314,7 @@ with sync_playwright() as pw:
         press(key)
     page.locator(".single-rail").wait_for(state="hidden", timeout=1500)
     assert page.locator("#g20.oem-view").count() == 1
-    assert page.locator(".vector-docked").text_content() == "02Entorno"
+    assert page.locator(".vector-docked").text_content() == "02Direção"
     run("onKeyEvent('DOWN')")
     frame()
     page.wait_for_timeout(80)
@@ -576,12 +595,19 @@ with sync_playwright() as pw:
         }""", [propulsion, speed, amps])
         frame()
         assert hint.get_attribute("data-hint") == cue and hint.is_visible() == bool(cue), (propulsion, speed, amps)
+        if propulsion == 3:
+            assert run("document.querySelector('#g20').classList.contains('high-draw')") == (cue == "lift")
         if cue:
             assert hint.locator(".ev-" + cue).is_visible()
             box = hint.bounding_box()
             assert abs(box["x"] + box["width"] / 2 - 960) < .5 and box["y"] > 420
+    # At 80 km/h and 400 V each amp represents 0.5 kWh/100 km.
+    for amps, extreme in [(79, False), (80, True), (76, True), (75, False), (90, True), (-10, False)]:
+        run("a => onDataChanged('car.ev_info.cur_charge_current', a)", amps)
+        frame()
+        assert run("document.querySelector('#g20').classList.contains('extreme-draw')") == extreme
     # 400 V at 40 A is 16 kW. At 80 km/h that is exactly 20 kWh/100 km.
-    for speed, amps, green in [(80, 39, True), (80, 40, False), (80, 41, False),
+    for speed, amps, green in [(80, 38, True), (80, 39, True), (80, 40, False), (80, 41, False),
                                (80, -10, False), (5, 1, False), (80, None, False)]:
         run("""([speed, amps]) => {
             onDataChanged("car.basic.vehicle_speed", speed);
@@ -589,6 +615,7 @@ with sync_playwright() as pw:
         }""", [speed, amps])
         frame()
         assert run("document.querySelector('#g20').classList.contains('efficient')") == green
+        assert run("document.querySelector('#g20').classList.contains('high-draw')") == (amps in (40, 41))
         expected = "--" if speed < 10 or amps is None else str(max(0, amps) * 40 / speed).replace(".", ",")
         assert dial.locator("strong").inner_text() == expected
     run("onDataChanged('car.drive_setting.drive_mode', 1); onDataChanged('car.basic.vehicle_speed', 0)")
@@ -770,14 +797,28 @@ with sync_playwright() as pw:
             const controls = [...document.querySelectorAll('.g20-ac')];
             const [temp, fan] = controls.map(e => e.getBoundingClientRect());
             const root = document.querySelector('#g20');
-            const top = root.matches('.is-projecting') ? 268 : root.matches('.has-lanes') ? 260 :
-                root.matches('.has-route') ? 222 : 150;
+            const top = root.matches('.is-projecting') ? 280 : root.matches('.has-lanes') ? 278 :
+                root.matches('.has-route') ? 254 : 248;
             return document.querySelector('#g20-menu').getBoundingClientRect().top === top &&
                 temp.top === fan.top && temp.right < fan.left && temp.bottom < 400 &&
                 controls.every(e => getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)');
         }""")
     page.wait_for_timeout(600)
     check_climate()
+    assert page.locator(".card-position b:visible").text_content() == "A/C"
+    run("onDataChanged('car.hvac.power_mode',1)")
+    for level in (1, 3, 7):
+        run("v => onDataChanged('car.hvac.fan_speed',v)", level)
+        frame()
+        assert page.locator(".g20-fan i.is-on svg").count() == level
+    run("onDataChanged('car.hvac.power_mode',0)")
+    frame()
+    assert page.locator(".fan-zero").is_visible()
+    assert page.locator('[data-focus="temp"]').is_hidden()
+    assert page.locator(".g20-fan i.is-on").count() == 0
+    run("onDataChanged('car.hvac.power_mode',1)")
+    frame()
+    assert page.locator('[data-focus="temp"]').is_visible()
     flags = page.locator(".g20-ac-flags")
     assert flags.bounding_box()["y"] < page.locator(".g20-ac").first.bounding_box()["y"]
     max_auto = flags.locator(".vector-max-auto")
@@ -799,7 +840,7 @@ with sync_playwright() as pw:
     assert page.locator(".power .scale-track").evaluate("e => getComputedStyle(e).maskImage.includes('alert-track')")
     assert page.locator(".power .dial-frame").is_visible()
     assert "champagne" in page.locator(".odo-notch").evaluate("e => getComputedStyle(e).fill")
-    assert page.locator("#g20-outside").bounding_box()["y"] == 640
+    assert page.locator("#vector-temperatures").bounding_box()["y"] == 640
     assert page.locator(".power .side-gauge").is_visible()
     assert page.locator("#g20-battery").is_visible()
     run("onCardChanged(0)")

@@ -12,6 +12,7 @@ const html = read('index.html')
     .replace(/<link rel="stylesheet" href="\.\/([^"]+)">/g, (_, file) => `<style>\n${read(file)}\n</style>`)
     .replace('../car-bg.png', 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'car-bg.png')).toString('base64'))
     .replace(/\.\.\/(prisma|fluxo|matriz)\.webp/g, file => 'data:image/webp;base64,' + fs.readFileSync(path.join(root, path.basename(file))).toString('base64'))
+    .replace('./vector-digits.woff2', 'data:font/woff2;base64,' + fs.readFileSync(path.join(root, 'src/vector-digits.woff2')).toString('base64'))
     .replace('./plex-regular.woff2', 'data:font/woff2;base64,' + font.toString('base64'))
     .replace(/<script src="\.\/([^"]+)" defer><\/script>/g, (_, file) => `<script>\n${read(file)}\n</script>`);
 if (/(?:g20|vector)-demo|\b(?:src|href)=["']\.\/|url\(["']?(?:https?:|\.\.)/.test(html)) throw Error('External resource or demo in package');

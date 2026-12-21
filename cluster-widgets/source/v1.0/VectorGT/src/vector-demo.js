@@ -11,7 +11,47 @@
     if (!panel) return;
     // The shared preview simulates the factory blue wallpaper with an opaque rect.
     var stock = document.querySelector('.g20-demo-item rect[fill="url(#g20-demo-blue)"]');
-    if (stock) stock.style.display = "none";
+    if (stock) {
+        // Transparent OEM foreground only. Local origin is (720,64) on D1.
+        stock.ownerSVGElement.innerHTML = `
+          <defs>
+            <linearGradient id="lanePaint" x2="0" y2="1">
+              <stop stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#e5efff" stop-opacity=".65"/>
+              <stop offset="1" stop-color="#fff" stop-opacity=".94"/>
+            </linearGradient>
+            <linearGradient id="pearl">
+              <stop stop-color="#777f89"/><stop offset=".09" stop-color="#fff"/>
+              <stop offset=".22" stop-color="#cbd2da"/><stop offset=".38" stop-color="#fff"/>
+              <stop offset=".7" stop-color="#f8f8f5"/><stop offset=".91" stop-color="#bcc5ce"/>
+              <stop offset="1" stop-color="#fff"/>
+            </linearGradient>
+            <linearGradient id="rearGlass" x2=".25" y2="1">
+              <stop stop-color="#748697"/><stop offset="1" stop-color="#111923"/>
+            </linearGradient>
+            <radialGradient id="tireShadow"><stop stop-opacity=".95"/><stop offset="1" stop-opacity="0"/></radialGradient>
+          </defs>
+          <path fill="url(#lanePaint)" d="M222 180L93 600H88L221 180ZM258 180L387 600H392L259 180Z"/>
+          <g stroke="#f2f5ff" stroke-width="4" fill="none" stroke-linecap="round">
+            <path d="M10 199a24 24 0 0 1 48 0M34 195l-11-14M16 184l4 3M49 184l-4 3M34 175v5"/>
+            <circle cx="34" cy="195" r="3"/>
+            <circle cx="446" cy="202" r="24"/>
+            <path d="M424 198Q446 190 468 198M425 201Q443 202 443 224M467 201Q449 202 449 224" stroke-width="5"/>
+          </g>
+          <text x="34" y="229" fill="white" font-family="Arial" font-weight="bold" font-size="29" text-anchor="middle">30</text>
+          <g transform="translate(240 446)">
+            <ellipse cy="116" rx="91" ry="64" fill="url(#tireShadow)"/>
+            <path fill="#11161c" d="M-53 40H53V148H32V143H-32V148H-53Z"/>
+            <path fill="url(#pearl)" stroke="#929dab" d="M-42 5Q0 -5 42 5L51 22L57 97L55 135Q53 147 0 147Q-53 147 -55 135L-57 97L-51 22Z"/>
+            <path fill="url(#rearGlass)" d="M-41 15Q0 6 41 15L37 58H-37ZM-48 28L-42 78L-52 99ZM48 28L42 78L52 99Z"/>
+            <path stroke="#fcfcff" stroke-width="4" d="M-41 13L-43 74M41 13L43 74M-49 39L-61 34M49 39L61 34"/>
+            <path fill="url(#rearGlass)" d="M-39 77Q0 73 39 77L46 104H-46Z"/>
+            <path stroke="#fff" stroke-width="5" d="M-44 76H44"/>
+            <path fill="#781522" d="M-54 106L-30 109H30L54 106L51 116H35L29 112H-29L-35 116H-51Z"/>
+            <path stroke="#ff5041" stroke-width="3" d="M-51 110L-34 112M34 112L51 110"/>
+            <path fill="#485361" d="M-15 121H15V130H-15ZM-52 134Q0 144 52 134L46 143Q0 149 -46 143Z"/>
+            <path stroke="#cad2d9" stroke-width="2" d="M-40 140H40"/>
+          </g>`;
+    }
     // VectorGT uses the native wallpaper behind the OEM card.
     document.querySelectorAll(".g20-demo-ring").forEach(function (ring) { ring.remove(); });
     // Size the sample inside the full-panel layer so the OEM card cutout
@@ -32,6 +72,35 @@
     select.innerHTML = '<option value="0">Normal</option><option value="1">Sport</option><option value="2">Eco</option>';
     controls.appendChild(select);
     var params = new URLSearchParams(window.location.search);
+    // Use the installed thresholds unless previewing a fixed palette.
+    var alertColor = document.createElement("select");
+    alertColor.setAttribute("aria-label", "Cor de consumo alto no Eco");
+    var colors = {
+        auto: ["Automático"],
+        orange: ["Laranja", "#cd640e", "#ff9b26", "#ffda83"],
+        yellow: ["Amarelo", "#c09d00", "#ffe123", "#fffbb0"],
+        white: ["Branco", "#9baab6", "#edf6ff", "#ffffff"],
+        purple: ["Roxo", "#7536c2", "#ad62ff", "#e5beff"],
+        red: ["Vermelho", "#a8200a", "#ff3918", "#ff9870"]
+    };
+    Object.keys(colors).forEach(function (key) {
+        alertColor.add(new Option("Eco: " + colors[key][0], key));
+    });
+    alertColor.value = Object.prototype.hasOwnProperty.call(colors, params.get("ecoColor")) ? params.get("ecoColor") : "auto";
+    var palette = document.createElement("style");
+    document.head.appendChild(palette);
+    function previewColor() {
+        if (alertColor.value === "auto") {
+            palette.textContent = "";
+            return;
+        }
+        var c = colors[alertColor.value];
+        palette.textContent = '#g20[data-drive="ECO"].high-draw{--glass-mid:' + c[1] +
+            ';--glass-hot:' + c[2] + ';--glass-gold:' + c[3] + '}';
+    }
+    controls.appendChild(alertColor);
+    alertColor.addEventListener("change", previewColor);
+    previewColor();
     var propulsion = document.createElement("select");
     propulsion.setAttribute("data-send", "car.ev_setting.power_model_config");
     propulsion.setAttribute("aria-label", "Propulsão");
@@ -41,6 +110,16 @@
         propulsion.value = "3";
         window.onDataChanged("car.ev_setting.power_model_config", 3);
     }
+    [["vectorGTClock", "clock", "24h", "12h"], ["vectorGTTemperatures", "temps", "Externa", "Interna e externa"]].forEach(function (entry) {
+        var choice = document.createElement("select");
+        choice.setAttribute("data-send", "app.preferences." + entry[0]);
+        choice.setAttribute("aria-label", entry[1] === "clock" ? "Formato da hora" : "Temperaturas");
+        choice.add(new Option(entry[2], entry[2]));
+        choice.add(new Option(entry[3], entry[3]));
+        choice.selectedIndex = params.get(entry[1]) === (entry[1] === "clock" ? "12" : "both") ? 1 : 0;
+        controls.appendChild(choice);
+        window.control(entry[0], choice.value);
+    });
     var odometer = document.createElement("label");
     odometer.innerHTML = '<input type="checkbox"> Hodômetro';
     var toggle = odometer.firstChild;
@@ -60,6 +139,8 @@
     profile.addEventListener("input", change);
     change();
     window.addEventListener("g20-cleanup", function () {
+        alertColor.removeEventListener("change", previewColor);
+        palette.remove();
         profile.removeEventListener("input", change);
         toggle.removeEventListener("input", showOdometer);
     }, { once: true });

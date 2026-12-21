@@ -5,6 +5,54 @@
     var preference = "vectorGTOdometer";
     var key = "app.preferences." + preference;
 
+    function footerPreferences(root, state) {
+        var clock = root.querySelector("#g20-clock");
+        var cabin = root.querySelector("#vector-cabin");
+        var inside = root.querySelector("#vector-inside");
+        var twelve = false, rawTime = "", formatted = "";
+        function formatTime() {
+            if (!rawTime) return;
+            var hour = Number(rawTime.slice(0, 2));
+            if (twelve) clock.setAttribute("data-period", hour < 12 ? "AM" : "PM");
+            else clock.removeAttribute("data-period");
+            formatted = twelve ? (hour % 12 || 12) + rawTime.slice(2) : rawTime;
+            text(clock, formatted);
+        }
+        // Reuse the controller's minute tick. Ignore our own formatting writes.
+        var observer = new MutationObserver(function () {
+            var value = clock.textContent;
+            if (value === formatted) return;
+            rawTime = value;
+            formatTime();
+        });
+        observer.observe(clock, { childList: true });
+        window.addEventListener("g20-cleanup", function () { observer.disconnect(); }, { once: true });
+        function update(name, value) {
+            name = name.replace(/^app[.]preferences[.]/, "");
+            if (name === "vectorGTClock" || name === "vector_gt_clock") {
+                twelve = value === "12h";
+                formatTime();
+            } else if (name === "vectorGTTemperatures" || name === "vector_gt_temperatures") {
+                cabin.hidden = value !== "Interna e externa";
+                cabin.parentNode.classList.toggle("dual", !cabin.hidden);
+            } else return false;
+            return true;
+        }
+        try {
+            if (window.Android && window.Android.getPreference) {
+                update("vectorGTClock", window.Android.getPreference("vectorGTClock", "24h"));
+                update("vectorGTTemperatures", window.Android.getPreference("vectorGTTemperatures", "Externa"));
+            }
+        } catch (error) {}
+        return {
+            update: update,
+            render: function () {
+                if (!cabin.hidden) text(inside, state.insideTemp == null ? "--" :
+                    Math.round(state.insideTemp) + (state.tempUnit === 1 ? "°F" : "°C"));
+            }
+        };
+    }
+
     function enabled(value, fallback) {
         if (value === false || value === "false" || value === 0 || value === "0") return false;
         if (value === true || value === "true" || value === 1 || value === "1") return true;
@@ -53,10 +101,35 @@
         // temperature and traction controls to the standalone G20 demo.
         delete window.G20Status;
         var updateMotion = projectionMotion(options.root);
+        var footer = footerPreferences(options.root, options.state);
         // InstrumentProjector2 pushes maxauto directly, outside the subscription list.
         var maxAuto = document.createElement("span");
         maxAuto.className = "vector-max-auto";
-        maxAuto.textContent = "MAX-AUTO";
+        var climate = options.root.querySelector('[data-page="ac"]');
+        function icon(node, label, path) {
+            node.setAttribute("aria-label", label);
+            node.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + path + '"/></svg>';
+        }
+        var auto = climate.querySelector('[data-g20="ac-auto"]');
+        auto.setAttribute("aria-label", "Auto");
+        auto.innerHTML = '<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">' +
+            [0,90,180,270].map(function (angle) {
+                return '<path transform="rotate(' + angle + ' 16 16)" d="M13 12C9 5 14 1 21 2Q26 3 22 7L18 12Z"/>';
+            }).join("") + '<circle cx="16" cy="16" r="3.5"/></svg>';
+        auto.insertAdjacentHTML("beforeend", "<small>AUTO</small>");
+        var recycle = climate.querySelector('[data-g20="ac-recycle"]');
+        recycle.setAttribute("aria-label", "Recircular");
+        recycle.textContent = "";
+        icon(maxAuto, "Max Auto", "M1 5L8 12 1 19V14L3 12 1 10ZM8 5L15 12 8 19V14L10 12 8 10ZM15 5L22 12 15 19V14L17 12 15 10Z");
+        // Keep the shared controller's seven level nodes and focus handling.
+        climate.querySelectorAll(".g20-fan i").forEach(function (blade, index) {
+            blade.style.transform = "rotate(" + (index * 360 / 7) + "deg)";
+            blade.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M22 18Q13 7 21 4Q26 2 31 4Q34 5 31 9L26 18Z"/></svg>';
+        });
+        var zero = document.createElement("strong");
+        zero.className = "fan-zero";
+        zero.textContent = "0";
+        climate.querySelector('[data-focus="fan"]').appendChild(zero);
         maxAuto.hidden = true;
         options.root.querySelector(".g20-ac-flags").appendChild(maxAuto);
         var visible = true, hostEnabled = true;
@@ -86,10 +159,10 @@
             }
         } catch (error) {}
         return {
-            keys: [key].concat(window.VectorContent.keys),
+            keys: [key, "app.preferences.vectorGTClock", "app.preferences.vectorGTTemperatures"].concat(window.VectorContent.keys),
             route: window.VectorContent.route,
             update: function (name, value) {
-                if (window.VectorContent.update(name, value)) return true;
+                if (footer.update(name, value) || window.VectorContent.update(name, value)) return true;
                 if (name === "maxauto") maxAuto.hidden = !enabled(value, !maxAuto.hidden);
                 else if (name === "enableOdometer") hostEnabled = enabled(value, hostEnabled);
                 else if (name === key || name === preference || name === "app.preferences.vector_gt_odometer" || name === "vector_gt_odometer") {
@@ -99,6 +172,8 @@
             },
             render: function () {
                 updateMotion();
+                footer.render();
+                climate.classList.toggle("ac-off", options.state.acPower === 0 || options.state.acFan === 0);
                 var level = options.state.onePedal === 1 ? "pedal" : [2, 3, 1][options.state.regen] || 0;
                 if (level !== lastLevel) {
                     recovery.setAttribute("data-level", level);
@@ -123,6 +198,7 @@
                     text(unit, "kWh/100 km");
                     text(detail, speed > 2 && kw < -3 ? "REGEN  " + Math.round(-kw) + " kW" : "");
                 }
+                dial.classList.toggle("long-value", main.textContent.length > 4);
                 window.G20Gauges.renderLoad(speed, kw, rpm, mode, mode === "ECO" ? consumption : null);
                 options.root.classList.toggle("no-odometer", !visible || !hostEnabled || options.state.odometer === null);
             }
@@ -191,6 +267,10 @@
                     text(dock.firstChild, rows[id].firstChild.textContent);
                     var start = items.indexOf(id);
                     items.forEach(function (key, i) {
+                        // Reverse the docking sequence. Rows above the selection arrive together.
+                        var delay = (items.length - 1 - Math.max(i, start)) * 95 + "ms";
+                        rows[key].style.setProperty("--reveal", delay);
+                        bars[key].style.setProperty("--reveal", delay);
                         bars[key].style.setProperty("--step", Math.max(0, i - start) * 95 + "ms");
                     });
                     list.style.setProperty("--arrival", (items.length - 1 - start) * 95 + 165 + "ms");

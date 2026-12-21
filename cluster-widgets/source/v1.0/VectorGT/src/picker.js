@@ -3,6 +3,11 @@ window.VectorPicker = function (root, select) {
     "use strict";
     var panel = root.querySelector("#vector-picker"), entries = panel.querySelectorAll("strong");
     var stage = "", index = 0, lateral = false, timer, page;
+    var speedMode = 0, hint = root.querySelector("#speed-hint"), hintTimer;
+    function hideHint() {
+        clearTimeout(hintTimer);
+        hint.hidden = true;
+    }
     function close() {
         clearTimeout(timer);
         stage = "";
@@ -13,10 +18,19 @@ window.VectorPicker = function (root, select) {
         page = current;
         if (stage && (warning || current === "ac")) close();
         var custom = !!current && current !== "ac" && !root.matches(".is-projecting,.card-native");
-        root.classList.toggle("speed-view", custom && current === "speed");
+        var speed = custom && current === "speed";
+        if (!speed || warning || stage) hideHint();
+        else if (!root.classList.contains("speed-view")) {
+            hint.hidden = false;
+            hintTimer = setTimeout(hideHint, 4000);
+        }
+        root.classList.toggle("speed-view", speed);
+        root.classList.toggle("speed-clear", speed && speedMode === 1);
+        root.classList.toggle("speed-left", speed && speedMode === 2);
         root.classList.toggle("lateral", custom && lateral);
     }
     function show(next, active) {
+        hideHint();
         stage = next;
         index = active;
         panel.setAttribute("data-stage", stage);
@@ -41,6 +55,12 @@ window.VectorPicker = function (root, select) {
         close();
     }
     function key(name, paging) {
+        if (!stage && name === "ENTER" && page === "speed" && root.classList.contains("speed-view")) {
+            hideHint();
+            speedMode = (speedMode + 1) % 3;
+            render(page, false);
+            return true;
+        }
         if (!stage) {
             if (name !== "HOME" && (name !== "BACK" || paging)) return false;
             show("main", 0);
@@ -52,7 +72,8 @@ window.VectorPicker = function (root, select) {
     }
     function reset() {
         close();
-        root.classList.remove("speed-view", "lateral");
+        hideHint();
+        root.classList.remove("speed-view", "speed-clear", "speed-left", "lateral");
     }
     return { render: render, key: key, close: reset };
 };
