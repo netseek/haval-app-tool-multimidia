@@ -285,7 +285,8 @@
                 text("rpm", state.rpm === null ? "--" : number(state.rpm / 1000, 1));
                 // G20 counts in percent here and keeps the kW in the dial's band.
                 if (curve) text("percent", number(options.powerPercent())); else text("kw", number(power));
-                mount.classList.toggle("is-regen", power !== null && Math.round(power) < 0);
+                var signed = curve ? options.powerPercent() : power;
+                mount.classList.toggle("is-regen", signed !== null && Math.round(signed) < 0);
                 mount.classList.toggle("is-engine-off", !(state.rpm > 0));
             }
             if (current === "graph") renderGraph();

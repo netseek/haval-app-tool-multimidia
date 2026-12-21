@@ -50,7 +50,9 @@ The fuel and battery symbols stand above the percentages, because the car lights
 A map also fills the inside of the dials: black only outside their curve, and a shadow that is dark at the curve and clears
 towards the middle. "Mapa claro" in the demo shows the hardest case for the digits and for the car's READY and ESP.
 
-Power and its scale are in percent (100% = 140 kW, recovering -100% = 50 kW). The kW stand small in the band, at the upper end
+Power and its scale are in percent: the car's own share (`car.ev_info.energy_output_percentage`, the one its
+cluster and Impulse's HUD use), so 100% is the model's own maximum. Until the car sends it, volts x amps stand in,
+with 100% = 140 kW and recovering -100% = 50 kW. The kW stand small in the band, at the upper end
 of the right dial, on every page. With the engine off the percentage stands alone. With the engine on, rotation joins it and seven bars light along the top of the right dial,
 one per 1000 rpm, behind the scale's numbers.
 

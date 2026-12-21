@@ -187,8 +187,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .has-foot #g20-gear{left:860px;top:0;width:200px;height:170px;font-size:170px;line-height:170px;text-align:center;transform-origin:50% 0;transform:translateY(176px);transition:transform .45s cubic-bezier(.3,.7,.2,1) .16s}
 .has-foot.is-projecting #g20-gear{transform:translateY(74px) scale(.76);background:radial-gradient(ellipse 45% 50% at 50% 50%,rgba(0,0,0,.6) 0,rgba(0,0,0,.42) 50%,rgba(0,0,0,0) 100%)}
 /* Out of the way at once; back (the delay above) only when the card has almost faded. */
-.has-foot.has-route #g20-gear{transform:translateY(203px) scale(.42);transition-delay:0s}
-.has-foot.has-lanes #g20-gear{transform:translateY(256px) scale(.42)}
+.has-foot.has-route #g20-gear{transform:translateY(183px) scale(.42);transition-delay:0s}
+.has-foot.has-lanes #g20-gear{transform:translateY(236px) scale(.42)}
 .has-foot #g20-clock{left:634px;right:auto;top:653px;font-size:34px;line-height:34px}
 .has-foot #g20-mode{left:auto;right:634px;top:653px;font-size:32px;line-height:34px;letter-spacing:1px}
 /* Over a map they need a floor of their own: street names run right under them. */
@@ -201,7 +201,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
  * light towards the foot, where the colour of the theme runs along it. */
 .g20-route-frame,#g20-tbt{opacity:0;visibility:hidden;transform:translateY(-26px) scale(.95);transition:opacity .2s linear,transform .3s ease-in,visibility 0s .3s}
 .has-route .g20-route-frame,.has-route #g20-tbt{opacity:1;visibility:visible;transform:none;transition:opacity .25s linear .1s,transform .4s cubic-bezier(.2,.8,.3,1) .1s,visibility 0s}
-.g20-route-frame{position:absolute;left:640px;top:62px;z-index:4}
+.g20-route-frame{position:absolute;left:640px;top:42px;z-index:4}
 /* The light runs along the foot of the card as it lands. */
 .g20-route-light,.g20-route-glow{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 0s .3s}
 .has-route .g20-route-light,.has-route .g20-route-glow{stroke-dashoffset:0;transition:stroke-dashoffset .55s ease-out .3s}
@@ -213,7 +213,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .g20-route-edge{fill:none;stroke:url(#g20-route-edge);stroke-width:2}
 .g20-route-light,.g20-route-glow{fill:none;stroke:url(#g20-route-light);stroke-width:3;stroke-linecap:round}
 .g20-route-glow{stroke-width:11;stroke-opacity:.28}
-#g20-tbt{position:absolute;z-index:5;left:640px;top:62px;width:640px;height:150px;line-height:1;white-space:nowrap}
+#g20-tbt{position:absolute;z-index:5;left:640px;top:42px;width:640px;height:150px;line-height:1;white-space:nowrap}
 /* The shared card hides itself at once; here it stays until the whole card has faded. */
 #g20-tbt .dashboard-tbt-strip{display:block!important;position:absolute;left:0;top:0;width:640px;height:150px}
 #g20-tbt .dashboard-tbt-glyph{position:absolute;left:88px;top:36px;width:80px;height:80px;font-size:80px;line-height:80px;text-align:center}
@@ -1854,7 +1854,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
 
     function create(options) {
         var root = options.root, mount = options.mount, state = options.state, colors = options.colors;
-        // VectorGT shares this menu with its own dial and colours: no curve there, and no preview.
+        // VectorGT shares this menu with its own dial and colours: appearance previews live inside its settings.
         var curve = window.G20Geometry && window.G20Geometry.menuItem;
         // Only themes with a transparent centre can expose the factory lane view.
         var surroundings = mount.getAttribute("data-oem-view");
@@ -2103,7 +2103,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
                 text("rpm", state.rpm === null ? "--" : number(state.rpm / 1000, 1));
                 // G20 counts in percent here and keeps the kW in the dial's band.
                 if (curve) text("percent", number(options.powerPercent())); else text("kw", number(power));
-                mount.classList.toggle("is-regen", power !== null && Math.round(power) < 0);
+                var signed = curve ? options.powerPercent() : power;
+                mount.classList.toggle("is-regen", signed !== null && Math.round(signed) < 0);
                 mount.classList.toggle("is-engine-off", !(state.rpm > 0));
             }
             if (current === "graph") renderGraph();
@@ -2501,6 +2502,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         "car.ev_info.electric_mode_remain_odometer": "batteryRange",
         "car.ev_info.power_battery_voltage": "voltage",
         "car.ev_info.cur_charge_current": "current",
+        "car.ev_info.energy_output_percentage": "share",
         "car.basic.cur_journey_odometer": "tripADistance",
         "car.basic.cur_journey_drivetime": "tripATime",
         "car.basic.cur_journey_avg_fuel_consume": "tripAConsumption",
@@ -2552,7 +2554,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
     var RANGES = {
         fuel: [0, 100], battery: [0, 100], reserveSoc: [0, 100], acTemp: [16, 32], acFan: [0, 7], reserve: [1, 2],
         acPower: [0, 1], acAuto: [0, 1], acRecycle: [0, 1], onePedal: [0, 1], tempUnit: [0, 1],
-        outsideTemp: [-60, 160], insideTemp: [-60, 160], current: [-Infinity, Infinity]
+        outsideTemp: [-60, 160], insideTemp: [-60, 160], current: [-Infinity, Infinity], share: [-150, 150]
     };
     // The cluster maps are asked for while the phone session is active.
     var SESSIONS = {
@@ -2616,8 +2618,20 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         return state.voltage === null || state.current === null ? null : state.voltage * state.current / 1000;
     }
 
-    // Share of the dial's power scale. VectorGT has its own dial and shows kW only.
-    function powerPercent() { return window.G20Geometry ? window.G20Geometry.powerPercent(power()) : null; }
+    // Share of the dial's power scale. The car's own share (as its cluster and the HUD show it) is
+    // already scaled to the model; volts x amps against G20's fixed ends is only the stand-in until
+    // it arrives. VectorGT has its own dial and shows kW only.
+    function powerPercent() {
+        if (state.share !== null) return Math.max(-100, Math.min(100, state.share));
+        return window.G20Geometry ? window.G20Geometry.powerPercent(power()) : null;
+    }
+
+    // What the right needle shows: the share above, carried back onto the dial's kW ends.
+    function dialPower() {
+        var G = window.G20Geometry, percent = powerPercent();
+        if (!G || state.share === null || percent === null) return power();
+        return percent * (percent < 0 ? G.MAX_REGEN : G.MAX_POWER) / 100;
+    }
 
     function warningVisible() { return Boolean(flags.warningActive && !flags.warningDismissed); }
 
@@ -2667,7 +2681,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         var drive = state.driveMode === null ? "" : ENUMS.driveMode[state.driveMode];
         text("g20-speed", whole(speed));
         root.classList.toggle("speed-three", speed !== null && Math.round(speed) >= 100);
-        gauges.set(speed, power());
+        gauges.set(speed, dialPower());
         if (gauges.setRpm) gauges.setRpm(state.rpm);
         gauges.setLevels(state.fuel, state.battery);
         text("g20-fuel", state.fuel === null ? "--" : whole(state.fuel) + "%");
@@ -2688,8 +2702,9 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         // The right dial gives way to the car's card, so its two readings move beside it.
         if (elements["g20-aside"]) {
             text("g20-aside-rpm", state.rpm === null ? "--" : (state.rpm / 1000).toFixed(1).replace(".", ","));
-            text("g20-aside-percent", whole(powerPercent()));
-            elements["g20-aside"].classList.toggle("is-regen", recovering);
+            var share = powerPercent();
+            text("g20-aside-percent", whole(share));
+            elements["g20-aside"].classList.toggle("is-regen", share !== null && Math.round(share) < 0);
             elements["g20-aside"].classList.toggle("is-engine-off", !(state.rpm > 0));
         }
         // With a map or app below, the sides fade into it; otherwise they cover the car's dials.

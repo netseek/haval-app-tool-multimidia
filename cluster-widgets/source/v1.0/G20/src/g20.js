@@ -24,6 +24,7 @@
         "car.ev_info.electric_mode_remain_odometer": "batteryRange",
         "car.ev_info.power_battery_voltage": "voltage",
         "car.ev_info.cur_charge_current": "current",
+        "car.ev_info.energy_output_percentage": "share",
         "car.basic.cur_journey_odometer": "tripADistance",
         "car.basic.cur_journey_drivetime": "tripATime",
         "car.basic.cur_journey_avg_fuel_consume": "tripAConsumption",
@@ -75,7 +76,7 @@
     var RANGES = {
         fuel: [0, 100], battery: [0, 100], reserveSoc: [0, 100], acTemp: [16, 32], acFan: [0, 7], reserve: [1, 2],
         acPower: [0, 1], acAuto: [0, 1], acRecycle: [0, 1], onePedal: [0, 1], tempUnit: [0, 1],
-        outsideTemp: [-60, 160], insideTemp: [-60, 160], current: [-Infinity, Infinity]
+        outsideTemp: [-60, 160], insideTemp: [-60, 160], current: [-Infinity, Infinity], share: [-150, 150]
     };
     // The cluster maps are asked for while the phone session is active.
     var SESSIONS = {
@@ -139,8 +140,20 @@
         return state.voltage === null || state.current === null ? null : state.voltage * state.current / 1000;
     }
 
-    // Share of the dial's power scale. VectorGT has its own dial and shows kW only.
-    function powerPercent() { return window.G20Geometry ? window.G20Geometry.powerPercent(power()) : null; }
+    // Share of the dial's power scale. The car's own share (as its cluster and the HUD show it) is
+    // already scaled to the model; volts x amps against G20's fixed ends is only the stand-in until
+    // it arrives. VectorGT has its own dial and shows kW only.
+    function powerPercent() {
+        if (state.share !== null) return Math.max(-100, Math.min(100, state.share));
+        return window.G20Geometry ? window.G20Geometry.powerPercent(power()) : null;
+    }
+
+    // What the right needle shows: the share above, carried back onto the dial's kW ends.
+    function dialPower() {
+        var G = window.G20Geometry, percent = powerPercent();
+        if (!G || state.share === null || percent === null) return power();
+        return percent * (percent < 0 ? G.MAX_REGEN : G.MAX_POWER) / 100;
+    }
 
     function warningVisible() { return Boolean(flags.warningActive && !flags.warningDismissed); }
 
@@ -190,7 +203,7 @@
         var drive = state.driveMode === null ? "" : ENUMS.driveMode[state.driveMode];
         text("g20-speed", whole(speed));
         root.classList.toggle("speed-three", speed !== null && Math.round(speed) >= 100);
-        gauges.set(speed, power());
+        gauges.set(speed, dialPower());
         if (gauges.setRpm) gauges.setRpm(state.rpm);
         gauges.setLevels(state.fuel, state.battery);
         text("g20-fuel", state.fuel === null ? "--" : whole(state.fuel) + "%");
@@ -211,8 +224,9 @@
         // The right dial gives way to the car's card, so its two readings move beside it.
         if (elements["g20-aside"]) {
             text("g20-aside-rpm", state.rpm === null ? "--" : (state.rpm / 1000).toFixed(1).replace(".", ","));
-            text("g20-aside-percent", whole(powerPercent()));
-            elements["g20-aside"].classList.toggle("is-regen", recovering);
+            var share = powerPercent();
+            text("g20-aside-percent", whole(share));
+            elements["g20-aside"].classList.toggle("is-regen", share !== null && Math.round(share) < 0);
             elements["g20-aside"].classList.toggle("is-engine-off", !(state.rpm > 0));
         }
         // With a map or app below, the sides fade into it; otherwise they cover the car's dials.

@@ -57,7 +57,7 @@ function parse(html, root) {
 }
 
 const KEYS = {
-    speed: 'car.basic.vehicle_speed', volts: 'car.ev_info.power_battery_voltage', amps: 'car.ev_info.cur_charge_current',
+    speed: 'car.basic.vehicle_speed', volts: 'car.ev_info.power_battery_voltage', amps: 'car.ev_info.cur_charge_current', share: 'car.ev_info.energy_output_percentage',
     drive: 'car.drive_setting.drive_mode', power: 'car.ev_setting.power_model_config', reserve: 'car.ev_setting.power_reserve_config',
     regen: 'car.ev_setting.energy_recovery_level', pedal: 'car.ev.setting.pedal_control_enable', esp: 'car.drive_setting.esp_enable',
     acPower: 'car.hvac.power_mode', fan: 'car.hvac.fan_speed', temp: 'car.hvac.driver_temperature', auto: 'car.hvac.auto_enable',
@@ -374,6 +374,28 @@ test('power in percent of the dial, with kW beside it; one bar per 1000 rpm only
     const blank = start();
     blank.card(1);
     assert.deepEqual([blank.menu('percent'), blank.text('g20-kw')], ['--', '-- kW']);
+});
+
+test("the car's own power share wins over volts x amps, whatever the model's maximum", () => {
+    const theme = start({ data: car });
+    const G = theme.window.G20Geometry;
+    const at = (id) => theme.root.all().find((node) => node.id === id);
+    theme.card(1);
+    // 53 kW measured on the car at 38 %: its own 100 % is not G20's 140 kW.
+    theme.push({ [KEYS.volts]: 326, [KEYS.amps]: 162.6, [KEYS.share]: 38 });
+    theme.run(3000);
+    assert.deepEqual([theme.menu('percent'), theme.text('g20-kw')], ['38', '53 kW']);
+    const expected = G.dial(true).outer(G.powerRatio(0.38 * G.MAX_POWER));
+    const [x, y] = theme.needles()[1];
+    assert.ok(Math.hypot(x - expected.x, y - expected.y) < 0.2, 'the needle follows the share');
+    theme.push({ [KEYS.amps]: -97, [KEYS.share]: -81 });
+    theme.card(0);
+    assert.deepEqual([theme.text('g20-aside-percent'), theme.text('g20-kw')], ['-81', '-32 kW']);
+    assert.ok(at('g20-aside').classList.contains('is-regen'));
+    theme.push({ [KEYS.share]: 130 });
+    assert.equal(theme.text('g20-aside-percent'), '100', 'clamped to the scale');
+    theme.push({ [KEYS.share]: 'x' });
+    assert.equal(theme.text('g20-aside-percent'), '-63', 'no reading: back to volts x amps (-32 kW of the 50 kW end)');
 });
 
 test('page names: open on a page change, follow it, close by themselves and on any other key', () => {
