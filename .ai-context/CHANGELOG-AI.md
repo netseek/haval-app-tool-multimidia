@@ -1,3 +1,8 @@
+## 2026-12-21 — Window/sunroof/curtain binder fetched again when missing
+
+- `ServiceManager`: `ensureVoiceAdapterBinders()` fetches `IVehicle`/`IDvr`/`IVehicleModel` again when missing or dead (at most every 2 s, `VoiceAdapterBinderPolicy`), before windows, sunroof, curtain, vehicle commands, AVM and car info. Since 691c5f4d (release 89) a boot that started before the voice adapter left them null until the next boot. `closeAllWindow(trigger)`: one failing window no longer skips the others. New durable events: `voice_adapter_binders`, `window_close_request/result/skip`, `lock_trigger_refused`, `power_off_dms_state`. Trigger choice unchanged.
+- Validated: `:app:testDebugUnitTest` 1318 tests, 14 failed (13 Windows-only CarPlay ones; `SteeringWheelNativeConfigSourceContractTest`: its hash matches on an LF copy), 1 skipped; `VoiceAdapterBinderPolicyTest` 5/5. `:app:assembleDebug -x installCarPlayAgentDependencies` OK. Not installed or tried on the car.
+
 ## 2026-12-21 — CarPlay map on the cluster: no decoder restart when only the level changes
 
 - The phone's cluster stream changes its H.264 level with load; each change restarted the map decoder (map blank ~1 s, 29 times in 14 min with Waze on 12-20). The decoder now starts at level 0x2a or higher and keeps running on a level-only change; the `config` event records what changed.

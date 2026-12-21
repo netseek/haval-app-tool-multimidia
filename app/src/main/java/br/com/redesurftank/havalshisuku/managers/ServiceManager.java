@@ -385,6 +385,10 @@ public class ServiceManager {
     private static final long CURTAIN_READY_CHECK_DELAY_MS = 30000L;
     // Rede de segurança: se nem evento nem leitura confirmarem, tenta assim mesmo.
     private static final long CURTAIN_ARM_FALLBACK_MS = 120000L;
+    // Busca de novo os binders do voice adapter no maximo a cada 2 s (ver ensureVoiceAdapterBinders).
+    private static final long VOICE_ADAPTER_RETRY_MIN_MS = 2000L;
+    // Quando conferir, para o log duravel, se os vidros comandados fecharam.
+    private static final long WINDOW_CLOSE_VERIFY_DELAY_MS = 8000L;
     private static final long RADIO_RESTORE_RETRY_MS = 4000L;
     // 8 tentativas x 4s ≈ 28s: o tether (hotspot) pode demorar a subir no boot deste OEM.
     // O loop para assim que o rádio liga, então tentativas extras são de graça p/ o BT (rápido).
@@ -406,10 +410,15 @@ public class ServiceManager {
     private volatile IBinder.DeathRecipient controlDeathRecipient;
     private volatile IBinder controlDeathBinder;
     private volatile Runnable controlChannelWatchdogRunnable;
-    private IVehicle vehicle;
-    private IDvr dvr;
+    // Voice-adapter binders (windows, sunroof, curtain, doors, AVM, car info). Volatile: they are
+    // fetched again from any thread by ensureVoiceAdapterBinders().
+    private volatile IVehicle vehicle;
+    private volatile IDvr dvr;
     private boolean delayNextAVM = false;
-    private IVehicleModel vehicleModel;
+    private volatile IVehicleModel vehicleModel;
+    private final Object voiceAdapterLock = new Object();
+    private long voiceAdapterLastAttemptMs = 0L;
+    private String voiceAdapterLastLogged = null;
     private IClusterService clusterService;
     private ServiceConnection clusterServiceConnection;
     private IInputService inputService;
@@ -851,28 +860,16 @@ public class ServiceManager {
             controlService = IIntelligentVehicleControlService.Stub.asInterface(controlBinder);
             registerControlDeathRecipient();
 
-            IBinder rawPoolBinder = getSystemService("com.beantechs.voice.adapter.VoiceAdapterService");
-            if (rawPoolBinder == null) {
-                Log.w(TAG, "VoiceAdapterService binder unavailable; continuing without vehicle/dvr/model binder pool");
-            } else {
-                IBinder poolBinder = new ShizukuBinderWrapper(rawPoolBinder);
-                if (!poolBinder.pingBinder()) {
-                    Log.w(TAG, "IBinderPool binder not alive; continuing without vehicle/dvr/model binder pool");
-                } else {
-                    IBinderPool pool = IBinderPool.Stub.asInterface(poolBinder);
-                    IBinder vehicleBinder = pool.queryBinder(6);
-                    if (vehicleBinder != null) {
-                        vehicle = IVehicle.Stub.asInterface(new ShizukuBinderWrapper(vehicleBinder));
-                    }
-                    IBinder dvrBinder = pool.queryBinder(8);
-                    if (dvrBinder != null) {
-                        dvr = IDvr.Stub.asInterface(new ShizukuBinderWrapper(dvrBinder));
-                    }
-                    IBinder vehicleModelBinder = pool.queryBinder(13);
-                    if (vehicleModelBinder != null) {
-                        vehicleModel = IVehicleModel.Stub.asInterface(new ShizukuBinderWrapper(vehicleModelBinder));
-                    }
-                }
+            // Init may go on without the voice-adapter pool (since 691c5f4d): at boot Impulse can
+            // be up before com.beantechs.voice.adapter publishes it. Every user of the binders
+            // calls ensureVoiceAdapterBinders(), which fetches them again; this is the first try.
+            synchronized (voiceAdapterLock) {
+                voiceAdapterLastAttemptMs = SystemClock.uptimeMillis();
+                String result = acquireVoiceAdapterBinders();
+                voiceAdapterLastLogged = result + "/" + (vehicle != null) + "/" + (dvr != null) + "/" + (vehicleModel != null);
+                logPersistentClusterEvent("voice_adapter_binders", persistentEventDetails(
+                        "reason", "INIT", "result", result,
+                        "vehicle", vehicle != null, "dvr", dvr != null, "model", vehicleModel != null));
             }
 
             Intent clusterIntent = new Intent();
@@ -1781,7 +1778,7 @@ public class ServiceManager {
                         // The view this button asks for (DEFAULT = the car's own view), applied once open.
                         CameraViewSelector.requestForNextOpen(CameraView.fromKey(sharedPreferences.getString(
                                 CameraView.slotPrefKey(button, tapType), CameraView.DEFAULT.getKey())));
-                        dvr.setAVM(1);
+                        setAvm(1);
                         Log.w(TAG, "Camera AVM temporarily triggered");
                         if (DisplayAppLauncher.INSTANCE.isAndroidAutoOnDisplay(3)) {
                             Log.w(TAG, "Skipping projection guard for OPEN_AVM_ONCE_OPEN because Android Auto is active on D3");
@@ -1792,7 +1789,7 @@ public class ServiceManager {
                         }
                     } else {
                         delayNextAVM = false;
-                        dvr.setAVM(0);
+                        setAvm(0);
                         Log.w(TAG, "Camera AVM closed");
                         if (DisplayAppLauncher.INSTANCE.isAndroidAutoOnDisplay(3)) {
                             Log.w(TAG, "Skipping projection guard for OPEN_AVM_ONCE_CLOSE because Android Auto is active on D3");
@@ -2819,7 +2816,7 @@ public class ServiceManager {
             } else if ((key.equals(CarConstants.CAR_DMS_WORK_STATE.getValue()) && value.equals("0"))) {
                 boolean closeWindowOnPowerOff = sharedPreferences.getBoolean(SharedPreferencesKeys.CLOSE_WINDOW_ON_POWER_OFF.getKey(), false);
                 if (closeWindowOnPowerOff) {
-                    closeAllWindow();
+                    closeAllWindow("POWER_OFF_DMS");
                 }
                 boolean closeSunRoofOnPowerOff = sharedPreferences.getBoolean(SharedPreferencesKeys.CLOSE_SUNROOF_ON_POWER_OFF.getKey(), false);
                 if (closeSunRoofOnPowerOff) {
@@ -2855,6 +2852,7 @@ public class ServiceManager {
                 }
                 if (lockSpeed == null || lockSpeed > 0) {
                     Log.w(TAG, "Ignoring lock event: vehicle not confirmed stopped (speed=" + lockSpeedRaw + ")");
+                    logLockTriggerRefused("speed_not_stopped", "speed", lockSpeedRaw);
                     return;
                 }
                 // Carro LIGADO nao e "estou saindo": trancar com o motorista dentro (o carro tranca
@@ -2867,10 +2865,11 @@ public class ServiceManager {
                 String lockReadyState = getUpdatedData(CarConstants.CAR_BASIC_DRIVING_READY_STATE.getValue());
                 if (!isVehicleReadyStateOff(lockReadyState)) {
                     Log.w(TAG, "Ignoring lock event: vehicle not confirmed off (readyState=" + lockReadyState + ")");
+                    logLockTriggerRefused("not_powered_off", "readyState", lockReadyState);
                     return;
                 }
                 if (sharedPreferences.getBoolean(SharedPreferencesKeys.CLOSE_WINDOW_ON_LOCK.getKey(), false)) {
-                    closeAllWindow();
+                    closeAllWindow("LOCK");
                 }
                 if (sharedPreferences.getBoolean(SharedPreferencesKeys.CLOSE_SUNROOF_ON_LOCK.getKey(), false)) {
                     closeSunRoof(true);
@@ -2889,7 +2888,7 @@ public class ServiceManager {
                 if (currentSpeed > sharedPreferences.getFloat(SharedPreferencesKeys.SPEED_THRESHOLD.getKey(), 15f)) {
                     if (!closeWindowDueToeSpeed) {
                         if (closeWindowOnSpeed) {
-                            closeAllWindow();
+                            closeAllWindow("SPEED");
                         }
                         closeWindowDueToeSpeed = true;
                     }
@@ -2907,11 +2906,11 @@ public class ServiceManager {
                     closeSunroofDueToeSpeed = false;
                 }
                 if (currentSpeed <= 0 & sharedPreferences.getBoolean(SharedPreferencesKeys.DISABLE_AVM_CAR_STOPPED.getKey(), false) && !getData(CarConstants.CAR_BASIC_GEAR_STATUS.getValue()).equals("4")) {
-                    if (!delayNextAVM) dvr.setAVM(0);
+                    if (!delayNextAVM) setAvm(0);
                 }
             } else if (key.equals(CarConstants.SYS_AVM_PREVIEW_STATUS.getValue()) && sharedPreferences.getBoolean(SharedPreferencesKeys.DISABLE_AVM_CAR_STOPPED.getKey(), false) && Float.parseFloat(getData(CarConstants.CAR_BASIC_VEHICLE_SPEED.getValue())) <= 0f && !getData(CarConstants.CAR_BASIC_GEAR_STATUS.getValue()).equals("4")) {
                 if (value.equals("1")) {
-                    if (!delayNextAVM) dvr.setAVM(0);
+                    if (!delayNextAVM) setAvm(0);
                 } else {
                     delayNextAVM = false;
                 }
@@ -2919,6 +2918,16 @@ public class ServiceManager {
                 if (isVehicleReadyStateOff(value)) {
                     carPoweredOff = true;
                     rearmCurtainForNextIgnition();
+                    // "Ao desligar" (vidros/teto) age em car.dms.work_state -> 0, nao aqui. Registra o
+                    // valor no desligamento: diz se aquele gatilho ainda tem uma mudanca para avisar
+                    // (medido 2026-12-20: 0 com o carro ligado e a deteccao de distracao desligada).
+                    if (sharedPreferences.getBoolean(SharedPreferencesKeys.CLOSE_WINDOW_ON_POWER_OFF.getKey(), false)
+                            || sharedPreferences.getBoolean(SharedPreferencesKeys.CLOSE_SUNROOF_ON_POWER_OFF.getKey(), false)) {
+                        logPersistentClusterEvent("power_off_dms_state", persistentEventDetails(
+                                "readyState", value,
+                                "dmsWorkState", peekCachedData(CarConstants.CAR_DMS_WORK_STATE.getValue()),
+                                "distractionDetection", peekCachedData(CarConstants.CAR_FRS_SETTING_DISTRACTION_DETECTION_ENABLE.getValue())));
+                    }
                     if (sharedPreferences.getBoolean(SharedPreferencesKeys.DISABLE_BLUETOOTH_ON_POWER_OFF.getKey(), false)) {
                         shutdownBluetoothForRestore("POWER_OFF");
                     }
@@ -3041,18 +3050,181 @@ public class ServiceManager {
     }
 
     public boolean closeAllWindow() {
-        try {
-            int[] windowsStatus = vehicle.getWindowsStatus(0);
-            for (int i = 0; i < windowsStatus.length; i++) {
-                if (windowsStatus[i] != WINDOW_CLOSED) {
-                    vehicle.setWindowStatus(i, WINDOW_CLOSED);
-                }
-            }
-            return true;
-        } catch (Exception e) {
-            Log.e(TAG, "Error closing all windows", e);
+        return closeAllWindow("COMMAND");
+    }
+
+    /**
+     * Fecha todas as janelas. Cada passo vai para o log duravel (window_close_*): sem isso, uma
+     * janela que nao fechou ao desligar/trancar nao deixa rastro nenhum (o logcat rola em ~5 min).
+     * Uma janela que falha nao impede as outras.
+     */
+    public boolean closeAllWindow(String trigger) {
+        if (!ensureVoiceAdapterBinders("close_windows_" + trigger)) {
+            logPersistentClusterEvent("window_close_skip", persistentEventDetails(
+                    "trigger", trigger, "reason", "vehicle_binder_unavailable"));
             return false;
         }
+        IVehicle v = vehicle;
+        int[] before;
+        try {
+            before = v.getWindowsStatus(0);
+        } catch (Exception e) {
+            Log.e(TAG, "Error reading windows status", e);
+            logPersistentClusterEvent("window_close_skip", persistentEventDetails(
+                    "trigger", trigger, "reason", "status_read_failed", "error", String.valueOf(e)));
+            return false;
+        }
+        int commanded = 0;
+        int failed = 0;
+        String firstError = null;
+        for (int i = 0; i < before.length; i++) {
+            if (before[i] == WINDOW_CLOSED) continue;
+            try {
+                v.setWindowStatus(i, WINDOW_CLOSED);
+                commanded++;
+            } catch (Exception e) {
+                failed++;
+                if (firstError == null) firstError = String.valueOf(e);
+                Log.e(TAG, "Error closing window " + i, e);
+            }
+        }
+        logPersistentClusterEvent("window_close_request", persistentEventDetails(
+                "trigger", trigger, "before", Arrays.toString(before),
+                "commanded", commanded, "failed", failed, "error", firstError));
+        if (commanded > 0 && backgroundHandler != null) {
+            // Vidro leva alguns segundos para subir: confere depois, so para registrar o resultado.
+            backgroundHandler.postDelayed(() -> {
+                String after;
+                try {
+                    after = Arrays.toString(v.getWindowsStatus(0));
+                } catch (Exception e) {
+                    after = "error:" + e.getClass().getSimpleName();
+                }
+                logPersistentClusterEvent("window_close_result", persistentEventDetails(
+                        "trigger", trigger, "after", after));
+            }, WINDOW_CLOSE_VERIFY_DELAY_MS);
+        }
+        return failed == 0;
+    }
+
+    /**
+     * Garante os binders do voice adapter (IVehicle/IDvr/IVehicleModel) antes de usa-los.
+     *
+     * Ate a release 85 o init falhava e era refeito enquanto o VoiceAdapterService nao existia.
+     * Desde 691c5f4d o init segue sem ele, e nada buscava de novo: no boot em que o Impulse sobe
+     * antes do voice adapter, janelas, teto e cortina ficavam mudos ate o proximo boot (visto no
+     * carro em 2026-12-19 07:55; relato igual no issue #138). Aqui se busca de novo quando
+     * falta ou morreu, no maximo uma vez a cada VOICE_ADAPTER_RETRY_MIN_MS.
+     *
+     * @return true quando o IVehicle esta presente e vivo.
+     */
+    private boolean ensureVoiceAdapterBinders(String reason) {
+        if (!voiceAdapterBindersNeedRefresh()) return true;
+        synchronized (voiceAdapterLock) {
+            if (!voiceAdapterBindersNeedRefresh()) return true;
+            long now = SystemClock.uptimeMillis();
+            if (!VoiceAdapterBinderPolicy.mayAttempt(now, voiceAdapterLastAttemptMs, VOICE_ADAPTER_RETRY_MIN_MS)) {
+                return isBinderInterfaceAlive(vehicle);
+            }
+            voiceAdapterLastAttemptMs = now;
+            boolean hadVehicle = vehicle != null;
+            if (!isBinderInterfaceAlive(vehicle)) vehicle = null;
+            if (!isBinderInterfaceAlive(dvr)) dvr = null;
+            if (!isBinderInterfaceAlive(vehicleModel)) vehicleModel = null;
+            String result = acquireVoiceAdapterBinders();
+            String state = result + "/" + (vehicle != null) + "/" + (dvr != null) + "/" + (vehicleModel != null);
+            // So registra mudancas: um IDvr que nunca existe neste carro nao pode encher o log.
+            if (!state.equals(voiceAdapterLastLogged)) {
+                voiceAdapterLastLogged = state;
+                logPersistentClusterEvent("voice_adapter_binders", persistentEventDetails(
+                        "reason", reason, "result", result, "hadVehicle", hadVehicle,
+                        "vehicle", vehicle != null, "dvr", dvr != null, "model", vehicleModel != null));
+            }
+            return isBinderInterfaceAlive(vehicle);
+        }
+    }
+
+    private boolean voiceAdapterBindersNeedRefresh() {
+        return VoiceAdapterBinderPolicy.needsRefresh(
+                isBinderInterfaceAlive(vehicle), isBinderInterfaceAlive(dvr), isBinderInterfaceAlive(vehicleModel));
+    }
+
+    private static boolean isBinderInterfaceAlive(android.os.IInterface iface) {
+        if (iface == null) return false;
+        try {
+            IBinder binder = iface.asBinder();
+            return binder != null && binder.isBinderAlive();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Busca no IBinderPool do voice adapter os binders que faltam. Chamar com voiceAdapterLock.
+     * Nunca lanca: o resultado volta como texto para o log duravel.
+     */
+    private String acquireVoiceAdapterBinders() {
+        try {
+            IBinder rawPoolBinder = getSystemService("com.beantechs.voice.adapter.VoiceAdapterService");
+            if (rawPoolBinder == null) {
+                Log.w(TAG, "VoiceAdapterService binder unavailable; continuing without vehicle/dvr/model binder pool");
+                return "pool_missing";
+            }
+            IBinder poolBinder = new ShizukuBinderWrapper(rawPoolBinder);
+            if (!poolBinder.pingBinder()) {
+                Log.w(TAG, "IBinderPool binder not alive; continuing without vehicle/dvr/model binder pool");
+                return "pool_dead";
+            }
+            IBinderPool pool = IBinderPool.Stub.asInterface(poolBinder);
+            if (vehicle == null) {
+                IBinder vehicleBinder = pool.queryBinder(6);
+                if (vehicleBinder != null) {
+                    vehicle = IVehicle.Stub.asInterface(new ShizukuBinderWrapper(vehicleBinder));
+                }
+            }
+            if (dvr == null) {
+                IBinder dvrBinder = pool.queryBinder(8);
+                if (dvrBinder != null) {
+                    dvr = IDvr.Stub.asInterface(new ShizukuBinderWrapper(dvrBinder));
+                }
+            }
+            if (vehicleModel == null) {
+                IBinder vehicleModelBinder = pool.queryBinder(13);
+                if (vehicleModelBinder != null) {
+                    vehicleModel = IVehicleModel.Stub.asInterface(new ShizukuBinderWrapper(vehicleModelBinder));
+                }
+            }
+            return vehicle != null ? "ok" : "vehicle_missing";
+        } catch (Throwable t) {
+            Log.e(TAG, "Error acquiring voice adapter binders", t);
+            return "error:" + t.getClass().getSimpleName();
+        }
+    }
+
+    /**
+     * Log duravel de quando "ao trancar" nao age (carro andando ou ligado). So quando alguma acao
+     * de trancar esta ligada: e o que explica um relato de "tranquei e o vidro nao fechou" num
+     * modelo que nao temos (PHEV, por exemplo), onde os valores podem ser outros.
+     */
+    private void logLockTriggerRefused(String reason, String key, String value) {
+        boolean anyLockAction = sharedPreferences.getBoolean(SharedPreferencesKeys.CLOSE_WINDOW_ON_LOCK.getKey(), false)
+                || sharedPreferences.getBoolean(SharedPreferencesKeys.CLOSE_SUNROOF_ON_LOCK.getKey(), false)
+                || sharedPreferences.getBoolean(SharedPreferencesKeys.DISABLE_BLUETOOTH_ON_LOCK.getKey(), false)
+                || sharedPreferences.getBoolean(SharedPreferencesKeys.DISABLE_HOTSPOT_ON_LOCK.getKey(), false);
+        if (!anyLockAction) return;
+        logPersistentClusterEvent("lock_trigger_refused", persistentEventDetails(
+                "reason", reason, key, value));
+    }
+
+    /** IDvr.setAVM com o binder garantido; sem binder, registra e nao faz nada (antes: NPE). */
+    private void setAvm(int value) throws RemoteException {
+        ensureVoiceAdapterBinders("avm");
+        IDvr d = dvr;
+        if (d == null) {
+            Log.w(TAG, "setAvm(" + value + "): dvr binder not ready");
+            return;
+        }
+        d.setAVM(value);
     }
 
     /**
@@ -3096,6 +3268,7 @@ public class ServiceManager {
     // }
 
     public void closeSunRoof(boolean checkCloseShade) {
+        ensureVoiceAdapterBinders("close_sunroof");
         try {
             int sunRoofStatus = vehicle.getSkylightLevel(0);
             if (sunRoofStatus != 0) {
@@ -3110,6 +3283,7 @@ public class ServiceManager {
     }
 
     public void closeSunRoofShade() {
+        ensureVoiceAdapterBinders("close_curtain");
         try {
             int sunRoofBlockStatus = vehicle.getShadeScreensLevel(0);
             if (sunRoofBlockStatus != 0) {
@@ -3134,6 +3308,7 @@ public class ServiceManager {
     }
 
     public void openSunRoofShade() {
+        ensureVoiceAdapterBinders("open_curtain");
         try {
             int sunRoofBlockStatus = vehicle.getShadeScreensLevel(0);
             if (sunRoofBlockStatus != 100) {
@@ -3156,7 +3331,7 @@ public class ServiceManager {
      */
     public boolean invokeVehicleCommand(String command, String value) {
         if (command == null || command.isEmpty()) return false;
-        if (vehicle == null) {
+        if (!ensureVoiceAdapterBinders("command_" + command)) {
             Log.w(TAG, "invokeVehicleCommand: vehicle binder not ready (" + command + ")");
             return false;
         }
@@ -4872,6 +5047,7 @@ public class ServiceManager {
     public CarInfo getCarInfo() {
         try {
             if (carInfo == null) {
+                ensureVoiceAdapterBinders("car_info");
                 carInfo = new CarInfo(vehicleModel.getCarBrand(), vehicleModel.getVehicleModel(), vehicleModel.getVehicleType());
             }
         } catch (Exception e) {
