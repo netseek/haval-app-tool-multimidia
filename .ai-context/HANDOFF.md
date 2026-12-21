@@ -1,3 +1,12 @@
+# VectorGT 1.0.39 - climate status and timed hint
+- Local only. VectorGT/src/footer.js uses the existing maxauto push for an active-only status. No new key or command. VectorGT/src/vector.css moves AUTO and RECIRCULAR above the controls, highlights focused uppercase labels and fades the shortcut after four seconds. Also updated README.md, check.py, package.json, theme.xml, generated VectorGT package, dev/check-ac-focus-themes.mjs and AI logs.
+- npm run build and npm run check in VectorGT and cluster-widgets npm run check passed. Chrome kept visibility visible at near-zero opacity in the first test. Fixed with backwards fill and a hidden resting state. Checked actual timeout and reentry, mocked MAX-AUTO on/off, map and no map, ZIP CRC and git diff --check. Hardware readability and actual host maxauto event pending. v11 remote still 1.0.37.
+
+# VectorGT 1.0.38 - local climate preview after 1.0.37 release
+- Pushed 334f79f7 (1.0.37) to netseek/feature/new-screen-enhancements-v11 and verified git ls-remote. Initial path-based staging returned nonzero, checked staged files and git diff --cached --check before committing.
+- Local only 1.0.38 uses compact transparent controls above the OEM view, inside the right dial during projection. VectorGT/src/vector.css, check.py, README.md, package.json, theme.xml, generated Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs. No changes to climate commands or bridge.
+- npm run build and npm run check in VectorGT, cluster-widgets npm run check, git diff --check, ZIP CRC passed. Chrome preview caught wallpaper specificity issue, fixed and reviewed OEM, lanes and projection. Check actual lane and climate overlap on physical display next. No second push.
+
 # VectorGT 1.0.37 - shared lateral speed position
 - Moved the angled rail left by 34 px and aligned speed and km/h at x=700 on native card 0 and lateral card 1. Fixed gold frame unchanged. Removed only Reduzido from theme options, preserving reduced motion and existing bridge keys. Old unsupported profile values fall back to Adaptativo at startup.
 - Files include VectorGT/src/{vector.css,profiles.js,footer.js}, theme.xml, README.md, package.json, check.py, generated Themes/v1.0/VectorGT, dev/check-ac-focus-themes.mjs and AI logs.

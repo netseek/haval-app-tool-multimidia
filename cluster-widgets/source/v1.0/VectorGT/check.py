@@ -692,7 +692,30 @@ with sync_playwright() as pw:
     assert run("document.querySelector('#g20').dataset.color") == "Azul Polar"
     run("onCardChanged(3)")
     frame()
-    assert page.locator('[data-page="ac"]').is_visible()
+    def check_climate():
+        assert wall.is_hidden()
+        assert page.locator('[data-page="ac"]').is_visible()
+        assert run("""() => {
+            const controls = [...document.querySelectorAll('.g20-ac')];
+            const [temp, fan] = controls.map(e => e.getBoundingClientRect());
+            return temp.top === fan.top && temp.right < fan.left && temp.bottom < 380 &&
+                controls.every(e => getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)');
+        }""")
+    page.wait_for_timeout(600)
+    check_climate()
+    flags = page.locator(".g20-ac-flags")
+    assert flags.bounding_box()["y"] < page.locator(".g20-ac").first.bounding_box()["y"]
+    max_auto = flags.locator(".vector-max-auto")
+    assert max_auto.is_hidden()
+    run("control('maxauto', 1)")
+    assert max_auto.is_visible()
+    run("control('maxauto', '0')")
+    assert max_auto.is_hidden()
+    shortcut = page.locator("#g20-menu footer")
+    assert shortcut.is_visible()
+    shortcut.evaluate("e => e.getAnimations().find(a => a.animationName === 'climate-hint-out').finish()")
+    assert shortcut.is_hidden()
+    assert page.locator(".g20-odometer").bounding_box()["y"] >= 670
     run("control('warningActive', true)")
     frame()
     assert page.locator("#g20-menu").is_hidden()
@@ -745,7 +768,8 @@ with sync_playwright() as pw:
     run("onDataChanged('car.drive_setting.drive_mode', 2)")
     frame()
     assert hint.bounding_box()["y"] >= 650
-    assert page.locator('[data-page="ac"]').is_visible()
+    page.wait_for_timeout(600)
+    check_climate()
     run("control('clusterEnabled', false)")
     assert run("getComputedStyle(document.documentElement).opacity") == "0"
     run("control('clusterEnabled', true); cleanup(); cleanup(); onDataChanged('car.basic.vehicle_speed', 10)")

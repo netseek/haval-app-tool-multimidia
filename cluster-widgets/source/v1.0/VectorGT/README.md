@@ -1,4 +1,4 @@
-# VectorGT 1.0.37
+# VectorGT 1.0.39
 
 A BMW-inspired v1.0 instrument theme for the 1920 × 720 cluster. Minimum bridge 1.0.2.
 The centre holds the instrument menu below the navigation card. During projection the menu moves to the right and the gear moves up. The host owns card selection.
@@ -68,6 +68,11 @@ with soft shading behind speed and menu text, peaking at 16% opacity.
   Cor and Fundo follow the five vehicle settings. Adaptativo uses
   blue by default, red in Sport and emerald green in Eco. Three fixed colours are available.
 - 0 and 3 simulate the host's native and climate cards in the standalone demo.
+  Card 3 places temperature and fan side by side above the OEM lane view.
+  With projection active, the controls move inside the right dial.
+  AUTO and RECIRCULAR flank MAX-AUTO, which appears only on the host's
+  maxauto signal. The shortcut hint fades after four seconds. Command
+  feedback stays visible independently of the hint.
   Vehicle commands in this demo are simulated.
 
 ## Projection and directions

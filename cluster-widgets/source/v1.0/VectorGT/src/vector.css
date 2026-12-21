@@ -163,7 +163,7 @@
 /* Give the custom centre card an opaque backing over the native lane drawing.
  * The projection, native card and warning retain their own apertures. */
 .vector-wall{display:none}
-#g20:not(.is-projecting):not(.card-native):not(.is-warning):not(.oem-view) .vector-wall{
+#g20:not(.is-projecting):not(.card-native):not(.is-warning):not(.oem-view):not([data-card-id="3"]) .vector-wall{
     display:block;position:absolute;left:600px;top:64px;width:720px;height:586px;
     background:var(--wall-base,#000) var(--wall-image,url("../car-bg.png")) -600px -64px no-repeat
 }
@@ -392,18 +392,20 @@
 
 /* The OEM car extends down to y=666. Keep both the sill and its fade
  * outside the lane window while the native display owns the centre. */
-.oem-view:not(.is-projecting) .sill,.card-native:not(.is-projecting) .sill,.is-warning:not(.is-projecting) .sill{clip-path:url(#lane-window)}
+[data-card-id="3"]:not(.is-projecting) .sill,.oem-view:not(.is-projecting) .sill,.card-native:not(.is-projecting) .sill,.is-warning:not(.is-projecting) .sill{clip-path:url(#lane-window)}
+#g20[data-card-id="3"]:not(.is-projecting)::after,
 #g20.oem-view:not(.is-projecting)::after,#g20.card-native:not(.is-projecting)::after,#g20.is-warning:not(.is-projecting)::after{
     clip-path:polygon(0 0,754px 0,804px 100%,1116px 100%,1166px 0,100% 0,100% 100%,0 100%)
 }
+#g20[data-card-id="3"]:not(.is-projecting) .g20-odometer,#g20.no-odometer[data-card-id="3"]:not(.is-projecting) #g20-clock,
 #g20.oem-view:not(.is-projecting) .g20-odometer,#g20.no-odometer.oem-view:not(.is-projecting) #g20-clock,
 #g20.card-native:not(.is-projecting) .g20-odometer,#g20.is-warning:not(.is-projecting) .g20-odometer,
 #g20.no-odometer.card-native:not(.is-projecting) #g20-clock,#g20.no-odometer.is-warning:not(.is-projecting) #g20-clock{
     left:780px;width:360px;top:670px;height:50px;line-height:46px;text-shadow:none
 }
-.oem-view:not(.is-projecting) .odo-notch,.card-native:not(.is-projecting) .odo-notch,
+[data-card-id="3"]:not(.is-projecting) .odo-notch,.oem-view:not(.is-projecting) .odo-notch,.card-native:not(.is-projecting) .odo-notch,
 .is-warning:not(.is-projecting) .odo-notch{transform-origin:960px 720px;transform:scaleY(1.087)}
-.oem-view:not(.is-projecting) #ev-hint,.card-native:not(.is-projecting) #ev-hint{top:675px;z-index:5}
+[data-card-id="3"]:not(.is-projecting) #ev-hint,.oem-view:not(.is-projecting) #ev-hint,.card-native:not(.is-projecting) #ev-hint{top:675px;z-index:5}
 /* Preserve the original right edge of the warning aperture. */
 .card-native:not(.is-projecting) .g20-lens,.is-warning:not(.is-projecting) .g20-lens{
     --lane-fade:linear-gradient(90deg,transparent 80px,#000 180px,#000 318px,var(--lens-end,#000) 342px);
@@ -424,12 +426,50 @@
     flex:1;text-align:center
 }
 .g20-row{height:51px;padding:0 4px}
-.g20-ac{height:105px;padding:8px 16px 0;text-align:center}
-.g20-ac>span,.g20-ac-flags b{font-size:21px}
-.g20-ac>strong{font-size:52px;line-height:52px}
-.g20-ac.is-focused>strong::before,.g20-ac.is-focused>strong::after{margin-left:-80px}
-.g20-ac.is-focused>strong::before{top:9px}
-.g20-ac.is-focused>strong::after{top:29px}
+/* Keep the factory lane display open beneath the two climate controls. */
+#g20-menu[data-view="ac"] .g20-menu-head,
+#g20-menu[data-view="ac"]::before{display:none}
+#g20-menu[data-view="ac"]{top:126px;height:164px;--ac-width:392px}
+.has-route:not(.is-projecting) #g20-menu[data-view="ac"]{top:198px}
+.has-lanes:not(.is-projecting) #g20-menu[data-view="ac"]{top:236px}
+.is-projecting #g20-menu[data-view="ac"]{top:244px;--ac-width:324px}
+#g20 #g20-menu[data-view="ac"] section[data-page="ac"]{
+    display:grid;grid-template-columns:repeat(2,1fr);column-gap:16px;
+    width:var(--ac-width);height:128px;left:calc(50% - var(--ac-width) / 2);top:0
+}
+#g20-menu[data-view="ac"] .g20-ac{
+    height:90px;padding:0 6px;margin:0;text-align:center;background:none
+}
+.g20-ac>span,.g20-ac-flags b,.vector-max-auto{
+    font-family:"Roboto Light","Segoe UI Light",sans-serif;font-weight:300;
+    text-transform:uppercase;letter-spacing:1px;font-size:18px;line-height:30px
+}
+.g20-ac.is-focused>span{color:var(--g20-light)}
+.g20-ac>strong{font-size:46px;line-height:46px}
+.g20-ac.is-focused>strong::before,.g20-ac.is-focused>strong::after{
+    margin-left:0;left:0;border-width:0 7px
+}
+.g20-ac.is-focused>strong::before{top:9px;border-bottom-width:9px}
+.g20-ac.is-focused>strong::after{top:25px;border-top-width:9px}
+.g20-ac .g20-fan,.g20-ac .g20-rail{height:6px;margin-top:5px}
+.g20-ac .g20-fan i{height:6px}
+.g20-ac-flags{
+    grid-area:1 / 1 / 2 / -1;position:relative;justify-content:space-between;
+    padding:0 6px;height:30px
+}
+.g20-ac-flags b,.vector-max-auto{flex:none;margin:0;color:#a4b4c1;font-size:16px}
+.vector-max-auto{position:absolute;left:50%;transform:translateX(-50%);color:var(--g20-light)}
+.is-projecting .g20-ac>span{font-size:16px}
+.is-projecting .g20-ac-flags b,.is-projecting .vector-max-auto{font-size:14px}
+#g20 #g20-menu[data-view="ac"] footer{top:128px;bottom:auto}
+@keyframes climate-hint-out{from{opacity:1;visibility:visible}to{opacity:0;visibility:visible}}
+#g20-menu[data-view="ac"] footer:not(.is-note){
+    visibility:hidden;opacity:0;animation:climate-hint-out 350ms ease-out 4s backwards
+}
+@media(prefers-reduced-motion:reduce){
+    #g20-menu[data-view="ac"] footer:not(.is-note){animation-duration:0s}
+}
+.is-projecting .g20-ac>strong{font-size:40px}
 
 /* The existing swatch supplies the palette colour. Only the glint moves. */
 [data-page="look"] .g20-row{background:none;justify-content:center;text-align:center}
@@ -466,7 +506,6 @@
 .has-lanes:not(.is-projecting) #g20-menu section{top:99px}
 .has-lanes:not(.is-projecting) #g20-menu .g20-row{height:45px}
 .has-lanes:not(.is-projecting) #g20-menu footer{bottom:16px}
-.has-lanes:not(.is-projecting) .g20-ac{height:101px}
 .has-lanes:not(.is-projecting) .g20-graph{height:113px}
 
 /* Entorno only clears our own centre layers. Card 0 and warnings own the right lens. */
@@ -652,14 +691,14 @@
 #g20.speed-view #g20-gear,#g20.lateral #g20-gear{transform:translate(-11px,-155px) scale(.36,.41)}
 #g20.speed-view:not(.lateral) #g20-gear{left:885px;top:420px;transform:scale(.35)}
 #g20.speed-view #drive-reading,#g20.lateral #drive-reading{display:none}
-#g20:not(.oem-view):not(.is-warning):not(.card-native) .odo-notch{fill:url(#champagne)}
-#g20:not(.oem-view):not(.is-warning):not(.card-native) .g20-odometer,
-#g20:not(.oem-view):not(.is-warning):not(.card-native) .g20-odometer em,
+#g20:not(.oem-view):not(.is-warning):not(.card-native):not([data-card-id="3"]) .odo-notch{fill:url(#champagne)}
+#g20:not(.oem-view):not(.is-warning):not(.card-native):not([data-card-id="3"]) .g20-odometer,
+#g20:not(.oem-view):not(.is-warning):not(.card-native):not([data-card-id="3"]) .g20-odometer em,
 #g20.no-odometer:not(.oem-view):not(.is-warning):not(.card-native) #g20-clock{
     text-shadow:none;color:#211506
 }
-#g20:not(.oem-view):not(.is-warning):not(.card-native) #ev-hint .ev-leaf{color:#006734}
-#g20:not(.oem-view):not(.is-warning):not(.card-native) #g20-menu[data-view="power"] + #ev-hint .ev-leaf{color:#82fc89}
+#g20:not(.oem-view):not(.is-warning):not(.card-native):not([data-card-id="3"]) #ev-hint .ev-leaf{color:#006734}
+#g20:not(.oem-view):not(.is-warning):not(.card-native):not([data-card-id="3"]) #g20-menu[data-view="power"] + #ev-hint .ev-leaf{color:#82fc89}
 #g20.lateral .power .wing,#g20.lateral #vector-gt,#g20.lateral .glass-flare,
 #g20.lateral .sill,#g20.lateral #vector-power{display:none}
 #g20.lateral #g20-menu{left:1245px}
@@ -784,7 +823,7 @@
     }
     #g20-menu[data-view="ac"] .g20-ac{animation-delay:110ms}
     #g20-menu[data-view="ac"] .g20-ac + .g20-ac{animation-delay:165ms}
-    #g20-menu[data-view="ac"] .g20-ac-flags{animation-delay:220ms}
+    #g20-menu[data-view="ac"] .g20-ac-flags{animation-delay:0ms}
 }
 
 /* Theme and WebView use the same pre-rendered artwork. */

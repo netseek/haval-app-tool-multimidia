@@ -51,6 +51,12 @@
         // temperature and traction controls to the standalone G20 demo.
         delete window.G20Status;
         var updateMotion = projectionMotion(options.root);
+        // InstrumentProjector2 pushes maxauto directly, outside the subscription list.
+        var maxAuto = document.createElement("span");
+        maxAuto.className = "vector-max-auto";
+        maxAuto.textContent = "MAX-AUTO";
+        maxAuto.hidden = true;
+        options.root.querySelector(".g20-ac-flags").appendChild(maxAuto);
         var visible = true, hostEnabled = true;
         var dial = options.root.querySelector("#drive-reading");
         var main = dial.querySelector("strong"), unit = dial.querySelector("span");
@@ -80,7 +86,8 @@
         return {
             keys: [key],
             update: function (name, value) {
-                if (name === "enableOdometer") hostEnabled = enabled(value, hostEnabled);
+                if (name === "maxauto") maxAuto.hidden = !enabled(value, !maxAuto.hidden);
+                else if (name === "enableOdometer") hostEnabled = enabled(value, hostEnabled);
                 else if (name === key || name === preference || name === "app.preferences.vector_gt_odometer" || name === "vector_gt_odometer") {
                     visible = enabled(value, visible);
                 } else return false;
