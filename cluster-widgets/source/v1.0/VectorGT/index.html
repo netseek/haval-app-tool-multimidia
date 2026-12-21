@@ -23,7 +23,16 @@
         <div class="glass-flare right" aria-hidden="true"></div>
         <div id="vector-gt"><span>km/h</span></div>
         <div class="g20-head">
-            <span id="vector-temperatures"><span id="vector-cabin" hidden><sub>IN</sub><span id="vector-inside">--</span></span><sub>EX</sub><span id="g20-outside">--</span></span>
+            <span id="vector-temperatures">
+                <svg id="vector-ambient" viewBox="0 0 32 32" role="img" aria-label="Temperatura externa">
+                    <path d="M2 25L12 7L22 25ZM18 17L22 10L30 25H25M8 15L11 17L14 14L17 16"/>
+                </svg><span id="g20-outside">--</span><span id="vector-cabin" hidden>
+                    <svg viewBox="0 0 32 32" role="img" aria-label="Temperatura interna">
+                        <circle cx="15" cy="9" r="5"/>
+                        <path d="M4 27V24Q4 17 14 17H17M22 18Q27 20 27 25V27M9 27L27 9"/>
+                    </svg><span id="vector-inside">--</span>
+                </span>
+            </span>
             <time id="g20-clock">--</time>
             <strong id="g20-gear">--</strong>
             <span id="g20-mode">--</span>

@@ -120,6 +120,25 @@
         controls.appendChild(choice);
         window.control(entry[0], choice.value);
     });
+    // Visual fixtures only. The theme contract carries temperatures but no weather feed.
+    var ambient = document.getElementById("vector-ambient");
+    var weather = document.createElement("select");
+    weather.setAttribute("aria-label", "Tempo simulado");
+    var cloud = '<path d="M8 21A6 6 0 0 1 8 9A8 8 0 0 1 23 11A5 5 0 1 1 24 21Z"/>';
+    var skies = {
+        none: ["Indisponível", ambient.innerHTML],
+        sun: ["Sol", '<circle cx="16" cy="16" r="7"/><path d="M16 2V5M16 27V30M2 16H5M27 16H30M6 6L8 8M24 24L26 26M6 26L8 24M24 8L26 6"/>'],
+        cloud: ["Nublado", '<g transform="translate(0 3)">' + cloud + '</g>'],
+        rain: ["Chuva", cloud + '<path d="M10 25L8 29M17 25L15 29M24 25L22 29"/>']
+    };
+    Object.keys(skies).forEach(function (key) { weather.add(new Option("Tempo: " + skies[key][0], key)); });
+    var sky = params.get("weather");
+    weather.value = Object.prototype.hasOwnProperty.call(skies, sky) ? sky : "none";
+    function showWeather() { ambient.innerHTML = skies[weather.value][1]; }
+    controls.appendChild(weather);
+    weather.addEventListener("change", showWeather);
+    showWeather();
+    window.addEventListener("g20-cleanup", function () { weather.removeEventListener("change", showWeather); }, { once: true });
     var odometer = document.createElement("label");
     odometer.innerHTML = '<input type="checkbox"> Hodômetro';
     var toggle = odometer.firstChild;

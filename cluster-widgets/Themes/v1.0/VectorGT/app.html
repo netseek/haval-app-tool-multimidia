@@ -461,7 +461,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 /* One baseline across both dials. Start beyond the fixed READY rectangle. */
 @font-face{font-family:VectorDigits;src:url("data:font/woff2;base64,d09GMgABAAAAAALoAAoAAAAABZAAAAKgAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAqFVIRRATYCJAMeCxgABCAFewdMG0MEAI7EOBbxi1BYBM//51X3JWnlV7W1Gsipdp2eQlMDaEVoB3EFroSEdLyZOJcubLSB7Hw6kSF2WtL+2yvoQdqf6Jubv4Xr/G2u7TQWriyChOTRt34RXUuTBfhgwFQB7ApQ2Yz2etH/kdCnMAcgyczXAB0IR0e6ZowqBkCpaP//P9Dsv8BvIyCKUyKBIOAjSDQAZJtoyMbasq5V2Gx+0QlB4eEkR5p02VKqZqNNNc1Zok9zzwKm1OwKs9SrDNPHVY+0z4aprrITYMcm07yVp0WmmWO192GqaRP7bA5MUfqfvLWqyi4KhYkptlK7y+ayz/a2bQNuN8+C3UrNhgxslUcwoBSDqDMHZJgy1XHfkSnKlaXf7dwV6CrvDPoOb/YANL0wOw51m2++4MCCBRppVY5lbbKsSy8krMGhLdYtj2dEDdFTOuTUX7CgsqC0cdi8C23qb3P+mlyW3yh24dFmboeDyCntclIWLSpydk92RpXVWufUOYvS0ysyM187H1pWvsNB2O9Wdytb3dHPuSTqdO3dWEPLm0/L6Rt6XS1bNn3p0ii5mHeZkJFRxN+bbXJMt3v1hE4XFpiTXW7Fjh22EQRPBifvGnLTcDabUtZiyjb23rzyJblf0hO9AwPsgV6z8ktuybyVOX36FF20Q614pq1l9X8EgwGpNwsndGkntd8QVVUa1Omrv+hvAd5kn/fR9wsFLVW7BehoAAi83u/QSmlBktYNQajGKHv6MlzvtbMxBEUTdKZrgLJBG2RGLVgD2UPDj2B0xAhASCYKe7lGIG091ZUjhwy3XF9+Cb8buxoeqqlkJEMYjoWLZHrRjxEMZSDljCOXamoZtc4wHA0hK1xMNNHFEB/xFT/xlwAxRUkzaS4tpKW0ktbSRtpKO2kP") format("woff2")}
 /* Display numerals only. Units, punctuation and words fall back to Plex. */
-.g20-speed strong,#drive-reading strong,#vector-power b,
+.number,.g20-level b,.g20-speed strong,#drive-reading strong,#vector-power b,
 #g20-menu .g20-metric strong,#g20-menu .g20-metric-kw b,
 #g20-menu .g20-ac>strong,#g20-odometer{font-family:VectorDigits,Vector,sans-serif}
 .g20-speed{left:398px;top:232px;width:354px;display:flex;align-items:baseline;justify-content:center}
@@ -511,12 +511,15 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #g20-clock{left:298px;right:auto}
 #vector-temperatures{right:298px}
 #vector-temperatures #g20-outside{font:inherit;color:inherit}
-#vector-cabin{margin-right:14px}
-#vector-temperatures sub,#g20-clock[data-period]::after{
+#vector-cabin{margin-left:14px}
+#g20-clock[data-period]::after{
+    content:attr(data-period);
     margin-left:4px;vertical-align:baseline;font:16px/1 Vector,sans-serif
 }
-#vector-temperatures sub{position:relative;top:2px;margin:0 5px 0 0}
-#g20-clock[data-period]::after{content:attr(data-period)}
+#vector-temperatures svg{
+    width:31px;height:31px;vertical-align:-4px;margin-right:6px;
+    stroke:currentColor;stroke-width:2.3;fill:none;stroke-linecap:round;stroke-linejoin:round
+}
 #vector-temperatures.dual{font-size:32px}
 .g20-odometer,#g20.no-odometer #g20-clock{left:824px;top:674px;width:272px;font-size:23px;line-height:46px}
 .g20-odometer em,#g20.no-odometer #g20-clock{font-size:33px}
@@ -1482,7 +1485,16 @@ html.cluster-disabled body {
         <div class="glass-flare right" aria-hidden="true"></div>
         <div id="vector-gt"><span>km/h</span></div>
         <div class="g20-head">
-            <span id="vector-temperatures"><span id="vector-cabin" hidden><sub>IN</sub><span id="vector-inside">--</span></span><sub>EX</sub><span id="g20-outside">--</span></span>
+            <span id="vector-temperatures">
+                <svg id="vector-ambient" viewBox="0 0 32 32" role="img" aria-label="Temperatura externa">
+                    <path d="M2 25L12 7L22 25ZM18 17L22 10L30 25H25M8 15L11 17L14 14L17 16"/>
+                </svg><span id="g20-outside">--</span><span id="vector-cabin" hidden>
+                    <svg viewBox="0 0 32 32" role="img" aria-label="Temperatura interna">
+                        <circle cx="15" cy="9" r="5"/>
+                        <path d="M4 27V24Q4 17 14 17H17M22 18Q27 20 27 25V27M9 27L27 9"/>
+                    </svg><span id="vector-inside">--</span>
+                </span>
+            </span>
             <time id="g20-clock">--</time>
             <strong id="g20-gear">--</strong>
             <span id="g20-mode">--</span>

@@ -1,3 +1,15 @@
+# VectorGT 1.0.65 - temperatura externa primeiro
+
+- index.html, src/vector.css, src/vector-demo.js, check.py, README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes/v1.0/VectorGT. Montanhas e condutor com cinto. Sol, nuvens e chuva apenas no simulador.
+- npm run build, npm run check no tema e em cluster-widgets, git diff --check OK. Chrome Playwright confirmou as quatro variantes.
+- Conferir leitura no carro. Nao ha dados de clima no contrato. Avaliar fonte OEM antes de integrar.
+
+# VectorGT 1.0.64 - escalas e alternativas IN/EX
+
+- src/vector.css aplica VectorDigits nas escalas e percentuais. src/vector-demo.js oferece seis pares SVG apenas no simulador. Atualizados check.py, README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes/v1.0/VectorGT.
+- npm run build e npm run check no tema e npm run check em cluster-widgets OK. Chrome Playwright: 6 pares e percentuais em 100%. Primeira captura usou chave de combustivel incorreta, repetida com car.basic.remain_fuel_percentage.
+- Validar leitura no carro e escolher icones. Pacote continua com IN/EX.
+
 # VectorGT 1.0.63 - IN e EX antes das temperaturas
 
 - index.html, src/vector.css, check.py, README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes/v1.0/VectorGT. Entrega cumulativa na v11.

@@ -77,6 +77,12 @@ with sync_playwright() as pw:
     # The pump and plug must clear the amber lamp, including its lower margin.
     for icon in page.locator(".side-gauge g").all():
         assert icon.bounding_box()["y"] >= 480
+    assert run("""async () => {
+        await document.fonts.ready;
+        const labels = document.querySelectorAll(".number,.g20-level b");
+        return labels.length > 2 && [...labels].every(el =>
+            getComputedStyle(el).fontFamily.startsWith("VectorDigits"));
+    }""")
     # Measure the lower slope on the actual paths, including the inactive modes.
     assert run("""() => {
         const paths = document.querySelectorAll('.velocity .track,.velocity .meter');
@@ -119,7 +125,8 @@ with sync_playwright() as pw:
     assert clock.text_content() == "21:42" and clock.get_attribute("data-period") is None
     run("control('vectorGTTemperatures','Interna e externa');onDataChanged('car.basic.inside_temp',22)")
     frame()
-    assert page.locator("#vector-temperatures sub + span").count() == 2
+    assert page.locator("#vector-temperatures svg + span").count() == 2
+    assert page.locator("#g20-outside").bounding_box()["x"] < page.locator("#vector-inside").bounding_box()["x"]
     assert page.locator("#vector-inside").inner_text().startswith("22")
     run("onDataChanged('app.preferences.vectorGTTemperatures','Externa')")
     frame()

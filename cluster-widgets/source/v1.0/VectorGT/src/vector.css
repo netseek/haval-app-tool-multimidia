@@ -66,7 +66,7 @@
 /* One baseline across both dials. Start beyond the fixed READY rectangle. */
 @font-face{font-family:VectorDigits;src:url("./vector-digits.woff2") format("woff2")}
 /* Display numerals only. Units, punctuation and words fall back to Plex. */
-.g20-speed strong,#drive-reading strong,#vector-power b,
+.number,.g20-level b,.g20-speed strong,#drive-reading strong,#vector-power b,
 #g20-menu .g20-metric strong,#g20-menu .g20-metric-kw b,
 #g20-menu .g20-ac>strong,#g20-odometer{font-family:VectorDigits,Vector,sans-serif}
 .g20-speed{left:398px;top:232px;width:354px;display:flex;align-items:baseline;justify-content:center}
@@ -116,12 +116,15 @@
 #g20-clock{left:298px;right:auto}
 #vector-temperatures{right:298px}
 #vector-temperatures #g20-outside{font:inherit;color:inherit}
-#vector-cabin{margin-right:14px}
-#vector-temperatures sub,#g20-clock[data-period]::after{
+#vector-cabin{margin-left:14px}
+#g20-clock[data-period]::after{
+    content:attr(data-period);
     margin-left:4px;vertical-align:baseline;font:16px/1 Vector,sans-serif
 }
-#vector-temperatures sub{position:relative;top:2px;margin:0 5px 0 0}
-#g20-clock[data-period]::after{content:attr(data-period)}
+#vector-temperatures svg{
+    width:31px;height:31px;vertical-align:-4px;margin-right:6px;
+    stroke:currentColor;stroke-width:2.3;fill:none;stroke-linecap:round;stroke-linejoin:round
+}
 #vector-temperatures.dual{font-size:32px}
 .g20-odometer,#g20.no-odometer #g20-clock{left:824px;top:674px;width:272px;font-size:23px;line-height:46px}
 .g20-odometer em,#g20.no-odometer #g20-clock{font-size:33px}
