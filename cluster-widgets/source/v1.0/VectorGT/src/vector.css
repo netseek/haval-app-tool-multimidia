@@ -174,7 +174,9 @@
 /* A single uninterrupted diagonal runs under the top fade instead of
  * stacking the three blunt ends of the non-projected scale. */
 .map-glass,.is-projecting .dial-body>path,.is-projecting .scale-track path[fill="url(#prism)"]{display:none}
-.is-projecting .dial-body>.map-glass{display:inline;opacity:.14;filter:blur(.85px)}
+/* No filter on the map glass (2026-12-21): a blurred dial-sized path is rasterized at reduced size on the car and
+ * pixelated over the moving map. */
+.is-projecting .dial-body>.map-glass{display:inline;opacity:.14}
 #g20:is(.lateral,.card-native) .gauge-status-bed{display:none}
 .is-projecting .g20-fade-right{transform:scaleX(-1)}
 /* Match the map window even if the projection source stays full width. */

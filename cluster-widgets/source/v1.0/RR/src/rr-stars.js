@@ -40,8 +40,8 @@
                 if (warning && x > 1395) return 0;
                 if (native && (x - 1633) * (x - 1633) + (y - 421) * (y - 421) < 49729) return 0;
                 var floor = 186 + 0.07 * Math.max(0, Math.abs(x - CX) - 170);
-                // Behind the turn-by-turn text the stars pass quietly.
-                var calm = guided ? 0.1 + 0.9 * clamp((Math.pow((x - CX) / 400, 2) + Math.pow((y - 135) / 95, 2) - 0.6) / 0.8) : 1;
+                // Behind the turn-by-turn glass card the stars pass dimmed, fading in towards its edges.
+                var calm = guided ? 0.35 + 0.65 * clamp((Math.pow((x - CX) / 400, 2) + Math.pow((y - 135) / 95, 2) - 0.6) / 0.8) : 1;
                 return calm * clamp((y - 46) / 40) * clamp((floor - y) / 45);
             }
             var trail = 0.32 * Math.pow(pace, 1.3), dots = 1 - clamp(pace * 3);       // standing still, points need more light than lines

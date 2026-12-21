@@ -3,11 +3,12 @@
     --route-accent:var(--g20-light)
 }
 .route-notch{
-    position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,9,16,.93),rgba(3,9,16,.48) 50%,rgba(3,9,16,.93));border-radius:16px;
+    position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,9,16,.94),rgba(6,14,24,.72) 50%,rgba(3,9,16,.94));border-radius:16px;
+    box-shadow:inset 0 1px 0 rgba(210,230,255,.18);
     clip-path:polygon(0 0,100% 0,100% 34%,93% 100%,7% 100%,0 34%);
     clip-path:path("M16 0H744Q760 0 760 16V36Q760 43 756 50L716 117Q709 128 696 128H64Q51 128 44 117L4 50Q0 43 0 36V16Q0 0 16 0Z");
-    -webkit-backdrop-filter:blur(10px);
-    backdrop-filter:blur(10px)
+    /* No backdrop blur (2026-12-21): on the car the map is its own surface under the WebView, so the blur never
+     * reached it; it only re-rasterized the theme's layers each frame and pixelated their edges. Static glass. */
 }
 /* Reveal the map behind the first row without lifting the side masks. */
 #g20.is-projecting.has-route .g20-cover-top{
