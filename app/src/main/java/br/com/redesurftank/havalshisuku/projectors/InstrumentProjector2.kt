@@ -90,13 +90,16 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     handler.postDelayed(this, 30000) // Update every 30s
                 }
             }
+    private val vectorMedia = mutableMapOf<String, String>()
     private val mediaRunnable =
             object : Runnable {
                 override fun run() {
-                    if (isSportThemeActive()) {
-                        publishNowPlayingState()
-                        handler.postDelayed(this, 1000L)
+                    when {
+                        isSportThemeActive() -> publishNowPlayingState()
+                        wantsVectorMedia() -> publishVectorMedia()
+                        else -> return
                     }
+                    handler.postDelayed(this, 1000L)
                 }
             }
     override val preferences: SharedPreferences =
@@ -3375,13 +3378,40 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 theme.equals("SportRedLite", ignoreCase = true)
     }
 
+    private fun wantsVectorMedia() =
+        getActiveCustomThemeName().equals("VectorGT", ignoreCase = true) &&
+            subscribedKeys.contains("app.media.title")
+
+    // Reuse the bottom bar session and its millisecond clock. No artwork or extra timer.
+    private fun publishVectorMedia() {
+        val bridge = themeBridge ?: return
+        fun send(key: String, value: String) {
+            if (key in subscribedKeys && vectorMedia[key] != value) {
+                vectorMedia[key] = value
+                bridge.pushOnDataChanged(key, value)
+            }
+        }
+        val playing = BottomBarState.mediaIsPlaying
+        val duration = BottomBarState.mediaDurationMs.coerceAtLeast(0L)
+        send("app.media.title", BottomBarState.mediaTitle.orEmpty())
+        send("app.media.artist", BottomBarState.mediaArtist.orEmpty())
+        send("app.media.album", BottomBarState.mediaAlbum.orEmpty())
+        send("app.media.state", if (playing) "playing" else "paused")
+        send("app.media.duration", duration.toString())
+        send("app.media.position", calculateCurrentMediaElapsedMs(duration, playing).toString())
+    }
+
+    private fun restartMediaPolling() {
+        handler.removeCallbacks(mediaRunnable)
+        vectorMedia.clear()
+        if (isSportThemeActive() || wantsVectorMedia()) handler.post(mediaRunnable)
+    }
+
     private fun updateSportFeaturePolling() {
+        restartMediaPolling()
         if (isSportThemeActive()) {
-            handler.removeCallbacks(mediaRunnable)
-            handler.post(mediaRunnable)
             startTsrPolling()
         } else {
-            handler.removeCallbacks(mediaRunnable)
             tsrJob?.cancel()
             tsrJob = null
             lastTsrPayload = null
@@ -4586,6 +4616,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     override fun onThemeSubscriptionsChanged() {
         ensureUi {
+            if (isShowing && getActiveCustomThemeName().equals("VectorGT", ignoreCase = true)) {
+                restartMediaPolling()
+            }
             if (shouldPollTpms()) startTpmsPolling() else stopTpmsPolling()
         }
     }

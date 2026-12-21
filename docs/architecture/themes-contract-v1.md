@@ -137,6 +137,18 @@ Backward compatible: only additions, no method or bridge version change. On an o
 subscription is refused (`hasKey` is false), so a theme simply gets no values. Minimalist used them
 for its camera's "Mostrar > Em curvas" until 1.0.16 removed that option; the keys stay available.
 
+### VectorGT media and route summary
+
+VectorGT 1.0.41 reads the existing app.navigation.directions payload even when
+the host owns TBT. Its summary does not take over the map or change routing.
+The projector publishes changed values for the existing app.media.title,
+app.media.artist, app.media.album, app.media.state (playing or paused),
+app.media.duration and app.media.position (milliseconds) from BottomBarState.
+This path requires VectorGT and a title subscription. It reuses the projector
+media callback at 1 Hz, resyncs on page load and stops on unsubscribe or teardown.
+No artwork or playback commands are required. Older APKs can show an empty
+media page. Other themes retain their existing delivery paths.
+
 ## On-disk layout
 
 ```text

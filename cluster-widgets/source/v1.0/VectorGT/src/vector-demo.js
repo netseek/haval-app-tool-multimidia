@@ -12,6 +12,8 @@
     // The shared preview simulates the factory blue wallpaper with an opaque rect.
     var stock = document.querySelector('.g20-demo-item rect[fill="url(#g20-demo-blue)"]');
     if (stock) stock.style.display = "none";
+    // VectorGT uses the native wallpaper behind the OEM card.
+    document.querySelectorAll(".g20-demo-ring").forEach(function (ring) { ring.remove(); });
     // Size the sample inside the full-panel layer so the OEM card cutout
     // still uses panel coordinates.
     var map = document.querySelector(".g20-demo-map");
@@ -83,14 +85,14 @@
     var root = document.getElementById("g20");
     function sync() {
         menu.value = root.getAttribute("data-wall");
-        var image = getComputedStyle(root).getPropertyValue("--wall-image").trim();
+        var image = window.G20Colors.backgroundFile(menu.value, root.getAttribute("data-drive"));
         document.querySelectorAll(".g20-demo-back,.g20-demo-mask").forEach(function (el) {
-            el.style.backgroundImage = image ? 'url("' + menu.value.toLowerCase() + '.webp")' : "";
+            el.style.backgroundImage = 'url("' + image + '")';
         });
         controls.parentNode.closest(".g20-demo-panel").querySelector("[data-color]").value = root.getAttribute("data-color");
     }
     var observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ["data-wall", "data-color"] });
+    observer.observe(root, { attributes: true, attributeFilter: ["data-wall", "data-color", "data-drive"] });
     menu.addEventListener("input", change);
     change();
     sync();
@@ -99,4 +101,13 @@
         menu.removeEventListener("input", change);
         menu.remove();
     },{once:true});
+})();
+
+// Explicit simulator fixture only. Never substitute demo content in the package.
+(function () {
+    var query = new URLSearchParams(location.search);
+    if (!query.get("track")) return;
+    var sample = { title: query.get("track"), artist: query.get("artist"), state: "playing",
+        duration: 243000, position: 125000 };
+    Object.keys(sample).forEach(function (key) { window.onDataChanged("app.media." + key, sample[key]); });
 })();

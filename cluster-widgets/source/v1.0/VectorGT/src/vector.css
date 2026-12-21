@@ -19,11 +19,42 @@
 .meter{fill:#152534}
 .level{fill:#75caf7}
 .power .level,.charging{fill:#42ebad}
-/* Keep the factory energy display and battery clear of the outer dial. */
-.card-native:not(.is-warning) .g20-lens{
-    background:radial-gradient(ellipse 185px 196px at 573px 420px,transparent 92%,#000 100%)
+/* Let the host wallpaper show through behind the original energy card. */
+#g20.card-native:not(.is-projecting) .g20-lens,
+#g20.is-warning:not(.is-projecting) .g20-lens{background:none}
+/* Projected and lateral cards retain their original warning clearance. */
+.is-warning .power{clip-path:url(#warning-sill);visibility:hidden;opacity:0}
+.is-warning .rail-trim{clip-path:url(#lane-window)}
+.is-warning .rail-trim>g{display:none}
+.is-warning.card-native .power .side-gauge,.is-warning.lateral .power .side-gauge,.is-warning.is-projecting .power .side-gauge{display:none}
+.is-warning .power .wing{pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+    .foot-glint{transition:opacity 360ms ease-out}
 }
-.is-warning .power{display:none}
+.foot-glint{opacity:var(--foot-light,.25)}
+/* Open the native aperture immediately. The mirrored panes then retract
+ * beneath their fixed clips independently of map and page transitions. */
+#g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning .power{
+    clip-path:none;visibility:visible;opacity:1
+}
+#g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning .power .dial-body{clip-path:url(#alert-window)}
+.is-warning .power .scale-track{mask:url(#alert-track)}
+.is-warning .power .scale-track .number:not(.scale-cap),
+.is-warning .power .regen-setting{opacity:0}
+.is-warning .power .dial-body{opacity:0}
+.is-warning .power .retract{transform:translateX(-226px)}
+@media(prefers-reduced-motion:no-preference){
+    #g20:not(.card-native):not(.lateral):not(.is-projecting){
+        --warning-time:2s
+    }
+    #g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning{--warning-time:1s}
+    .power .scale-track .number:not(.scale-cap),.power .regen-setting,
+    .power .dial-body{transition:opacity var(--warning-time,0s) ease-in-out}
+    #g20:not(.is-warning):not(.is-projecting):not(.lateral):not(.card-native):not([data-sweep]) .glass-flare.right{
+        transition:opacity 1.35s ease-out .65s
+    }
+    .power .retract{transition:transform var(--warning-time,0s) cubic-bezier(.32,.02,.2,1)}
+}
 #vector-gt{position:absolute;z-index:3;top:146px;left:434px;right:434px;display:flex;justify-content:space-between;font-size:25px;color:#d3e0eb;text-shadow:var(--g20-shadow)}
 #vector-power small{display:block;font-size:20px;line-height:24px;color:#c3d0db}
 #vector-power.regen{color:var(--g20-regen)}
@@ -46,9 +77,12 @@
     content:"";position:absolute;left:0;right:0;bottom:0;height:115px;z-index:1;
     pointer-events:none;background:linear-gradient(transparent,#02060cfa 40%,#02060c 100%)
 }
-.is-warning#g20::after{height:67px}
+/* Keep the bottom cover behind the odometer when a custom card owns the centre. */
+#g20.is-warning:not(.is-projecting):not(.oem-view)[data-card-id="1"]::after{
+    clip-path:polygon(0 0,1402px 0,1402px 48px,100% 48px,100% 100%,0 100%)
+}
+.is-warning#g20:not([data-card-id="1"])::after{height:67px}
 .is-warning .right-sill{clip-path:url(#warning-sill)}
-.is-warning #g20-outside{top:655px}
 #g20-mode,#g20-propulsion,#g20-clock,#g20-outside,.g20-odometer,.g20-level{
     top:640px;line-height:44px;font-size:31px;text-align:center
 }
@@ -88,8 +122,8 @@
 .g20-level-battery b{right:78px}
 .g20-level-fuel span{left:96px;margin:0}
 .g20-level-battery span{right:96px;margin:0}
-.is-warning .g20-level-battery{top:655px;right:-36px}
-.is-warning .g20-level-battery span{top:0;right:168px}
+.is-warning.card-native .g20-level-battery,.is-warning.lateral .g20-level-battery,.is-warning.is-projecting .g20-level-battery{top:655px;right:-36px}
+.is-warning.card-native .g20-level-battery span,.is-warning.lateral .g20-level-battery span,.is-warning.is-projecting .g20-level-battery span{top:0;right:168px}
 
 /* The middle is available for content until projection takes ownership. */
 #g20-menu{left:820px;top:195px}
@@ -162,10 +196,31 @@
 
 /* Give the custom centre card an opaque backing over the native lane drawing.
  * The projection, native card and warning retain their own apertures. */
-.vector-wall{display:none}
-#g20:not(.is-projecting):not(.card-native):not(.is-warning):not(.oem-view):not([data-card-id="3"]) .vector-wall{
-    display:block;position:absolute;left:600px;top:64px;width:720px;height:586px;
-    background:var(--wall-base,#000) var(--wall-image,url("../car-bg.png")) -600px -64px no-repeat
+.vector-wall{
+    display:none;--wall-fade:linear-gradient(90deg,transparent,#000 19%,#000 81%,transparent)
+}
+#g20:not(.is-projecting):not(.card-native):not(.oem-view):not([data-card-id="3"]) .vector-wall{
+    display:block;position:absolute;left:240px;top:64px;width:1440px;height:656px;z-index:1;
+    -webkit-mask-image:var(--wall-fade);mask-image:var(--wall-fade);
+    background:var(--wall-base,#000) var(--wall-image,url("../car-bg.png")) 50% -64px / 1920px 720px no-repeat
+}
+/* The host reserves x >= 1402. Fade out before that boundary, never over the alert. */
+#g20.is-warning .vector-wall{
+    --wall-fade:linear-gradient(90deg,transparent,#000 19%,#000 64%,transparent 1162px)
+}
+/* D1 remains visible through the warning aperture. Only the custom centre
+ * needs a WebView copy to obscure the factory lane animation. */
+#g20.is-warning.has-background:not(.is-projecting):not(.oem-view)[data-card-id="1"] .g20-lens{display:none}
+#g20:not(.is-projecting):not(.oem-view)[data-card-id="1"]::after{
+    background:linear-gradient(transparent 60%,#020408 100%)
+}
+#g20.is-warning:not(.is-projecting):not(.lateral)[data-card-id="1"] #g20-menu:not([hidden]){
+    display:block
+}
+.is-warning #g20-menu footer{visibility:hidden}
+#g20.is-warning .vector-pager{display:none}
+#g20[data-drive="ECO"] .vector-wall{
+    --wall-base:#13554a;background-blend-mode:luminosity
 }
 #g20[data-drive="SPORT"] .vector-wall{
     --wall-base:#820f04;background-blend-mode:luminosity
@@ -178,7 +233,7 @@
 #g20:not(.is-projecting) .g20-metric-kw::before{display:none}
 #g20:not(.is-projecting) .g20-metric-kw{color:var(--g20-light)}
 #g20:not(.is-projecting) .is-regen .g20-metric-kw{color:var(--g20-regen)}
-.is-projecting .sheen,.is-projecting .glass-flare{visibility:hidden;opacity:0}
+.is-projecting .glass-flare{visibility:hidden;opacity:0}
 .is-projecting .facet{opacity:0}
 .is-projecting .facet::before{animation:none}
 .live{fill-opacity:.72}
@@ -194,25 +249,15 @@
 
 
 
-/* Pigment darkens the glass grain once, then a single screen blend per
- * instrument lets the individual lights brighten the existing surface. */
-.glass-grain{mix-blend-mode:multiply}
-#g20{--inset-fade:url(#inset-fade-0)}
-#g20[data-drive="SPORT"]{--inset-fade:url(#inset-fade-1)}
-#g20[data-drive="ECO"]{--inset-fade:url(#inset-fade-2)}
-.sheen,.glass-flare{
-    -webkit-mask-image:var(--inset-fade);
-    mask-image:var(--inset-fade)
-}
 .glass-flare{
     position:absolute;top:0;width:720px;height:630px;pointer-events:none;z-index:3;
-    clip-path:url(#inset-0);mix-blend-mode:screen;
+    mix-blend-mode:screen;
     --tint:#ff792c;--core:#fff1ad;--pace:1;--travel-time:280ms;--fade-time:220ms
 }
 .glass-flare.left{left:0}
 .glass-flare.right{right:0;transform:scaleX(-1)}
 .facet{
-    position:absolute;left:var(--left);top:var(--top);width:var(--width);height:var(--height);transform-origin:0 0;transform:matrix(1,-.065,.46545,1,0,0);
+    position:absolute;left:var(--left);top:var(--top);width:var(--width);height:var(--height);transform-origin:0 0;transform:matrix(1,0,.638,1,0,0);
     --spread:1;--gain:0
 }
 .facet::before,.facet::after{
@@ -225,22 +270,22 @@
     background:linear-gradient(90deg,transparent 2%,var(--tint) 34%,var(--core) 65%,var(--tint) 85%,transparent)
 }
 .facet::before{
-    --edge:linear-gradient(transparent,#000 19%,#000 81%,transparent);
+    --edge:linear-gradient(transparent,#0009 26%,#000 50%,#0009 74%,transparent);
     animation:facet-pulse calc(var(--period) * var(--pace)) ease-in-out var(--phase) infinite
 }
 /* Resume both ambient layers on the same frame after an OEM takeover. */
 .card-native .facet::before,.is-warning .facet::before{animation:none;opacity:.12}
 @keyframes facet-pulse{
     0%,100%{opacity:.035}
-    31%{opacity:calc(var(--peak) * .38)}
+    31%{opacity:calc(var(--peak) * .21)}
     64%{opacity:.05}
-    81%{opacity:.12}
+    81%{opacity:.065}
 }
 /* A soft, elongated halo expands beyond each face. The edge profile is
  * static, so transitions never have to rasterize a changing blur radius. */
 .facet::after{
     --edge:linear-gradient(transparent,#0004 22%,#000 46%,#000 54%,#0004 78%,transparent);
-    transform:scale(1.08,var(--spread));opacity:var(--gain);
+    transform:scale(1.08,var(--spread));opacity:calc(var(--gain) * .62);
     transition:transform var(--travel-time) ease-out,opacity var(--fade-time) ease-out
 }
 .facet[data-light="1"]{--spread:1.2;--gain:.15}
@@ -249,26 +294,19 @@
 .facet[data-light="4"]{--spread:2.1;--gain:.48}
 .facet[data-light="5"]{--spread:2.45;--gain:.68}
 .facet[data-light="6"]{--spread:2.8;--gain:.85}
-.facet.side-cell{transform:matrix(1,-.09,.69,1,0,0)}
-.facet.cap-cell{--tint:var(--g20-primary);--core:var(--g20-light)}
-.facet.cap-cell::after{transform:scale(var(--spread),1.04)}
-.side-cell{display:none}
-[data-drive="SPORT"] .side-cell,[data-drive="ECO"] .side-cell{display:block}
-[data-drive="SPORT"] .main-cell{width:var(--sport-width)}
-[data-drive="ECO"] .main-cell{width:var(--eco-width)}
-[data-drive="ECO"] .side-cell{left:var(--eco-left);width:var(--eco-width)}
 .glass-flare.returning .facet::after{--tint:#00dafa;--core:#e8fcff}
 [data-drive="SPORT"] .glass-flare{
-    clip-path:url(#inset-1);--pace:.73;--travel-time:165ms;--fade-time:135ms;
+    --pace:.73;--travel-time:165ms;--fade-time:135ms;
     --tint:#ff1006;--core:#ff6329
 }
 [data-drive="ECO"] .glass-flare{
-    clip-path:url(#inset-2);--pace:1.18;--travel-time:420ms;--fade-time:340ms;
+    --pace:1.18;--travel-time:420ms;--fade-time:340ms;
     --tint:#2ab873;--core:#d5ffb3
 }
 [data-drive="ECO"].efficient .glass-flare{--tint:#38f862;--core:#dcff9e}
 #g20[data-drive="ECO"].efficient{--glass-hot:#30eb62;--glass-gold:#a0ff83}
-.card-native .glass-flare.right,.is-warning .glass-flare.right,
+.is-warning .glass-flare.right{opacity:0;visibility:hidden}
+.card-native .glass-flare.right,
 .cluster-disabled .glass-flare{display:none}
 @media (prefers-reduced-motion:reduce){.glass-flare{display:none}}
 
@@ -284,9 +322,8 @@
     --glass-shadow:#104c36;--glass-mid:#15834b;--glass-hot:#54c87c;
     --glass-gold:#9de39e;--glass-foot:#51bc7e
 }
-.sport-cut,.eco-cut,[data-drive="SPORT"] .normal-cut,[data-drive="ECO"] .normal-cut{display:none}
-[data-drive="SPORT"] .sport-cut,[data-drive="ECO"] .eco-cut{display:inline}
 [data-drive="SPORT"] .tick{stroke-width:4}
+.tick.zero-mark{stroke:#fff;stroke-width:8}
 [data-drive="ECO"] .velocity .live{fill-opacity:.62}
 #g20[data-drive="ECO"] #g20-mode{color:#7df69e}
 [data-drive="ECO"] .glass-flare.returning .facet::after{--tint:#00e9aa;--core:#d2ffed}
@@ -361,9 +398,6 @@
     #g20[data-sweep]:not(.card-native):not(.is-warning) .glass-flare{
         visibility:visible;opacity:1
     }
-    #g20[data-sweep]:not(.card-native):not(.is-warning) .sheen{
-        visibility:visible;transition:opacity 640ms ease-in-out
-    }
     #g20[data-sweep="open"] .facet{--pass:calc(540ms - var(--offset))}
     #g20[data-sweep="close"] .facet{--pass:var(--offset)}
     #g20[data-sweep] .facet{transition:opacity 300ms ease-in-out var(--pass)}
@@ -399,12 +433,12 @@
 }
 #g20[data-card-id="3"]:not(.is-projecting) .g20-odometer,#g20.no-odometer[data-card-id="3"]:not(.is-projecting) #g20-clock,
 #g20.oem-view:not(.is-projecting) .g20-odometer,#g20.no-odometer.oem-view:not(.is-projecting) #g20-clock,
-#g20.card-native:not(.is-projecting) .g20-odometer,#g20.is-warning:not(.is-projecting) .g20-odometer,
-#g20.no-odometer.card-native:not(.is-projecting) #g20-clock,#g20.no-odometer.is-warning:not(.is-projecting) #g20-clock{
+#g20.card-native:not(.is-projecting) .g20-odometer,#g20.is-warning:not(.is-projecting):not([data-card-id="1"]) .g20-odometer,
+#g20.no-odometer.card-native:not(.is-projecting) #g20-clock,#g20.no-odometer.is-warning:not(.is-projecting):not([data-card-id="1"]) #g20-clock{
     left:780px;width:360px;top:670px;height:50px;line-height:46px;text-shadow:none
 }
 [data-card-id="3"]:not(.is-projecting) .odo-notch,.oem-view:not(.is-projecting) .odo-notch,.card-native:not(.is-projecting) .odo-notch,
-.is-warning:not(.is-projecting) .odo-notch{transform-origin:960px 720px;transform:scaleY(1.087)}
+.is-warning:not(.is-projecting):not([data-card-id="1"]) .odo-notch{transform-origin:960px 720px;transform:scaleY(1.087)}
 [data-card-id="3"]:not(.is-projecting) #ev-hint,.oem-view:not(.is-projecting) #ev-hint,.card-native:not(.is-projecting) #ev-hint{top:675px;z-index:5}
 /* Preserve the original right edge of the warning aperture. */
 .card-native:not(.is-projecting) .g20-lens,.is-warning:not(.is-projecting) .g20-lens{
@@ -531,7 +565,7 @@
 }
 
 /* The bars follow the lower tangent. Unknown telemetry leaves them unlit. */
-.regen-setting path{fill:#354653}
+.regen-setting path{fill:#647988;stroke:#04131c;stroke-width:1.5;paint-order:stroke}
 .regen-setting[data-level="1"] path:first-of-type,
 .regen-setting[data-level="2"] path:not(:last-child),
 .regen-setting[data-level="3"] path{fill:#47eeb0}
@@ -557,10 +591,9 @@
 .vector-choice[aria-current] b,.vector-docked b{color:var(--g20-light)}
 /* Both selector layouts trace the same curve as the power scale. */
 .vector-pager svg{
-    position:absolute;left:180px;top:-4px;width:300px;height:390px;fill:none;
+    position:absolute;left:180px;top:-4px;width:300px;height:450px;fill:none;
     stroke:#c0cfda;stroke-width:4;stroke-linecap:round
 }
-.vector-pager .pending{stroke:#8194a5;stroke-width:2.5;stroke-opacity:.55}
 .vector-pager .selected{stroke:var(--g20-light);stroke-width:7}
 
 .is-projecting .vector-pager svg{transform:translateX(18px)}
@@ -575,7 +608,7 @@
 }
 
 #g20:not(.is-projecting) .is-paging .vector-pager::before{
-    left:84px;top:26px;width:310px;height:367px;opacity:.9;
+    left:44px;top:165px;width:310px;height:275px;opacity:.38;
     background:radial-gradient(ellipse 152px 115px at 45% 17%,#020509 25%,transparent),
                radial-gradient(ellipse 164px 100px at 45% 84%,#020509 18%,transparent)
 }
@@ -628,42 +661,42 @@
 #g20[data-drive="SPORT"] #glass stop:nth-child(even){stop-color:#69190e}
 #g20[data-drive="SPORT"] #backing stop,#g20[data-drive="SPORT"] #prism stop{stop-color:#361009}
 #g20[data-drive="SPORT"] #backing stop:nth-child(3){stop-color:#150503}
-#g20[data-drive="SPORT"] #bevel stop:nth-child(-n+2),
-#g20[data-drive="SPORT"] #bevel stop:nth-last-child(-n+2),
-#g20[data-drive="SPORT"] #recess stop{stop-color:#320600}
 #g20[data-drive="SPORT"] #lens stop:nth-child(2){stop-color:#ffb18d}
 #g20[data-drive="SPORT"] .glass-flare.returning .facet::after{--tint:#ff2304;--core:#ffad67}
 #g20[data-drive="SPORT"]::after{background:linear-gradient(transparent,#0e0302fa 40%,#0e0302)}
 
 /* Recessed warm glass behind the scale. Keep the map and factory windows clear. */
-.second-glass,.is-projecting .blade-stack,.is-projecting .gold-trim,
-.card-native .blade-stack,.lateral .blade-stack,.is-warning .blade-stack,.speed-view .sheen,
+/* The scale-side pane is common to every page. Only Speed unfolds the rear pane. */
+.is-projecting .gold-trim,.card-native .blade-stack,.lateral .blade-stack,
 .speed-view #drive-reading,.speed-view #vector-power,#g20-menu[data-view="speed"] footer{display:none}
-.speed-view .second-glass{display:inline}
+.is-projecting:not([data-sweep="open"]) .blade-stack{display:none}
+.second-glass{visibility:hidden}
+.second-glass .sliding-pane{transform:translateX(-225px);opacity:0}
+.speed-view:not(.choosing) .second-glass,.sweep-double .second-glass{visibility:visible}
+.speed-view:not(.choosing) .second-glass .sliding-pane,.sweep-double .second-glass .sliding-pane{
+    transform:translateX(0);opacity:1
+}
 .speed-view:not(.lateral) #g20-menu:not(.is-paging) .vector-pager{display:none}
 #g20:not(.is-projecting):not(.lateral) .vector-docked{
-    background:linear-gradient(90deg,transparent,#080d19dc 42%,#080d19c9 89%,transparent)
+    background:linear-gradient(90deg,transparent,#080d1966 42%,#080d1959 89%,transparent)
 }
 .blade-stack{opacity:.66}
 .speed-view .blade-stack{opacity:1}
-.choosing .second-glass{display:none}
+
 .choosing .blade-stack{opacity:.64}
 /* Both mirrored wings use local left-hand coordinates. The pane's clip
  * stays fixed, so a translated sheet starts underneath its neighbour. */
 .second-glass{opacity:.59}
-#g20.speed-view .glass-flare{
-    clip-path:url(#blade-window);-webkit-mask-image:none;mask-image:none;opacity:.83
+#g20 .glass-flare{
+    clip-path:url(#near-window);-webkit-mask-image:none;mask-image:none;
+    width:756px;--lead:590ms
 }
-.speed-view .glass-flare .facet:not(.main-cell):not(.side-cell){display:none}
-#g20.speed-view .glass-flare .main-cell,
-#g20.speed-view .glass-flare .side-cell{
-    left:var(--pane-x);top:var(--pane-y);
-    transform:matrix(1,-.09,.59,1,0,0);width:239px;height:26px
+#g20.speed-view .glass-flare,#g20.sweep-double .glass-flare{clip-path:url(#blade-window)}
+#g20 .glass-flare .side-cell{display:none}
+#g20.speed-view:not(.choosing) .glass-flare .side-cell,#g20.sweep-double .glass-flare .side-cell{
+    display:block;opacity:.61;--lead:960ms
 }
-#g20.speed-view .glass-flare .side-cell{
-    display:block;width:184px;height:46px;opacity:.61;--lead:960ms
-}
-#g20.speed-view.choosing .side-cell{display:none}
+@keyframes pane-away{to{transform:translateX(-225px);opacity:0}}
 @keyframes pane-enter{
     from{transform:translateX(-225px);opacity:0}
     38%{opacity:1}
@@ -671,19 +704,26 @@
 }
 @keyframes light-enter{from{opacity:0}}
 @media(prefers-reduced-motion:no-preference){
-    #g20:not(.motion-off):not(.card-native):not(.lateral):not(.is-warning):not(.is-projecting) .sliding-pane{
+    .second-glass{transition:visibility 0s 380ms}
+    .speed-view:not(.choosing) .second-glass{transition-delay:0s}
+    .second-glass .sliding-pane{transition:transform 370ms ease-in,opacity 350ms ease-in}
+    #g20:not(.motion-off):not(.card-native):not(.lateral):not(.is-projecting) .first-glass .sliding-pane,
+    #g20.speed-view:not(.choosing):not(.motion-off):not(.lateral) .second-glass .sliding-pane{
         animation:pane-enter 560ms cubic-bezier(.35,.04,.18,1) var(--pane-start,460ms) backwards
     }
     .second-glass{--pane-start:820ms}
-    #g20.speed-view:not(.motion-off) .glass-flare .main-cell,
+    #g20[data-sweep="open"] .sliding-pane{animation:pane-away 540ms ease-in both}
+    #g20[data-sweep="open"] .first-glass .sliding-pane{animation-delay:160ms}
+    #g20[data-sweep="close"] .first-glass{--pane-start:0ms}
+    #g20[data-sweep="close"] .second-glass{--pane-start:280ms}
     #g20.speed-view:not(.motion-off) .glass-flare .side-cell{
         animation:light-enter 310ms ease-out calc(var(--lead,590ms) + var(--offset)) backwards
     }
 }
-.speed-view .vector-wall::after{
+.vector-wall::after{
     content:"";position:absolute;inset:0;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='44'%3E%3Cpath d='M0 0V44L76 0V44L0 0M38 0V44' fill='none' stroke='%2389b9e6' stroke-opacity='.22'/%3E%3C/svg%3E");
-    -webkit-mask-image:radial-gradient(ellipse 53% 38% at 50% 48%,#000,transparent)
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='44'%3E%3Cpath d='M0 0V44L76 0V44L0 0M38 0V44' fill='none' stroke='%2389b9e6' stroke-opacity='.27'/%3E%3C/svg%3E");
+    -webkit-mask-image:radial-gradient(ellipse 55% 61% at 50% 48%,#0009,#000b 62%,transparent 98%)
 }
 #g20.speed-view:not(.lateral) .g20-speed{
     transform:translate(385px,26px);flex-direction:column;align-items:center;height:206px
@@ -691,7 +731,11 @@
 #g20.speed-view #g20-gear,#g20.lateral #g20-gear{transform:translate(-11px,-155px) scale(.36,.41)}
 #g20.speed-view:not(.lateral) #g20-gear{left:885px;top:420px;transform:scale(.35)}
 #g20.speed-view #drive-reading,#g20.lateral #drive-reading{display:none}
+#g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning .odo-notch,
 #g20:not(.oem-view):not(.is-warning):not(.card-native):not([data-card-id="3"]) .odo-notch{fill:url(#champagne)}
+#g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning .g20-odometer,
+#g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning .g20-odometer em,
+#g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning.no-odometer #g20-clock,
 #g20:not(.oem-view):not(.is-warning):not(.card-native):not([data-card-id="3"]) .g20-odometer,
 #g20:not(.oem-view):not(.is-warning):not(.card-native):not([data-card-id="3"]) .g20-odometer em,
 #g20.no-odometer:not(.oem-view):not(.is-warning):not(.card-native) #g20-clock{
@@ -702,6 +746,12 @@
 #g20.lateral .power .wing,#g20.lateral #vector-gt,#g20.lateral .glass-flare,
 #g20.lateral .sill,#g20.lateral #vector-power{display:none}
 #g20.lateral #g20-menu{left:1245px}
+#g20.lateral:not(.no-odometer) #g20-clock,#g20.lateral #g20-outside,
+#g20.card-native:not(.is-projecting):not(.no-odometer) #g20-clock,
+#g20.card-native:not(.is-projecting) #g20-outside{transform:translateY(30px)}
+@media(prefers-reduced-motion:no-preference){
+    #g20:not(.no-odometer) #g20-clock,#g20-outside{transition:transform 420ms ease-in-out}
+}
 #g20.lateral #g20-menu section{transform:scale(1.12);transform-origin:50% 35%}
 #g20.lateral #g20-menu.is-paging section,#g20.lateral #g20-menu.is-paging footer{visibility:hidden}
 #g20.lateral .vector-pager{left:220px}
@@ -737,25 +787,25 @@
 
 /* The host can change cards mid-animation. Switch the apertures immediately
  * and animate only incoming decoration. Never move the OEM lens or masks. */
-#g20.card-native:not(.is-warning) .power .wing,
-#g20.card-native:not(.is-warning) .sill,
-#g20.card-native:not(.is-warning) .glass-flare,
-#g20.card-native:not(.is-warning):not(.is-projecting) #vector-gt{display:none}
+#g20.card-native .power .wing,
+#g20.card-native .sill,
+#g20.card-native .glass-flare,
+#g20.card-native:not(.is-projecting) #vector-gt{display:none}
 /* Both shapes stay mounted so a quick reversal starts at the current frame.
  * Reveal each layer from the foot without stretching the live speed fill. */
 .rail-trim{opacity:0}
-.lateral .rail-trim,.card-native:not(.is-warning):not(.is-projecting) .rail-trim{opacity:1}
+.lateral .rail-trim,.card-native:not(.is-projecting) .rail-trim{opacity:1}
 .single-rail{
     visibility:hidden;transform:translate(78px,0);
-    --rail-cut:100%;--rim-offset:760;--glint-offset:64
+    --rail-cut:100%;--rim-offset:820;--glint-offset:64
 }
 .rail-pane,.rail-light{clip-path:inset(var(--rail-cut) 0 0 0)}
-.rail-rim{stroke-dasharray:760;stroke-dashoffset:var(--rim-offset)}
+.rail-rim{stroke-dasharray:820;stroke-dashoffset:var(--rim-offset)}
 .rail-glint{stroke-dasharray:62 840;stroke-dashoffset:var(--glint-offset)}
-.lateral .single-rail,.card-native:not(.is-warning):not(.is-projecting) .single-rail{
-    visibility:visible;--rail-cut:0%;--rim-offset:0;--glint-offset:-760;--light-delay:150ms;--pane-delay:65ms;--rail-duration:660ms
+.lateral .single-rail,.card-native:not(.is-projecting) .single-rail{
+    visibility:visible;--rail-cut:0%;--rim-offset:0;--glint-offset:-820;--light-delay:150ms;--pane-delay:65ms;--rail-duration:660ms
 }
-.lateral .velocity .wing,.card-native:not(.is-warning):not(.is-projecting) .velocity .wing{
+.lateral .velocity .wing,.card-native:not(.is-projecting) .velocity .wing{
     visibility:hidden;opacity:0;transform:scaleX(.92)
 }
 #g20.choosing:not(.is-warning):not([data-sweep])::before{
@@ -764,12 +814,12 @@
 }
 /* Anchor all digit counts beside the blade, clear of READY and the lane window. */
 #g20.lateral .g20-speed,
-#g20.card-native:not(.is-warning):not(.is-projecting) .g20-speed{
+#g20.card-native:not(.is-projecting) .g20-speed{
     transform:translate(125px,-10px);height:194px;
     flex-direction:column;align-items:center;justify-content:flex-start
 }
 #g20.lateral .g20-speed>span,
-#g20.card-native:not(.is-warning) .g20-speed>span{margin-top:-13px}
+#g20.card-native .g20-speed>span{margin-top:-13px}
 
 @keyframes dial-in{
     from{opacity:0;transform:translateX(-39px)}
@@ -782,10 +832,9 @@
 @media(prefers-reduced-motion:no-preference){
     #g20:not(.is-warning){
         --card-ease:cubic-bezier(.23,.72,.19,1);
-        --card-dial:dial-in 420ms ease-in-out 240ms backwards;
         --card-climate:climate-in 370ms var(--card-ease) backwards
     }
-    #g20:not(.card-native) .power .wing{animation:var(--card-dial,none)}
+    #g20:not(.card-native) .power .wing{animation:dial-in 420ms ease-in-out 240ms backwards}
     #g20:not(.is-warning):not(.is-projecting){
         --rail-motion:visibility 0s 390ms;
         --dial-motion:transform 410ms ease-in-out,opacity 390ms ease-in-out,visibility 0s 390ms;
@@ -803,11 +852,11 @@
     #g20:not(.is-warning):not(.is-projecting) .rail-trim{
         transition:opacity 270ms ease-in-out
     }
-    #g20:not(.is-warning):not(.is-projecting):not(.card-native):not(.lateral) .sill,
-    #g20:not(.is-warning):not(.is-projecting):not(.card-native):not(.lateral) #vector-gt{
+    #g20:not(.is-projecting):not(.card-native):not(.lateral) .sill,
+    #g20:not(.is-projecting):not(.card-native):not(.lateral) #vector-gt{
         animation:light-enter 380ms ease-in-out 250ms backwards
     }
-    #g20:not(.is-warning):not(.is-projecting):not(.speed-view):not([data-sweep]) .glass-flare{
+    #g20:not(.is-warning):not(.is-projecting):not(.speed-view) .glass-flare{
         animation:light-enter 410ms ease-out 570ms backwards
     }
     .rail-light{transition-delay:var(--light-delay,0s)}
@@ -833,3 +882,20 @@
 #g20[data-wall]:not([data-wall="Gradiente"]) .vector-wall::after{display:none}
 #g20-menu.wall-options .g20-swatch{background:var(--g20-light)!important}
 #g20-menu[data-view="vehicle"] [data-g20="set-color"]{font-size:18px;white-space:nowrap}
+
+/* Compact readouts share the map-safe menu column. */
+.vector-content{text-align:center;padding-top:8px}
+.vector-content svg{display:block;width:54px;height:54px;margin:0 auto 9px;color:var(--g20-light)}
+.vector-content small{display:block;text-transform:uppercase;letter-spacing:2px;font-size:18px;color:var(--g20-light)}
+.vector-content strong,.vector-content p{
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    overflow-wrap:anywhere;line-height:1.12;margin:11px 0 0;font-size:34px
+}
+.vector-content p{color:#deebf5;font-size:23px}
+.vector-content em{display:block;margin-top:15px;color:#deebf5;font-size:20px}
+.vector-content div{height:5px;margin:18px 14px 0;background:#ffffff30;transform:skew(-30deg)}
+.vector-content i{display:block;height:100%;background:var(--g20-light);transform-origin:left}
+#g20-menu:not(.is-paging) .vector-content:not([hidden]){visibility:visible}
+@media(prefers-reduced-motion:no-preference){
+    .vector-content:not([hidden]){animation:page-in 320ms ease-out}
+}

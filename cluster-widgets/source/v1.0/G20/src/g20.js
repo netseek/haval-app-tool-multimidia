@@ -259,7 +259,13 @@
             schedule();
             return;
         }
-        if (tbt && key === TBT.directions) { received[key] = true; tbt.update(shared.parseNavigationDirections(value) || {}); showRoute(); return; }
+        if (key === TBT.directions && (tbt || (status && status.route))) {
+            received[key] = true;
+            var route = shared.parseNavigationDirections(value) || {};
+            if (status && status.route) status.route(route);
+            if (tbt) { tbt.update(route); showRoute(); }
+            return;
+        }
         if (tbt && key === TBT.radar) { received[key] = true; tbt.setRadar(shared.parseRadarAlert(value)); showRoute(); return; }
         if (FLAGS[key]) {
             received[key] = true;
@@ -284,7 +290,7 @@
         var available;
         try { available = JSON.parse(call("getAvailableKeys") || "[]"); } catch (error) { return; }
         if (!Array.isArray(available)) return;
-        var wanted = Object.keys(KEYS).concat(Object.keys(FLAGS), Object.keys(SESSIONS), tbt ? [TBT.directions, TBT.radar] : []);
+        var wanted = Object.keys(KEYS).concat(Object.keys(FLAGS), Object.keys(SESSIONS), tbt ? [TBT.directions, TBT.radar] : status && status.route ? [TBT.directions] : []);
         var data = wanted.filter(function (key) { return available.indexOf(key) !== -1; });
         subscribed = data.concat(colors.keys, status ? status.keys : [], Object.keys(SPEED_PREFERENCES));
         call("subscribe", JSON.stringify(subscribed));

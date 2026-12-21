@@ -51,6 +51,9 @@
             pages = pages.filter(function (p) { return p.id !== "look"; }).map(function (p) {
                 return p.id === "vehicle" ? { id: "vehicle", title: "Configurações", list: true } : p;
             });
+            pages.splice(pages.findIndex(function (p) { return p.id === "trip"; }), 0,
+                { id: "navigation", title: "Navegação" });
+            pages.splice(pages.length - 1, 0, { id: "media", title: "Mídia" });
             settings = SETTINGS.concat([
                 { title: "Cor", field: "color", choices: colors },
                 { title: "Fundo", field: "wallpaper", choices: colors.wallpapers }
@@ -254,7 +257,7 @@
             if (current === "power") return "OK: gráfico";
             if (current === "graph") return "↑↓: " + (graph === "power" ? "velocidade" : "potência") + " · ↩";
             if (current === "trip") return "OK: " + (trip === "A" ? tripTitle("B") : tripTitle("A") + " · segure: zerar");
-            if (current === "speed" || current === "tires" || current === "oem") return "";
+            if (current === "navigation" || current === "media" || current === "speed" || current === "tires" || current === "oem") return "";
             if (!open) return "OK: " + (current === "look" ? "escolher cor" : "ajustar");
             if (current === "vehicle") {
                 var field = settings[settingIndex].field;

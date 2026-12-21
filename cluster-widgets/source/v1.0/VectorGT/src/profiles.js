@@ -15,6 +15,11 @@
         { name: "Violeta", primary: "#9b5cff", light: "#c7a0ff", deep: "#4b218a" }
     ];
 
+    function backgroundFile(name, mode) {
+        if (mode === "SPORT" || mode === "ECO") return mode.toLowerCase() + "-" + name.toLowerCase() + ".webp";
+        return name === WALLPAPERS[0] ? "car-bg.png" : name.toLowerCase() + ".webp";
+    }
+
     function find(name) {
         var wanted = typeof name === "string" ? name.trim().toLowerCase() : "";
         return PALETTES.filter(function (palette) { return palette.name.toLowerCase() === wanted; })[0] || null;
@@ -39,19 +44,32 @@
             if (options.onChange) options.onChange();
         }
 
-        var wallpaper;
+        var wallpaper, nativeFile;
+        function syncBackground(selected) {
+            var mode = root.getAttribute("data-drive");
+            // setThemeBackground enables D1. Passive changes must respect an
+            // inactive host and must never commit the menu preview.
+            if (!selected && (!mode || !root.classList.contains("has-background"))) {
+                nativeFile = null;
+                return;
+            }
+            var file = backgroundFile(wallpaper, mode);
+            if (file === nativeFile) return;
+            try {
+                if (window.Android && typeof window.Android.setThemeBackground === "function") {
+                    window.Android.setThemeBackground(file);
+                    nativeFile = file;
+                }
+            } catch (error) {}
+        }
+        var backdrop = new MutationObserver(function () { syncBackground(false); });
+        backdrop.observe(root, { attributes: true, attributeFilter: ["data-drive", "class"] });
         function setWallpaper(name) {
             if (disposed || WALLPAPERS.indexOf(name) < 0 || name === wallpaper) return;
             var initial = wallpaper === undefined;
             wallpaper = name;
             root.setAttribute("data-wall", name);
-            // Respect non-theme wallpaper sources and avoid enabling D1 on default load.
-            if (!initial || name !== WALLPAPERS[0]) {
-                try {
-                    if (window.Android && typeof window.Android.setThemeBackground === "function")
-                        window.Android.setThemeBackground(name === WALLPAPERS[0] ? "car-bg.png" : name.toLowerCase() + ".webp");
-                } catch (error) {}
-            }
+            syncBackground(!initial);
             if (options.onChange) options.onChange();
         }
         var saved = null, savedWall;
@@ -101,9 +119,9 @@
                     if (window.Android && typeof window.Android.savePreference === "function") window.Android.savePreference(PREFERENCE, palette.name);
                 } catch (error) {}
             },
-            cleanup: function () { disposed = true; }
+            cleanup: function () { disposed = true; backdrop.disconnect(); }
         };
     }
 
-    window.G20Colors = { create: create, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS };
+    window.G20Colors = { create: create, backgroundFile: backgroundFile, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS };
 })();

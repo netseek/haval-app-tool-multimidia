@@ -3,12 +3,12 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-# Soft blue light at the foot of the display. Fade to black inside the
-# custom card boundaries so the native and WebView backgrounds meet cleanly.
+# Soft blue light at the foot of the display. Fade to black at the
+# panel edges so the native and WebView backgrounds meet cleanly.
 y, x = np.ogrid[:720, :1920]
 u = abs(x - 959.5)
-light = np.exp(-((y - 556) / 145) ** 2 - (u / 280) ** 2)
-for t in (np.clip((650 - y) / 80, 0, 1), np.clip((360 - u) / 102, 0, 1)):
+light = np.exp(-((y - 575) / 164) ** 2 - (u / 790) ** 2)
+for t in (np.clip((720 - y) / 70, 0, 1), np.clip((960 - u) / 162, 0, 1)):
     light *= t * t * (3 - 2 * t)
 # A single colour ramp keeps the embedded PNG small.
 image = Image.fromarray(np.rint(255 * light).astype("uint8"))

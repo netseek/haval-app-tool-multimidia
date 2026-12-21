@@ -13,6 +13,8 @@ with sync_playwright() as pw:
         canvas.height = 720;
         var ctx = canvas.getContext("2d");
         ctx.translate(960, 0);
+        // Bake at panel scale so the native layer and WebView match exactly.
+        ctx.scale(2.74, 1);
         ctx.fillStyle = "#000";
         ctx.fillRect(-960,0,1920,720);
         function pool(x,y,w,h,color) {
@@ -84,7 +86,7 @@ with sync_playwright() as pw:
         sides.addColorStop(1,"#000");
         ctx.fillStyle = sides;
         ctx.fillRect(-960,0,1920,720);
-        var fade = ctx.createLinearGradient(0,75,0,650);
+        var fade = ctx.createLinearGradient(0,75,0,720);
         fade.addColorStop(0,"#000");
         fade.addColorStop(.29,"transparent");
         fade.addColorStop(.8,"transparent");

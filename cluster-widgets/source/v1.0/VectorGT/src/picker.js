@@ -12,7 +12,7 @@ window.VectorPicker = function (root, select) {
     function render(current, warning) {
         page = current;
         if (stage && (warning || current === "ac")) close();
-        var custom = !!current && !warning && current !== "ac" && !root.matches(".is-projecting,.card-native");
+        var custom = !!current && current !== "ac" && !root.matches(".is-projecting,.card-native");
         root.classList.toggle("speed-view", custom && current === "speed");
         root.classList.toggle("lateral", custom && lateral);
     }

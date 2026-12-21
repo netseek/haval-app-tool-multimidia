@@ -6,7 +6,9 @@ from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent
 package = root.parents[2] / "Themes/v1.0/VectorGT"
-for asset in ("theme.xml", "thumbnail.png", "car-bg.png", "prisma.webp", "fluxo.webp", "matriz.webp"):
+for asset in ("theme.xml", "thumbnail.png", "car-bg.png", "prisma.webp", "fluxo.webp", "matriz.webp",
+              "sport-gradiente.webp", "sport-prisma.webp", "sport-fluxo.webp", "sport-matriz.webp",
+              "eco-gradiente.webp", "eco-prisma.webp", "eco-fluxo.webp", "eco-matriz.webp"):
     assert (root / asset).read_bytes() == (package / asset).read_bytes()
 assert (root / "dist/app.html").read_bytes() == (package / "app.html").read_bytes()
 profiles = ElementTree.parse(package / "theme.xml").findtext(".//options").split(", ")
@@ -22,7 +24,7 @@ with sync_playwright() as pw:
             getAvailableKeys: () => '["car.basic.vehicle_speed"]',
             getPreference: (key, fallback) => fallback,
             savePreference: (key, value) => { window.saved = [key, value]; },
-            setThemeBackground: path => { window.wallPath = path; },
+            setThemeBackground: path => { window.wallPath = path; window.wallWrites = (window.wallWrites || 0) + 1; },
             subscribe: keys => { window.subscribed = JSON.parse(keys); },
             unsubscribe: keys => { window.unsubscribed = JSON.parse(keys); }
         };
@@ -43,7 +45,7 @@ with sync_playwright() as pw:
     assert run("document.fonts.check('140px Vector')")
     assert run("""() => {
         const reserved = [[238,315,342,375],[225,475,315,565],[330,445,430,545]];
-        return [...document.querySelectorAll('.velocity .number,.velocity .tick,.velocity .sheen ellipse,.g20-speed strong')]
+        return [...document.querySelectorAll('.velocity .number,.velocity .tick,.g20-speed strong')]
             .every(node => {
                 const r = node.getBoundingClientRect();
                 return reserved.every(([x,y,x2,y2]) =>
@@ -53,19 +55,19 @@ with sync_playwright() as pw:
     # A diagonal blade can pass beside an OEM sign inside its bounding rectangle.
     # Sample the actual SVG fill at each pixel along the reserved perimeter.
     assert run("""() => {
-        const panes = [...document.querySelectorAll('.velocity .pane,.velocity .track,.velocity .meter')];
-        if (panes.length !== 5 || new Set(panes.map(p => p.getAttribute('d'))).size !== 5) return false;
+        const panes = [...document.querySelectorAll('.velocity .sliding-pane path:first-child,.velocity .track,.velocity .meter')];
+        if (panes.length !== 4 || new Set(panes.map(p => p.getAttribute('d'))).size !== 4) return false;
         // The gauges are mirrored. Use local coordinates for both sides.
         panes.push(document.querySelector('.velocity .rim'));
         const point = panes[0].ownerSVGElement.createSVGPoint();
-        for (const [x,y,w,h,behindGlass] of [[238,315,104,60],[225,475,90,90,true],[330,445,100,100,true],
+        for (const [x,y,w,h,behindGlass] of [[238,315,104,60,true],[225,475,90,90,true],[330,445,100,100,true],
                 [0,396,62,78], [330,50,163,78], [116,164,53,62], [0,245,68,60]]) {
             for (let row = y; row <= y+h; row++) {
                 point.y = row;
                 for (let col = x; col <= x+w; col += row === y || row === y+h ? 1 : w) {
                     point.x = col;
-                    // Only the glass may pass behind the fixed sign and ESP.
-                    if (panes.some(p => !(behindGlass && p.matches('.pane')) &&
+                    // Only the translucent glass may pass behind READY, the fixed sign and ESP.
+                    if (panes.some(p => !(behindGlass && p.matches('.sliding-pane path')) &&
                         p.isPointInFill(point))) return false;
                 }
             }
@@ -83,22 +85,12 @@ with sync_playwright() as pw:
             return Math.abs((b.x-a.x)/(b.y-a.y) - 128/275) < .002;
         });
     }""")
-    # All modes widen toward the foot, with the inside edge leaning
-    # farther outward than the edge beside ESP. Caps lean the other way.
-    assert run("""() => {
-        const panes = [...document.querySelectorAll('.velocity .pane')];
-        return panes.every((el,i) => {
-            const path = el.getAttribute('d');
-            const [foot, bottom, left, top, right, inner] = path.match(/[0-9.]+/g).map(Number);
-            const roof = document.querySelectorAll('#inset-' + i + ' path')[1];
-            const [low, y1, high, y2, corner, topY, anchor, tip] = roof.getAttribute('d').match(/[0-9.]+/g).map(Number);
-            return Math.abs((foot-left)/(bottom-top) - 128/275) < .001
-                && Math.abs((high-low)/(y1-y2) - 240/191) < .001
-                && foot < 325 && bottom === 624 && inner - right > foot - left
-                && (inner - right)/(bottom - top) > .60 && corner >= 525
-                && (anchor - tip)/(y1 - topY) > 1.5;
-        });
-    }""")
+    # The light clips must use the same outlines as the two visible panes.
+    assert run("""() => ['near', 'far'].every((name,i) => {
+        const shape = document.querySelectorAll('.velocity .sliding-pane path:first-child')[i];
+        return shape.getAttribute('d') === document.querySelector('#'+name+'-window path').getAttribute('d')
+            && shape.getBBox().y + shape.getBBox().height === (i ? 661 : 639);
+    })""")
     assert "app.preferences.vectorGTProfile" in run("subscribed")
     assert "app.preferences.vectorGTWallpaper" in run("subscribed")
     assert run("G20Colors.WALLPAPERS") == ElementTree.parse(package / "theme.xml").findtext(
@@ -212,6 +204,48 @@ with sync_playwright() as pw:
                 getComputedStyle(wing).clipPath.includes('#blade-window') &&
                 [...wing.children].filter(cell => cell.offsetHeight).length === 16);
     }""")
+    def right_footer():
+        return run("""() => ['.power .dial-frame .gold-trim', '#g20-outside',
+            '.g20-level-battery b', '.g20-level-battery span', '#g20-propulsion'].map(selector => {
+                const box = document.querySelector(selector).getBoundingClientRect();
+                return [box.x, box.y, box.width, box.height];
+            })""")
+    # Let the preceding lateral-to-normal card transition finish first.
+    page.wait_for_function("""() => ['.power .wing', '#g20-outside'].every(selector =>
+        !document.querySelector(selector).getAnimations().some(a => a.playState === 'running'))""")
+    resting_footer = right_footer()
+    run("control('warningActive',true)")
+    frame()
+    assert page.locator("#g20.speed-view .vector-wall").is_visible()
+    run("control('clusterBackground',true)")
+    frame()
+    assert run("window.wallPath") == "eco-gradiente.webp"
+    assert page.locator(".g20-cover:visible,.g20-lens:visible").count() == 0
+    run("control('clusterBackground',false)")
+    frame()
+    assert page.locator(".g20-cover:visible").count() == 3
+    assert run("""() => {
+        const wall = document.querySelector('.vector-wall');
+        const style = getComputedStyle(wall);
+        return style.clipPath === 'none' && style.maskImage.includes('1162px') &&
+            wall.offsetLeft + 1162 === 1402 && wall.offsetTop + wall.offsetHeight >= 674;
+    }""")
+    assert page.locator(".velocity .wing").is_visible()
+    assert page.locator(".power .dial-frame .gold-trim").is_visible()
+    assert page.locator(".power .scale-cap").is_visible()
+    assert page.locator(".power .scale-track").evaluate("e => getComputedStyle(e).maskImage.includes('alert-track')")
+    assert "champagne" in page.locator(".odo-notch").evaluate("e => getComputedStyle(e).fill")
+    assert page.locator(".power .dial-body").evaluate("e => getComputedStyle(e).clipPath.includes('alert-window')")
+    assert page.locator(".power .wing").evaluate("e => getComputedStyle(e).clipPath === 'none'")
+    assert page.locator(".power .rim").is_visible()
+    assert page.locator(".power .rim").get_attribute("d") == page.locator(".velocity .rim").get_attribute("d")
+    assert page.locator(".power .dial-body").evaluate("e => getComputedStyle(e).transitionDuration") == "1s"
+    page.wait_for_function("getComputedStyle(document.querySelector('.power .dial-body')).opacity === '0'")
+    assert resting_footer == right_footer()
+    assert page.locator(".power .retract").first.evaluate("e => new DOMMatrix(getComputedStyle(e).transform).m41") == -226
+    run("control('warningActive',false)")
+    frame()
+    assert run("document.querySelector('.power .dial-body').getAnimations().some(a=>a.transitionProperty==='opacity' && a.effect.getTiming().duration===2000)")
     def press(key):
         page.wait_for_timeout(75)
         run("onKeyEvent",key)
@@ -251,6 +285,12 @@ with sync_playwright() as pw:
     check_lateral_speed()
     run("onCardChanged(1)")
     frame()
+    run("control('warningActive',true)")
+    frame()
+    assert page.locator("#g20.lateral .single-rail").is_visible()
+    check_lateral_speed()
+    run("control('warningActive',false)")
+    frame()
     for key in ["HOME","DOWN","ENTER","UP","ENTER","HOME","HOME"]:
         press(key)
     page.locator(".single-rail").wait_for(state="hidden", timeout=1500)
@@ -261,6 +301,12 @@ with sync_playwright() as pw:
     page.wait_for_timeout(80)
     run("onKeyEvent('DOWN')")
     frame()
+    assert page.locator('[data-page="navigation"]').is_visible()
+    nav(dict(active=True,street="Avenida Central",distance="600 m",remaining_m=12400,remaining_s=720,eta="16:40"))
+    assert "12,4 km" in page.locator('[data-page="navigation"]').inner_text()
+    nav(dict(active=False))
+    assert "Sem rota" in page.locator('[data-page="navigation"]').inner_text()
+    press("DOWN")
     assert page.locator('.vector-choice[aria-current] span').inner_text() == 'Trip'
     page.wait_for_timeout(240)
     run("onKeyEvent('ENTER')")
@@ -268,10 +314,10 @@ with sync_playwright() as pw:
     page.wait_for_timeout(180)
     assert run("""() => {
         const bars = [...document.querySelectorAll('.vector-pager path')];
-        return bars[6].getAnimations().length > 0 && bars[7].getAnimations().length > 0;
+        return bars[5].getAnimations().length > 0 && bars[6].getAnimations().length > 0;
     }""")
-    run("onKeyEvent('UP')")
-    frame()
+    press("UP")
+    press("UP")
     assert page.locator(".vector-pager path.selected").count() == 1
     page.wait_for_timeout(400)
     assert page.locator(".vector-docked").is_hidden()
@@ -322,7 +368,7 @@ with sync_playwright() as pw:
         km_box = label.locator("span").bounding_box()
         assert km_box["y"] == pct_box["y"] + pct_box["height"]
         assert km_box["x"] - pct_box["x"] == (18 if side == "fuel" else -18)
-    assert page.locator(".velocity .sheen").is_visible()
+    assert page.locator(".velocity .first-glass").is_visible()
     for rim in page.locator(".wing .rim").all():
         assert rim.get_attribute("d").startswith("M518 138 H302")
         assert rim.get_attribute("d").endswith("H518Z")
@@ -357,15 +403,16 @@ with sync_playwright() as pw:
 
     project(True)
     sweep("open")
+    assert run("document.getAnimations().some(a=>a.animationName==='pane-away')")
     settle()
     assert page.locator(".vector-wall").is_hidden()
     assert page.locator(".glass-flare").first.is_hidden()
-    assert page.locator(".velocity .sheen").is_hidden()
+    assert page.locator(".velocity .blade-stack").is_hidden()
     assert run("document.getAnimations().every(a => a.animationName !== 'facet-pulse')")
     project(False)
     sweep("close")
     settle()
-    assert page.locator(".velocity .sheen").is_visible()
+    assert page.locator(".velocity .first-glass").is_visible()
     assert page.locator(".glass-flare").first.is_visible()
     # A second session ending must not close a still-active map.
     project(True)
@@ -399,7 +446,7 @@ with sync_playwright() as pw:
         frame()
         assert dial.is_hidden() and gear.is_visible()
         check_compact_gear()
-        assert wall.is_hidden()
+        assert wall.is_visible() == ("warningActive" in cmd)
         run(clear)
         frame()
         assert dial.is_visible()
@@ -420,18 +467,31 @@ with sync_playwright() as pw:
     assert page.locator(".power .number").all_text_contents() == ["0","25","50","75","100%"]
     assert run("[-60,-50,-25,0,70,140,180,null].map(G20Gauges.percent)") == [-100,-100,-50,0,50,100,100,None]
     assert page.locator(".power .charging").get_attribute("d")
+    # Power pivots at the old 25% position. Speed and footer stay fixed.
+    assert run("""() => {
+        const marks = [...document.querySelectorAll('.zero-mark')];
+        const fill = document.querySelector('.power .charging').getBBox();
+        const zone = document.querySelector('.power .recovery-zone').getBBox();
+        const speed = document.querySelector('.velocity .track').getBBox();
+        return zone.y === 516 && zone.y + zone.height === speed.y + speed.height
+            && zone.y + zone.height === 640 && marks.length === 2 && marks.every(mark => {
+            const box = mark.getBBox();
+            const trim = mark.closest('.wing').querySelector('.gold-trim[stroke]');
+            const end = trim.getPointAtLength(trim.getTotalLength());
+            return box.y === (mark.closest('.power') ? 516 : 640)
+                && box.width === 69 && getComputedStyle(mark).strokeWidth === '8px'
+                && end.x === 258 && end.y === 640;
+        }) && fill.y === 516 && Math.abs(fill.height - 124 * .48) < .1;
+    }""")
     assert page.locator("#g20").get_attribute("data-drive") == "ECO"
     assert page.locator(".edge").first.evaluate("e => getComputedStyle(e).stroke") == "rgb(154, 255, 180)"
-    # Active insets reach the footer. The same paths clip the moving lights.
-    assert run("""() => [...document.querySelectorAll('.velocity .pane')].every((el, i) =>
-        el.getBBox().y + el.getBBox().height > 623 &&
-        el.getAttribute('d') === document.querySelector('#inset-' + i + ' path').getAttribute('d'))""")
     def check_fade(mode):
-        assert run("""mode => [...document.querySelectorAll('.sheen,.glass-flare')].every(
-            el => getComputedStyle(el).maskImage.includes('#inset-fade-' + mode))""", mode)
+        assert run("""() => [...document.querySelectorAll('.glass-flare')].every(
+            el => getComputedStyle(el).clipPath.includes('#near-window'))""")
+        assert page.locator(".second-glass").first.is_hidden()
 
         assert run("""() => {
-            const [a,b] = document.querySelectorAll('.sheen');
+            const [a,b] = document.querySelectorAll('.blade-stack');
             const left = [...document.querySelectorAll('.glass-flare.left .facet')];
             const right = document.querySelectorAll('.glass-flare.right .facet');
             return a.innerHTML === b.innerHTML && left.length === right.length && left.every((l,i) => {
@@ -447,16 +507,16 @@ with sync_playwright() as pw:
     def pulse_count():
         return run("document.getAnimations().filter(a => a.animationName === 'facet-pulse').length")
 
-    assert pulse_count() == 38
+    assert pulse_count() == 20
     assert run("""() => {
         const pulses = document.getAnimations().filter(a => a.animationName === 'facet-pulse');
-        return new Set(pulses.map(a => a.effect.getTiming().duration)).size > 10 &&
-            new Set(pulses.map(a => a.effect.getTiming().delay)).size > 10;
+        return new Set(pulses.map(a => a.effect.getTiming().duration)).size >= 10 &&
+            new Set(pulses.map(a => a.effect.getTiming().delay)).size >= 10;
     }""")
     page.emulate_media(reduced_motion="reduce")
     frame()
     project(True)
-    assert page.locator(".velocity .sheen").is_hidden()
+    assert page.locator(".velocity .blade-stack").is_hidden()
     assert page.locator("#g20").get_attribute("data-sweep") is None
     project(False)
     assert run("document.getAnimations().every(a => a.animationName !== 'facet-pulse')")
@@ -464,8 +524,7 @@ with sync_playwright() as pw:
     frame()
     # Test the commanded styles, independent of compositor timing.
     flare = page.locator(".glass-flare.left")
-    assert page.locator(".velocity .eco-cut").is_visible()
-    assert page.locator(".velocity .sport-cut").is_hidden()
+    assert page.locator(".velocity .first-glass").is_visible()
     load = page.locator(".glass-flare.right")
     def peak(side):
         return side.evaluate("""e => Math.max(...Array.from(e.querySelectorAll('.facet'),
@@ -534,12 +593,18 @@ with sync_playwright() as pw:
         assert dial.locator("strong").inner_text() == expected
     run("onDataChanged('car.drive_setting.drive_mode', 1); onDataChanged('car.basic.vehicle_speed', 0)")
     frame()
+    # Automatic changes never enable D1. Once active, the host receives
+    # the Sport file once, even through repeated telemetry and class changes.
+    assert run("window.wallPath") == "eco-gradiente.webp"
+    run("control('clusterBackground',true)")
+    frame()
+    assert run("window.wallPath") == "sport-gradiente.webp"
+    writes = run("window.wallWrites")
     check_fade(1)
     check_units()
     assert dial.locator("small").text_content() == ""
-    assert pulse_count() == 36
-    assert page.locator(".velocity .sport-cut").is_visible()
-    assert page.locator(".velocity .eco-cut").is_hidden()
+    assert pulse_count() == 20
+    assert page.locator(".velocity .first-glass").is_visible()
     assert peak(flare) == 0
     run("onDataChanged('car.ev_info.cur_charge_current', 0)")
     page.wait_for_timeout(150)
@@ -548,7 +613,7 @@ with sync_playwright() as pw:
     assert peak(flare) == 6
     assert peak(load) == 0
     assert halo_time(flare) == "0.165s, 0.135s"
-    assert page.locator('.glass-flare.left .sport-cut[data-light="6"],.glass-flare.left .sport-cut[data-light="5"]').count() == 2
+    assert page.locator('.glass-flare.left .main-cell[data-light="6"]').count() > 0
     assert page.locator('.glass-flare.right [data-light]:not([data-light="0"])').count() == 0
     # Changing battery flow must not cancel or redirect a speed pulse.
     run("onDataChanged('car.ev_info.cur_charge_current', -60)")
@@ -579,6 +644,7 @@ with sync_playwright() as pw:
         const spread = cell => Number(getComputedStyle(cell).getPropertyValue('--spread'));
         return spread(cells.at(-1)) > spread(cells[0]);
     }""")
+    assert run("window.wallWrites") == writes
     run("onDataChanged('car.drive_setting.drive_mode', 0)")
     frame()
     assert peak(flare) == 0
@@ -587,7 +653,7 @@ with sync_playwright() as pw:
     assert dial.is_hidden()
     page.wait_for_function("document.querySelector('#g20-gear').getAnimations().length === 0")
     assert page.locator(".g20-speed strong").bounding_box()["y"] == gear.bounding_box()["y"]
-    assert pulse_count() == 22
+    assert pulse_count() == 20
     assert page.locator('.glass-flare.right .main-cell[data-light="2"]').count() > 0
     # Stable kW and small fluctuations should cause no new style writes.
     run("""() => {
@@ -604,9 +670,7 @@ with sync_playwright() as pw:
     assert peak(flare) == 0
     run("onDataChanged('car.basic.vehicle_speed', 111); onDataChanged('car.drive_setting.drive_mode', 0)")
     frame()
-    assert page.locator(".velocity .sport-cut").is_hidden()
-    assert page.locator(".velocity .eco-cut").is_hidden()
-    for section in ["power", "trip", "vehicle"]:
+    for section in ["power", "navigation", "trip", "media", "vehicle"]:
         if section != "power":
             page.wait_for_timeout(65)  # Wheel events within 50 ms are debounced.
             run("onKeyEvent('DOWN')")
@@ -619,11 +683,18 @@ with sync_playwright() as pw:
             run("onKeyEvent('ENTER')")
             frame()
             assert page.locator(".vector-docked span").text_content() == "Trip"
+        if section == "media":
+            for field, val in dict(title="A & B",artist="Teste",state="playing",position=61000,duration=120000).items():
+                run("p => onDataChanged('app.media.' + p[0],p[1])", [field,val])
+            media = page.locator('[data-page="media"]')
+            assert "A & B" in media.inner_text() and "1:01" in media.inner_text()
+            run("onDataChanged('app.media.title','')")
+            assert "Sem faixa" in media.inner_text()
         if section == "vehicle":
-            assert page.locator(".vector-choice[aria-current] b").text_content() == "08"
-            assert page.locator(".vector-choice[aria-disabled]").count() == 3
+            assert page.locator(".vector-choice[aria-current] b").text_content() == "07"
+            assert page.locator(".vector-choice[aria-disabled]").count() == 0
             assert "Pneus" not in page.locator(".vector-choice span").all_text_contents()
-    for key, expected in [("DOWN", "01"), ("DOWN", "02"), ("UP", "01"), ("UP", "08")]:
+    for key, expected in [("DOWN", "01"), ("DOWN", "02"), ("UP", "01"), ("UP", "07")]:
         page.wait_for_timeout(70)
         run("onKeyEvent", key)
         frame()
@@ -642,11 +713,11 @@ with sync_playwright() as pw:
     assert page.locator("#g20.oem-view").count() == 0
     pager = page.locator(".vector-pager")
     page.wait_for_timeout(350)
-    assert pager.locator(".vector-choice:visible").count() == 8
+    assert pager.locator(".vector-choice:visible").count() == 7
     assert pager.evaluate("""el => {
         const boxes = [...el.querySelectorAll(".vector-choice")].map(s => s.getBoundingClientRect());
-        return boxes.every((b,i) => b.x > 1300 && b.y > 230 && (!i || b.top >= boxes[i-1].bottom))
-            && boxes[0].right < boxes[4].right && boxes[4].right > boxes[7].right;
+        return boxes.every((b,i) => b.x > 1300 && b.y > 370 && (!i || b.top >= boxes[i-1].bottom))
+            && boxes.every((b,i) => !i || b.right < boxes[i-1].right) && boxes[6].bottom < 640;
     }""")
     assert "Configurações" in pager.inner_text()
     assert page.locator('.g20-swatch').evaluate_all("""items => new Set(items.map(
@@ -655,12 +726,12 @@ with sync_playwright() as pw:
     page.wait_for_timeout(320)
     dock = pager.locator(".vector-docked")
     assert dock.is_visible() and dock.bounding_box()["y"] > 520
-    assert dock.text_content().startswith("08")
+    assert dock.text_content().startswith("07")
     assert pager.locator(".vector-choice:visible").count() == 0
     for key in ["ENTER", "UP", "ENTER", "DOWN"]:
         press(key)
     assert run("document.querySelector('#g20').dataset.wall") == "Prisma"
-    assert run("window.wallPath") is None and run("window.saved") is None
+    assert run("window.wallPath") == "car-bg.png" and run("window.saved") is None
     press("ENTER")
     assert run("saved") == ["vectorGTWallpaper", "Prisma"]
     for key in ["ENTER", "DOWN"]:
@@ -723,8 +794,13 @@ with sync_playwright() as pw:
     run("control('warningActive', true)")
     frame()
     assert page.locator("#g20-menu").is_hidden()
-    assert page.locator(".power .wing").is_hidden()
-    assert page.locator(".power .side-gauge").is_hidden()
+    assert page.locator(".power .dial-frame .gold-trim").is_visible()
+    assert page.locator(".power .scale-cap").is_visible()
+    assert page.locator(".power .scale-track").evaluate("e => getComputedStyle(e).maskImage.includes('alert-track')")
+    assert page.locator(".power .dial-frame").is_visible()
+    assert "champagne" in page.locator(".odo-notch").evaluate("e => getComputedStyle(e).fill")
+    assert page.locator("#g20-outside").bounding_box()["y"] == 640
+    assert page.locator(".power .side-gauge").is_visible()
     assert page.locator("#g20-battery").is_visible()
     run("onCardChanged(0)")
     frame()
@@ -747,8 +823,8 @@ with sync_playwright() as pw:
     press("UP")
     page.wait_for_timeout(350)
     assert pager.locator(".vector-choice:visible").count() == 1
-    assert pager.locator("[aria-current] b").text_content() == "08"
-    assert pager.locator("path").count() == 8
+    assert pager.locator("[aria-current] b").text_content() == "07"
+    assert pager.locator("path").count() == 7
     assert pager.locator("path.selected").count() == 1
     assert pager.locator("svg").evaluate("el => getComputedStyle(el).opacity") == "1"
     assert page.locator('[data-page="vehicle"]').evaluate("el => getComputedStyle(el).opacity") == "1"

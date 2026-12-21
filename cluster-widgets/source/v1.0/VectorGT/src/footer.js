@@ -24,6 +24,7 @@
             window.clearTimeout(timer);
             timer = null;
             root.removeAttribute("data-sweep");
+            root.classList.remove("sweep-double");
         }
         window.addEventListener("g20-cleanup", function () {
             finish();
@@ -41,6 +42,7 @@
             }
             if (!changed) return;
             window.clearTimeout(timer);
+            root.classList.toggle("sweep-double", active && root.classList.contains("speed-view"));
             root.setAttribute("data-sweep", active ? "open" : "close");
             timer = window.setTimeout(finish, 920);
         };
@@ -84,8 +86,10 @@
             }
         } catch (error) {}
         return {
-            keys: [key],
+            keys: [key].concat(window.VectorContent.keys),
+            route: window.VectorContent.route,
             update: function (name, value) {
+                if (window.VectorContent.update(name, value)) return true;
                 if (name === "maxauto") maxAuto.hidden = !enabled(value, !maxAuto.hidden);
                 else if (name === "enableOdometer") hostEnabled = enabled(value, hostEnabled);
                 else if (name === key || name === preference || name === "app.preferences.vector_gt_odometer" || name === "vector_gt_odometer") {
@@ -124,20 +128,15 @@
             }
         };
     }
-    // Keep the number and position of future entries stable without adding
-    // inactive destinations to the steering wheel's page rotation.
     function createSelector(mount, pages) {
-        var items = ["speed", "oem", "power", "navigation", "dynamics", "trip", "media", "vehicle"];
-        var labels = { navigation: "Navegação", dynamics: "Dinâmica", media: "Mídia" };
-        var enabled = Object.create(null);
-        pages.forEach(function (page) {
-            labels[page.id] = page.id === "trip" ? "Trip" : page.title;
-            enabled[page.id] = true;
-        });
+        var items = pages.map(function (page) { return page.id; });
+        var labels = Object.create(null);
+        pages.forEach(function (page) { labels[page.id] = page.id === "trip" ? "Trip" : page.title; });
+        window.VectorContent.mount(mount);
         var list = document.createElement("div");
         list.className = "vector-pager";
         var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-        svg.setAttribute("viewBox", "0 0 300 390");
+        svg.setAttribute("viewBox", "0 0 300 450");
         svg.setAttribute("aria-hidden", "true");
         list.appendChild(svg);
         var rows = Object.create(null), bars = Object.create(null), previous, projected;
@@ -155,10 +154,6 @@
             bars[id] = bar;
             row.style.setProperty("--dx", (segment.x - 1550) + "px");
             row.style.setProperty("--dy", (segment.y - 201) + "px");
-            if (!enabled[id]) {
-                row.setAttribute("aria-disabled", "true");
-                bar.setAttribute("class", "pending");
-            }
             var number = document.createElement("b");
             number.textContent = ("0" + (i + 1)).slice(-2);
             var name = document.createElement("span");

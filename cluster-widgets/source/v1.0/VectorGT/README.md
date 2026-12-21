@@ -1,4 +1,4 @@
-# VectorGT 1.0.40
+# VectorGT 1.0.51
 
 A BMW-inspired v1.0 instrument theme for the 1920 × 720 cluster. Minimum bridge 1.0.2.
 The centre holds the instrument menu below the navigation card. During projection the menu moves to the right and the gear moves up. The host owns card selection.
@@ -13,13 +13,21 @@ The speed scale spans 0 to 200 km/h. Digits continue beyond the scale. Missing d
 Open index.html locally for sample data. Use the drive selector below the display
 and move the speed and kW sliders. Try ?mode=eco&speed=64&kw=-32 or ?mode=sport&speed=100&kw=92.
 Use ?noback to hide the simulated host wallpaper. The theme also paints the
-same artwork inside its opaque centre card only. Entorno, card 0, warnings
-and the projected map keep this window transparent. Run
+same artwork at native size inside its opaque centre card only. Entorno,
+card 0 and the projected map keep this window transparent. The has-insets
+class lets the host fill the clock and lower strips when clusterBackground
+is active. On warnings only the WebView copy fades to zero at x=1402.
+The native background continues behind the alert. Run
 `python bake-background.py` with NumPy and Pillow to regenerate the static
 1920 x 720 car-bg.png before building. The blue gradient is a single indexed PNG.
-The opaque Sport card tints it red. The host wallpaper stays blue behind OEM content.
+Run python bake-modes.py after the base wallpapers or Sport/Eco blends change.
+The native Sport and Eco WebPs use the same composition as the centre card, with
+the pattern anchored at (240,64). The files ship separately for D1.
+With clusterBackground active, the theme synchronizes the committed file
+when the drive mode changes. Passive changes leave disabled backgrounds
+alone. The existing host API ignores non-theme sources.
 SVG highlights reuse the existing fill paths. Horizontal dial caps stop before the black navigation notch.
- The host uses the v1 native masks.
+The host uses the v1 native masks.
 In the standalone demo select Prisma, Fluxo or Matriz in Fundo VectorGT
 or use ?fundo=prisma, ?fundo=fluxo or ?fundo=matriz. The three WebP files are rendered offline
 by python bake-studies.py. The package embeds them for the WebView and also
@@ -36,17 +44,20 @@ Its video crop is host-controlled. The side fades expose the map beneath the gau
 with soft shading behind speed and menu text, peaking at 16% opacity.
 
 - Card 1 opens on 01 Velocidade, with central speed, two illuminated blades
-  and a triangular backdrop. Down selects 02 Entorno, 03 Power, 06 Trip,
-  08 Configurações. Back while paging returns to speed.
+  and a triangular backdrop. Down selects 02 Entorno, 03 Potência, 04 Navegação,
+  05 Trip, 06 Mídia and 07 Configurações. Back while paging returns to speed.
 - Home or Back at rest opens the category picker. Up/Down changes category,
   Enter or three seconds confirms. Content reopens the list. Layout offers
   Normal and Lateral. Lateral uses one speed rail and a larger right widget.
-  The layout is session-only and suspended during projection, warnings and
+  The layout is session-only and preserved during warnings and suspended during projection and
   other cards. A second Home selects Entorno inside card 1. Only the vehicle
   can enter actual OEM or AC via Left/Right. Browser keys 0/1/3 simulate cards.
-  Try ?mode=normal&keys=HOME,DOWN,ENTER,DOWN,ENTER,DOWN,DOWN,DOWN for Lateral Trip.
+  Try ?mode=normal&keys=HOME,DOWN,ENTER,DOWN,ENTER,DOWN,DOWN,DOWN,DOWN for Lateral Trip.
   Trip is trip A. OK switches between Trip and Trip B.
-  Navigation, dynamics and media are dimmed previews skipped by the wheel.
+  Navigation reads the existing directions payload. Media shows title, artist or album,
+  state and progress from app.media.* when supplied by the projector. This is a
+  read-only view. Older hosts without a media publisher show Sem faixa.
+  Preview with ?keys=DOWN,DOWN,DOWN,DOWN,DOWN&track=Night%20Drive&artist=Impulse.
   After 2.6 seconds or confirmation, regular menu labels and upper bars fade.
   Lower bars light up at 95 ms intervals. The selected number and name stay
   at the last slot except in the clean central speed view. Further wheel input cancels the transition. With a map,
@@ -101,17 +112,23 @@ styles, telemetry controller, steering menu, browser demo and shared-runtime gen
 The G20-prefixed DOM and globals are intentional. The preference is vectorGTProfile.
 The package runs independently once built.
 
-The scale folds outward near 118 km/h and 41%. The outer track, needle and fill
+The scale folds outward near 123 km/h and 49%. The outer track, needle and fill
 share the same rounded C in src/rails.js. The lower and upper slopes are
 128/275 and 240/191 horizontal pixels per vertical pixel. The fuel and EV bars follow
 the lower tangent. Their percentages and remaining distances are stacked on that same
-slope, with horizontal text. During a warning the battery values share the bottom row.
+slope, with horizontal text. Normal-layout warnings preserve both battery readouts in place.
 The amber lamp area (x 0–62, y 396–474) and upper lamp margins in check.py are
 photo estimates for 1920 × 720. Verify these limits on the vehicle.
 
-Normal has a single glass panel, Sport has two stepped blades and
-Eco has a narrow panel with separated recovery segments. These are adaptations for
-the Haval's fixed foreground. Main gauge fills still respect the selected palette.
+The custom background spans the same 1440 px as the map. Its horizontal mask
+ends before the warning aperture. Warnings retain the active layout. The
+normal layout keeps the right rim, 100% label and gold footer fixed.
+The live power track uses a static opacity mask down to 22% over OEM content.
+The right panes retract and the intermediate scale labels fade over 1 s.
+Both return over 2 s. The full-panel native wallpaper extends behind the
+OEM card. VectorGT omits the simulated blue rings in the shared preview. This applies to regular content and climate, not the lateral or
+projected layout. Reduced motion skips the transitions. Left and right drive colours
+and pulse timing still follow the selected palette and telemetry.
 
 The lower metal frame follows the same tangent to y=706. The driving mode and
 propulsion sit at y=669 under the gold sill. The gold notch is 46 px high.
@@ -125,9 +142,8 @@ the speed and unit beside it at x=700, clear of the factory lane marker. Project
 variants release the right dial immediately, retaining battery, gear and power.
 The lateral rail has gold trim above and below, clear of the centre lane window.
 It opens over 810 ms and retracts in 380 ms. Both dials start fading in at
-240 ms. SVG stroke offsets and CSS clips reveal the rail without scaling it. The selected card 1 layout survives card changes. The native aperture is centred at (1633,420)
-and fades to black at radii 185 and 196. Warnings take priority and release the
-original area. Check ?card=0, ?card=0&map=1 and ?card=0&warning=1 on the demo.
+240 ms. SVG stroke offsets and CSS clips reveal the rail without scaling it. The selected card 1 layout survives card changes. The native card is centred at (1633,420).
+The lens stays transparent for non-projected native cards and warnings. Check ?card=0, ?card=0&map=1 and ?card=0&warning=1 on the demo.
 
 The status render hook supplies raw vehicle speed, electrical power, engine RPM
 and drive mode to both insets. Normal uses the left highlight for positive
@@ -164,26 +180,21 @@ to the two glass outlines. Fixed SVG clips reveal the sheets from outside in,
 starting at 460 and 820 ms, with mirrored transforms. No additional animation loop or filters.
 Reduced motion skips the slide. The inset gradients are static.
 
-The original lower blades end at y=624 and share their SVG paths with the CSS masks.
-The facing edges follow the main C at horizontal offsets of 144 px below the
-fold and 182 px above it, mirrored on the right. The glass runs behind the
-OEM speed sign and ESP. Both sides keep the same continuous outline and ambient light. Scale labels and ticks stay outside both zones. The inner ends stay anchored at the top and bottom.
-The panels narrow toward the fold. Their edge functions position the animated
-facets, trim and ticks without per-frame geometry work. Tapered walls and bevels
-give both upper and lower glass sections depth. The SVG grain uses multiply.
-Each side blends its lights into the glass with screen. A shared static
-opacity mask softens the ends of the glass and lighting layers together.
-The upper fade follows the cap length for each drive mode. A second mask
-fades both lateral edges in local coordinates before mirroring. Each facet has a soft
-alpha edge, a randomized pulse and a separate halo with six active levels.
-Mirrored facets share their pulse timing and peak. Only the halo responds to each side independently.
-The halo expands up to 2.8 times the short axis. The edge gradient is fixed.
-Only transform and opacity animate. The twelve telemetry steps select the
-brightest facets, in reverse order for recovery. Normal, Sport and Eco take
-280, 165 and 420 ms to transition, with 11, 18 and 19 facets per side.
+The regular selector follows the lower arc at y=396..606, with 35 px steps.
+The projected selector keeps its original spacing. The common pane ends at y=639. White zero marks are 8 px thick and confined
+to the gauge tracks. Gold trim continues at y=640 over the clock and
+temperature and drops to y=662 under the rear pane (bottom at y=661). Negative
+power starts at y=516 and reaches the same y=640 footer as speed at
+50 kW of recovery. A static green hatch under the live fill marks the available range. The triangular pattern
+also appears behind the other pages with the gradient wallpaper. Ten cells
+follow the common pane and six follow the rear pane in Speed. The two sides
+share the same timing, while independent acceleration and power values set
+the halo level. SVG geometry and CSS transforms are fixed at construction.
+The lateral diagonal ends at y=651 above the y=658 gold strip. Its clock
+and temperature move down 30 px unless the clock replaces the odometer.
 There is one cancellable speed timeout and no JS frame loop.
 Reduced motion and cleanup hide the facets.
-Projection and reduced mode hide the reflections and perspective lines. The clock and outside temperature
+Projection hides the glass after the exit sweep. The clock and outside temperature
 sit beside the range readings. The indicators in the standalone demo belong to the OEM
 on Display 3. Check their clearance again after any gauge edits.
 

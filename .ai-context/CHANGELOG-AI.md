@@ -1,3 +1,69 @@
+## VectorGT 1.0.51 - ECO e publicação v11
+
+- Consolida 1.0.41 a 1.0.51 na feature/new-screen-enhancements-v11. src/vector.css e src/profiles.js usam tom verde discreto no ECO. bake-modes.py gera variantes Sport e Eco dos quatro fundos, distribuídas via build.mjs. README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote OTA atualizados.
+- python bake-modes.py, npm run build e npm run check local e em cluster-widgets passaram. Chrome/Playwright em ECO, cards 0, 1 e 3 com e sem alerta. git fetch netseek, git diff --cached --check, commit e push para v11.
+- Próximo teste no carro com fundo Tema, troca dos modos, alertas, regeneração e mídia. APK atualizado necessário para a telemetria de mídia. Veja 1.0.41 para resultados Android e falhas da suíte completa. Sem teste físico.
+
+## VectorGT 1.0.50 - faixa de regeneração
+
+- V11 local. src/rails.js desenha hachura SVG verde sob a barra e usa a mesma base y=640 para velocidade e recuperação máxima. Zero de potência em y=516. Atualizados README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote OTA.
+- npm run build e npm run check no tema, npm run check em cluster-widgets, git diff --check, ZIP testzip e Chrome/Playwright (46, -27 e -50 kW) passaram. Confirmar contraste no carro. Sem publicação.
+
+## VectorGT 1.0.49 - potência e menu inferior
+
+- V11 local. src/rails.js muda zero da potência para y=516 (antigo 25%), recuperação até y=680, sem mudar 140/50 kW. Menu regular 45 px abaixo e barras de regeneração maiores. src/footer.js e src/vector.css ampliam a área SVG e reduzem a opacidade do fundo. README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote OTA atualizados.
+- npm run build, npm run check do tema e de cluster-widgets, git diff --check e ZIP testzip aprovados. Chrome/Playwright com 46, 0 e -27 kW e os três níveis de regeneração. Conferir contraste no carro. Sem push.
+
+## VectorGT 1.0.48 - continuidade Sport no D1
+
+- V11 local. src/profiles.js sincroniza o fundo confirmado via setThemeBackground quando clusterBackground está ativo. src/vector-demo.js simula o mesmo caminho e src/vector.css remove a faixa preta da lente em avisos sem projeção. bake-sport.py gera quatro sport-*.webp com origem da textura em (240,64). build.mjs, README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote OTA atualizados. Sem alteração do contrato ou do Android.
+- python bake-sport.py, npm run build, npm run check no tema e cluster-widgets aprovados. Chrome/Playwright nos cards 0/1/3, quatro fundos Sport e saída para Normal. Mock cobre troca D1 e deduplicação. ZIP testzip aprovado.
+- Validar troca Sport/Normal e cache em hardware com fonte de fundo Tema. Fontes pessoais seguem preferência do host. Sem publicação.
+
+## VectorGT 1.0.47 - fundo OEM e escala direita
+
+- V11 local. src/vector-demo.js remove anel simulado só no VectorGT. src/rails.js e src/vector.css mantêm a linha e dados do rodapé, topo de 100% e barra ativa com máscara de 22% ao centro durante aviso normal. Fundo nativo atrás do card 0 com lente transparente. bake-background.py e bake-studies.py regeneraram car-bg.png e WebPs. README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes/v1.0/VectorGT atualizados.
+- python bake-background.py e bake-studies.py, npm run build e npm run check local e check em cluster-widgets aprovados. O teste de posição inicialmente mediu a entrada do card 1 em curso. Agora aguarda o fim da transição antes de comparar. Chrome/Playwright com card 0, Velocidade, Potência e AC, WebM e ZIP testzip aprovados.
+- Validar no carro contraste do wallpaper nativo e sobreposição de avisos largos com a escala e a bateria. Sem alteração do Android ou publicação nesta etapa.
+
+## VectorGT 1.0.46 - contorno original durante avisos
+
+- V11 local. src/rails.js e src/vector.css preservam o aro direito no layout normal, recortam somente o interior e reposicionam os dados do rodapé. README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes/v1.0/VectorGT/{app.html,theme.xml} atualizados.
+- npm run build e npm run check no tema, npm run check em cluster-widgets, git diff --check, Chrome/Playwright, WebM e ZIP testzip aprovados. A sobreposição nas bordas do anel OEM foi solicitada. Conferir a leitura de mensagens largas no carro. Sem publicação.
+
+## VectorGT 1.0.45 - aviso no layout normal
+
+- V11 local. src/rails.js e src/vector.css ajustam chanfro, reflexo de carga e moldura do aviso. Área OEM do simulador livre imediatamente, interior e lâminas em 1 s para recolher e 2 s para voltar. Rodapé dourado no layout normal inclusive AC. Sem nova bridge, timer ou filtro.
+- README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes/v1.0/VectorGT/{app.html,theme.xml} atualizados.
+- Primeiro check apontou asserção antiga do chanfro em y=638, atualizada para 639. npm run build e npm run check no tema e npm run check em cluster-widgets passaram. Chrome/Playwright com velocidades, potência, AC, movimento reduzido, captura WebM, ZIP testzip e git diff --check.
+- Conferir em hardware o contorno externo contra alertas reais, especialmente os mais largos que a área simulada (x=1402..1864, y=188..654), temperatura, autonomia e percentual. Sem push.
+
+## VectorGT 1.0.44 - acabamento do zero
+
+- V11 local. src/rails.js e src/vector.css restringem o branco de 8 px à pista, iniciam o dourado na saída e estendem a lâmina interna e seu reflexo até y=661. README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes/v1.0/VectorGT/{app.html,theme.xml} atualizados.
+- Primeiro check falhou ao medir o relógio em movimento ao substituir odômetro. Desativado o deslocamento nessa entrada. npm run build, npm run check (tema e cluster-widgets) passaram em duas rodadas seguintes. Chrome/Playwright com 46, 0 e -43 kW, recorte nativo e ZIP testzip conferidos.
+- Verificar no painel físico o acabamento em ambos os lados. Sem alterações de contrato ou publicação nesta etapa.
+
+## VectorGT 1.0.43 - zeros e acabamento inferior
+
+- V11 local sobre a 1.0.42. src/rails.js alinha zeros e linhas brancas em y=640, ajusta lâminas, reflexos e escala, e encurta as curvas douradas. Recuperação de até 50 kW usa 40 px abaixo do zero. Sem alteração da bridge ou do layout lateral.
+- README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes/v1.0/VectorGT/{app.html,theme.xml} atualizados.
+- npm run build e npm run check no tema, npm run check em cluster-widgets, Chrome/Playwright com 46, 0 e -43 kW, ZIP testzip aprovados. Verificar no carro a leitura de regeneração no trecho menor e a distância da placa ao 40. Sem push nesta etapa.
+
+## VectorGT 1.0.42 - base, menu e fundo nativo
+
+- Na v11, sobre o trabalho local da 1.0.41. VectorGT index.html, src/vector.css e src/rails.js usam has-insets, preservam D1 em avisos, alinham a base dourada, suavizam reflexos e baixam o menu regular. Sem mudar o contrato, a resolução ou o Android nesta etapa.
+- bake-background.py e bake-studies.py regeraram car-bg.png e três WebP para a mesma escala no host e no tema. Atualizados README.md, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes/v1.0/VectorGT.
+- python bake-background.py, python bake-studies.py, npm run build, npm run check no tema e em cluster-widgets, Chrome/Playwright em 1920 x 720 nos quatro fundos, seletor e alerta e ZIP testzip. O primeiro check detectou máscara de aviso sobrescrita por especificidade CSS. Corrigido e suíte aprovada. git diff --check limpo.
+- Validar no carro a transição ao fundo D1, cores no Sport, região OEM desde x=1402 e legibilidade das sete opções. Sem publicação nesta etapa.
+
+## VectorGT 1.0.41 - local navigation, media, glass and warning layouts
+- Added route and media readouts (04 and 06), removed the inactive dynamics entry. InstrumentProjector2.kt sends existing app.media fields for a subscribed VectorGT only using the current media callback. No new bridge keys or playback commands. New APK needed for live media. See docs/architecture/themes-contract-v1.md.
+- Changed G20/src/g20{,-menu}.js, VectorGT/src/{content,footer,picker,rails,vector-demo}.js, vector.css, index.html, README.md, package.json, theme.xml, check.py, dev/check-ac-focus-themes.mjs and generated G20/VectorGT bundles and VectorGT manifest. Widened wallpaper and triangular pattern, shared glass clipping and staggered projection transition, lowered lateral foot and labels. Preserved layout during alerts with immediate x=1402 aperture protection. No push.
+- npm run build and npm run check passed for both themes and cluster-widgets npm run check passed. Chrome normal, lateral, TBT, media, warning and projection reviewed, ZIP CRC and git diff --check passed. Updated old geometry tests to check actual panes and translucent READY overlap. Fixed duplicate randomized timing and alert wallpaper masking. Local ZIP and WebM.
+- Gradle :app:assembleDebug succeeded with temporary Windows npm-cli Gradle init script and Android SDK path after npm launch failed. :app:testDebugUnitTest full retry with Git sh on PATH had 11 failures out of 1301 and one skipped (CarPlayBootstrapRootTest shell transport, CarPlaySafetyPublicationGateTest /bin/sh, SteeringWheelNativeConfigSourceContractTest digest). Filtered ClusterCard*, ClusterWarning*, ThemeTelemetry*, UsbMedia*, ThemeManager*, ClusterAcFocus* passed all 56. No changes to CarPlay or steering code.
+- Next verify media session updates, warnings and lamp readability on the vehicle and confirm broader suite on a POSIX host. Physical hardware untested.
+
 # R&R 0.9.0 - in v11, theme options in the simulator - 2026-12-20
 
 - R&R was merged into `feature/new-screen-enhancements-v11`. The Theme Lab now accepts `rrNotch` and `rrRouteSpeed` (it threw an error); the theme's own page takes `?rrNotch=Ligado&rrRouteSpeed=Mostrar`. The package for the car is unchanged.
