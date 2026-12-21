@@ -301,6 +301,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
      * When D1 paints (or IMAGE_URL lands in [ClusterBackgroundSync]), re-run the mask pass so
      * insets appear together with the wallpaper instead of framing an empty D1.
      */
+    /** Elapsed-realtime deadline of the post-screen-on mask hold; 0 = none. UI thread. */
+    private var screenOnMaskHoldUntilMs = 0L
+
     private val backgroundSyncListener = ClusterBackgroundSync.Listener {
         ensureUi {
             invalidateGlobalMaskCache()
@@ -1251,6 +1254,21 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         val startedAt = SystemClock.uptimeMillis()
         val previousCard = currentCard
         currentCard = nextCard
+        if (screenOnMaskHoldUntilMs > 0L && nextCard != 0) {
+            val holding =
+                    ScreenOnMaskHold.isHolding(
+                            previousCard,
+                            screenOnMaskHoldUntilMs,
+                            SystemClock.elapsedRealtime()
+                    )
+            screenOnMaskHoldUntilMs = 0L
+            if (holding) {
+                ClusterPersistentEventLogger.log(
+                        "native_masks_release",
+                        mapOf("reason" to "car_card_changed", "card" to nextCard)
+                )
+            }
+        }
         syncAaClusterMapWindow()
         updateNativeMaskViews()
         updateKnownScreenForCard(nextCard)
@@ -4246,6 +4264,23 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         ensureUi {
             // Not isMainScreenOn: the engine-state event reaches listeners before
             // ServiceManager caches it (see InstrumentProjector.carMainScreenOn).
+            val now = SystemClock.elapsedRealtime()
+            screenOnMaskHoldUntilMs = ScreenOnMaskHold.deadlineAfterScreenOn(currentCard, now)
+            if (screenOnMaskHoldUntilMs > 0L) {
+                ClusterPersistentEventLogger.log(
+                        "native_masks_hold",
+                        mapOf(
+                                "reason" to "car_screen_on_animation",
+                                "card" to currentCard,
+                                "maxMs" to ScreenOnMaskHold.MAX_HOLD_MS
+                        )
+                )
+                // Masks come up when the card leaves 0 (handleClusterCardChanged) or here.
+                root.postDelayed(
+                        { updateNativeMaskViews() },
+                        ScreenOnMaskHold.MAX_HOLD_MS + 50L
+                )
+            }
             applyProjectorViewVisibility(
                     shouldShowProjector(),
                     projectionOverlayBypassActive == true
@@ -4747,6 +4782,18 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             "identity" to ClusterBackgroundSync.identityFromPrefs(preferences)
                     )
             )
+            nativeMaskContainer?.isVisible = false
+            setDisplayedGlobalMask(null)
+            return
+        }
+
+        // The car's own animation after a screen-on: see ScreenOnMaskHold.
+        if (ScreenOnMaskHold.isHolding(
+                        currentCard,
+                        screenOnMaskHoldUntilMs,
+                        SystemClock.elapsedRealtime()
+                )
+        ) {
             nativeMaskContainer?.isVisible = false
             setDisplayedGlobalMask(null)
             return
