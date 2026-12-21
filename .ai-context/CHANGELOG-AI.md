@@ -1,3 +1,227 @@
+## VectorGT 1.0.106 - faixas escuras espelhadas
+
+- Validação: `npm run build`, suítes npm e `git diff --check` passaram. No Chrome, ambos os instrumentos usam a mesma geometria e o tom #050b13 da referência. Uma comparação de pixels confirmou o fundo central idêntico com e sem as faixas e a ausência delas sobre o mapa. O APK compilou na iteração de Telefonia. A suíte Android completa daquela iteração registrou falhas de shell e quebra de linha no Windows.
+
+- src/rails.js usa a mesma faixa entre escala e lâmina nos dois instrumentos. O tom preto azulado amostrado na referência é #050b13. A trilha de regeneração continua no plano da escala. src/vector.css, manifests, teste de versão e pacote atualizados.
+- A publicação em feature/new-screen-enhancements-v11 reúne a evolução local do VectorGT desde 1.0.65, incluindo Serviços, ajustes de navegação, simulador e suporte de capa, foto e telefone no host. Validação no carro pendente.
+
+## VectorGT 1.0.105 - faixa preta junto da placa
+
+- Validação: build, suítes npm e git diff --check passaram. Chrome confirmou a faixa preta em Sport e Eco e a ausência do preenchimento na projeção. A primeira captura automatizada da tela Velocidade excedeu o tempo ao tentar selecionar o modo. A verificação foi repetida pelo Card 3, que usa a mesma escala.
+
+- src/rails.js compõe um preenchimento preto apenas entre a escala de velocidade e a lâmina esquerda, na altura da placa e do ESP. O SVG acompanha a curvatura da escala e a diagonal da lâmina. A exibição segue o gauge Normal sem mapa. Fundo central, trilha de potência e arquivo de wallpaper preservados. Manifests, teste de versão e pacote atualizados.
+
+## VectorGT - reversão da sombra localizada
+
+- Validação: build de 1.0.104, suítes npm, git diff --check e Chrome passaram. O simulador confirmou a remoção da sombra no modo que a exibia.
+
+- Remove apenas a sombra adicionada perto da faixa central. O trecho entre a escala de velocidade e a lâmina esquerda fica para uma correção futura. Restaura a versão local 1.0.104 e recompila o pacote.
+
+## VectorGT 1.0.105 - sombra localizada em Velocidade
+
+- Validação: build, suítes npm e git diff --check passaram. O Chrome conferiu o acabamento final em Velocidade sem fundo no Normal Sport e a ausência da sombra nas duas outras visualizações de Velocidade.
+
+- Escurece a área indicada à esquerda da faixa no layout Normal, modo Velocidade sem fundo. A sombra fica abaixo dos elementos do tema e termina antes da faixa do simulador. Não interfere com mapa, aviso ou layout Lateral. src/vector.css, manifests, teste de versão e pacote atualizados.
+
+## VectorGT 1.0.104 - dica de A/C
+
+- Validação: build, suítes npm, git diff --check e prévia das duas linhas no Chrome passaram.
+
+- Atualiza o texto de AUTO e recirculação em duas linhas no VectorGT. Altera o rótulo no menu compartilhado com G20, o estilo, check.py, manifests e pacote. Os comandos usam o fluxo existente.
+
+## VectorGT 1.0.103 - acabamento e comandos de Serviços
+
+- Validação: build e suites npm, `:app:assembleDebug` e `git diff --check` passaram. A primeira tentativa do Gradle precisou de ANDROID_HOME. O Chrome confirmou Segurar Voltar na chamada, Segurar OK sem ação e a navegação sem comandos de mídia. `:app:testDebugUnitTest` falhou em testes dependentes de sh ou /bin/sh no Windows e em uma comparação byte a byte de ServiceManager.java que confere após normalizar CRLF para LF.
+
+- Ajusta a composição de Mídia e Telefone, remove os atalhos de reprodução do menu e passa a usar BACK_LONG para desligar no VectorGT atual. O projetor mantém o atalho de pacotes legados.
+
+## VectorGT 1.0.102 - lâmina preenchida e troca imediata de Serviços
+
+- Validação: `npm run build`, `npm run check` no tema e em `cluster-widgets`, e `git diff --check` passaram. No Chrome, capa e imagens de reserva ocuparam a mesma área com e sem mapa. O simulador confirmou troca imediata e recolhimento por inatividade.
+
+- Preenche a área reservada da lâmina também quando faltam capa ou foto. A lista de Serviços troca o conteúdo a cada passo e recolhe após 2 segundos.
+
+## VectorGT 1.0.101 - imagens integradas à lâmina
+
+- Validação: `npm run build`, `npm run check` no tema e em `cluster-widgets`, e `git diff --check` passaram. No Chrome, a capa e o retrato de teste ocuparam a lâmina com e sem mapa. Ao remover a imagem, o tema voltou à miniatura de 44 px.
+
+- Usa a face superior da lâmina direita para capas e fotos no Normal, com recorte poligonal e esmaecimento na base.
+
+## VectorGT 1.0.100 - Mídia e Telefone na diagonal
+
+- Validação: `npm run build`, `npm run check` no tema e em `cluster-widgets`, e `git diff --check` passaram. O Chrome conferiu A/C, Mídia vazia e pausada, e chamada ativa no Normal com e sem mapa. Também verificou a fonte do OK e a largura do número de telefone de teste.
+
+- Retira os separadores de A/C e ajusta a composição de capa, avatar, textos e instruções de Mídia e Telefone à lâmina direita.
+
+## VectorGT 1.0.99 - acabamento e foco do A/C
+
+- Validação: `npm run build`, `npm run check` no VectorGT e em `cluster-widgets`, e `git diff --check` passaram. O Chrome conferiu MAX AUTO em duas linhas, 22,0°, foco do FAN e o fade ao soltar e recuperar o foco nos estados com e sem mapa.
+
+- Ajusta hierarquia dos ícones, escala tipográfica da temperatura e alinhamento do FAN. Acrescenta transição de opacidade ao soltar o foco.
+
+## VectorGT 1.0.98 - A/C em diagonal no Normal
+
+- Validação: `npm run build`, `npm run check` no VectorGT e em `cluster-widgets`, e `git diff --check` passaram. O Chrome conferiu o A/C com e sem mapa e confirmou AUTO/recirculação por botões e pressões de Enter/Esc, inclusive com foco solto.
+
+- Reorganiza controles e indicadores do A/C ao longo da lâmina direita. Reduz os indicadores, troca o ícone de ventilação por FAN e põe setas à esquerda do nível. Corrige Segurar OK e Segurar Voltar com A/C visível e foco solto. O simulador aceita os botões e o tempo real de pressão das teclas.
+
+## VectorGT 1.0.97 - potência do Menu em Serviços
+
+- Validação: `npm run build`, `npm run check` no tema e em `cluster-widgets`, e `git diff --check` passaram. No Chrome, os cards 1 e 3 usaram as mesmas coordenadas para a leitura Sport no Normal sem mapa. Conferidos 33%, 1800 rpm e 46 kW, além da ocultação no card 3 com mapa.
+
+- Reutiliza o mostrador percentual/RPM de Menu em Serviços no Sport Normal. Oculta percentual, RPM e kW em Serviços quando o mapa está visível.
+
+## VectorGT 1.0.96 - Serviços sobre o gauge de potência
+
+- Validação: `npm run build`, `npm run check` no VectorGT e em `cluster-widgets`, e `git diff --check` passaram. No Chrome, os três serviços foram conferidos com e sem mapa nos dois layouts, com o percentual visível. O teste automatizado cobre próxima/anterior e o rótulo conforme o estado da mídia.
+
+- src/vector.css, index.html e src/rails.js compõem a leitura de potência acima dos serviços e ajustam o A/C no Lateral. src/services.js troca a direção dos comandos de faixa e atualiza a dica de reprodução. README, check.py, manifests, teste de versão e pacote atualizados.
+
+## VectorGT 1.0.95 - coluna direita de Serviços
+
+- Validação: `npm run build` e `npm run check` no VectorGT, `npm run check` em `cluster-widgets`, `:app:assembleDebug` e `git diff --check` passaram. Playwright conferiu A/C, Mídia e Telefone nos layouts Normal e Lateral, com e sem mapa. O teste automatizado cobre a capa recebida e o ícone alternativo. A entrega da capa por um player real e a legibilidade na central ainda precisam de teste no carro.
+
+- src/vector.css posiciona A/C, Mídia e Telefone à direita com e sem mapa nos layouts Normal/Lateral. src/services.js e index.html acrescentam progresso de mídia a partir da telemetria existente. Oculta o valor grande redundante no card 3. InstrumentProjector2 publica app.media.artwork opcional com bitmap do player redimensionado fora da thread principal. ThemeBridgeImpl anuncia e omite o payload do log. Arte de prévia fica no simulador. Guia e contrato documentam o campo. README, check.py, manifests, teste de versão e pacote atualizados.
+
+## VectorGT 1.0.94 - sombras suaves nos menus
+
+- src/vector.css usa sombras radiais suaves compartilhadas entre cards 1 e 3, na lista e no título recolhido. O mapa mantém os menus sem a sombra de fundo. check.py, README, manifests, pacote e teste de versão atualizados. Chrome comparou as listas abertas em Sport. Build, suítes npm e git diff --check passaram.
+
+## VectorGT 1.0.93 - título de Serviços alinhado ao menu
+
+- index.html, src/services.js e src/vector.css usam número com cor de destaque, título branco e mesmo fundo do card 1 na posição final. Removidos prefixo e traço no título recolhido. A lista aberta mantém barras. README, manifests, teste de versão e pacote atualizados. Playwright comparou os títulos no modo Sport e confirmou as barras ao abrir. Build, suítes npm e git diff --check passaram.
+
+## VectorGT 1.0.92 - rodapé preto e odômetro dourado
+
+- src/rails.js e src/vector.css aplicam o fundo preto abaixo da linha do layout atual e o dourado com texto escuro no odômetro dos três cards. Avisos preservam o recorte nativo. README, check.py, manifests, teste de versão e pacote atualizados. Chrome conferiu Normal/Eco/Sport nos cards 1/3/0, além de Lateral com mapa nos três cards. npm run build, suítes npm e git diff --check passaram.
+
+## VectorGT 1.0.91 - continuidade entre cards
+
+- bake-background.py incorpora a malha no wallpaper Gradiente compartilhado e bake-modes.py usa a arte base para variantes D1 Sport/Eco. src/vector.css permite o mesmo par de lâminas Lateral no card OEM quando o layout está ativo, sem recobrir a área OEM. src/footer.js troca o símbolo MAX AUTO por texto da família Vector. Configurações usa a mesma família declarada. Máscaras laterais usam a mesma arte e cor do fundo nativo com mapa desligado e sem alerta. README, check.py, manifests, teste de versão e pacote atualizados. Geração com bake-background.py e bake-modes.py Gradiente, build, suites npm e git diff --check concluídos. Chrome confirmou geometria idêntica das lâminas e continuidade visual nos cards 1, 3 e 0.
+
+## VectorGT 1.0.90 - navegação em Serviços
+
+- src/services.js e src/vector.css permitem navegar A/C, Mídia e Telefone com as setas após Voltar tirar o foco dos controles. As setas não escrevem clima ou enviam comando de mídia nessa condição. OK seleciona a opção. README, check.py, manifests, pacote e teste de versão atualizados. Chrome confirmou o ciclo A/C → Telefone → Mídia → A/C. Build, suítes npm e git diff --check passaram.
+
+## VectorGT 1.0.89 - alinhamento do A/C e injeção de sinais
+
+- src/vector.css alinha temperatura e ventilação na diagonal, MAX AUTO acima e AUTO/recirculação abaixo. src/vector-demo.js acrescenta MAX AUTO por checkbox e query. Theme Lab acrescenta formulário de telemetria, estado, tecla e card via entradas já existentes. README, manifests, pacote e catálogo de teste atualizados. O adaptador do Lab reconhece preferências do VectorGT e abre o painel compartilhado expandido. Playwright confirmou caixa, URL, painel compartilhado e injeção de MAX AUTO, além de card, tecla e velocidade. Build, suítes npm e git diff --check passaram.
+
+## VectorGT 1.0.88 - Voltar em dois passos no A/C
+
+- src/services.js e src/vector.css separam foco dos controles de A/C da navegação. Voltar desarma e depois abre Layout. OK retoma o mesmo controle. Setas e teclas longas fora do foco não escrevem clima. check.py, README, manifests, teste de versão e pacote atualizados. Playwright confirmou Voltar em dois passos, troca de layout e retorno de foco com mapa. Build, suítes npm e git diff --check passaram.
+
+## VectorGT 1.0.87 - chamada, mídia e A/C lateral
+
+- Seletor com fundo mais leve, abaixo das faixas do TBT e com conteúdo central ocultado durante a prévia. src/picker.js, G20/src/g20-menu.js, src/services.js, src/vector.css e index.html. Voltar abre Layout no card 3 com a lista fechada. Home abre Serviços. A/C em diagonal ascendente da ventoinha para temperatura, AUTO/MAX acima, recirculação abaixo.
+- Telefone tem sobreposição no card 1 e foco de serviço no card 3, mantendo layout. MEDIA_CONTROL do ThemeBridgeImpl encaminha payloads VectorGT para o controlador de mídia existente. Host antigo segue sem executar esses comandos. src/vector-demo.js tem faixa simulada e reprodução de arquivos locais; app OTA exclui a simulação. Manifests, pacote, check.py, README e documentação do contrato atualizados.
+- Build APK :app:assembleDebug com init script Windows, npm run build e npm run check do VectorGT e de cluster-widgets, git diff --check. Chrome verificou seletor com TBT, 26 capturas com e sem mapa, chegada/retorno de chamada em Lateral, troca e pausa com dois WAV locais. Validar no carro o app de mídia ativo e chamadas reais. Alterações locais.
+
+## VectorGT 1.0.86 - diagonal fora dos indicadores
+
+- src/rails.js e src/vector.css retomam o tratamento original das lâminas, preservam a animação e os marcadores e ajustam o ângulo para passar à direita de READY e ESP. check.py verifica a folga no simulador. README, manifests, teste de versão e pacote atualizados. Build, suítes npm e git diff --check passaram. Chrome confirmou READY e ESP fora das lâminas. Falta validar a posição dos indicadores OEM no carro.
+
+## VectorGT 1.0.85 - lâminas mais à esquerda
+
+- src/rails.js e src/vector.css acrescentam geometria própria para o Lateral, com a lâmina dourada recuada e nove reflexos escalonados que respondem à potência. A borda esquerda começa dentro do friso dourado superior e passa por trás de READY e ESP sem máscara escura. Card nativo conserva a geometria anterior. README, check.py, manifests, teste de versão e pacote atualizados. Build, suítes npm e git diff --check passaram. Chrome confirmou contorno, marcadores e sequência de abertura. Validar no carro a legibilidade dos indicadores OEM.
+
+## VectorGT 1.0.84 - marcas nas lâminas originais
+
+- src/rails.js e src/vector.css restauram a geometria das duas lâminas juntas à esquerda. Cinco rótulos de velocidade por fora e três traços sem números na lâmina de potência. Mantém recorte, luz e animação da borda existentes e acrescenta a entrada sequencial das marcas. README, check.py, manifests, teste de versão e pacote atualizados. Build, suítes npm e git diff --check passaram. Playwright confirmou as contagens, o traço de potência e os atrasos de 65 ms. Validar a animação no carro.
+
+## VectorGT 1.0.83 - duas diagonais no Lateral
+
+- src/rails.js e src/vector.css acrescentam escala azul de velocidade e escala âmbar de potência com cinco marcas cada. Os traços usam a telemetria existente e a seção verde indica regeneração. Papel de parede lateral estendido à direita. Card 0 preserva a barra anterior e a barra direita se oculta no aviso. README, check.py, manifests, teste de versão e pacote atualizados. Build, suítes npm e git diff --check passaram. Chrome confirmou os marcadores, preenchimento para tração e regeneração e ocultação da escala direita durante aviso. Validar visual no carro.
+
+## VectorGT 1.0.82 - três vistas de velocidade no Lateral
+
+- src/vector.css aplica as duas posições centrais também ao rail lateral. OK alterna centro transparente, esquerda com fundo e centro com fundo. Mapa conserva o seletor de duas posições e aviso usa a posição de segurança. check.py, README, manifests, teste de versão e pacote atualizados. Build, suítes npm e git diff --check passaram. Chrome conferiu as três vistas num ciclo de OK.
+
+## VectorGT 1.0.81 - opções de layout empilhadas
+
+- src/vector.css centraliza a prévia ativa e coloca a alternativa menor acima. README, manifests, pacote e teste de versão atualizados. Playwright verificou posição, diferença de tamanho e alinhamento nas duas seleções. Build, suítes npm e git diff --check passaram.
+
+## VectorGT 1.0.80 - Matriz, Fluxo e layout Lateral
+
+- bake-studies.py e bake-modes.py geram duas novas texturas e variantes Eco/Sport. Seis WebP atualizados na fonte e no pacote Themes. src/picker.js, G20/src/g20-menu.js, index.html e src/vector.css removem o passo Conteúdo, aplicam prévia imediata e mantêm Lateral com mapa nos cards 1 e 3. O desenho do card 0 permanece sob controle do host. Layout confirmado dura a sessão.
+- npm run build e npm run check no VectorGT, npm run check em cluster-widgets e git diff --check. Chrome no simulador conferiu Normal/Lateral, cancelamento com Voltar, Potência, gráfico, Navegação, Trip, Configurações, A/C, Mídia e Telefone com e sem mapa. Wallpaper conferido nas imagens e no simulador. Validar mapa e recortes nativos no carro. Alterações locais.
+
+## VectorGT 1.0.79 - dicas por cinco segundos
+
+- src/picker.js, src/vector.css e G20/src/g20-menu.js limitam dicas de comando a cinco segundos por contexto. src/content.js e navigation.css movem a dica de Navegação para o rodapé. Rótulos das configurações ficam alinhados, com os valores seguindo a diagonal. README, versão, pacote e teste de versão atualizados. Playwright confirmou o temporizador e o retorno das dicas. A asserção de alinhamento aceita arredondamento subpixel.
+
+## VectorGT 1.0.78 - perfil diagonal das configurações
+
+- src/vector.css e G20/src/g20-menu.js mostram sete linhas no modo mapa e distribuem as linhas em perfil de chevron. README, manifests, pacote e teste de versão atualizados. Build e suítes npm passaram. Chrome confirmou as sete linhas com mapa claro e rota.
+
+## VectorGT 1.0.77 - dica de velocidade no mapa
+
+- src/picker.js e src/vector.css movem OK: alternar modo para acima do título Velocidade. README, manifests e pacote atualizados. Build, testes do tema e de cluster-widgets e git diff --check passaram. Playwright verificou a posição nas duas vistas com mapa.
+
+## VectorGT 1.0.76 - alinhamento de configurações no mapa
+
+- src/vector.css alinha configurações de navegação e veículo na diagonal inferior direita, com valores à direita. README, manifests, package.json, teste de versão e pacote Themes atualizados.
+- Chrome no simulador com mapa claro e rota ativa, ambos os menus inspecionados. Validar contraste no carro. Alterações locais.
+
+## VectorGT 1.0.75 - gráficos de potência e consumo
+
+- Local. G20/src/g20-menu.js condiciona os gráficos novos ao VectorGT. src/vector.css, README, manifests, package.json, catálogo de testes e pacote Themes atualizados. SVG de 60 s, potência assinada e consumo EV em kWh/100 km acima de 10 km/h. Reusa a amostragem existente.
+- Chrome Playwright em Vite confirmou traçado com potência positiva e regeneração e troca para Consumo. Build e regressões via npm. Sem validação física.
+
+## VectorGT 1.0.74 - leitura com mapa
+
+- Local. src/picker.js, src/vector.css, README, package.json, theme.xml, pacote Themes e dev/check-ac-focus-themes.mjs. OK alterna posição com mapa. Potência sem RPM ampliada, com branco para consumo e verde para regeneração. Configurações usa divisórias e valores alinhados à direita. index.html e services.js reorganizam A/C, Telefone e Mídia pela direita no mapa.
+- Chrome Playwright em Vite com mapa claro, rota e faixas. npm run build e npm run check no tema e em cluster-widgets. Validar no carro a legibilidade das leituras sobre mapas reais.
+
+## VectorGT 1.0.73 - TBT, reflexos e navegação
+
+- Local v11. VectorGT src/navigation.css, vector-demo.js, content.js, rails.js, vector.css, picker.js, index.html, G20/src/g20-menu.js e ClusterMapRenderer.kt. TBT do tema com VectorDigits, cantos maiores, vidro escuro nas bordas e maior dispersão central. Reflexos alinhados às lâminas. Cinco itens, Velocidade transparente inicial e segundo Home. Resumo de navegação alinhado, dica por 5s. README, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes atualizados.
+- npm run build e npm run check no tema e npm run check em cluster-widgets passaram após ajustar testes de modo inicial e numeração. gradlew.bat -I %TEMP%/vector66.gradle :app:assembleDebug e git diff --check OK. Chrome Playwright e Vite 127.0.0.1:1234 confirmaram layout, dica e padrões Sim/Sempre. Pendente no carro validar shader AA, reflexos e legibilidade com sol. Sem publicação.
+
+## VectorGT 1.0.72 - TBT em dois tamanhos
+
+- Local. src/navigation.css, navigation.js, vector-demo.js, ClusterMapRenderer.kt, README, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes. Completo 760x128 com rua e indicadores SVG, compacto 548x100. Opacidade central de 48%. Simulador acompanha o recorte, AA usa transição suave entre as áreas pois não recebe a página local.
+- Chrome Playwright com mapa claro, faixas, radar, rotatória e rota textual. WebGL sampler2D e gradlew.bat -I %TEMP%/vector66.gradle :app:assembleDebug OK. npm run build e npm run check no VectorGT e npm run check em cluster-widgets passaram. Teste do compacto ajustado para medir offsetWidth independente da animação. Validar no carro a leitura e o limite do blur. Sem publicação.
+
+## VectorGT 1.0.71 - Navegação
+
+- Local na v11. VectorGT src/content.js, navigation.js/css, G20/src/g20-menu.js, g20.js e g20-demo.js com integração opcional. OK configura abertura automática e mapa por sessão via métodos existentes. TBT completo e resumo do destino. README, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes atualizados.
+- npm run build e npm run check no VectorGT, npm run check em cluster-widgets, git diff --check OK após corrigir separador decimal. Chrome verificou rota, alternância para Trip, mapa só no menu e recarga com preferências desligadas.
+- Pendente validar no carro a solicitação de mapa de cada sessão e persistência Android. Não força troca de card físico. Sem publicação.
+
+## VectorGT 1.0.70 - vidro no TBT
+
+- Local. navigation.css e vector-demo.js suavizam quinas, fundo 79% opaco e blur. InstrumentProjector2, AaClusterVideoHost e ClusterMapRenderer reutilizam a textura lateral no recorte AA em navegação. README, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes atualizados.
+- npm run build e npm run check no tema, npm run check em cluster-widgets, gradlew.bat -I %TEMP%/vector66.gradle :app:assembleDebug OK. Shader WebGL sampler2D linkado. Chrome confirmou recorte com mapa claro após ajustar a camada do simulador. Validar na central início/fim da rota e custo de composição.
+
+## VectorGT 1.0.69 - menus projetados e vidro
+
+- Correção em src/vector.css e check.py restringe o fundo da lista ao modo sem mapa. Chrome confirmou barras visíveis e fundo ausente ao entrar e voltar à projeção.
+- Local na v11. VectorGT index.html opta por data-hide-media em G20/src/g20-menu.js, sem mudar padrão de outros temas. src/content.js mantém telemetria de mídia para Serviços. src/footer.js, rails.js e vector.css alinham seis opções, Configurações 06, barras animadas e título inferior em projeção. Conteúdo e dicas de OK elevados. README, check.py, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes atualizados.
+- ClusterMapRenderer.kt e src/vector-demo.js reforçam blur lateral AA com as mesmas quatro amostras. Vidro projetado contínuo até o topo e opacidade de 14% independente do blur. Verificar no carro contraste diurno e fluidez, sem publicação.
+- npm run build e npm run check do tema e npm run check em cluster-widgets passaram após atualizar o teste da animação de sete para seis barras. Chrome Playwright conferiu mapa claro e escuro, posições de conteúdo e rodapé, seleção e fechamento nos cards 1 e 3. WebGL sampler2D linkou as duas variantes. gradlew.bat -I %TEMP%/vector66.gradle :app:assembleDebug e git diff --check OK.
+
+## VectorGT 1.0.68 - quina do vidro e foco do Clima
+
+- Local na v11. src/vector.css aplica fade de cerca de 2 px nas superfícies estáticas durante projeção. src/vector-demo.js e ClusterMapRenderer.kt aumentam a mistura lateral de 58% para 65% sem novas amostras. src/services.js e CSS suspendem o realce ao navegar em Serviços. check.py verifica retorno do cursor. Versão no README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e pacote Themes.
+- Passaram npm run build, npm run check no VectorGT e em cluster-widgets, gradlew.bat -I %TEMP%/vector66.gradle :app:assembleDebug. Playwright Chrome com e sem mapa confirmou cor e setas antes, durante e após Voltar. Conferida quina em 1920x720 e link WebGL sampler2D nas duas variantes.
+- Validar no carro custo do filtro estático no WebView e contraste do mapa AA real. Sem publicação.
+
+## VectorGT 1.0.67 - Telefone, Serviços e projeção
+
+- Local na v11. VectorGT src/services.js, vector.css, vector-demo.js, index.html, README, check.py, package.json, theme.xml, pacote Themes e dev/check-ac-focus-themes.mjs. Telefone em coluna de 240 px, avatar com silhueta, menu ancorado como card 1, setas cíclicas no simulador e vidro menos difuso.
+- Android em BottomBarNotificationListenerService, InstrumentProjector2, ThemeBridgeImpl e ClusterMapRenderer. app.phone.caller_photo e app.phone.can_hangup opcionais documentados em THEME_GUIDE e themes-contract-v1. Sem leitura de contatos. ENTER_LONG exige foco, chamada ativa e ação explícita da mesma notificação. Sem novo comando JS. Mistura lateral AA de 58%, sem mudar CarPlay.
+- npm run build e npm run check no VectorGT e npm run check em cluster-widgets passaram. Chrome Playwright local e Vite testados com setas 0/1/3 nos dois sentidos, Shift+Enter ativo e tocando, avatar e mapas. WebGL sampler2D compilou e linkou com/sem laterais. gradlew.bat -I %TEMP%/vector66.gradle :app:assembleDebug passou. git diff --check OK. Falhas unitárias Windows registradas em 1.0.66.
+- Pendente com carro parado conferir foto e ação de desligar disponibilizadas pela MMI, foco OK longo, chamada encerrada, transparência e desempenho em AA real. Não publicado.
+
+## VectorGT 1.0.66 - Serviços, telefone e mapa AA
+
+- Publicada 1.0.65 na v11 (42cb7ed2, git push netseek). Alteracoes posteriores locais. TODOs sobre clima e override no README. VectorGT src/services.js, content.js, footer.js, vector-demo.js, vector.css, index.html, README, theme.xml, package.json, check.py, Themes/v1.0/VectorGT e dev/check-ac-focus-themes.mjs.
+- Android: BottomBarNotificationListenerService guarda apenas chamadas vivas CATEGORY_CALL. InstrumentProjector2 reusa envio de midia e chaves app.phone existentes para VectorGT. ThemeBridgeImpl omite dados telefonicos do log. AaClusterVideoHost e ClusterMapRenderer: laterais AA opcionais na textura TBT 240x90, quatro amostras. CarPlay sem habilitacao.
+- npm run build e npm run check no tema e npm run check em cluster-widgets passaram. Chrome Playwright: Clima/Midia/Telefone, retorno e mapa claro/escuro. Shader adaptado para sampler2D compilou e linkou em WebGL nas duas variantes. git diff --check OK.
+- gradlew.bat :app:assembleDebug passou com -I %TEMP%/vector66.gradle para resolver npm.cmd e python no Windows. Comando padrao falhou ao iniciar npm. :app:testDebugUnitTest teve 14 falhas iniciais (13 shell e 1 CRLF). Com Git sh no PATH, 1301 testes, 11 falhas (10 CarPlay shell e 1 hash do volante que coincide ao normalizar LF), 1 ignorado. Build isolado repetido OK.
+- Pendente no carro: acesso a notificacoes, se MMI publica chamadas, ordem card 3/estado e restauracao, navegacao com Voltar, custo GL e leitura sob sol. Nao inferir chamada pelo card. Nao publicar 1.0.66 sem solicitacao.
+
 ## VectorGT 1.0.65 - temperatura externa primeiro
 
 - index.html, src/vector.css, src/vector-demo.js, check.py, README, package.json, theme.xml, dev/check-ac-focus-themes.mjs e Themes/v1.0/VectorGT. Montanhas e condutor com cinto. Sol, nuvens e chuva apenas no simulador.

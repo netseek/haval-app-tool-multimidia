@@ -11,6 +11,20 @@ const PROFILES = [
     rootId: 'vector-gt', name: 'VectorGT', title: 'Vector GT', cleanupEvent: 'g20-cleanup',
     preference: 'vectorGTProfile', preferenceId: 'vectorGT_profile',
     options: ['Adaptativo', 'Reduzido', 'Azul Polar', 'Vermelho Sport', 'Violeta'],
+    others: {
+      vectorGTWallpaper: ['Gradiente', 'Prisma', 'Fluxo', 'Matriz'],
+      vectorGTOdometer: ['true', 'false'],
+      vectorGTTemperatures: ['Externa', 'Interna e externa'],
+      vectorGTClock: ['24h', '12h'],
+      vectorGTNavAuto: ['true', 'false'],
+      vectorGTNavAlways: ['true', 'false'],
+    },
+    otherIds: {
+      vector_gt_wallpaper: 'vectorGTWallpaper',
+      vector_gt_odometer: 'vectorGTOdometer',
+      vector_gt_temperatures: 'vectorGTTemperatures',
+      vector_gt_clock: 'vectorGTClock',
+    },
   },
   {
     // RR runs on G20's root element, so it is told by its own and comes first.
@@ -126,7 +140,9 @@ export function installApexGtSimulator(frameWindow) {
   // Named like the theme, like its id in theme.xml (rr_notch), with or without the prefix.
   const otherName = (key) => {
     const bare = String(key).replace(/^app\.preferences\./, '');
-    return Object.keys(others).find((name) => name === bare || name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`) === bare);
+    return profile.otherIds?.[bare] ?? Object.keys(others).find(
+      (name) => name === bare || name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`) === bare,
+    );
   };
   const otherKey = (name) => `haval.${profile.name}.${name}`;
   const validOption = (value) => (profile.options.includes(value) ? value : profile.options[0]);

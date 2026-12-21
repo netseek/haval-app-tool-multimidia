@@ -10,6 +10,7 @@ import br.com.redesurftank.havalshisuku.managers.ServiceManager
 import br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController
 import br.com.redesurftank.havalshisuku.managers.AndroidAutoTelemetryKeys
+import br.com.redesurftank.havalshisuku.services.BottomBarService
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -163,7 +164,22 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
                 ServiceManager.getInstance().resetDriveInfo()
             }
             "MEDIA_CONTROL" -> {
-                Log.i(TAG, "Media action: $payload")
+                val theme = context.preferences.getString(
+                    br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys.ACTIVE_CUSTOM_THEME.key,
+                    ""
+                )
+                if (!theme.equals("VectorGT", ignoreCase = true) ||
+                    "app.media.state" !in context.subscribedKeys
+                ) return
+                context.runOnUiThread {
+                    if (!context.isWarningActive) {
+                        when (payload) {
+                            "VectorGT:previous" -> BottomBarService.skipCurrentMediaPrevious()
+                            "VectorGT:next" -> BottomBarService.skipCurrentMediaNext()
+                            "VectorGT:toggle" -> BottomBarService.toggleCurrentMediaPlayback()
+                        }
+                    }
+                }
             }
             "PHONE_CONTROL" -> {
                 Log.i(TAG, "Phone action: $payload")
@@ -708,6 +724,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "app.navigation.radar",
             "app.media.state",
             "app.media.title",
+            "app.media.artwork",
             "app.media.artist",
             "app.media.album",
             "app.media.duration",
@@ -716,6 +733,8 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "app.phone.state",
             "app.phone.caller_name",
             "app.phone.caller_number",
+            "app.phone.caller_photo",
+            "app.phone.can_hangup",
             "app.phone.call_duration",
             "bsdLeft",
             "bsdRight",
@@ -735,7 +754,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
         val value = forTheme(BridgeContractTranslator.translateThemeKeyToCanonical(key), rawValue)
         val quotedValue = JSONObject.quote(value)
         val webView = context.webView ?: return
-        Log.d(TAG, "[DIAG] pushOnDataChanged: key=$key value=$value")
+        if (!key.startsWith("app.phone.") && key != "app.media.artwork") Log.d(TAG, "[DIAG] pushOnDataChanged: key=$key value=$value")
         context.runOnUiThread {
             webView.evaluateJavascript("javascript:if (window.onDataChanged) window.onDataChanged('$key', $quotedValue);", null)
         }

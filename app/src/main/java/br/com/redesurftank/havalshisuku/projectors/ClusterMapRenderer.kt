@@ -45,6 +45,7 @@ import java.util.concurrent.TimeUnit
 internal class ClusterMapRenderer(
     /** Thread name and log tag. */
     private val name: String,
+    private val supportsSideFrost: Boolean = false,
     private val onError: (String) -> Unit
 ) {
     private val thread = HandlerThread(name).apply { start() }
@@ -99,6 +100,8 @@ internal class ClusterMapRenderer(
     // Card frost, panel pixels; null when off. GL thread.
     private var frostRect: RectF? = null
     private var frostRadius = 0f
+    private var sideFrost = false
+    private var routeFrost = false
 
     // The theme's insets under the card-edge fade band (MapInsetFade), panel pixels. GL thread.
     private var insetTex = 0
@@ -207,6 +210,18 @@ internal class ClusterMapRenderer(
         }
     }
     private var fadeMs = 300L
+
+    // Optional AA treatment, independent of the TBT rectangle and its alpha.
+    fun setSideFrost(enabled: Boolean, route: Boolean = false) {
+        if (!supportsSideFrost) return
+        gl.post {
+            if (sideFrost == enabled && routeFrost == route) return@post
+            routeFrost = route
+            sideFrost = enabled
+            if (enabled && !smallFresh) runCatching { renderSmall() }
+            draw()
+        }
+    }
 
     /** Frosts the card at [rect] (panel pixels, corner [radius]) or stops when null. Any thread. */
     fun setFrost(rect: RectF?, radius: Float) {
@@ -344,7 +359,7 @@ internal class ClusterMapRenderer(
             Log.w(name, "frame dropped", failure)
             return
         }
-        if (frostRect != null) runCatching { renderSmall() }
+        if (frostRect != null || sideFrost) runCatching { renderSmall() }
         draw()
     }
 
@@ -442,7 +457,11 @@ internal class ClusterMapRenderer(
         GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uSmall"), 1)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrost"), if (frost != null) 1f else 0f)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (frost != null) snapshotTex else 0)
+        val sides = !flip && sideFrost && smallFresh
+        if (supportsSideFrost) {
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uSides"), if (!sides) 0f else if (routeFrost) 2f else 1f)
+        }
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (frost != null || sides) snapshotTex else 0)
         if (frost != null) {
             GLES20.glUniform4f(GLES20.glGetUniformLocation(program, "uFrostRect"), frost.left, frost.top, frost.right, frost.bottom)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrostRadius"), frostRadius)
@@ -494,6 +513,28 @@ internal class ClusterMapRenderer(
         // CARD_EDGE_FADE_WIDTH px. Inside the card's rounded rectangle (uFrost) it shows the small frame blurred
         // over about +-2 of its pixels, like ClusterCardFrost's two box passes, fully opaque: the card's own
         // translucent fill is drawn over it by the theme. Output premultiplied.
+        // Four bilinear taps of the existing 1/8 texture. The centre, card
+        // cutout and inset alpha stay intact. CarPlay omits this shader block.
+        val sides = if (!supportsSideFrost) "" else """
+            if (uSides > 0.5) {
+                float side = min(vX, ${PANEL_W}.0 - vX);
+                // Feather between the compact and full VectorGT notches. The
+                // native renderer does not track the local page selection.
+                float notch = 0.0;
+                if (uSides > 1.5 && vY < 192.0) {
+                    float edge = 580.0 + max(0.0, vY - 107.0) * 0.59;
+                    notch = smoothstep(0.0, 106.0, side - edge) * smoothstep(0.0, 28.0, 192.0 - vY);
+                }
+                if (side > 258.0 && (side < 690.0 || notch > 0.0)) {
+                    vec2 uv = vec2(vX, vY) / vec2(${PANEL_W}.0, ${PANEL_H}.0);
+                    float spread = 0.60 + 0.52 * notch * smoothstep(720.0, 950.0, side);
+                    vec2 d = vec2(spread / ${SNAPSHOT_W}.0, spread / ${SNAPSHOT_H}.0);
+                    vec3 blur = small(uv + d) + small(uv - d)
+                        + small(uv + vec2(d.x,-d.y)) + small(uv + vec2(-d.x,d.y));
+                    rgb = mix(rgb, blur * 0.25, max(notch, 0.87 * (1.0 - smoothstep(525.0, 690.0, side))));
+                }
+            }
+        """.trimIndent()
         val fragment = """
             #extension GL_OES_EGL_image_external : require
             #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -508,6 +549,7 @@ internal class ClusterMapRenderer(
             uniform float uRight;
             uniform float uEdge;
             uniform float uFrost;
+            ${if (supportsSideFrost) "uniform float uSides;" else ""}
             uniform vec4 uFrostRect;
             uniform float uFrostRadius;
             uniform sampler2D uInset;
@@ -519,6 +561,7 @@ internal class ClusterMapRenderer(
             vec3 small(vec2 uv) { return texture2D(uSmall, uv).rgb; }
             void main() {
                 vec3 rgb = texture2D(uSampler, vTex).rgb;
+                $sides
                 float black = 0.0;
                 if (uLeft > 0.5) black = max(black, clamp((${AaClusterVideoHost.LEFT_FADE_WIDTH}.0 - vX) / ${AaClusterVideoHost.LEFT_FADE_WIDTH / 2}.0, 0.0, 1.0));
                 if (uRight > 0.5) black = max(black, clamp((vX - ${AaClusterVideoHost.RIGHT_FADE_LEFT}.0) / ${(AaClusterVideoHost.PANEL_WIDTH - AaClusterVideoHost.RIGHT_FADE_LEFT) / 2}.0, 0.0, 1.0));

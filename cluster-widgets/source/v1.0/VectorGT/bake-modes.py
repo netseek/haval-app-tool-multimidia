@@ -1,4 +1,5 @@
 """Render the VectorGT Sport and Eco blends once, behind the OEM instruments on D1."""
+import sys
 from io import BytesIO
 from pathlib import Path
 
@@ -16,8 +17,6 @@ with sync_playwright() as pw:
             body { margin: 0 }
             /* The footer belongs to the live overlay, never to D1. */
             #g20::after { display: none }
-            /* Match the WebView tile origin within the full D1 panel. */
-            #g20 .vector-wall::after { background-position: 240px 64px }
             #g20 .vector-wall {
                 left: 0!important; top: 0!important; width: 1920px!important;
                 height: 720px!important; background-position: center top!important;
@@ -28,7 +27,7 @@ with sync_playwright() as pw:
     """)
     for mode in ("SPORT", "ECO"):
         page.locator("#g20").evaluate("(el, mode) => el.dataset.drive = mode", mode)
-        for name in ("Gradiente", "Prisma", "Fluxo", "Matriz"):
+        for name in (sys.argv[1:] or ("Gradiente", "Prisma", "Fluxo", "Matriz")):
             page.evaluate("""async name => {
                 document.querySelector("#g20").dataset.wall = name;
                 const image = new Image();

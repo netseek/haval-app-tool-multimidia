@@ -1567,6 +1567,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             // change gets lost. Matches the THEME_GUIDE contract (UP/DOWN/ENTER/BACK...).
                             if (key != br.com.redesurftank.havalshisuku.models.ClusterKey.LEFT &&
                                     key != br.com.redesurftank.havalshisuku.models.ClusterKey.RIGHT) {
+                                if (key == br.com.redesurftank.havalshisuku.models.ClusterKey.ENTER_LONG ||
+                                        key == br.com.redesurftank.havalshisuku.models.ClusterKey.BACK_LONG) {
+                                    checkVectorHangup(key)
+                                }
                                 evaluateJsIfReady(webView, "if (window.onKeyEvent) window.onKeyEvent('${key.name}');")
                             }
                         }
@@ -1907,6 +1911,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 }
                 // Directions and radar for the host turn-by-turn card, whatever the theme subscribed.
                 tbtHostCard.onData(webView, key, value)
+                if (key == br.com.redesurftank.havalshisuku.managers.AndroidAutoTelemetryKeys.DIRECTIONS) {
+                    syncVectorMapGlass()
+                }
                 when (key) {
                     CarConstants.CAR_BASIC_VEHICLE_SPEED.value -> {
                         val speedStr = shownSpeed(value)
@@ -2771,6 +2778,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
      * card 0 (car, 2026-10-14 19:13).
      */
     private fun syncAaClusterMapWindow() {
+        syncVectorMapGlass()
         AaClusterVideoHost.setNativeCardShown(
                 currentCard == ClusterCardIds.NATIVE_CARD || (isWarningActive && !isWarningDismissed)
         )
@@ -3382,7 +3390,51 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         getActiveCustomThemeName().equals("VectorGT", ignoreCase = true) &&
             subscribedKeys.contains("app.media.title")
 
-    // Reuse the bottom bar session and its millisecond clock. No artwork or extra timer.
+    private var vectorArtworkSource: java.lang.ref.WeakReference<Bitmap>? = null
+    private var vectorArtwork = ""
+
+    // Encode artwork once per bitmap, off the main thread. The media poll
+    // publishes it alongside track data, with no extra timer or URI fetch.
+    private fun vectorMediaArtwork(): String {
+        val source = BottomBarState.mediaArtwork
+        if (source == null) {
+            vectorArtworkSource = null
+            vectorArtwork = ""
+            return ""
+        }
+        if (source === vectorArtworkSource?.get()) return vectorArtwork
+        vectorArtworkSource = java.lang.ref.WeakReference(source)
+        vectorArtwork = ""
+        if (source.isRecycled || source.config == Bitmap.Config.HARDWARE) return ""
+        scope.launch {
+            val encoded = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                runCatching {
+                    val size = minOf(source.width, source.height)
+                    val x = (source.width - size) / 2
+                    val y = (source.height - size) / 2
+                    val thumbnail = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                    try {
+                        android.graphics.Canvas(thumbnail).drawBitmap(source,
+                            android.graphics.Rect(x, y, x + size, y + size),
+                            android.graphics.Rect(0, 0, 96, 96),
+                            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                        val bytes = java.io.ByteArrayOutputStream()
+                        if (thumbnail.compress(Bitmap.CompressFormat.JPEG, 78, bytes) && bytes.size() <= 16384) {
+                            android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+                        } else ""
+                    } finally {
+                        thumbnail.recycle()
+                    }
+                }.getOrDefault("")
+            }
+            if (vectorArtworkSource?.get() === source && BottomBarState.mediaArtwork === source) {
+                vectorArtwork = encoded
+            }
+        }
+        return ""
+    }
+
+    // Reuse the bottom bar session and its millisecond clock.
     private fun publishVectorMedia() {
         val bridge = themeBridge ?: return
         fun send(key: String, value: String) {
@@ -3393,7 +3445,21 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         }
         val playing = BottomBarState.mediaIsPlaying
         val duration = BottomBarState.mediaDurationMs.coerceAtLeast(0L)
+        if ("app.phone.state" in subscribedKeys) {
+            val call = br.com.redesurftank.havalshisuku.services.BottomBarNotificationListenerService.currentCall
+            val seconds = call?.start?.let { (System.currentTimeMillis() - it).coerceAtLeast(0) / 1000 }
+            send("app.phone.caller_name", call?.name.orEmpty())
+            send("app.phone.caller_number", call?.number.orEmpty())
+            send("app.phone.call_duration", seconds?.toString().orEmpty())
+            send("app.phone.caller_photo", call?.photo.orEmpty())
+            send("app.phone.can_hangup", (call?.hangup != null).toString())
+            displayedCall = call?.takeIf { it.hangup != null }?.let { java.lang.ref.WeakReference(it) }
+            send("app.phone.state", call?.state.orEmpty())
+        }
         send("app.media.title", BottomBarState.mediaTitle.orEmpty())
+        if ("app.media.artwork" in subscribedKeys) {
+            send("app.media.artwork", if (BottomBarState.mediaTitle.isNullOrBlank()) "" else vectorMediaArtwork())
+        }
         send("app.media.artist", BottomBarState.mediaArtist.orEmpty())
         send("app.media.album", BottomBarState.mediaAlbum.orEmpty())
         send("app.media.state", if (playing) "playing" else "paused")
@@ -3401,7 +3467,43 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         send("app.media.position", calculateCurrentMediaElapsedMs(duration, playing).toString())
     }
 
+    private var displayedCall: java.lang.ref.WeakReference<br.com.redesurftank.havalshisuku.services.BottomBarNotificationListenerService.CallSnapshot>? = null
+
+    // Never queue a destructive command during reload or accept one from a JS bridge.
+    private fun checkVectorHangup(key: br.com.redesurftank.havalshisuku.models.ClusterKey) {
+        val view = webView ?: return
+        val call = displayedCall?.get() ?: return
+        val action = call.hangup ?: return
+        fun eligible() = currentCard == 3 && !isWarningActive && isShowing && view.isShown &&
+            webView === view && webViewsLoaded[view] == true && "app.phone.can_hangup" in subscribedKeys &&
+            getActiveCustomThemeName().equals("VectorGT", ignoreCase = true) &&
+            br.com.redesurftank.havalshisuku.services.BottomBarNotificationListenerService.currentCall === call
+        if (!eligible()) return
+        val pressed = android.os.SystemClock.elapsedRealtime()
+        // Older VectorGT packages use a long OK press.
+        val script = "window.VectorServices && " +
+            "(window.VectorServices.hangupKey || 'ENTER_LONG') === '${key.name}' && " +
+            "window.VectorServices.canHangUp('${key.name}')"
+        view.evaluateJavascript(script, { result ->
+            if (result == "true" && android.os.SystemClock.elapsedRealtime() - pressed < 750 &&
+                    displayedCall?.get() === call && eligible()) {
+                displayedCall = null
+                runCatching { action.send() }
+            }
+        })
+    }
+
+    private fun syncVectorMapGlass() {
+        AaClusterVideoHost.setSideFrost(
+            isShowing && getActiveCustomThemeName().equals("VectorGT", ignoreCase = true) &&
+                br.com.redesurftank.havalshisuku.diagnostics.PerfSwitches.frost(),
+            route = br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.isNavigationActive() &&
+                tbtHostCard.isEnabled()
+        )
+    }
+
     private fun restartMediaPolling() {
+        syncVectorMapGlass()
         handler.removeCallbacks(mediaRunnable)
         vectorMedia.clear()
         if (isSportThemeActive() || wantsVectorMedia()) handler.post(mediaRunnable)
@@ -4616,6 +4718,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     override fun onThemeSubscriptionsChanged() {
         ensureUi {
+            syncVectorMapGlass()
             if (isShowing && getActiveCustomThemeName().equals("VectorGT", ignoreCase = true)) {
                 restartMediaPolling()
             }

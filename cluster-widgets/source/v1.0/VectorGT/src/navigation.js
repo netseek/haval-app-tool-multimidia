@@ -28,6 +28,15 @@
         var glyph = node.querySelector(".dashboard-tbt-glyph");
         var maneuver = node.querySelector(".dashboard-tbt-maneuver");
         var turn = "", artwork = "";
+        var icons = {
+            dist: "M7 5H15Q21 5 21 11T15 17H9 M7 5a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
+            eta: "M12 5a8 8 0 1 1 0 16a8 8 0 1 1 0-16 M9 2h6 M12 2v3 M12 13l4-4 M18 7l2-2",
+            arrival: "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M12 7v5l4 2"
+        };
+        Object.keys(icons).forEach(function (name) {
+            node.querySelector(".is-" + name).insertAdjacentHTML("afterbegin",
+                '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="' + icons[name] + '"/></svg>');
+        });
         function draw() {
             if (node.style.display === "none") return;
             if (node.classList.contains("is-radar")) {
@@ -47,6 +56,17 @@
                     artwork = arrow(turn);
                 }
                 card.update(directions);
+                var dist = node.querySelector(".is-dist .dashboard-tbt-metric-value");
+                var time = node.querySelector(".is-eta .dashboard-tbt-metric-value");
+                var arrival = node.querySelector(".is-arrival .dashboard-tbt-metric-value");
+                var timed = directions && directions.remaining_s != null && directions.remaining_s !== "";
+                node.classList.toggle("no-duration", !timed);
+                if (directions && (directions.active === true || directions.active === "true")) {
+                    if (Number(directions.remaining_m) < 100000 && dist.textContent.indexOf(".") >= 0) {
+                        dist.textContent = dist.textContent.replace(".", ",");
+                    }
+                    window.VectorContent.summary(dist.textContent, timed ? time.textContent : "", arrival.textContent);
+                }
                 draw();
             },
             setRadar: function (value) {

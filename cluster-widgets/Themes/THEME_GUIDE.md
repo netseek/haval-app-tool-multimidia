@@ -721,3 +721,23 @@ Check every new layout against the panel itself, not only against an empty 1920x
   sits at the left edge (8,423,47,33), where a fuel gauge easily ends up; signals, seat belt and hazard run along the top.
 - The full list, with coordinates, is in `docs/architecture/display-system.md` ("Visible area of the cluster"). To see
   them over a page, open G20's `index.html?lamps`.
+
+## Optional caller image (v1.0)
+
+Hosts may advertise `app.phone.caller_photo` through getAvailableKeys. Subscribe
+only when listed. The value is a base64 JPEG (no URI prefix, maximum 16 KiB
+decoded) or an empty string to clear it. VectorGT displays it only during an
+active or ringing call. Treat absent or invalid data as a placeholder. Clear
+on hangup and cleanup. Do not log, persist or fetch remote contact images.
+All existing phone fields and older themes are unchanged.
+
+Optional `app.phone.can_hangup` is a read-only boolean string. Missing means
+unavailable. VectorGT 1.0.103 uses a long Back press for an active call with an
+explicit end-call action. The projector checks the key declared by the theme,
+then calls VectorServices.canHangUp(key) and rechecks the call and visible card
+before dispatch. Older VectorGT versions continue to use a long OK press.
+No JS call action or new permission.
+
+VectorGT 1.0.103 displays media information and leaves playback to the dedicated steering-wheel buttons. The host still accepts the existing MEDIA_CONTROL payloads from older VectorGT packages.
+
+Optional app.media.artwork carries an embedded 96×96 JPEG in Base64, up to 16 KiB before encoding. VectorGT subscribes only if advertised; an empty, invalid or unavailable value uses the local placeholder.

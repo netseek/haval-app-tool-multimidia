@@ -250,7 +250,8 @@
             var session = String(value === null || value === undefined ? "" : value).trim().toLowerCase();
             if (sessions[key] === session) return;
             sessions[key] = session;
-            call(SESSIONS[key], session === "active");
+            if (menu.navigation) menu.navigation.session(SESSIONS[key], session === "active", call);
+            else call(SESSIONS[key], session === "active");
             return;
         }
         if (SPEED_PREFERENCES[key]) {

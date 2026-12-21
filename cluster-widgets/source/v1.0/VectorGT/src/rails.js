@@ -53,12 +53,22 @@
             + '<g transform="translate(1920 0) scale(-1 1)">' + half + '</g></g>';
     }
 
+    function footerBacking() {
+        var standard = "M0 640H564Q568 640 571 644L581 658Q584 662 588 662H752Q756 662 759 665L773 679Q776 682 780 682H960V720H0Z";
+        var lateral = "M0 658H778L805 674H960V720H0Z";
+        function pair(name, shape) {
+            return '<g class="footer-backing ' + name + '" fill="#000"><path d="' + shape
+                + '"/><path transform="translate(1920 0) scale(-1 1)" d="' + shape + '"/></g>';
+        }
+        return pair("footer-standard", standard) + pair("footer-lateral", lateral);
+    }
+
     function sill() {
         // Stop the metal lips before the mode labels. With a warning, the right
         // extension stops at the existing lower OEM cover boundary.
         var half = '<path fill="url(#glass)" d="M181 610H234L270 687H217Z"/>'
             + '<path fill="none" stroke="#8baac0" stroke-width="1.5" d="M234 610L267 680Q272 690 288 690H531"/>';
-        return '<path class="odo-notch" fill="#000" d="M755 720C796 720 801 674 846 674H1074C1119 674 1124 720 1165 720Z"/><g class="sill">'
+        return footerBacking() + '<path class="odo-notch" fill="url(#champagne)" d="M755 720C796 720 801 674 846 674H1074C1119 674 1124 720 1165 720Z"/><g class="sill">'
             + '<clipPath id="warning-sill"><path d="M0 653H518V0H960V720H0Z"/></clipPath>'
             + half + '<g class="right-sill" transform="translate(1920 0) scale(-1 1)">' + half + '</g></g>';
     }
@@ -81,12 +91,12 @@
             [0,"#304564",.09],[.32,"#50617e",.20],[.52,"#7c627e",.35],
             [.72,"var(--glass-mid)",.59],[.88,"var(--glass-hot)",.63],
             [.97,"var(--glass-gold)",.74],[1,"#fff7eb",.81]
-        ]) + gradient("blade-depth", 'gradientUnits="userSpaceOnUse" x1="280" y1="500" x2="442" y2="401"', [
+        ]) + gradient("blade-depth", 'gradientUnits="userSpaceOnUse" x1="287" y1="500" x2="429" y2="412"', [
             [0,"#040816",.78],[.12,"#15223e",.38],[.42,"#fff4de",.09],
             [.74,"#c4d9ff",.02],[.96,"#060916",.53],[1,"#badbff",.46]
         ]) + gradient("blade-sky", 'x1=".3" y1="0" x2=".7" y2="1"', [
-            [0,"#daeaff",0],[.24,"#bdd8ff",.04],[.38,"#a1bfe2",.19],
-            [.39,"#44506b",.08],[.68,"#020516",.02],[1,"#fff5d7",.24]
+            [0,"#daeaff",0],[.24,"#bdd8ff",.04],[.35,"#a1bfe2",.14],
+            [.45,"#44506b",.08],[.68,"#020516",.02],[1,"#fff5d7",.24]
         ]) + gradient("rail-gold", 'x2="1" y2="0"', [
             [0,"#a66844"], [.19,"#ffbe83"], [.47,"#ffe2b7"], [.82,"#df9660"], [1,"#fff2d1",.72]
         ]) + gradient("champagne", vertical, [[0,"#fff5db"],[.55,"#ffcf94"],[1,"#b37750"]])
@@ -98,9 +108,13 @@
             [.68,"#000",.04],[.92,"#000",.4],[1,"#fff",.35]
         ]) + gradient("prism", 'x1=".25" y1=".1" x2=".78" y2=".65"', [
             [0,"#17415b",.74], [.6,"#0c1f36",.42], [1,"#020813",0]
+        ]) + gradient("projected-glass", 'gradientUnits="userSpaceOnUse" x1="0" y1="80" x2="0" y2="145"', [
+            [0,"#132941",0],[1,"#132941",1]
         ]) + gradient("backing", 'gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="610"', [
             [0,"#15354b",.8], [.36,"#08182d",.47], [.5,"#071223",.34],
             [.86,"#0d182e",.54], [1,"#233858",.68]
+        ]) + gradient("gauge-status-bed", 'gradientUnits="userSpaceOnUse" x1="0" y1="369" x2="0" y2="640"', [
+            [0,"#050b13",0],[.19,"#050b13"],[1,"#050b13"]
         ]) + gradient("lens", 'x1="0" y1="0" x2=".95" y2=".3"', [
             [0,"#070d1a",.52], [.19,"#eaf6ff",.24], [.32,"#41688d",.12],
             [.64,"#12233b",.04], [.85,"#010613",.48], [1,"#c1efff",.15]
@@ -187,8 +201,11 @@
         var start = zeroMark;
         var html = '<g class="' + (right ? 'power' : 'velocity') + '"' + (right ? ' transform="translate(1920 0) scale(-1 1)"' : '') + '>';
         html += '<g class="wing"><g class="dial-body">'
+            + '<path class="map-glass" fill="url(#projected-glass)" d="' + ribbon(zeroMark,1.16,60,350) + '"/>'
             + '<path class="detail" fill="url(#backing)" d="' + ribbon(zeroMark,.99,60,350) + '"/>'
             + '<path class="scale-bed" fill="#050b13" fill-opacity=".86" d="' + ribbon(zeroMark,.988,75,151) + '"/>'
+            + '<path class="gauge-status-bed" fill="url(#gauge-status-bed)" d="'
+            + rail(zeroMark, (610 - 369) / 466, 75) + 'H217L362 639V640Z"/>'
             + '<g class="blade-stack detail">'
             + blade(nearGlass, false) + blade(farGlass, true)
             + '</g>'
@@ -250,11 +267,13 @@
         }
         // Each row ends on the same sloping seam as the SVG glass.
         for (var i = 0; i < 10; i++) {
-            var y = 638 - (i + 1) * 40;
-            add("main-cell", 570 + (y - 639) * 244 / 393 - 213, y, 213, 47, i);
+            var y = 639 - (i + 1) * 40;
+            var outer = 362 + (y - 639) * 145 / 270;
+            var inner = 326 + (y - 246) * 234 / 378;
+            add("main-cell", outer, y, inner - outer, 47, i);
             if (i < 6) {
                 var rearY = 661 - (i + 1) * 85;
-                add("side-cell", 591 + (rearY - 661) * 260 / 416, rearY, 174, 93, i + 1);
+                add("side-cell", 575 + (rearY - 639) * 244 / 394, rearY, 166, 93, i + 1);
             }
         }
         var mirror = cells.map(function (cell) {
@@ -378,6 +397,54 @@
         };
     }
 
+    function lateralTicks(topX, topY, baseX, baseY, marks, maximum, labels) {
+        return marks.map(function (value, index) {
+            var fraction = value / maximum;
+            var x = baseX + (topX - baseX) * fraction;
+            var y = baseY + (topY - baseY) * fraction;
+            // Leave a gap above the fixed speed-limit sign and card markers.
+            var labelY = value <= 50 ? y - 8 : y + 5;
+            var labelX = value === maximum ? x + 43 : x - 18;
+            var label = labels ? '<text x="' + labelX + '" y="' + labelY + '">' + value + '</text>' : "";
+            return '<g style="--tick-delay:' + index * 65 + 'ms"><path d="M' + (x - 4) + ' ' + y
+                + 'h-10"/>' + label + '</g>';
+        }).join("");
+    }
+
+    // Global panel coordinates for the paired Lateral rails. The bright edge
+    // passes just to the right of the fixed READY and ESP apertures.
+    var lateralRail = { x: 232, y: 144, baseX: 580, baseY: 651, width: 120, rear: 75, rearWidth: 94 };
+    function lateralPoint(fraction, offset) {
+        var r = lateralRail;
+        return (r.baseX + (r.x - r.baseX) * fraction + offset) + " "
+            + (r.baseY + (r.y - r.baseY) * fraction);
+    }
+    function panePath(low, high, offset, width) {
+        return "M" + lateralPoint(low, offset) + "L" + lateralPoint(high, offset)
+            + "L" + lateralPoint(high, offset + width) + "L" + lateralPoint(low, offset + width) + "Z";
+    }
+    function lateralPair() {
+        var r = lateralRail, gold = panePath(0, 1, r.rear, r.rearWidth);
+        var blue = panePath(0, 1, 0, r.width);
+        var edge = "M" + lateralPoint(0, 50) + "H" + r.baseX + "L" + lateralPoint(1, 0) + "h88";
+        return '<g class="lateral-pair">'
+            + '<g class="rail-pane"><path class="lateral-blue-glass" fill="url(#glass)" d="' + blue + '"/>'
+            + '<path id="lateral-speed" fill="url(#signal)"/>'
+            + '<path fill="url(#facets)" d="' + blue + '"/></g>'
+            + '<g class="rail-light"><path fill="url(#blade)" d="' + gold + '"/>'
+            + '<path d="M' + lateralPoint(1, r.rear) + 'L' + lateralPoint(0, r.rear) + 'h' + r.rearWidth
+            + '" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/>'
+            + '<path class="lateral-power-live" d="M' + lateralPoint(0, r.rear + r.rearWidth - 14)
+            + 'L' + lateralPoint(1, r.rear + r.rearWidth - 14) + '" pathLength="100" opacity="0"/></g>'
+            + '<g class="lateral-speed-scale lateral-ticks">'
+            + lateralTicks(r.x + 8, r.y + 10, r.baseX - 9, r.baseY - 11, [0, 50, 100, 150, 200], 200, true) + '</g>'
+            + '<g class="lateral-power-scale lateral-ticks">'
+            + lateralTicks(r.x + r.rear + r.rearWidth - 4, r.y, r.baseX + r.rear + r.rearWidth - 4,
+                r.baseY, [25, 50, 75], 100, false) + '</g>'
+            + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="6" d="' + edge + '"/>'
+            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="8" d="' + edge + '"/></g>';
+    }
+
     function create(options) {
         var mount = options.mount;
         mount.innerHTML = '<svg viewBox="0 0 1920 720" width="1920" height="720" aria-hidden="true"><defs>'
@@ -393,16 +460,16 @@
             + '<clipPath id="near-window"><path d="' + nearGlass + '"/></clipPath>'
             + '<clipPath id="far-window"><path d="' + farGlass + '"/></clipPath>'
             + '<clipPath id="blade-window"><path d="' + nearGlass + farGlass + '"/></clipPath>'
-            + '<linearGradient id="rear-depth" href="#blade-depth" gradientTransform="translate(198 0)"/>'
-            + paints() + '</defs>' + sill() + lateralTrim()
-            + '<g class="single-rail">'
+            + '<linearGradient id="rear-depth" href="#blade-depth" gradientTransform="translate(248 80) scale(.84)"/>'
+            + paints() + '</defs>'  + sill() + lateralTrim()
+            + '<g class="single-rail"><g class="native-rail">'
             + '<g class="rail-pane"><path fill="url(#glass)" d="M132 144H252L695 651H575Z"/>'
             + '<path id="single-speed" fill="url(#signal)"/>'
             + '<path fill="url(#facets)" d="M132 144H252L695 651H575Z"/></g>'
             + '<g class="rail-light"><path fill="url(#blade)" d="M207 144H301L745 651H650Z"/>'
             + '<path d="M207 144L650 651H745" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/></g>'
             + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="7" d="M625 651H575L132 144H220"/>'
-            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="9" d="M625 651H575L132 144H220"/></g>'
+            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="9" d="M625 651H575L132 144H220"/></g>' + lateralPair() + '</g>'
             + face(false) + face(true) + '</svg>';
         function gauge(selector, position, minimum) {
             var group = mount.querySelector(selector);
@@ -429,8 +496,15 @@
         // The status hook runs after the controller has applied the mode.
         window.G20Gauges.renderLoad = glint.update;
         var reading = document.getElementById("vector-power");
-        var primary = reading.querySelector("b"), secondary = reading.querySelector("small");
-        var single = mount.querySelector("#single-speed"), previousSpeed;
+        var primary = reading.querySelector(".power-value"), secondary = reading.querySelector("small");
+        var single = mount.querySelector("#single-speed"), previousSpeed, previousPower;
+        var lateralPower = mount.querySelector(".lateral-power-live");
+        var lateralSpeed = mount.querySelector("#lateral-speed");
+        function fillRail(rail, share) {
+            var length = Math.max(0, Math.min(100, share));
+            rail.setAttribute("stroke-dasharray", length ? length + " 100" : "0 100");
+            rail.setAttribute("opacity", length ? "1" : "0");
+        }
         var speed = gauge(".velocity", speedPosition, zeroMark);
         var power = gauge(".power", powerPosition, zeroMark);
         // The host already coalesces telemetry into one render per frame.
@@ -442,11 +516,16 @@
                     var fraction = Math.max(0, Math.min(1, (kmh || 0) / 200));
                     single.setAttribute("d", fraction ? "M582 651l" + (-443 * fraction) + " " +
                         (-507 * fraction) + "h60L642 651Z" : "");
+                    lateralSpeed.setAttribute("d", fraction ? panePath(0, fraction, 5, 61) : "");
                     previousSpeed = kmh;
                 }
                 var value = percent(kw);
                 power.draw(value);
-                var percentLabel = (value === null ? "--" : Math.round(value)) + "%";
+                if (previousPower !== value) {
+                    fillRail(lateralPower, value || 0);
+                    previousPower = value;
+                }
+                var percentLabel = value === null ? "--" : String(Math.round(value));
                 if (primary.textContent !== percentLabel) primary.textContent = percentLabel;
                 var label = (kw === null ? "--" : Math.round(kw)) + " kW";
                 if (secondary.textContent !== label) {
@@ -462,9 +541,9 @@
         };
     }
     // Offset the same curve used for the right dial, including its rounded tip.
-    function selectorSegment(index, compact) {
-        var row = compact ? 214 + index * 50 : 396 + index * 35;
-        var t = (610 - row) / 466, half = (compact ? 15 : 11) / 466;
+    function selectorSegment(index, count) {
+        var row = 606 - (count - 1 - index) * 35;
+        var t = (610 - row) / 466, half = 11 / 466;
         return { x: 1920 - x(t) - 151, y: row, path: rail(t + half, t - half, 151) };
     }
     window.G20Gauges = { selectorSegment: selectorSegment, create: create, percent: percent, appBounds: [240, 90, 1440, 540] };

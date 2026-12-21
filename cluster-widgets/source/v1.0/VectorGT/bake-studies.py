@@ -1,12 +1,13 @@
 """Bake the three existing wallpaper studies offline, never on the cluster."""
 import base64
+import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome")
     page = browser.new_page()
-    for name in ("prisma", "fluxo", "matriz"):
+    for name in (sys.argv[1:] or ("prisma", "fluxo", "matriz")):
         image = page.evaluate("""name => {
         var canvas = document.createElement("canvas");
         canvas.width = 1920;
@@ -47,34 +48,49 @@ with sync_playwright() as pw:
             ctx.restore();
             pool(0,337,256,210,"#010408e6");
         } else if (name === "fluxo") {
-            pool(-170,433,320,191,"#064852");
-            pool(152,485,331,170,"#152e77");
-            var ink = ctx.createLinearGradient(-265,0,265,0);
-            ink.addColorStop(0,"#41dfd3");
-            ink.addColorStop(.48,"#93daff");
-            ink.addColorStop(1,"#767afd");
-            ctx.strokeStyle = ink;
-            for (var n=0;n<46;n++) {
-                ctx.globalAlpha = .13+.5*Math.pow(Math.cos(n*.13),6);
-                ctx.beginPath();
-                ctx.moveTo(-370,242+n*6);
-                ctx.bezierCurveTo(-155,220+n*10,90,747-n*7,370,270+n*4);
-                ctx.stroke();
-            }
-            ctx.globalAlpha = 1;
-            pool(0,339,209,142,"#020712e6");
-        } else {
-            pool(0,486,350,212,"#153251");
-            for (var row=0;row<30;row++) {
-                for (var col=-20;col<=20;col++) {
-                    var x = col*18 + row%2*9, y = 229+row*13;
-                    var strength = Math.exp(-Math.pow((y-549+Math.abs(x)*.54)/90,2));
-                    var k = .5+.5*Math.sin(71*col+row*137);
-                    ctx.globalAlpha = (.04+strength*.48)*(.15+.85*k);
-                    ctx.fillStyle = k>.92 ? "#bdeaff" : "#3892d9";
+            pool(0,545,290,185,"#16466a");
+            // Parallel light guides converge at the bottom, like the laminated dials.
+            for (var j=0;j<2;j++) {
+                ctx.save();
+                ctx.scale(j ? -1 : 1,1);
+                for (var n=0;n<12;n++) {
+                    var x = 141 + n*17;
+                    var ink = ctx.createLinearGradient(0,185,0,655);
+                    ink.addColorStop(0,"#101d2a00");
+                    ink.addColorStop(.58,n%3 ? "#416f9580" : "#74a6c59c");
+                    ink.addColorStop(1,"#6094bd16");
+                    ctx.strokeStyle = ink;
+                    ctx.lineWidth = n%3 ? .55 : 1;
                     ctx.beginPath();
-                    ctx.moveTo(x,y); ctx.lineTo(x+11,y); ctx.lineTo(x+6,y+7); ctx.lineTo(x-5,y+7);
-                    ctx.fill();
+                    ctx.moveTo(x+23,190);
+                    ctx.lineTo(x-12,323);
+                    ctx.quadraticCurveTo(x-15,336,x-10,353);
+                    ctx.lineTo(x+24,490);
+                    ctx.quadraticCurveTo(x+31,516,x+57,520+n*7);
+                    ctx.lineTo(363,520+n*7);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+        } else {
+            pool(0,525,338,193,"#19496a");
+            // Paired triangles form the same angled grid used on the dial track.
+            for (var row=0;row<24;row++) {
+                for (var col=-18;col<18;col++) {
+                    var x = col*22 + row%2*11, y = 177+row*21;
+                    var wash = Math.exp(-Math.pow((y-532+Math.abs(x)*.36)/156,2));
+                    var k = .5+.5*Math.sin(Math.abs(col+.5)*71+row*137);
+                    ctx.globalAlpha = .025 + wash*(.055+.17*k);
+                    ctx.fillStyle = k>.83 ? "#a4d0ed" : "#427da7";
+                    ctx.strokeStyle = "#8eb3d0";
+                    ctx.lineWidth = .33;
+                    ctx.beginPath();
+                    ctx.moveTo(x,y);
+                    ctx.lineTo(x+22,y);
+                    ctx.lineTo(x+11,y+(col%2 ? -21 : 21));
+                    ctx.closePath();
+                    if (k>.36) ctx.fill();
+                    ctx.stroke();
                 }
             }
             ctx.globalAlpha = 1;

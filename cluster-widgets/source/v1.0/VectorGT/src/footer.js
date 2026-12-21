@@ -120,12 +120,16 @@
         var recycle = climate.querySelector('[data-g20="ac-recycle"]');
         recycle.setAttribute("aria-label", "Recircular");
         recycle.textContent = "";
-        icon(maxAuto, "Max Auto", "M1 5L8 12 1 19V14L3 12 1 10ZM8 5L15 12 8 19V14L10 12 8 10ZM15 5L22 12 15 19V14L17 12 15 10Z");
+        maxAuto.textContent = "MAX AUTO";
         // Keep the shared controller's seven level nodes and focus handling.
         climate.querySelectorAll(".g20-fan i").forEach(function (blade, index) {
             blade.style.transform = "rotate(" + (index * 360 / 7) + "deg)";
             blade.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M22 18Q13 7 21 4Q26 2 31 4Q34 5 31 9L26 18Z"/></svg>';
         });
+        var fanLabel = document.createElement("small");
+        fanLabel.className = "vector-fan-label";
+        fanLabel.textContent = "FAN";
+        climate.querySelector('[data-focus="fan"]').prepend(fanLabel);
         var zero = document.createElement("strong");
         zero.className = "fan-zero";
         zero.textContent = "0";
@@ -159,10 +163,14 @@
             }
         } catch (error) {}
         return {
-            keys: [key, "app.preferences.vectorGTClock", "app.preferences.vectorGTTemperatures"].concat(window.VectorContent.keys),
+            keys: [key, "app.preferences.vectorGTClock", "app.preferences.vectorGTTemperatures"].concat(window.VectorContent.keys, window.VectorServices.keys),
             route: window.VectorContent.route,
             update: function (name, value) {
-                if (footer.update(name, value) || window.VectorContent.update(name, value)) return true;
+                if (footer.update(name, value) || window.VectorServices.update(name, value)) return true;
+                if (window.VectorContent.update(name, value)) {
+                    window.VectorServices.mediaChanged();
+                    return true;
+                }
                 if (name === "maxauto") maxAuto.hidden = !enabled(value, !maxAuto.hidden);
                 else if (name === "enableOdometer") hostEnabled = enabled(value, hostEnabled);
                 else if (name === key || name === preference || name === "app.preferences.vector_gt_odometer" || name === "vector_gt_odometer") {
@@ -215,17 +223,18 @@
         svg.setAttribute("viewBox", "0 0 300 450");
         svg.setAttribute("aria-hidden", "true");
         list.appendChild(svg);
-        var rows = Object.create(null), bars = Object.create(null), previous, projected;
+        var rows = Object.create(null), bars = Object.create(null), previous;
         items.forEach(function (id, i) {
             var row = document.createElement("div");
             row.className = "vector-choice";
-            var segment = window.G20Gauges.selectorSegment(i, false);
+            var segment = window.G20Gauges.selectorSegment(i, items.length);
             var bar = document.createElementNS(svg.namespaceURI, "path");
             if (i === items.length - 1) {
                 list.style.setProperty("--last-x", (segment.x - 1550) + "px");
                 list.style.setProperty("--last-y", (segment.y - 201) + "px");
             }
             bar.setAttribute("transform", "translate(420 -180) scale(-1 1)");
+            bar.setAttribute("d", segment.path);
             svg.appendChild(bar);
             bars[id] = bar;
             row.style.setProperty("--dx", (segment.x - 1550) + "px");
@@ -246,15 +255,7 @@
         dock.appendChild(document.createElement("span"));
         list.appendChild(dock);
         mount.appendChild(list);
-        // Redraw only on layout switches. CSS owns the closing sequence and
-        // cancels it immediately if the user scrolls again.
-        return function (id, title, compact) {
-            if (compact !== projected) {
-                projected = compact;
-                items.forEach(function (key, i) {
-                    bars[key].setAttribute("d", window.G20Gauges.selectorSegment(i, compact).path);
-                });
-            }
+        return function (id, title) {
             if (id === "graph") { id = "power"; title = labels.power; }
             if (id !== previous) {
                 if (rows[previous]) {

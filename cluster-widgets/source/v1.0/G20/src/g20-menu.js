@@ -53,7 +53,9 @@
             });
             pages.splice(pages.findIndex(function (p) { return p.id === "trip"; }), 0,
                 { id: "navigation", title: "Navegação" });
-            pages.splice(pages.length - 1, 0, { id: "media", title: "Mídia" });
+            if (mount.getAttribute("data-hide-media") !== "true") {
+                pages.splice(pages.length - 1, 0, { id: "media", title: "Mídia" });
+            }
             settings = SETTINGS.concat([
                 { title: "Cor", field: "color", choices: colors },
                 { title: "Fundo", field: "wallpaper", choices: colors.wallpapers }
@@ -64,18 +66,12 @@
         var card = 0, pageIndex = 0, open = false;
         var settingIndex = 0, colorIndex = 0, graph = "power", trip = "A";
         var pending = null, note = "", noteTimer = null, pagerTimer = null;
-        var picker = speedView && window.VectorPicker(root, function (target) {
-            if (disposed || card !== 1 || options.warning()) return;
-            if (target === "content") showPager(0);
-            if (target === "oem") {
-                pageIndex = pages.findIndex(function (item) { return item.id === "oem"; });
-                hidePager();
-            }
-            schedule();
-        });
+        var picker = speedView && window.VectorPicker(root);
         var lastKeyAt = -Infinity;
         var regenBeforeOnePedal = null;
-        var history = { power: [], speed: [] };
+        var signedGraph = options.root.dataset.theme === "VectorGT";
+        var secondaryGraph = signedGraph ? "consumption" : "speed";
+        var history = { power: [], speed: [], consumption: [] };
         var acPreference = window.G20Shared.createAcFocusPreference(function () { return window.Android; });
         var acFocus = acPreference.restore();
         var acTouched = false;
@@ -85,7 +81,9 @@
             '<section data-page="power"><div class="g20-metric g20-metric-rpm"><strong data-g20="rpm">--</strong><span>rpm<small>x1000</small></span></div>',
             '<div class="g20-metric g20-metric-kw">' + (curve ? '<strong data-g20="percent">--</strong><span>%</span>' : '<strong data-g20="kw">--</strong><span>kW</span>') + '</div></section>',
             '<section data-page="graph"><div class="g20-metric g20-metric-graph"><strong data-g20="graph-value">--</strong><span data-g20="graph-unit">kW</span></div><div class="g20-graph" data-g20="graph">',
-            new Array(HISTORY + 1).join("<i></i>"), '</div><div class="g20-graph-foot"><span>60 s</span><span data-g20="graph-range"></span></div></section>',
+            (signedGraph
+                ? '<svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="vector-graph-signal" x2="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(1 120)"><stop offset=".5" stop-color="#f1f8ff"/><stop offset=".5" stop-color="#36ef77"/></linearGradient></defs><path class="graph-axis"/><path class="graph-trace"/></svg>'
+                : new Array(HISTORY + 1).join("<i></i>")), '</div><div class="g20-graph-foot"><span>60 s</span><span data-g20="graph-range"></span></div></section>',
             '<section data-page="trip"><div class="g20-metric g20-metric-trip"><strong data-g20="trip-distance">--</strong><span>km</span></div><dl>',
             '<div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Tempo</dt><dd data-g20="trip-time">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Média</dt><dd data-g20="trip-speed">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Consumo</dt><dd data-g20="trip-consumption">--</dd></div></dl></section>',
             '<section data-page="tires"><div class="g20-tires">',
@@ -105,6 +103,13 @@
         var selector = !curve && window.G20Status && window.G20Status.createSelector
             ? window.G20Status.createSelector(mount, pages) : null;
 
+        var navigation = window.VectorContent;
+        if (navigation) navigation.onStart = function () {
+            if (disposed || card !== 1 || open || options.warning() || root.classList.contains("choosing")) return;
+            pageIndex = pages.findIndex(function (p) { return p.id === "navigation"; });
+            hidePager();
+            schedule();
+        };
         var el = Object.create(null);
         Array.prototype.forEach.call(mount.querySelectorAll("[data-g20]"), function (node) { el[node.getAttribute("data-g20")] = node; });
         var sections = Array.prototype.slice.call(mount.querySelectorAll("[data-page]"));
@@ -194,10 +199,12 @@
 
         function renderList(id, focus, label) {
             var list = rows[id];
-            var start = Math.max(0, Math.min(list.length - LIST_ROWS, focus - 2));
+            var visibleRows = signedGraph && id === "vehicle" && root.classList.contains("is-projecting")
+                ? list.length : LIST_ROWS;
+            var start = Math.max(0, Math.min(list.length - visibleRows, focus - 2));
             list.forEach(function (row, index) {
                 var slot = index - start;
-                row.hidden = slot < 0 || slot >= LIST_ROWS;
+                row.hidden = slot < 0 || slot >= visibleRows;
                 // Labels with a value beside them line up; the colours follow the curve themselves.
                 if (!row.hidden && row.slot !== slot) { row.slot = slot; follow(row, ROW_STEP * slot, ROW_HEIGHT, 12, id === "look" ? 0 : listStart); }
                 row.classList.toggle("is-focused", open && index === focus);
@@ -205,7 +212,39 @@
             });
         }
 
+        function consumption() {
+            var speed = options.speed(), power = options.power();
+            return speed >= 10 && Number.isFinite(power) ? Math.max(0, power) * 100 / speed : null;
+        }
+
+        function renderVectorGraph() {
+            var power = graph === "power";
+            var value = power ? options.power() : consumption();
+            var samples = history[graph];
+            var floor = power ? 100 : 30;
+            var scale = Math.ceil(Math.max(floor, Math.abs(value || 0),
+                ...samples.filter(Number.isFinite).map(Math.abs)) / 10) * 10;
+            var baseline = power ? 60 : 116;
+            text("graph-value", value === null ? "--" : number(value, power ? 0 : 1));
+            text("graph-unit", power ? "kW" : "kWh/100 km");
+            text("graph-range", power ? "±" + scale + " kW" : "0–" + scale + " kWh/100 km");
+            el.graph.querySelector(".graph-axis").setAttribute("d", "M0 " + baseline + "H300");
+            var previous = false;
+            var path = samples.map(function (sample, i) {
+                if (!Number.isFinite(sample)) { previous = false; return ""; }
+                var x = (HISTORY - samples.length + i) * 300 / (HISTORY - 1);
+                var y = baseline - sample / scale * (power ? 55 : 110);
+                var command = previous ? "L" : "M";
+                previous = true;
+                return command + x.toFixed(1) + " " + y.toFixed(1);
+            }).join("");
+            var trace = el.graph.querySelector(".graph-trace");
+            trace.setAttribute("d", path);
+            trace.classList.toggle("consumption-trace", !power);
+        }
+
         function renderGraph() {
+            if (signedGraph) { renderVectorGraph(); return; }
             var speed = graph === "speed";
             var value = speed ? options.speed() : options.power();
             text("graph-value", number(value));
@@ -235,7 +274,8 @@
 
         function renderAc() {
             var temp = state.acTemp;
-            text("ac-temp", temp === null ? "--" : temp <= 16 ? "LO" : temp >= 32 ? "HI" : number(temp, temp % 1 ? 1 : 0) + "°");
+            if (options.renderClimateTemperature) options.renderClimateTemperature(el["ac-temp"], temp);
+            else text("ac-temp", temp === null ? "--" : temp <= 16 ? "LO" : temp >= 32 ? "HI" : number(temp, temp % 1 ? 1 : 0) + "°");
             text("ac-fan", state.acPower === 0 ? "OFF" : number(state.acFan));
             var rail = "scaleX(" + (temp === null ? 0 : (temp - 16) / 16).toFixed(3) + ")";
             if (el["ac-rail"].style.transform !== rail) el["ac-rail"].style.transform = rail;
@@ -253,10 +293,13 @@
         function hint(current) {
             if (note) return note;
             if (choices) return "OK: confirmar · ↩: cancelar";
-            if (current === "ac") return "Segure OK: Auto · ↩: Recircular";
+            if (current === "ac") {
+                return signedGraph ? "Auto: Segurar OK\nRecircular: Segurar ↩" : "Segure OK: Auto · ↩: Recircular";
+            }
             if (current === "power") return "OK: gráfico";
-            if (current === "graph") return "↑↓: " + (graph === "power" ? "velocidade" : "potência") + " · ↩";
+            if (current === "graph") return "↑↓: " + (graph === "power" ? (signedGraph ? "consumo" : "velocidade") : "potência") + " · ↩";
             if (current === "trip") return "OK: " + (trip === "A" ? tripTitle("B") : tripTitle("A") + " · segure: zerar");
+            if (current === "navigation" && navigation) return navigation.hint();
             if (current === "navigation" || current === "media" || current === "speed" || current === "tires" || current === "oem") return "";
             if (!open) return "OK: " + (current === "look" ? "escolher cor" : "ajustar");
             if (current === "vehicle") {
@@ -272,12 +315,13 @@
             if (disposed || card === 0) return;
             if (choices && options.warning()) finishChoices(false);
             var current = view();
+            if (navigation) navigation.focus(card === 1 && current === "navigation", options.warning());
             if (picker) picker.render(current, options.warning());
             if (surroundings) root.classList.toggle("oem-view", current === "oem");
             mount.setAttribute("data-view", current);
             if (colors.wallpapers) mount.classList.toggle("wall-options", choices === colors.wallpapers);
             sections.forEach(function (section) { section.hidden = section.getAttribute("data-page") !== current; });
-            text("title", current === "ac" ? "Clima" : current === "trip" ? tripTitle(trip) : current === "graph" ? (graph === "speed" ? "Velocidade" : "Potência") : pages[pageIndex].title);
+            text("title", current === "ac" ? "Clima" : current === "trip" ? tripTitle(trip) : current === "graph" ? (graph === "speed" ? "Velocidade" : graph === "consumption" ? "Consumo" : "Potência") : pages[pageIndex].title);
             if (selector) selector(choices ? "vehicle" : current, choices ? settings[settingIndex].title : el.title.textContent, root.classList.contains("is-projecting"));
             el.dots.hidden = card === 3;
             dots.forEach(function (dot, index) { dot.classList.toggle("is-on", index === pageIndex); });
@@ -316,7 +360,19 @@
                 });
             }
             if (current === "ac") renderAc();
-            text("hint", hint(current));
+            var nextHint = hint(current);
+            if (signedGraph) {
+                var hintContext = current + "|" + open + "|" + nextHint;
+                if (el.hint.dataset.context !== hintContext) {
+                    el.hint.dataset.context = hintContext;
+                    el.hint.classList.remove("vector-command-hint");
+                    if (nextHint && !note) {
+                        void el.hint.offsetWidth;
+                        el.hint.classList.add("vector-command-hint");
+                    }
+                }
+            }
+            text("hint", nextHint);
             el.hint.classList.toggle("is-note", Boolean(note));
         }
 
@@ -415,7 +471,7 @@
             }
             if (step && !open) { pageIndex = (pageIndex + step + pages.length) % pages.length; return; }
             if (page === "power") {
-                if (step) graph = graph === "power" ? "speed" : "power";
+                if (step) graph = graph === "power" ? secondaryGraph : "power";
                 else if (key === "ENTER") { open = !open; graph = "power"; }
             } else if (page === "trip") {
                 if (key === "ENTER") trip = trip === "A" ? "B" : "A";
@@ -484,11 +540,23 @@
 
         return {
             render: schedule,
+            navigation: navigation,
+            layoutKey: function (key) {
+                if (disposed || !picker || options.warning() || !picker.key(key)) return false;
+                hidePager();
+                schedule();
+                return true;
+            },
             onKeyEvent: function (keyName) {
                 // With the car's warning on screen the menu is hidden, so keys belong to the warning.
                 if (disposed || card === 0 || options.warning()) return;
                 var key = typeof keyName === "string" ? keyName.toUpperCase() : "";
-                if (picker && card === 1 && !open && picker.key(key, mount.classList.contains("is-paging"))) {
+                if (navigation && card === 1 && view() === "navigation" && !root.classList.contains("choosing") && navigation.key(key)) {
+                    hidePager();
+                    schedule();
+                    return;
+                }
+                if (picker && card === 1 && !open && picker.key(key)) {
                     hidePager();
                     return;
                 }
@@ -507,6 +575,7 @@
                 if (picker && next !== card) picker.close();
                 if (next !== card) { finishChoices(false); open = false; if (previews) colors.cancel(); clearNote(); hidePager(); }
                 card = next;
+                if (navigation && card !== 1) navigation.focus(false, false);
                 if (surroundings && card !== 1) root.classList.remove("oem-view");
                 mount.hidden = card === 0;
                 root.classList.toggle("card-native", card === 0);
@@ -520,7 +589,7 @@
                 if (!Object.keys(pending).length) { clearNote(); schedule(); }
             },
             sample: function () {
-                [["power", options.power()], ["speed", options.speed()]].forEach(function (entry) {
+                [["power", options.power()], [secondaryGraph, signedGraph ? consumption() : options.speed()]].forEach(function (entry) {
                     history[entry[0]].push(entry[1]);
                     if (history[entry[0]].length > HISTORY) history[entry[0]].shift();
                 });
@@ -529,6 +598,7 @@
             cleanup: function () {
                 if (disposed) return;
                 finishChoices(false);
+                if (navigation) navigation.cleanup();
                 disposed = true;
                 if (picker) picker.close();
                 if (frame !== null) window.cancelAnimationFrame(frame);

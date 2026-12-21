@@ -22,10 +22,98 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    // The same listener receives MMI call notifications when notification access
+    // is enabled. Keep only live calls in memory and restore them on reconnect.
+    private val calls = linkedMapOf<String, CallSnapshot>()
+
+    private fun updateCall(sbn: StatusBarNotification) {
+        val n = sbn.notification
+        val removed = calls.remove(sbn.key)
+        if (n.category == Notification.CATEGORY_CALL && (n.flags and Notification.FLAG_GROUP_SUMMARY) == 0 &&
+            (sbn.isOngoing || n.fullScreenIntent != null || n.extras.getInt("android.callType") in 1..3)) {
+            val start = n.`when`.takeIf {
+                n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && it > 0 &&
+                    it <= System.currentTimeMillis()
+            }
+            val person = n.extras.get("android.callPerson") as? android.app.Person
+            val title = (person?.name ?: n.extras.getCharSequence(Notification.EXTRA_TITLE))
+                ?.toString()?.trim()?.take(100).orEmpty()
+            val number = person?.uri?.takeIf { it.startsWith("tel:") }?.removePrefix("tel:")
+                ?: title.takeIf { it.matches(Regex("[+0-9 ()-]{3,32}")) }.orEmpty()
+            val incoming = when (n.extras.getInt("android.callType")) {
+                1 -> true
+                2 -> false
+                else -> start == null && n.fullScreenIntent != null
+            }
+            // Only accept an unambiguous end-call action from the posting dialer.
+            val hangup = if (!incoming && (n.extras.getInt("android.callType") == 2 || start != null)) {
+                n.actions?.singleOrNull {
+                    it.actionIntent?.creatorPackage == sbn.packageName &&
+                        it.title?.toString()?.trim()?.lowercase() in setOf(
+                            "desligar", "encerrar chamada", "finalizar chamada", "encerrar ligação",
+                            "end call", "hang up", "hangup"
+                        )
+                }?.actionIntent
+            } else null
+            val call = CallSnapshot(if (incoming) "ringing" else "active",
+                title.takeUnless { it == number }.orEmpty(), number.take(32), start, hangup)
+            calls[sbn.key] = call
+            // Only embedded images. Never dereference notification URIs or read contacts.
+            val icon = listOfNotNull(person?.icon, n.getLargeIcon()).firstOrNull {
+                it.type == android.graphics.drawable.Icon.TYPE_BITMAP ||
+                    it.type == android.graphics.drawable.Icon.TYPE_ADAPTIVE_BITMAP
+            }
+            if (icon != null) workerScope.launch {
+                val thumbnail = runCatching {
+                    val drawable = icon.loadDrawable(this@BottomBarNotificationListenerService)
+                        ?: return@launch
+                    val image = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                    val w = drawable.intrinsicWidth.coerceAtLeast(1)
+                    val h = drawable.intrinsicHeight.coerceAtLeast(1)
+                    val scale = 48f / minOf(w, h)
+                    val dx = (w * scale).roundToInt()
+                    val dy = (h * scale).roundToInt()
+                    drawable.setBounds(48 - dx, 48 - dy, 48 + dx, 48 + dy)
+                    drawable.draw(Canvas(image))
+                    val bytes = java.io.ByteArrayOutputStream()
+                    if (!image.compress(Bitmap.CompressFormat.JPEG, 80, bytes) || bytes.size() > 16384) return@launch
+                    android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+                }.getOrNull() ?: return@launch
+                // An update, hangup or disconnect may have happened while decoding.
+                mainHandler.post {
+                    if (calls[sbn.key] === call) call.photo = thumbnail
+                }
+            }
+        } else if (removed == null) return
+        publishCalls()
+    }
+
+    private fun publishCalls() {
+        currentCall = calls.values.lastOrNull { it.state == "ringing" } ?: calls.values.lastOrNull() ?: idleCall
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        calls.clear()
+        currentCall = idleCall
+        activeNotifications?.forEach { if (it.notification.category == Notification.CATEGORY_CALL) updateCall(it) }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn != null && calls.remove(sbn.key) != null) publishCalls()
+    }
+
+    override fun onListenerDisconnected() {
+        calls.clear()
+        currentCall = null
+        super.onListenerDisconnected()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn?.notification ?: return
         val sourcePackage = sbn.packageName
         if (sourcePackage == packageName) return
+        if (notification.category == Notification.CATEGORY_CALL || calls.containsKey(sbn.key)) updateCall(sbn)
         if (!isMediaNotification(notification)) return
         if (shouldPreserveProjectionMedia(sourcePackage)) return
 
@@ -63,6 +151,8 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        calls.clear()
+        currentCall = null
         workerScope.cancel()
         super.onDestroy()
     }
@@ -139,7 +229,16 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
                 packageName == "com.ts.androidauto.projectionservice"
     }
 
+    internal class CallSnapshot(val state: String, val name: String, val number: String, val start: Long?,
+                                val hangup: android.app.PendingIntent? = null) {
+        @Volatile var photo = ""
+    }
+
     companion object {
+        private val idleCall = CallSnapshot("idle", "", "", null)
+        @Volatile internal var currentCall: CallSnapshot? = null
+            private set
+
         private val PROJECTION_MEDIA_FALLBACK_PACKAGES =
                 setOf(
                         "com.android.bluetooth",

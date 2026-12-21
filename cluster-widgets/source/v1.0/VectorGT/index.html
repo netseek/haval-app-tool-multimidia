@@ -42,7 +42,7 @@
         <div id="g20-tbt" aria-label="Navegação">
             <div class="route-notch" aria-hidden="true"></div>
         </div>
-        <section id="g20-menu" data-speed-view="Velocidade" data-oem-view="Direção" data-hide-tires="true" aria-label="Menu" hidden></section>
+        <section id="g20-menu" data-speed-view="Velocidade" data-hide-tires="true" data-hide-media="true" aria-label="Menu" hidden></section>
         <svg id="ev-hint" viewBox="0 0 40 40" role="img">
             <g class="ev-leaf" aria-label="Consumo econômico">
                 <path fill="currentColor" d="M8 30C-1 8 21 11 36 3C35 25 27 37 12 32Q20 21 29 14Q16 21 8 30Z"/>
@@ -62,20 +62,35 @@
             </g>
         </svg>
         <div class="card-position" aria-hidden="true">
-            <i><b>OEM</b></i><i><b>MENU</b></i><i><b>A/C</b></i>
+            <i><b>OEM</b></i><i><b>MENU</b></i><i><b>SERVIÇOS</b></i>
         </div>
         <section id="drive-reading" aria-label="Indicador do modo de condução">
             <div><strong>--</strong><span></span></div>
             <small></small>
         </section>
-        <span id="vector-power"><b>--%</b><small>-- kW</small></span>
+        <span id="vector-power"><b><span class="power-value">--</span><span class="power-unit">%</span></b><small>-- kW</small></span>
         <div class="g20-level g20-level-fuel"><b id="g20-fuel">--</b><span><em id="g20-fuel-range">--</em> km</span></div>
         <div class="g20-odometer"><em id="g20-odometer">--</em> km</div>
         <div class="g20-level g20-level-battery"><b id="g20-battery">--</b><span><em id="g20-battery-range">--</em> km</span></div>
+        <aside id="vector-services" hidden>
+            <div class="service-detail" hidden><small></small><strong></strong><span></span><em></em>
+                <div class="caller-avatar" hidden>
+                    <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="23" r="12"/><path d="M7 60Q7 40 32 40T57 60Z"/></svg>
+                    <img alt="" hidden>
+                </div>
+                <div class="media-cover" aria-hidden="true" hidden><span>♫</span><img alt="" hidden></div>
+                <div class="media-progress" aria-hidden="true" hidden><i></i></div>
+            </div>
+            <div class="service-list">
+                <div><b>01</b><span>A/C</span></div>
+                <div><b>02</b><span>Mídia</span></div>
+                <div><b>03</b><span>Telefone</span></div>
+            </div>
+        </aside>
         <div id="speed-hint" hidden>Pressione OK para alternar os modos</div>
         <div id="vector-picker" hidden>
-            <strong></strong><strong></strong>
-            <small>↑ ↓ &nbsp; Selecionar &nbsp; · &nbsp; OK</small>
+            <strong>Normal</strong><strong>Lateral</strong>
+            <small>↑ ↓ Prévia &nbsp; · &nbsp; OK confirma</small>
         </div>
     </main>
     <script src="./src/shared-runtime.js" defer></script>
@@ -85,6 +100,7 @@
     <script src="./src/picker.js" defer></script>
     <script src="./../G20/src/g20-menu.js" defer></script>
     <script src="./src/content.js" defer></script>
+    <script src="./src/services.js" defer></script>
     <script src="./src/footer.js" defer></script>
     <script src="./../G20/src/g20.js" defer></script>
     <script src="./../G20/src/g20-demo.js" defer></script>

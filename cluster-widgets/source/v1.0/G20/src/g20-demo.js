@@ -81,15 +81,20 @@
     showWheel(query.has("wheel"));
     function showLamps(on) { layer.querySelector(".g20-demo-lamps").style.display = on ? "block" : "none"; }
     showLamps(query.has("lamps"));
-    function showMap(on) {
+    if (window.VectorContent) window.VectorContent.demoMap = function (allowed) {
+        showMap(mapOn, allowed);
+    };
+    function showMap(on, allowed) {
         mapOn = on;
+        if (allowed === undefined && window.VectorContent) allowed = window.VectorContent.allowed();
+        if (allowed === false) on = false;
         drawMap();
         window.control("aaClusterInDash", on);
     }
     // Beside the car's card or a warning, Impulse fades the map out before x 1498.
     var mapOn = false, mapDay = query.has("day"), page = document.getElementById("g20");
     function drawMap() {
-        map.className = "g20-demo-map" + (mapOn ? " is-on" : "") + (mapDay ? " is-day" : "") + (/card-native|is-warning/.test(page.className) ? " is-cut" : "");
+        map.className = "g20-demo-map" + (mapOn && (!window.VectorContent || window.VectorContent.allowed()) ? " is-on" : "") + (mapDay ? " is-day" : "") + (/card-native|is-warning/.test(page.className) ? " is-cut" : "");
     }
     new MutationObserver(drawMap).observe(page, { attributes: true, attributeFilter: ["class"] });
     showMap(query.has("map"));
@@ -127,12 +132,13 @@
         window.onDataChanged("app.navigation.radar", JSON.stringify(route.radar || { active: false }));
         window.onDataChanged("app.navigation.directions", JSON.stringify(route.radar ? { active: false } : route));
     }
-    showRoute(query.get("route"));
+    if (!window.VectorContent) showRoute(query.get("route"));
     if (query.has("regen")) window.onDataChanged("car.ev_setting.energy_recovery_level", query.get("regen"));
     if (query.has("pedal")) window.onDataChanged("car.ev.setting.pedal_control_enable", 1);
     if (query.has("color")) window.control("g20Color", query.get("color"));
     if (query.has("warning")) window.control("warningActive", true);
     window.onCardChanged(Number(value("card", "1")));
+    if (window.VectorContent) showRoute(query.get("route"));
     // Commands answer at once, so the menu can be tried without a car.
     var answering = true;
     window.Android = {
@@ -214,8 +220,10 @@
         if (input.hasAttribute("data-send")) window.onDataChanged(input.getAttribute("data-send"), input.value);
         else if (input.hasAttribute("data-route")) showRoute(input.value);
         else if (input.hasAttribute("data-color")) window.control("g20Color", input.value);
-        else if (input.type === "checkbox") apply[name](input.checked);
-        else { input.nextSibling.textContent = input.value; apply[name](Number(input.value)); }
+        else if (typeof apply[name] === "function") {
+            if (input.type === "checkbox") apply[name](input.checked);
+            else { input.nextSibling.textContent = input.value; apply[name](Number(input.value)); }
+        }
     });
     panel.addEventListener("change", function (event) { event.target.blur(); });
 })();

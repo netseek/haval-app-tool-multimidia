@@ -53,6 +53,15 @@ object AaClusterVideoHost {
     internal const val NATIVE_CARD_LEFT = (PANEL_WIDTH * 0.7f).toInt()
 
     @Volatile private var nativeCardShown = false
+    private var sideFrost = false
+    private var routeFrost = false
+
+    fun setSideFrost(enabled: Boolean, route: Boolean = false) {
+        if (enabled == sideFrost && route == routeFrost) return
+        routeFrost = route
+        sideFrost = enabled
+        renderer?.setSideFrost(enabled, route)
+    }
 
     /** Edge fades over the map (under the theme): hide Google's guidance card and logo. */
     internal const val RIGHT_FADE_LEFT = 1400
@@ -224,6 +233,7 @@ object AaClusterVideoHost {
     }
 
     fun detachParent() {
+        setSideFrost(false)
         AndroidAutoClusterController.onSurfaceDestroyed()
         val parent = parentRef?.get()
         // Keep the per-view listener/owner alive. Its destruction callback must
@@ -353,7 +363,7 @@ object AaClusterVideoHost {
     private fun ensureRenderer(): ClusterMapRenderer? {
         renderer?.let { return it }
         if (rendererFailed) return null
-        val created = ClusterMapRenderer("AaClusterGl") { error -> mapEvent("renderer_error", "error" to error.take(120)) }
+        val created = ClusterMapRenderer("AaClusterGl", supportsSideFrost = true) { error -> mapEvent("renderer_error", "error" to error.take(120)) }
         val input = if (created.start()) created.inputTexture else null
         if (input == null) {
             rendererFailed = true
@@ -362,6 +372,7 @@ object AaClusterVideoHost {
             return null
         }
         created.setSource(streamRect())
+        created.setSideFrost(sideFrost, routeFrost)
         renderer = created
         frostSource = ClusterMapRenderer.FrostSource(created)
         ImpulseStreams.fanout.addLocalMapOutput(input)

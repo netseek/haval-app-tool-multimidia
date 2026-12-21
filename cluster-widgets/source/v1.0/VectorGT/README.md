@@ -1,4 +1,10 @@
-# VectorGT 1.0.65
+# VectorGT 1.0.106
+
+## TODO — vehicle validation
+
+- Investigate weather integration. Check whether the OEM weather service exposes usable current conditions, how to handle stale data and disabled services, and retain mountains when unavailable.
+- Test card selection override in the car when available. Verify Home, Back, left/right, host focus and restoration on cards 0/1/3, including interruptions by calls and warnings. Confirm what the MMI actually allows before changing host routing.
+
 
 Clock (24h or 12h) and temperature (outside or cabin and outside) are selectable under Informações. Preview with ?clock=12&temps=both.
 
@@ -10,7 +16,7 @@ Automatic Eco colours are the default. Preview fixed alternatives using ?mode=ec
 
 The browser preview draws the OEM lane guides, assist icons and vehicle in vector-demo.js only. The D1 wallpapers exclude the live footer fade.
 
-In Velocidade, OK cycles between the default view, transparent centre and wallpaper with left speed. This selection is session-local and does not change the native wallpaper.
+With the map visible, OK moves Velocidade between the left gauge and the centre below guidance. In either Normal or Lateral without a map, OK cycles between the transparent centre (default), wallpaper with left speed and centred speed with wallpaper. This selection is session-local and does not change the native wallpaper.
 
 The transparent speed stack leaves room for route guidance. Three slim white card markers follow the gold rail just right of the clock centre. Card 1 fades in the current entry. Up/down reveals the list from the bottom to the selected row. Projection keeps its compact selector.
 
@@ -27,7 +33,7 @@ The speed scale spans 0 to 200 km/h. Digits continue beyond the scale. Missing d
 Open index.html locally for sample data. Use the drive selector below the display
 and move the speed and kW sliders. Try ?mode=eco&speed=64&kw=-32 or ?mode=sport&speed=100&kw=92.
 Use ?noback to hide the simulated host wallpaper. The theme also paints the
-same artwork at native size inside its opaque centre card only. Direção,
+same artwork at native size inside its opaque centre card only. Transparent Velocidade,
 card 0 and the projected map keep this window transparent. The has-insets
 class lets the host fill the clock and lower strips when clusterBackground
 is active. On warnings only the WebView copy fades to zero at x=1402.
@@ -42,14 +48,20 @@ when the drive mode changes. Passive changes leave disabled backgrounds
 alone. The existing host API ignores non-theme sources.
 SVG highlights reuse the existing fill paths. Horizontal dial caps stop before the black navigation notch.
 The host uses the v1 native masks.
+Fluxo uses parallel rails with a rounded change of direction. Matriz uses staggered triangular cells concentrated below the readings. Both are baked into static WebP assets, including the Sport and Eco variants. Gradiente uses the same pre-baked triangular lattice in the native and WebView wallpaper, tinted red in Sport. The selected Lateral rail geometry carries across all three cards.
+
 In the standalone demo select Prisma, Fluxo or Matriz in Fundo VectorGT
 or use ?fundo=prisma, ?fundo=fluxo or ?fundo=matriz. The three WebP files are rendered offline
 by python bake-studies.py. The package embeds them for the WebView and also
 ships them for the native theme wallpaper via setThemeBackground.
-Use ?lamps&mode=eco&keys=DOWN to preview Direção with the known OEM lamps.
+Use ?lamps&mode=eco to preview Velocidade with the known OEM lamps.
  Try ?map=1&speed=72&kw=-24&keys=DOWN,DOWN,DOWN for a
 trip over the sample map. The signs, READY, ESP and map in this demo are stand-ins only.
 For Theme Lab run npm run dev in cluster-widgets and open /?theme=VectorGT.
+Open Telemetria / AC → MAX AUTO or use Injetar sinal no tema → Estado do host
+with maxauto and value 1. In the direct preview, use MAX AUTO or append ?card=3&maxauto=1.
+The Theme Lab injector forwards telemetry, host states, wheel keys and card IDs
+to the preview only. Pause automatic telemetry before testing persistent values.
 For standalone testing open index.html, select Mapa, then Mapa claro to change
 the background. The VectorGT row holds route, drive mode, propulsion and odometer.
 The 1920 x 720 layout reserves a centred 1440 x 540 app window (240, 90).
@@ -58,31 +70,41 @@ Its video crop is host-controlled. The side fades expose the map beneath the gau
 with soft shading behind speed and menu text, peaking at 16% opacity.
 
 - Card 1 opens on 01 Velocidade, with central speed, two illuminated blades
-  and a triangular backdrop. Down selects 02 Direção, 03 Potência, 04 Navegação,
-  05 Trip, 06 Mídia and 07 Configurações. Back while paging returns to speed.
-- Home or Back at rest opens the category picker. Up/Down changes category,
-  Enter or three seconds confirms. Content reopens the list. Layout offers
-  Normal and Lateral. Lateral uses one speed rail and a larger right widget.
-  The layout is session-only and preserved during warnings and suspended during projection and
-  other cards. A second Home selects Direção inside card 1. Only the vehicle
-  can enter actual OEM or AC via Left/Right. Browser keys 0/1/3 simulate cards.
-  Try ?mode=normal&keys=HOME,DOWN,ENTER,DOWN,ENTER,DOWN,DOWN,DOWN,DOWN for Lateral Trip.
+  and a clear centre. Down selects 02 Potência, 03 Navegação,
+  04 Trip and 05 Configurações. Back while paging returns to speed.
+- Home or Back at rest opens the Normal/Lateral selector. Up/Down previews the
+  layout. The active preview is centred, with the alternative smaller above. OK commits it and closes the selector. Back cancels a preview.
+  Lateral uses paired glass blades on the left, with five speed labels and three unnumbered power marks. The original blue and amber blades follow a shallower diagonal just to the right of READY and ESP. The amber blade carries the positive-power trace. It moves supported content to the right,
+  including with map projection and on the Services card. The OEM card stays
+  host-owned. Layout choice lasts for the current theme session.
+  Try ?keys=BACK,DOWN,ENTER,DOWN,DOWN,DOWN for Lateral Trip.
   Trip is trip A. OK switches between Trip and Trip B.
-  Navigation reads the existing directions payload. Media shows title, artist or album,
+  Navigation uses the existing directions payload. OK opens settings even without a route.
+  Distance and duration share a row above arrival. The configuration hint fades after five seconds. Up/down selects a row and OK toggles it. Back or Voltar closes. The local preferences
+  vectorGTNavAuto and vectorGTNavAlways default to true. A new route selects Navigation
+  on card 1 only when no warning, picker or editor owns focus. No physical card switch.
+  Só no menu requests the map only on Navigation using the existing per-session AA
+  and CarPlay controls. Sempre still requires a map from the host. Neither setting
+  starts an app or changes mirroring. Try ?card=1&map&day&route=Faixas.
+  With projection and Navigation open, the card owns remaining distance, time and
+  arrival. The compact TBT measures 548 × 100. The full 760 × 128 TBT shows the street above remaining distance, duration and arrival, beside the next turn.
+  The total distance travelled since departure is not part of the directions payload.
+  Card 3 Media shows title, artist or album,
   state and progress from app.media.* when supplied by the projector. This is a
-  read-only view. Older hosts without a media publisher show Sem faixa.
-  Preview with ?keys=DOWN,DOWN,DOWN,DOWN,DOWN&track=Night%20Drive&artist=Impulse.
+  media information view. Older hosts without a media publisher show Sem faixa.
+  Open ?card=3&media=demo for the silent sample playlist. The Mídia local file picker
+  plays the selected audio files in the browser preview.
   After 2.6 seconds or confirmation, regular menu labels and upper bars fade.
   Lower bars light up at 95 ms intervals. The selected number and name stay
   at the last slot except in the clean central speed view. Further wheel input cancels the transition. With a map,
-  the compact title remains above the card and all bars remain in place.
+  both selectors animate their bars while keeping just the current number and title at the bottom of the right gauge.
   Try `?map=1&keys=DOWN,DOWN,DOWN&regen=1` to see the compact selector.
   REGEN bars show the setting independently of the moving power fill.
   Low (2), normal (0) and high (1) light one, two and three green bars.
   One-Pedal uses three blue bars. Missing levels leave all bars dark.
   Try `?mode=sport&regen=1&keys=DOWN,DOWN&route=Faixas`. Lane arrows
   occupy a separate tab below the navigation frame.
-  Direção (Up from Power) clears the centre for the OEM lane and vehicle view.
+  The default Velocidade view clears the centre for the OEM lane and vehicle view.
   The host controls which detections are available. Active projection takes
   precedence. Card 0 retains its distinct right-side aperture.
   Try `?ev&mode=eco&route=Faixas`.
@@ -93,15 +115,8 @@ with soft shading behind speed and menu text, peaking at 16% opacity.
   Cor and Fundo follow the five vehicle settings. Adaptativo uses
   blue by default, red in Sport and emerald green in Eco. Three fixed colours are available.
 - 0 and 3 simulate the host's native and climate cards in the standalone demo.
-  Card 3 places temperature and fan side by side above the OEM lane view.
-  With projection active, the controls move inside the right dial.
-  Auto and recirculation icons flank the Max Auto chevrons, shown only on
-  the host maxauto signal. Recirculation uses the two Minimalist air direction icons. The compact controls sit below the OEM assist indicators. The fan lights one blade per level. At power
-  off the fan reads zero and the temperature disappears. The three marks
-  above the left clock slot indicate OEM, MENU and A/C. The current name
-  fades after a card change. The shortcut hint fades after four seconds. Command
-  feedback stays visible independently of the hint.
-  Vehicle commands in this demo are simulated.
+  Card 3 (Serviços) starts with A/C. A/C, Mídia and Telefone share the right-side region with or without a map. Normal places the service contents over the right diagonal blade. A/C stacks temperature and the FAN readout diagonally below Max Auto, Auto and recirculation. Numeric temperatures show a smaller tenths digit. Back dims the controls when releasing focus. In the standalone preview, hold Enter for Auto or Escape for recirculation, or use the equivalent simulator buttons. Lateral aligns the climate controls with Media and Phone on the right. In Sport, Services shares the regular Content power display in Normal without a map, including live RPM when available and the secondary kW line. Other Services views without a map retain the compact power percentage and kW pairing. With the map visible, Services hides both power readings. Media shows album art and track progress when available, with an icon for missing artwork. In Normal, decoded album covers and caller photos fill the upper face of the right blade. The text follows the blade below the image. Missing artwork fills the same face with a themed placeholder. Up and Down change Services immediately while browsing, and the menu collapses after two seconds of inactivity. The dedicated steering-wheel buttons control playback. Home opens the service selector. Back releases A/C focus. With the selector closed and A/C focus released, Back opens Layout.
+
 
 ## Projection and directions
 
@@ -116,7 +131,7 @@ Reduced motion and OEM takeovers skip the sweep.
 The v1.0 theme requests TurnByTurn owner="theme". G20 uses the existing host
 ownership check. Host and disabled selections mount no theme card. The shared
 logic retains text-only directions, radar priority, lanes and roundabout exits.
-VectorGT supplies the borderless black notch and directional SVGs. Try
+VectorGT owns the TBT, using VectorDigits for numbers and Vector for text. It supplies the translucent rounded glass notch and directional SVGs. Try
 `?ev&mode=eco&route=Faixas&map=1` or `?card=0&route=Faixas`.
 When the native card or a warning owns the centre without a map, the lower
 window stays clear through y=666 and the odometer or clock starts at y=670.
@@ -148,7 +163,7 @@ projected layout. Reduced motion skips the transitions. Left and right drive col
 and pulse timing still follow the selected palette and telemetry.
 
 The lower metal frame follows the same tangent to y=706. The driving mode and
-propulsion sit at y=669 under the gold sill. The gold notch is 46 px high.
+propulsion sit at y=669 under the gold sill. The gold notch is 46 px high. Across cards and drive modes it carries dark text above a black footer fitted to the current gold sill.
 The black OEM variant starts at y=670. The white rims end before these labels. Hodômetro in the theme settings defaults to
 on. The notch uses the existing clock when vectorGTOdometer is off, the host sends
 enableOdometer=false or the distance is unavailable. A zero reading is valid.
@@ -197,8 +212,8 @@ to the two glass outlines. Fixed SVG clips reveal the sheets from outside in,
 starting at 460 and 820 ms, with mirrored transforms. No additional animation loop or filters.
 Reduced motion skips the slide. The inset gradients are static.
 
-The regular selector follows the lower arc at y=396..606, with 35 px steps.
-The projected selector keeps its original spacing. The common pane ends at y=639. White zero marks are 8 px thick and confined
+The regular selector follows the lower arc at y=466..606, with 35 px steps.
+The projected title stays at y=606. The common pane ends at y=639. White zero marks are 8 px thick and confined
 to the gauge tracks. Gold trim continues at y=640 over the clock and
 temperature and drops to y=662 under the rear pane (bottom at y=661). Negative
 power starts at y=516 and reaches the same y=640 footer as speed at
@@ -223,3 +238,25 @@ Run npm run build here to regenerate src/shared-runtime.js, dist/app.html and th
 Themes/v1.0/VectorGT package. Run npm run check with Python, Playwright for Python
 and locally installed Google Chrome. Run npm run check in cluster-widgets for the
 shared regression suite. Verify overlay clearance and frame pacing in the car before release.
+
+## Phone source and limitations
+
+The Android update is required for live calls. The existing bottom-bar notification
+listener needs notification access and a CATEGORY_CALL notification from the MMI.
+The projector reuses the one-second VectorGT media polling cycle and existing
+app.phone.state (ringing, active or idle), caller_name, caller_number and
+call_duration (seconds) keys. An empty state means unavailable. Identity and
+elapsed time are optional. Hosts advertising app.phone.caller_photo can supply
+a 96 px square JPEG from an embedded caller bitmap. The theme falls back to a
+silhouette when the photo is absent, invalid or unsupported. No contact lookup.
+The map side fades replace the hard instrument backing only during projection. In the browser, Left/Right cycle 0/1/3. Shift+Esc or Segurar ↩ simulates holding Back.
+On the vehicle, hold Back with Telefone visible and the selector closed to request
+hangup only when prompted. The projector checks the physical long press, card,
+warning state and current notification identity before sending the dialer's
+explicit end-call action. No answer, decline or generic phone command. The UI
+waits for the notification state to change.
+Check incoming, connected, ended and private calls in a parked vehicle. OEM
+Bluetooth implementations that do not post Android notifications need another
+source. The theme never infers a call just from the card number.
+
+Potência opens its 60-second chart with OK. Up or Down switches between signed power and estimated electric consumption. Consumption uses positive EV power divided by vehicle speed and is unavailable below 10 km/h.
