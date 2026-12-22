@@ -40,6 +40,15 @@ class ThemeManager private constructor(val context: Context) {
         /** Legacy Sport packages stay outside v1.0 and are accepted only through the pinned allowlist below. */
         const val TRUSTED_LEGACY_SPORT_REPO_URL = "https://github.com/bobaoapae/haval-app-tool-multimidia/tree/preview/cluster-widgets/Themes"
         const val CURRENT_CONTRACT_VERSION = "v1.0"
+        private const val MAX_THEME_THUMBNAILS = 5
+
+        /** File names in `<thumbnails>`: comma-separated, plain names in the theme's own folder only. */
+        internal fun parseThumbnailNames(raw: String): List<String> =
+            raw.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith(".") && '/' !in it && '\\' !in it }
+                .distinct()
+                .take(MAX_THEME_THUMBNAILS)
 
         private data class TrustedLegacySportMetadata(
             val name: String,
@@ -139,7 +148,13 @@ class ThemeManager private constructor(val context: Context) {
             if (xmlFile.exists()) {
                 val metadata = parseThemeXml(xmlFile.inputStream(), dir.name, true)
                 if (metadata != null && isThemeSupported(metadata)) {
-                    results.add(metadata.copy(isLocal = true, isDownloaded = true))
+                    results.add(
+                        metadata.copy(
+                            isLocal = true,
+                            isDownloaded = true,
+                            thumbnails = metadata.thumbnails.filter { File(it).isFile }
+                        )
+                    )
                 }
             }
         }
@@ -189,12 +204,18 @@ class ThemeManager private constructor(val context: Context) {
                     "file:///android_asset/Default/thumbnail.png"
                 else -> ""
             }
-            parseThemeXml(inputStream, "Default", true)?.copy(
-                isLocal = true,
-                isDownloaded = true,
-                hasUpdate = false,
-                thumbnailUrl = thumbUrl
-            ) ?: fallbackDefaultTheme().copy(thumbnailUrl = thumbUrl)
+            val assetNames = context.assets.list("Default").orEmpty()
+            parseThemeXml(inputStream, "Default", true)?.let { parsed ->
+                parsed.copy(
+                    isLocal = true,
+                    isDownloaded = true,
+                    hasUpdate = false,
+                    thumbnailUrl = thumbUrl,
+                    thumbnails = parsed.thumbnails.map { File(it).name }
+                        .filter { it in assetNames }
+                        .map { "file:///android_asset/Default/$it" }
+                )
+            } ?: fallbackDefaultTheme().copy(thumbnailUrl = thumbUrl)
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing embedded assets/Default/theme.xml resource, falling back", e)
             fallbackDefaultTheme()
@@ -419,6 +440,7 @@ class ThemeManager private constructor(val context: Context) {
             var description = ""
             var version = ""
             var thumbnail = ""
+            var thumbnails = emptyList<String>()
             var mainFile = "index.html"
             var background = ""
             var x: Int? = null
@@ -462,6 +484,7 @@ class ThemeManager private constructor(val context: Context) {
                         "description" -> description = parser.nextText()
                         "version" -> version = parser.nextText()
                         "thumbnail" -> thumbnail = parser.nextText()
+                        "thumbnails" -> thumbnails = parseThumbnailNames(parser.nextText())
                         "mainFile" -> mainFile = parser.nextText()
                         "background" -> background = parser.nextText().trim()
                         "AppDefaultPosition" -> inAppDefaultPosition = true
@@ -566,6 +589,12 @@ class ThemeManager private constructor(val context: Context) {
                 thumbnail
             }
 
+            val resolvedThumbnails = if (isLocal) {
+                thumbnails.map { File(File(themesDir, folderName), it).absolutePath }
+            } else {
+                thumbnails
+            }
+
             val resolvedBackgroundAbs = if (isLocal && background.isNotEmpty()) {
                 File(File(themesDir, folderName), background).takeIf { it.exists() }?.absolutePath ?: ""
             } else {
@@ -583,6 +612,7 @@ class ThemeManager private constructor(val context: Context) {
                 description = description,
                 version = version,
                 thumbnailUrl = resolvedThumbnail,
+                thumbnails = resolvedThumbnails,
                 mainFile = mainFile,
                 folderName = folderName,
                 isLocal = isLocal,
@@ -763,6 +793,13 @@ class ThemeManager private constructor(val context: Context) {
                         metadata.thumbnailUrl
                     }
 
+                    // Only pictures the folder really has, straight from its listing.
+                    val downloadUrls = (0 until array.length()).map { array.getJSONObject(it) }
+                        .associate { it.getString("name") to it.optString("download_url", "") }
+                    val resolvedThumbnails = metadata.thumbnails.mapNotNull { name ->
+                        downloadUrls[name]?.takeIf { it.startsWith("https://") }
+                    }
+
                     var mainFileSha = ""
                     var mainFileSize = 0L
                     val mainFileName = metadata.mainFile.ifEmpty { "index.html" }
@@ -778,6 +815,7 @@ class ThemeManager private constructor(val context: Context) {
 
                     return@withContext metadata.copy(
                         thumbnailUrl = resolvedThumbnail,
+                        thumbnails = resolvedThumbnails,
                         remoteSha = mainFileSha,
                         remoteSize = mainFileSize
                     )

@@ -16,7 +16,7 @@ const manifest = read(root, 'theme.xml');
 assert.equal(read(root, 'src/shared-runtime.js'), renderSharedRuntimeScript(root), 'src/shared-runtime.js is stale; run npm run build');
 assert.ok(read(published, 'app.html') === html, 'published app.html is stale; run npm run build');
 assert.equal(read(published, 'theme.xml'), manifest, 'published theme.xml is stale; run npm run build');
-for (const file of ['thumbnail.png', 'car-bg.png']) assert.deepEqual(fs.readFileSync(path.join(published, file)), fs.readFileSync(path.join(root, file)), `${file} is stale; run npm run build`);
+for (const file of ['thumbnail.png', 'thumb-1.webp', 'thumb-2.webp', 'thumb-3.webp', 'car-bg.png']) assert.deepEqual(fs.readFileSync(path.join(published, file)), fs.readFileSync(path.join(root, file)), `${file} is stale; run npm run build`);
 // Without both, Impulse leaves the car's clock, fuel and battery on screen.
 assert.match(manifest, /<background>car-bg\.png<\/background>/);
 for (const mask of ['fuelMask', 'batteryMask', 'topCenterMask']) assert.match(manifest, new RegExp(`<${mask} enabled="true"`));

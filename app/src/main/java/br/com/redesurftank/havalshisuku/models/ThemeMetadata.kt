@@ -30,5 +30,11 @@ data class ThemeMetadata(
     /** Native mask overlay configurations for Display 3 (fuel, battery, speed, info) */
     val nativeMasks: NativeMaskConfig? = null,
     /** Optional `<TurnByTurn>`: who draws the turn-by-turn card. Null = the theme (as always). */
-    val turnByTurn: ThemeTurnByTurn? = null
-)
+    val turnByTurn: ThemeTurnByTurn? = null,
+    /** Optional `<thumbnails>`: preview pictures the Telas card cycles through, resolved like [thumbnailUrl]. */
+    val thumbnails: List<String> = emptyList()
+) {
+    /** What the Telas card shows: the slideshow when the theme has one, else its single thumbnail. */
+    val previewImages: List<String>
+        get() = thumbnails.ifEmpty { listOf(thumbnailUrl).filter { it.isNotEmpty() } }
+}

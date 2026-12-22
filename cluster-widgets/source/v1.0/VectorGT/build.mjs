@@ -21,5 +21,5 @@ for (const dir of [path.join(root, 'dist'), output]) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'app.html'), html);
 }
-for (const file of ['theme.xml', 'thumbnail.png', 'car-bg.png', 'prisma.webp', 'fluxo.webp', 'matriz.webp', 'sport-gradiente.webp', 'sport-prisma.webp', 'sport-fluxo.webp', 'sport-matriz.webp', 'eco-gradiente.webp', 'eco-prisma.webp', 'eco-fluxo.webp', 'eco-matriz.webp']) fs.copyFileSync(path.join(root, file), path.join(output, file));
+for (const file of ['theme.xml', 'thumbnail.png', 'thumb-1.webp', 'thumb-2.webp', 'thumb-3.webp', 'car-bg.png', 'prisma.webp', 'fluxo.webp', 'matriz.webp', 'sport-gradiente.webp', 'sport-prisma.webp', 'sport-fluxo.webp', 'sport-matriz.webp', 'eco-gradiente.webp', 'eco-prisma.webp', 'eco-fluxo.webp', 'eco-matriz.webp']) fs.copyFileSync(path.join(root, file), path.join(output, file));
 console.log('VectorGT', Buffer.byteLength(html), 'bytes');

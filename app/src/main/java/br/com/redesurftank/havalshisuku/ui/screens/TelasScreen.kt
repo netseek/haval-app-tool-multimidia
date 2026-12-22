@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.*
@@ -45,6 +46,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import br.com.redesurftank.App
 import br.com.redesurftank.havalshisuku.BuildConfig
 import br.com.redesurftank.havalshisuku.R
@@ -109,6 +113,78 @@ fun saveRevisionHistory(prefs: SharedPreferences, history: List<RevisionEntry>) 
     prefs.edit { putString(SharedPreferencesKeys.INSTRUMENT_REVISION_HISTORY.key, json) }
 }
 
+/** How long the theme cards rest on a picture before the next round of changes. */
+private const val THEME_PREVIEW_HOLD_MS = 5000L
+/** Gap between one card's change and the next card's, so they never all change at once. */
+private const val THEME_PREVIEW_STAGGER_MS = 300L
+private const val THEME_PREVIEW_FADE_MS = 600
+
+/**
+ * A theme's preview pictures, one at a time, fading to the next when [step] moves. All of them stay
+ * composed so the next one is already decoded; one that never loads (offline) is skipped.
+ */
+@Composable
+private fun ThemePreviewSlides(
+        images: List<String>,
+        step: Int,
+        contentDescription: String,
+        modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val loaded = remember(images) { mutableStateListOf<Int>() }
+    val shown = loaded.sorted().let { if (it.isEmpty()) 0 else it[step % it.size] }
+    Box(modifier) {
+        images.forEachIndexed { index, image ->
+            val model =
+                    remember(image) {
+                        // A bare name is a drawable of the app; anything else is a path or a URL.
+                        if (image.startsWith("http") || image.startsWith("/") || image.startsWith("file:")) image
+                        else context.resources.getIdentifier(image, "drawable", context.packageName)
+                                .let { if (it != 0) it else image }
+                    }
+            val alpha by animateFloatAsState(
+                    targetValue = if (index == shown) 1f else 0f,
+                    animationSpec = tween(THEME_PREVIEW_FADE_MS),
+                    label = "themePreview"
+            )
+            AsyncImage(
+                    model = model,
+                    contentDescription = if (index == 0) contentDescription else null,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha },
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { if (index !in loaded) loaded.add(index) }
+            )
+        }
+    }
+}
+
+private val ThemeMetadata.previewKey: String
+    get() = folderName.ifBlank { name }
+
+/**
+ * How many times each theme's card has changed picture, by folder name. One round every few seconds,
+ * card after card in the order of [themes], only while the screen is visible.
+ */
+@Composable
+internal fun rememberThemePreviewSteps(themes: List<ThemeMetadata>): Map<String, Int> {
+    val steps = remember { mutableStateMapOf<String, Int>() }
+    val changing = themes.filter { it.previewImages.size > 1 }.map { it.previewKey }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(changing, lifecycleOwner) {
+        if (changing.isEmpty()) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(THEME_PREVIEW_HOLD_MS)
+                changing.forEach { theme ->
+                    steps[theme] = (steps[theme] ?: 0) + 1
+                    delay(THEME_PREVIEW_STAGGER_MS)
+                }
+            }
+        }
+    }
+    return steps
+}
+
 @Composable
 fun CompactThemeCard(
         theme: ThemeMetadata,
@@ -117,6 +193,7 @@ fun CompactThemeCard(
         hasUpdate: Boolean,
         isDownloading: Boolean,
         canDelete: Boolean = true,
+        previewStep: Int = 0,
         onAction: () -> Unit,
         onUpdate: () -> Unit,
         onDelete: () -> Unit
@@ -142,29 +219,13 @@ fun CompactThemeCard(
                                     .background(ImpTokens.Container, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
             ) {
-                val model =
-                        remember(theme.thumbnailUrl) {
-                            if (theme.thumbnailUrl.isNotEmpty() &&
-                                            !theme.thumbnailUrl.startsWith("http") &&
-                                            !theme.thumbnailUrl.startsWith("/")
-                            ) {
-                                context.resources.getIdentifier(
-                                                theme.thumbnailUrl,
-                                                "drawable",
-                                                context.packageName
-                                        )
-                                        .let { if (it != 0) it else theme.thumbnailUrl }
-                            } else {
-                                theme.thumbnailUrl
-                            }
-                        }
-
-                if (theme.thumbnailUrl.isNotEmpty()) {
-                    AsyncImage(
-                            model = model,
+                val images = theme.previewImages
+                if (images.isNotEmpty()) {
+                    ThemePreviewSlides(
+                            images = images,
+                            step = previewStep,
                             contentDescription = theme.name,
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
-                            contentScale = ContentScale.Crop
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
                     )
                 } else {
                     Icon(
@@ -852,6 +913,7 @@ fun TelasTab() {
                                 remember(allThemes, selectedTheme) {
                                     ThemeManager.orderForDisplay(allThemes, selectedTheme)
                                 }
+                        val previewSteps = rememberThemePreviewSteps(orderedThemes)
                         // A grid now that there are more themes than fit in one row: the cards keep
                         // their 300 dp and wrap. The selected one still comes first (orderForDisplay).
                         FlowRow(
@@ -867,6 +929,7 @@ fun TelasTab() {
                                         localThemes.any { it.folderName == "Default" }
                                 CompactThemeCard(
                                         theme = theme,
+                                        previewStep = previewSteps[theme.previewKey] ?: 0,
                                         isDownloaded = theme.isDownloaded,
                                         isSelected = selectedTheme == theme.name,
                                         hasUpdate = theme.hasUpdate,

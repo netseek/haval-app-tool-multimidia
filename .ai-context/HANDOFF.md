@@ -1,3 +1,15 @@
+# Telas - prévias alternadas nos cards de tema (2026-12-22)
+
+- Cada card de tema em Telas alterna entre até 5 prévias, com fade. A cada 5 s começa uma rodada: um card muda, 300 ms depois o próximo, na ordem da tela. Só roda com a tela visível.
+- `<thumbnails>` opcional no theme.xml (aditivo ao v1.0; apps antigos ignoram e seguem com `<thumbnail>`). Prévia que não carrega é pulada.
+- Três prévias para VectorGT, G20, R&R, Apex GT, Default e Minimalist: tela inicial, climatização e mapa. No Apex GT a segunda mostra o display Vector; no R&R, a luz Rubi a 140 km/h (a climatização sozinha é quase igual à inicial).
+- `cluster-widgets/dev/capture-thumbnails.py` refaz as imagens; os builds as copiam e `check-catalog.mjs` cobra fonte e pacote iguais.
+- Versões dos temas não mudaram (nenhum app.html mudou): com catálogo online as prévias vêm dele; a cópia instalada só as recebe na próxima atualização do tema.
+- Arquivos: `TelasScreen.kt`, `ThemeManager.kt`, `ThemeMetadata.kt`, `ThemeManagerCatalogTest.kt`, theme.xml e scripts de build dos seis temas, `THEME_GUIDE.md`, `themes-contract-v1.md`.
+- Risco: três imagens de 960x360 por card decodificadas ao abrir Telas.
+- Validação: testes unitários de ThemeManager passam; na suíte completa 11 falhas de CarPlay e volante, as mesmas do v11 sem esta mudança (10 por falta de /bin/sh no Windows); APK debug monta; `ThemeCardSlideshowRenderTest` no emulador mostrou a troca escalonada, a volta à primeira e uma prévia ausente sendo pulada. check-catalog, check-ac-focus-themes e check-host-tbt-card passam.
+- Achado, não corrigido: o app.html publicado do G20 está atrás do código compartilhado (check-package.mjs falha também sem esta mudança); precisa de build e versão nova.
+- Pendente: ver na central (fluidez do fade) e publicar os pacotes em bobaoapae/preview; até lá só o Default, que vai no APK, alterna as prévias.
 # VectorGT 1.0.132 - sem faixa preta acima do hodômetro no aviso sobre o mapa
 
 - Com mapa e aviso, o rodapé é o normal e o mapa desce até ele. Vale no layout padrão e no Lateral. As regras antigas da faixa (::after) saíram de vector.css.

@@ -107,7 +107,8 @@ A finished theme package consists of a folder structured as follows:
 Themes/MyCustomTheme/
 ├── theme.xml        # Core metadata (name, minBridgeVersion, nativeMasks, …)
 ├── manifest.json    # Level 1 menu and grid configurations (optional)
-├── thumbnail.png    # 200x200px dashboard preview image
+├── thumbnail.png    # Preview picture on the Telas card (960x360, the card's ratio)
+├── thumb-1.webp …   # Optional: more pictures, cycled on the card (<thumbnails>)
 ├── app.html         # The compiled, fully self-contained bundle
 ├── car-bg.png       # Recommended wallpaper (Display 1 / mask composite)
 └── d3_mask.png      # Optional global alpha mask for Display 3 native layer
@@ -134,6 +135,7 @@ The metadata file tells the launcher how to identify and validate your theme:
 
 * **`<minBridgeVersion>`**: Required. Specifies the minimum Android JavaScript Bridge API version required (`1.0.0` for the baseline standardized bridge, `1.0.1` for per-wheel pressure telemetry and accumulated-trip reset, `1.0.2` for global AC focus, `1.0.3` for the host turn-by-turn card, `1.0.4` for the car camera on the cluster, `1.0.5` for the camera's image options, `0.1.0` for the legacy bridge). Prefer feature detection over raising it for optional methods.
 * **`<contractVersion>`**: Required. Specifies the telemetry schema and layout contract (`v1.0`).
+* **`<thumbnails>`**: Optional. Comma-separated file names (up to 5, in the package folder) that the theme's card in Telas cycles through, for example `thumb-1.webp, thumb-2.webp, thumb-3.webp`. It replaces `<thumbnail>` on the card, so list the first screen too. Keep `<thumbnail>`: older apps ignore `<thumbnails>` and show that one. The bundled themes' pictures come from `cluster-widgets/dev/capture-thumbnails.py`.
 
 ### 2. User Settings (`<configurations>`)
 

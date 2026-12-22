@@ -149,6 +149,12 @@ media callback at 1 Hz, resyncs on page load and stops on unsubscribe or teardow
 No artwork or playback commands are required. Older APKs can show an empty
 media page. Other themes retain their existing delivery paths.
 
+### Additive `<thumbnails>` (v1.0)
+
+Optional comma-separated picture names in the package folder (up to 5). The theme's card in Telas cycles
+through them instead of the single `<thumbnail>`; hosts that do not know the tag ignore it, so keep both.
+The catalog uses only names present in the published folder; an installed theme, only files on disk.
+
 ## On-disk layout
 
 ```text

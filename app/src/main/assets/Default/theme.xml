@@ -3,6 +3,7 @@
     <description>Tema principal com o novo design Sport e suporte completo a telemetria descentralizada.</description>
     <version>1.4.55</version>
     <thumbnail>thumbnail.png</thumbnail>
+    <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
     <mainFile>index.html</mainFile>
     <decentralized>true</decentralized>
     <minBridgeVersion>1.0.2</minBridgeVersion>

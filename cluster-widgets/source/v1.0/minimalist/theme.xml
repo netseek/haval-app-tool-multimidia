@@ -5,6 +5,7 @@
     <minBridgeVersion>1.0.2</minBridgeVersion>
     <contractVersion>v1.0</contractVersion>
     <thumbnail>thumbnail.png</thumbnail>
+    <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
     <mainFile>app.html</mainFile>
     <!-- Cluster Display-1 wallpaper shipped with the theme (used when bg mode = THEME).
          Pre-baked at 1920x720 with the .mask-panel L/R gradients burned in, so the

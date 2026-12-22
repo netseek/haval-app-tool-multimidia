@@ -172,6 +172,10 @@ try {
     fs.copyFileSync(thumbSrc, thumbDest);
     console.log(`✅ Copiado thumbnail.png para Themes: ${thumbDest}`);
   }
+  // The pictures the Telas card cycles through (theme.xml <thumbnails>, dev/capture-thumbnails.py)
+  fs.readdirSync(__dirname).filter(function (f) { return /^thumb-\d+\.webp$/.test(f); }).forEach(function (f) {
+    fs.copyFileSync(path.join(__dirname, f), path.join(themesDir, f));
+  });
   var bgSrc = path.join(__dirname, 'src', 'assets', 'car-bg.png');
   var bgDest = path.join(themesDir, 'car-bg.png');
   if (fs.existsSync(bgSrc)) {

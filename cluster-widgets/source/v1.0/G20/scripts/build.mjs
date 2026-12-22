@@ -12,5 +12,5 @@ for (const directory of [path.join(root, 'dist'), published]) {
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(path.join(directory, 'app.html'), html);
 }
-for (const file of ['theme.xml', 'thumbnail.png', 'car-bg.png']) fs.copyFileSync(path.join(root, file), path.join(published, file));
+for (const file of ['theme.xml', 'thumbnail.png', 'thumb-1.webp', 'thumb-2.webp', 'thumb-3.webp', 'car-bg.png']) fs.copyFileSync(path.join(root, file), path.join(published, file));
 console.log(`G20: ${Buffer.byteLength(html)} bytes, self-contained.\n${published}`);
