@@ -4233,6 +4233,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private fun markWebViewLoading(webView: WebView, reason: String, url: String? = null) {
         webViewsLoaded[webView] = false
         pendingJsQueues.remove(webView)
+        // The queue just dropped may hold the last clusterEnabled/clusterBackground/appInDash push; forget it so
+        // the visibility pass after the page loads sends it again. Without this the theme never learned D1 was
+        // on after a restart, so VectorGT stopped following the drive mode on D1 (Sport red behind a warning).
+        lastAppInDashJsKey = null
         lastHeartbeatTime = System.currentTimeMillis()
         logClusterPerfEvent(
                 "webview_loading",
