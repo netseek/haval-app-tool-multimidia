@@ -17,7 +17,7 @@ root = Path(__file__).resolve().parent
 NEUTRAL = {"Gradiente": "car-bg.png", "Prisma": "prisma.webp", "Fluxo": "fluxo.webp", "Matriz": "matriz.webp"}
 # Must equal --wall-base in src/vector.css.
 BASE_OLD = {"SPORT": (0x82, 0x0F, 0x04), "ECO": (0x13, 0x55, 0x4A)}
-BASE = {"SPORT": (0x5A, 0x1C, 0x16), "ECO": (0x17, 0x40, 0x3A)}
+BASE = {"SPORT": (0x4A, 0x26, 0x22), "ECO": (0x17, 0x40, 0x3A)}
 DARK, GREY = 0.62, 0.45          # overall level, share of each pixel's colour moved to grey
 
 

@@ -639,7 +639,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .is-warning #g20-menu footer{visibility:hidden}
 #g20.is-warning .vector-pager{display:none}
 #g20[data-drive="ECO"]{--wall-base:#17403a;--wall-blend:luminosity}     /* darker, less saturated: tone-walls.py */
-#g20[data-drive="SPORT"]{--wall-base:#5a1c16;--wall-blend:luminosity}
+#g20[data-drive="SPORT"]{--wall-base:#4a2622;--wall-blend:luminosity}
 #g20 .vector-wall{background-blend-mode:var(--wall-blend,normal)}
 
 /* The sides still conceal the native dial graphics. Match their covering
@@ -738,16 +738,16 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 @media (prefers-reduced-motion:reduce){.glass-flare{display:none}}
 
 #g20{
-    --glass-shadow:#48335e;--glass-mid:#a54463;--glass-hot:#ff865c;
-    --glass-gold:#ffc38c;--glass-foot:#b99cbd
+    --glass-shadow:#3a2c18;--glass-mid:#8a6a32;--glass-hot:#d4a656;
+    --glass-gold:#f2d79a;--glass-foot:#c9a86a
 }
 #g20[data-drive="SPORT"],#g20[data-color="Vermelho Sport"]{
-    --glass-shadow:#691100;--glass-mid:#da2208;--glass-hot:#ff5625;
-    --glass-gold:#ffac6a;--glass-foot:#ff8861
+    --glass-shadow:#3e1410;--glass-mid:#96301e;--glass-hot:#d0583a;
+    --glass-gold:#f0a27c;--glass-foot:#c86a50
 }
 #g20[data-drive="ECO"]{
-    --glass-shadow:#104c36;--glass-mid:#15834b;--glass-hot:#54c87c;
-    --glass-gold:#9de39e;--glass-foot:#51bc7e
+    --glass-shadow:#2c3416;--glass-mid:#7a8a2c;--glass-hot:#b9c95a;
+    --glass-gold:#e4ec9e;--glass-foot:#a8bc5c
 }
 #g20[data-drive="ECO"].high-draw{
     --glass-shadow:#645008;--glass-mid:#c09d00;--glass-hot:#ffe123;
@@ -2883,9 +2883,10 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             [0,"#c8dbe7"], [.18,"#f7fbff"], [.36,"#aac1d4"], [.41,"#fff"],
             [.54,"#c2d1e1"], [.77,"#8398b0"], [.94,"#f4fbff"], [1,"#fff4da"]
         ]) + gradient("blade", vertical, [
-            [0,"#304564",.09],[.32,"#50617e",.20],[.52,"#7c627e",.35],
-            [.72,"var(--glass-mid)",.59],[.88,"var(--glass-hot)",.63],
-            [.97,"var(--glass-gold)",.74],[1,"#fff7eb",.81]
+            // A plain gradient in the mode's colour, dark at the top (owner 2026-12-21: less glass).
+            [0,"var(--glass-shadow)",.04],[.3,"var(--glass-shadow)",.18],[.55,"var(--glass-mid)",.36],
+            [.75,"var(--glass-mid)",.59],[.9,"var(--glass-hot)",.6],
+            [.98,"var(--glass-gold)",.7],[1,"var(--glass-gold)",.78]
         ]) + gradient("blade-depth", 'gradientUnits="userSpaceOnUse" x1="287" y1="500" x2="429" y2="412"', [
             [0,"#040816",.78],[.12,"#15223e",.38],[.42,"#fff4de",.09],
             [.74,"#c4d9ff",.02],[.96,"#060916",.53],[1,"#badbff",.46]
@@ -2980,27 +2981,25 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
     // Fixed apertures let the two glass sheets slide out from behind the scale.
     // The same edges constrain the live HTML reflections in the speed view.
     // Their top ends run parallel to the upper half of the C (1.256 px right per px up, see upper/fold), owner
-    // 2026-12-21; each top corner slides along its own long edge, so the bottoms are unchanged.
-    var nearGlass = "M203 344L326 246L560 624L570 639H362Z";
+    // 2026-12-21. The near sheet's outer side also follows the lower C (0.4655 px per px), with a rounded
+    // corner where the two meet, like the C's own bend; its bottom stays at x=362.
+    var nearGlass = "M230.4 356.4Q218.8 331.4 243.9 311.4L326 246L560 624L570 639H362Z";
     var farGlass = "M325 235L429 152L755 661H591L575 639Z";
     // Light on the glass (owner, 2026-12-21), all static: a bevel (a wide stroke the sheet's own clip halves into
     // an inner glow), the lit leading edge fading down the sheet, the top cut catching the light, a sheen band across
     // and a warm glint at the foot. No filters, so nothing is rasterized per frame.
     var GLASS_EDGES = {
-        near: { lead: "M326 246L560 624", top: "M203 344L326 246", foot: [565, 636] },
+        near: { lead: "M326 246L560 624", top: "M243.9 311.4L326 246", foot: [565, 636] },
         far: { lead: "M429 152L755 661", top: "M325 235L429 152", foot: [591, 660] }
     };
     function blade(shape, rear) {
         var edges = GLASS_EDGES[rear ? "far" : "near"];
         return '<g class="' + (rear ? 'second-glass' : 'first-glass') + '" clip-path="url(#' + (rear ? 'far' : 'near') + '-window)">'
             + '<g class="retract"><g class="sliding-pane"><path fill="url(#blade)" d="' + shape + '"/>'
-            + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" d="' + shape + '"/>'
-            + '<path fill="url(#blade-sky)" d="' + shape + '"/>'
-            + '<path fill="url(#glass-sheen)" d="' + shape + '"/>'
-            + '<path fill="none" stroke="#cfe3ff" stroke-width="10" stroke-opacity=".07" stroke-linejoin="round" d="' + shape + '"/>'
-            + '<path fill="none" stroke="#d6eaff" stroke-width="1.5" stroke-opacity=".26" stroke-linejoin="round" d="' + shape + '"/>'
-            + '<path fill="none" stroke="url(#edge-light)" stroke-width="3" stroke-linecap="round" d="' + edges.lead + '"/>'
-            + '<path fill="none" stroke="#f2f8ff" stroke-width="2" stroke-opacity=".55" stroke-linecap="round" d="' + edges.top + '"/>'
+            + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" fill-opacity=".45" d="' + shape + '"/>'
+            + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.2" stroke-opacity=".16" stroke-linejoin="round" d="' + shape + '"/>'
+            + '<path fill="none" stroke="url(#edge-light)" stroke-width="2" stroke-linecap="round" d="' + edges.lead + '"/>'
+            + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.5" stroke-opacity=".4" stroke-linecap="round" d="' + edges.top + '"/>'
             + (rear ? '<path fill="none" stroke="url(#seam-light)" stroke-width="2" d="M481 487L575 639L591 661"/>' : '')
             + '<ellipse class="foot-glint" cx="' + edges.foot[0] + '" cy="' + edges.foot[1] + '" rx="' + (rear ? 56 : 44)
             + '" ry="' + (rear ? 25 : 18) + '" fill="url(#foot-light)"/>'
@@ -3080,7 +3079,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         // Each row ends on the same sloping seam as the SVG glass.
         for (var i = 0; i < 10; i++) {
             var y = 639 - (i + 1) * 40;
-            var outer = 362 + (y - 639) * 145 / 270;
+            var outer = 362 + (y - 639) * 0.4655;
             var inner = 326 + (y - 246) * 234 / 378;
             add("main-cell", outer, y, inner - outer, 47, i);
             if (i < 6) {
@@ -3267,7 +3266,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + '<mask id="alert-track" maskUnits="userSpaceOnUse" x="0" y="120" width="540" height="580">'
             + '<path d="M0 120H540V700H0Z" fill="url(#alert-depth)"/></mask>'
             + '<clipPath id="alert-window"><path d="M0 0H960V720H0V654H518V188H0Z" clip-rule="evenodd"/></clipPath>'
-            + '<linearGradient id="edge-light" x2="0" y2="1"><stop stop-color="#f6fbff" stop-opacity=".9"/><stop offset=".45" stop-color="#cfe2ff" stop-opacity=".32"/><stop offset=".8" stop-color="#ffe3c4" stop-opacity=".35"/><stop offset="1" stop-color="#fff4dc" stop-opacity=".85"/></linearGradient>'
+            + '<linearGradient id="edge-light" x2="0" y2="1"><stop stop-color="var(--glass-gold)" stop-opacity=".55"/><stop offset=".45" stop-color="var(--glass-hot)" stop-opacity=".18"/><stop offset=".85" stop-color="var(--glass-hot)" stop-opacity=".35"/><stop offset="1" stop-color="var(--glass-gold)" stop-opacity=".75"/></linearGradient>'
             + '<linearGradient id="glass-sheen" x1="0" y1=".62" x2="1" y2=".28"><stop offset=".38" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#e8f2ff" stop-opacity=".09"/><stop offset=".56" stop-color="#fff" stop-opacity=".02"/><stop offset=".62" stop-color="#fff" stop-opacity=".16"/><stop offset=".645" stop-color="#fff" stop-opacity="0"/></linearGradient>'
             + '<linearGradient id="seam-light" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff3cb" stop-opacity=".87"/></linearGradient>'
             + '<radialGradient id="foot-light"><stop stop-color="#fff4c4"/><stop offset="1" stop-color="#ff9a47" stop-opacity="0"/></radialGradient>'

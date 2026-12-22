@@ -244,7 +244,7 @@
 .is-warning #g20-menu footer{visibility:hidden}
 #g20.is-warning .vector-pager{display:none}
 #g20[data-drive="ECO"]{--wall-base:#17403a;--wall-blend:luminosity}     /* darker, less saturated: tone-walls.py */
-#g20[data-drive="SPORT"]{--wall-base:#5a1c16;--wall-blend:luminosity}
+#g20[data-drive="SPORT"]{--wall-base:#4a2622;--wall-blend:luminosity}
 #g20 .vector-wall{background-blend-mode:var(--wall-blend,normal)}
 
 /* The sides still conceal the native dial graphics. Match their covering
@@ -343,16 +343,16 @@
 @media (prefers-reduced-motion:reduce){.glass-flare{display:none}}
 
 #g20{
-    --glass-shadow:#48335e;--glass-mid:#a54463;--glass-hot:#ff865c;
-    --glass-gold:#ffc38c;--glass-foot:#b99cbd
+    --glass-shadow:#3a2c18;--glass-mid:#8a6a32;--glass-hot:#d4a656;
+    --glass-gold:#f2d79a;--glass-foot:#c9a86a
 }
 #g20[data-drive="SPORT"],#g20[data-color="Vermelho Sport"]{
-    --glass-shadow:#691100;--glass-mid:#da2208;--glass-hot:#ff5625;
-    --glass-gold:#ffac6a;--glass-foot:#ff8861
+    --glass-shadow:#3e1410;--glass-mid:#96301e;--glass-hot:#d0583a;
+    --glass-gold:#f0a27c;--glass-foot:#c86a50
 }
 #g20[data-drive="ECO"]{
-    --glass-shadow:#104c36;--glass-mid:#15834b;--glass-hot:#54c87c;
-    --glass-gold:#9de39e;--glass-foot:#51bc7e
+    --glass-shadow:#2c3416;--glass-mid:#7a8a2c;--glass-hot:#b9c95a;
+    --glass-gold:#e4ec9e;--glass-foot:#a8bc5c
 }
 #g20[data-drive="ECO"].high-draw{
     --glass-shadow:#645008;--glass-mid:#c09d00;--glass-hot:#ffe123;
