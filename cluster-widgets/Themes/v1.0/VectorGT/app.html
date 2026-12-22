@@ -741,11 +741,17 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
     --glass-shadow:#3a2c18;--glass-mid:#8a6a32;--glass-hot:#d4a656;
     --glass-gold:#f2d79a;--glass-foot:#c9a86a
 }
-#g20[data-drive="SPORT"],#g20[data-color="Vermelho Sport"]{
+/* Normal-mode sheet colour, chosen in the theme settings (owner 2026-12-21). Dourado is the #g20 default above. */
+#g20[data-sheets="Azul gelo"]{--glass-shadow:#0f2236;--glass-mid:#2a6aa3;--glass-hot:#69b2ea;--glass-gold:#d2ecff;--glass-foot:#69b2ea}
+#g20[data-sheets="Bronze"]{--glass-shadow:#2a1a12;--glass-mid:#7d5038;--glass-hot:#c48558;--glass-gold:#f1cfae;--glass-foot:#c48558}
+#g20[data-sheets="Azul M"]{--glass-shadow:#101a3c;--glass-mid:#1f4fae;--glass-hot:#3f8ff0;--glass-gold:#a9d6ff;--glass-foot:#3f8ff0}
+#g20[data-sheets="Platina"]{--glass-shadow:#1b1f24;--glass-mid:#56606b;--glass-hot:#a2acb8;--glass-gold:#eef2f6;--glass-foot:#a2acb8}
+#g20[data-sheets="Grafite e ciano"]{--glass-shadow:#0e1a20;--glass-mid:#1f5560;--glass-hot:#3fb6c8;--glass-gold:#c9f4fa;--glass-foot:#3fb6c8}
+#g20[data-drive="SPORT"][data-drive],#g20[data-color="Vermelho Sport"][data-color]{
     --glass-shadow:#3e1410;--glass-mid:#96301e;--glass-hot:#d0583a;
     --glass-gold:#f0a27c;--glass-foot:#c86a50
 }
-#g20[data-drive="ECO"]{
+#g20[data-drive="ECO"][data-drive]{
     --glass-shadow:#2c3416;--glass-mid:#7a8a2c;--glass-hot:#b9c95a;
     --glass-gold:#e4ec9e;--glass-foot:#a8bc5c
 }
@@ -3048,7 +3054,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + halo(id) + '<path class="live" id="' + id + '" fill="url(#signal)"/>'
             + '<path class="detail" fill="url(#lens)" d="' + ribbon(start,1,6,73) + '"/>'
             + '<path class="detail" fill="url(#facets)" d="' + ribbon(right ? powerZero : start,1,6,73) + '"/>'
-            + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 75, 230) + '"/>'
+            // The scale's blue sheen ends on the sheets' top line (the C offset 165), so it never shades their tips.
+            + '<path class="detail" fill="url(#prism)" d="' + ribbon(.61, .99, 75, 165) + '"/>'
             + '<path class="detail" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="9" d="' + rail(start,.969,69) + '"/>'
             + '<path class="detail" fill="none" stroke="#e4f9ff" stroke-width="1.2" stroke-opacity=".36" d="' + rail(start,.98,18) + '"/>'
             + '<path fill="none" stroke="#030a15" stroke-width="6" d="' + rail(start,.993,75) + '"/>'
@@ -3400,6 +3407,10 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
     var SNAKE = "vectorGT_profile";
     var WALLPAPERS = ["Gradiente", "Prisma", "Fluxo", "Matriz"];
     var WALL_KEY = "vectorGTWallpaper";
+    // Colour of the two glass sheets in Normal (owner 2026-12-21; Sport and Eco keep red and olive). Names must
+    // match the <options> of vector_gt_sheets in theme.xml and the [data-sheets] rules in vector.css.
+    var SHEET_KEY = "vectorGTSheets";
+    var SHEETS = ["Dourado", "Azul gelo", "Bronze", "Azul M", "Platina", "Grafite e ciano"];
     var PALETTES = [
         { name: "Adaptativo", primary: "#298cff", light: "#7deaff", deep: "#123788" },
         { name: "Azul Polar", primary: "#008dff", light: "#83faff", deep: "#0038a6" },
@@ -3464,19 +3475,25 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             syncBackground(!initial);
             if (options.onChange) options.onChange();
         }
-        var saved = null, savedWall;
+        var saved = null, savedWall, savedSheets;
+        function setSheets(name) {
+            if (disposed || SHEETS.indexOf(name) < 0) return;
+            root.setAttribute("data-sheets", name);
+        }
 
         try {
             if (window.Android && typeof window.Android.getPreference === "function") {
                 savedWall = window.Android.getPreference(WALL_KEY, WALLPAPERS[0]);
+                savedSheets = window.Android.getPreference(SHEET_KEY, SHEETS[0]);
                 saved = find(window.Android.getPreference(PREFERENCE, PALETTES[0].name));
             }
         } catch (error) {}
         apply(saved || PALETTES[0]);
         setWallpaper(WALLPAPERS.indexOf(savedWall) >= 0 ? savedWall : WALLPAPERS[0]);
+        setSheets(SHEETS.indexOf(savedSheets) >= 0 ? savedSheets : SHEETS[0]);
 
         return {
-            keys: [CANONICAL, "app.preferences." + WALL_KEY],
+            keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY],
             wallpapers: {
                 names: WALLPAPERS,
                 current: function () { return wallpaper; },
@@ -3499,6 +3516,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             update: function (key, value, allowAliases) {
                 if (key === "app.preferences." + WALL_KEY || key === "app.preferences.vector_gt_wallpaper" ||
                     (allowAliases && (key === WALL_KEY || key === "vector_gt_wallpaper"))) return setWallpaper(value);
+                if (key === "app.preferences." + SHEET_KEY || key === "app.preferences.vector_gt_sheets" ||
+                    (allowAliases && (key === SHEET_KEY || key === "vector_gt_sheets"))) return setSheets(value);
                 if (key === CANONICAL) canonicalSeen = true;
                 else if (canonicalSeen || !(key === "app.preferences." + SNAKE || (allowAliases && (key === PREFERENCE || key === SNAKE)))) return;
                 apply(find(value));
@@ -3515,7 +3534,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         };
     }
 
-    window.G20Colors = { create: create, backgroundFile: backgroundFile, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS };
+    window.G20Colors = { create: create, backgroundFile: backgroundFile, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS, SHEETS: SHEETS };
 })();
 
 </script>

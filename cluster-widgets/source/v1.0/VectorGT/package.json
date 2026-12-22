@@ -1,2 +1,2 @@
-{"name":"vector-gt","version":"1.0.119","private":true,"scripts":{"build":"node build.mjs","check":"python check.py"}}
+{"name":"vector-gt","version":"1.0.120","private":true,"scripts":{"build":"node build.mjs","check":"python check.py"}}
 

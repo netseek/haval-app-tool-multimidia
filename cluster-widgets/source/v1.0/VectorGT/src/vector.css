@@ -346,11 +346,17 @@
     --glass-shadow:#3a2c18;--glass-mid:#8a6a32;--glass-hot:#d4a656;
     --glass-gold:#f2d79a;--glass-foot:#c9a86a
 }
-#g20[data-drive="SPORT"],#g20[data-color="Vermelho Sport"]{
+/* Normal-mode sheet colour, chosen in the theme settings (owner 2026-12-21). Dourado is the #g20 default above. */
+#g20[data-sheets="Azul gelo"]{--glass-shadow:#0f2236;--glass-mid:#2a6aa3;--glass-hot:#69b2ea;--glass-gold:#d2ecff;--glass-foot:#69b2ea}
+#g20[data-sheets="Bronze"]{--glass-shadow:#2a1a12;--glass-mid:#7d5038;--glass-hot:#c48558;--glass-gold:#f1cfae;--glass-foot:#c48558}
+#g20[data-sheets="Azul M"]{--glass-shadow:#101a3c;--glass-mid:#1f4fae;--glass-hot:#3f8ff0;--glass-gold:#a9d6ff;--glass-foot:#3f8ff0}
+#g20[data-sheets="Platina"]{--glass-shadow:#1b1f24;--glass-mid:#56606b;--glass-hot:#a2acb8;--glass-gold:#eef2f6;--glass-foot:#a2acb8}
+#g20[data-sheets="Grafite e ciano"]{--glass-shadow:#0e1a20;--glass-mid:#1f5560;--glass-hot:#3fb6c8;--glass-gold:#c9f4fa;--glass-foot:#3fb6c8}
+#g20[data-drive="SPORT"][data-drive],#g20[data-color="Vermelho Sport"][data-color]{
     --glass-shadow:#3e1410;--glass-mid:#96301e;--glass-hot:#d0583a;
     --glass-gold:#f0a27c;--glass-foot:#c86a50
 }
-#g20[data-drive="ECO"]{
+#g20[data-drive="ECO"][data-drive]{
     --glass-shadow:#2c3416;--glass-mid:#7a8a2c;--glass-hot:#b9c95a;
     --glass-gold:#e4ec9e;--glass-foot:#a8bc5c
 }
