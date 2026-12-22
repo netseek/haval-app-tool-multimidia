@@ -1023,9 +1023,15 @@ Commands: `adb pull` of cluster-diagnostics, `run-as cat` of prefs, `logcat`, `d
 - Next: install, then on the car enter the mode with a HUD style and radar on, confirm the HUD is factory-only, exit and confirm both come back.
 - Commands: `gradlew :app:testDebugUnitTest :app:assembleDebug -x installCarPlayAgentDependencies` (11 test failures, none from this change by location).
 
+# Waze turns over CarPlay — 2026-12-13
+
+- Google Maps guidance verified with `cc7ccb21` (full turn data at 19:48:39), so that change stays. Waze sent nothing, also with the factory CarPlay files mounted. Impulse was still running and listening in that test.
+- Car left as found: 3 CarPlay mounts back, `advertise=1`, test script removed. No code changed.
+- Next: Waze while driving; compare iOS/Waze versions with the other owner; confirm that route was in Waze. Details: `docs/architecture/carplay-early-mount-cluster.md`.
+
 # 360° camera view on open — 2026-12-12 (v10 dfa562c9) + 2026-12-13 button-only change (v10, installed)
 
-- 2026-12-13 owner: when the car opens the camera by itself it must keep the car's own view, so the general setting is REMOVED (code, UI, `AVM_DEFAULT_VIEW`). Only a wheel-button open with a view chosen for that button changes it; theme `TRIGGER_AVM_CAMERA` (button 0) keeps the car's view. Built in a throwaway worktree `../haval-cv-build` (HEAD + only this change, so the Minimalist session's uncommitted `showSides` hunks stay out): `CameraViewTest` 7/7, `assembleDebug` OK. Installed on the car 2026-12-13 13:18:22 (after the Minimalist session's hold test). Car prefs: `avmDefaultView=sides` left in haval_prefs, now unread (remove with the edit + `kill -9` trick if wanted), `steeringAvmView_b1_short=sides` with button 1 short = `open_avm_once` (set by the owner through the new pop-up, so the UI works).
+- 2026-12-13 owner: when the car opens the camera by itself it must keep the car's own view, so the general setting is REMOVED (code, UI, `AVM_DEFAULT_VIEW`). Only a wheel-button open with a view chosen for that button changes it; theme `TRIGGER_AVM_CAMERA` (button 0) keeps the car's view. Built in a throwaway worktree `../haval-cv-build` (HEAD + only this change, so the Minimalist session's uncommitted `showSides` hunks stay out): `CameraViewTest` 7/7, `assembleDebug` OK. Installed on the car 2026-12-13 13:18:22 (after the Minimalist session's hold test). Checked 18:35 (car in P, Minimalist session's build = a407e388 + its showSides/GlFanout hunks): opening via theme `TRIGGER_AVM_CAMERA` wrote no view (no `camera_view` event) although `avmDefaultView=sides` is still saved. A real wheel press on button 1 (side-by-side) after this change is not yet seen. Car prefs: `avmDefaultView=sides` left in haval_prefs, now unread (remove with the edit + `kill -9` trick if wanted), `steeringAvmView_b1_short=sides` with button 1 short = `open_avm_once` (set by the owner through the new pop-up, so the UI works).
 - Worktree build trap: a fresh worktree needs `local.properties` and `scripts/carplay-native-analysis/agent/node_modules` copied from the main checkout, or `generateCarPlayBridgeAssetsDebug` fails.
 
 - (2026-12-12, superseded) What: general setting "Vista da câmera 360° ao abrir" (Segurança; pref `avmDefaultView`) + per-wheel-button view for "Abrir a camera sem interrupções" (picking that action pops up the view list; prefs `steeringAvmView_b<1|2>_<short|double|long>`; "Padrão" = use the general setting). Never in R; side-by-side released (soft switch 0) on close or R.
@@ -2698,6 +2704,18 @@ ClusterWarningPolicyTest 23 pass. Not installed.
   - tune the `CameraToneCurves` constants if the look is too strong.
 - **Car state:** `/data/local/tmp/fxh/` (harness dex) and `/data/local/tmp/detp/` (probe files, GPU cache). The 189 MB harness APK copy was deleted.
 
+## A/C popup: wider, thin temperatures — 2026-12-10
+
+- **Where:** the popup over other apps is Impulse Home's native `ClimateOverlay.java` (`netseek/impulse-home`, branch `feat/release-1.0.3`), not the in-page popup and not this repo.
+- **Change:** card 760 -> 840 (40 px margin each side). Temperatures load `/system/fonts/Roboto-Thin.ttf`: the car's `fonts.xml` maps `sans-serif-thin` to a Regular face.
+- **Tested:** `./gradlew :app:assembleDebug :app:testDebugUnitTest` passes. An earlier edit to the in-page popup was reverted.
+- **On the car:** installed 2026-12-10 09:19 (installed APK md5 equals the local build).
+- **Not done:** not committed, popup not yet seen on screen.
+- **2026-12-10 09:24, round 2:** black border removed, active = green and idle = white, temperature wheel rolls (200 ms) and follows a vertical drag. Build and unit tests pass (APK md5 17857e6a...). Installed on the car 09:25. No test for the drawing code; not yet seen on screen.
+- **09:31, "popup did not appear":** after the 09:25 reinstall Impulse Home was left before its page loaded, so it never took the A/C lease (car notify at 09:29:56 with no lease). Reopened; Impulse logged `Climate lease granted` at 09:30:34. Gap: after an update, the popup stays unavailable until Impulse Home has been on screen long enough to load.
+- **09:35, SYNC dropped on a temperature step:** the overlay also wrote `car.hvac.pass_temperature`, which the car treats as separate and turns SYNC off (log 09:33:16). Fixed: one zone written, passenger mirrors the driver while SYNC is on. Build and unit tests pass (APK md5 4f25a9cc...); not installed.
+- **09:35, left-bar fan icon opens nothing (diagnosis only):** SystemUI `BeanCarNavigationBarView.onClick` starts `com.beantechs.hvac/.MainActivity`, which is disabled -> `ActivityNotFoundException`. Nothing listens for that tap. Impulse option "keep the A/C app off" (`user_hide_screen`) is also on, so the overlay OEM gear cannot open it either. Proposed, not built: Impulse Home accessibility service catches the click and opens its popup.
+
 ## 2026-12-10 — Camera vision v2 (detector tuning + options moved to Minimalist)
 
 Installed on the car 09:37 (parked): debug APK from a clean worktree (HEAD + this change only, CarPlay assets copied in, same
@@ -2728,6 +2746,7 @@ Risks / next:
 Commands: `./gradlew :app:testDebugUnitTest --tests "*CameraVisionMathTest*"`, `node cluster-widgets/dev/check-minimalist-camera.mjs`,
 `npm run build` (Minimalist), worktree `assembleDebug -x installCarPlayAgentDependencies -x generateCarPlayBridgeAssetsDebug`,
 harness `FxMain … suv.raw … detect`, push + `pm install -r -t`.
+- **10:05:** another session installed impulse-home `2fbc8df` plus the uncommitted `ClimateOverlay.java` (includes the SYNC fix). Replaces the "not installed" note above. Not verified on screen; A/C lease not yet retaken at 10:05:43.
 
 ### Update 10:06 — effects on the cluster only, loading chip (installed)
 
@@ -2736,12 +2755,15 @@ picture gets them (`Output.effects` = not owned). Post-processing for recordings
 player, not started. While the model loads, the cluster picture shows a pulsing "Detecção iniciando" chip. Harness: `FX_SUB=1`
 adds a subscriber output (`<out>.sub.rgba`), checked plain. Installed 10:06 while parked (owner was in the Avançado popup);
 detection still off on the car (theme default) until the owner turns it on.
+- **10:13, planned (awaiting mock approval):** overlay gains a top row (airflow modes, recirc, A/C MAX), card 924x252. Owner wants the bottom-bar fan and the left-bar fan to open that popup when it is enabled: one Impulse -> Impulse Home "show A/C panel" message; the left-bar click caught by Impulse `AccessibilityService` (not yet confirmed the click event arrives). Open: whether `HIDE_HVAC_SCREEN` stays.
 
 ### Update 13:43 — loading chip moved
 
 Owner: the chip at the top right was mostly hidden. It is now centred at the bottom of the rear picture, 96 px (of 720) up so it
 clears Minimalist's bottom bar, or above a side picture's soft edge. Harness-checked on the car, installed 13:43 while parked.
 Owner dropped recording post-processing (no follow-up).
+- **Implemented 2026-12-11 (built, NOT installed, not seen on the car):** Impulse Home `ClimateOverlay` per mock v2 (airflow row, RECIRC after SYNC, 924x234). New bridge message `MSG_SHOW_PANEL=4`, sent only to a client whose take request set `showPanel=true` (older Impulse Home keeps the old quick menu; older Impulse never sends it). Modern bottom-bar fan calls `ViewerClimateBridgeService.requestPanel()`; the classic bar is unchanged. Left-bar fan: only a diagnostic `systemui click` log in `AccessibilityService` (replace with the handler after reading it). `HIDE_HVAC_SCREEN` untouched, decision open.
+- Validation: both assembleDebug OK; impulse-home unit tests OK, page tests 50/55 (4 known, `test-docs` home-location finding not from this change). Impulse unit tests 1182, 12 failed in CompatTranslationLayer / CarPlayBootstrapRoot / CarPlaySafetyPublicationGate / SteeringWheelNativeConfig classes, which do not reference the files changed here.
 
 ## CarPlay guidance without a maneuver distance — 2026-12-11 (399153ec)
 
@@ -2786,12 +2808,15 @@ Installed 2026-12-11 10:38 (parked): worktree build of d957a848 + the `ThemeBrid
 as "Sempre". Not yet tried: any triggered mode on the car (owner's setting left at Sempre).
 
 ### Update 2026-12-11 — detection parked, night de-bloom
+## 2026-12-11 — Overscan power-cycle test at 10:52: inconclusive
 
 - Owner: detection unreliable at speed, so parked: `CameraVisionSettings.DETECTION_ENABLED = false` (theme value ignored; Minimalist's row still shows but does nothing; another session was editing Minimalist camera files, so the row was left).
 - Night enhancer de-bloom: `CameraVeil.kt` (dark-channel veil at 160x64), curves built after it, tile equalisation off, target 0.30, light unsharp. Day unchanged (scaled by darkness).
 - Tuned on owner recordings 2026-12-09 19:43-20:08 (USB stick, /mnt/media_rw/1878-31DF/Android/data/com.havalh6.viewer/files/recordings, root via telnet to read). Before/after: DOCS/handoff/camera-night-debloom-before-after.jpg.
 - Validation: CameraVisionMathTest 10/10; harness on the car with the new APK on 3 night frames (old vs new shader); installed 2026-12-11 10:59 parked (P), no crash, theme sent enhance=true detect=false. Not yet seen live at night.
 - Risk: noise grows inside big lamp glows (gain cap 2.9x). Next: try SCI (tiny low-light model) offline on the same frames.
+- Fix on the car (installed 10:38). Boot at 10:52 reports `reboot,adb`; no `bottom_bar_overscan_power` or `cluster_map_main_screen` event before it (last log line 10:47:22), so the reset never had a screen-off to act on. Overscan after boot: (0,0,0,30).
+- Gap: a restart without a screen-off keeps the saved overscan. Possible fallback (not built): write 0 as soon as Shizuku is ready, before the bar is drawn.
 
 ## Max AC na partida a frio — 2026-12-11
 
@@ -2815,12 +2840,14 @@ em `cluster-diagnostics`; o dono pode baixar o limite (padrão 35 °C, não conf
 - Owner chose SCI after the offline compare (DOCS/handoff/camera-night-sci-compare.jpg). New `streams/CameraSci.kt` (weights + GLSL, MIT notice inside), `GlFanout.updateSci()` (conv1 pass per frame, flipV=true) and fxBody (conv2/conv3, luma gain mixed by `CameraVeil.night`). Veil now scaled by `night()` (0.32→0.24 mean) instead of darkness().
 - Validation: CameraVisionMathTest 11/11; harness on car matches prototype after fixing an upside-down f1 texture; frame rate/CPU unchanged in harness; installed 17:31 parked, live day picture OK. Not seen live at night yet.
 - Risk: extra GPU work per frame (one camera-sized pass + 25 fetches/pixel), unmeasured as GPU time.
+- **2026-12-11 ~11:09, installed:** Impulse = main checkout 8524f505 + uncommitted (Max AC, this work), AOT compiled; Impulse Home = trip-player 6ccf7ac + b23a395 + these A/C changes (built in a temporary worktree). Climate lease granted 11:09:41. Popup and both fan buttons NOT verified: test taps stopped because the car was being driven (D). Left-bar click log not captured yet. impulse-home `node_modules` was emptied by a worktree cleanup and restored from `source/haval-h6-3d` except `three@0.170.0`.
 
 ## 2026-12-11 — Camera card-edge fade, OEM gauge showing through
 Files: `projectors/ClusterCameraHost.kt` (`masksChanged`, `refreshInsets`, `logInsets`), `projectors/InstrumentProjector2.kt` (`updateNativeMaskViews` now wraps `applyNativeMaskViews` and calls `ClusterCameraHost.masksChanged()`).
 Cause (inferred from the order of events in cluster-diagnostics): with a warning already up at theme load, the camera is placed ~0.4 s after `PAGE_STARTED`, before the native masks are visible, so the insets copy under the card-edge fade came out empty and the car's gauge showed through. The camera now copies the insets again when the masks change (150 ms debounce).
 On the car: the first build (17:29) was reported as "still shows"; the 18:03 build (same fix + ac9708ba + `logInsets`) was reported fine. cluster-diagnostics 18:06: `cluster_camera kind=insets masks=true shown=true size=144x720 bottomOpaquePct=100` with a warning up. Why the 17:29 report differed is not known (A confirmar).
 Risk: one inset copy + GL upload per mask update while the camera is up; `logInsets` samples ~3000 pixels per copy (log line only). AA and CarPlay maps copy their insets the same way and never re-copy on mask changes: same weakness possible, left alone (kept isolated).
+- **2026-12-11 18:16 (built, not installed):** with Impulse Home's improved A/C popup holding the lease (`ViewerClimateBridgeService.hasPanel()`), the bar no longer shows its own fan/temperature slider or swipe HUD (volume keeps its own); a tap on a classic fan/temperature control opens the panel. The v2 quick menu and swipe HUD backgrounds are solid (the edge fade was removed at the owner's request). Accessibility config gains `flagIncludeNotImportantViews` so the left-bar fan tap can be logged (`systemui click` in `AccessibilityService`); the left-bar fan still opens nothing (SystemUI `startHVACApp` throws ActivityNotFound each tap, seen in logcat).
 
 ## 2026-12-12 — Camera denoise + sharpening (day and night), mild day contrast
 
@@ -2834,6 +2861,12 @@ Risk: one inset copy + GL upload per mask update while the camera is up; `logIns
 - File: `streams/GlFanout.kt` (constants + 8-tap local contrast in `CLEAN_FN`); docs `camera-vision.md`.
 - Risk: crunchier grain/halo on very high-contrast edges (guide lines). Revert = constants back to 2.0 / 0.06 / 0.05 and drop LOCAL_CONTRAST.
 - Next: owner to judge live at night.
+
+## 2026-12-12 — Minimalist camera: shorter side fades on "Principal" (1.0.13)
+- Owner: the side fades hide part of the principal view. Only that view changes: CSS fade left 22% → 10%, right 22% → 16% (menus on the right need it); 360 and "Ambas" unchanged; the right stays 0 with the car's card/warning.
+- Files: minimalist `night.style.css`, `cameraScreen.js` (class `principal`), `theme.xml`, built `Themes/v1.0/minimalist`.
+- Checks: `check-minimalist-camera.mjs` ok, computed fades checked in the simulator, `npm run build`. NOT installed, not seen on the car, not committed.
+- Also checked: AA and CarPlay maps copy the card-edge insets only when the map window/card changes, never when the masks change (same weakness as the camera had; not observed). Not changed.
 
 ## 2026-12-12 — Camera guide lines auto hide/show
 
@@ -2864,6 +2897,17 @@ Risk: one inset copy + GL upload per mask update while the camera is up; `logIns
 - File: `streams/GlFanout.kt` (one line in the SCI branch); docs + `DOCS/handoff/camera-night-shadow-floor.jpg`.
 - Note: Impulse restarted twice at 19:49 before this install (not this session); another session's build may have been replaced.
 
+## 2026-12-12 — Side-by-side in the cluster camera: centre strip removed
+- Owner asked: a side-by-side choice in the theme camera, restored after the car's 360° screen closes; strip with buttons removed.
+- Measured (car in P, 20:16): the soft switch does nothing with the 360° screen closed, so a theme option is NOT added. Open test: does the picture keep side-by-side if the screen closes without `soft 0`?
+- Done: while `CameraViewSelector` holds side-by-side, `GlFanout` draws only the two flanks (452 of 1056 columns each), joined in the middle; cleared at once on screen close and on R. Files: `streams/GlFanout.kt`, `managers/CameraViewSelector.kt`.
+- Limit: if another view is tapped on the car's own screen while side-by-side is held, the cluster picture still has its centre removed until the screen closes (not tested).
+- Checks: assembleDebug, `CameraViewTest`, `CameraVisionMathTest` pass. NOT installed, the crop not seen on the car, not committed.
+- 2026-12-13 ~13:20: theme 1.0.13 (shorter fades) copied to the car (previous: `app.html.bak-camera-r9`). The app part (strip removal) is NOT installed yet: waiting for the camera-view session's install; build from a clean worktree, the main checkout holds other sessions' unfinished A/C and bottom-bar edits.
+- 2026-12-13 18:33 (car in P): app installed = a407e388 + my `CameraViewSelector`/`GlFanout` hunks (clean worktree). App restarted, theme loaded, no crash. Strip removal not yet seen on the car.
+- Hold test 2026-12-13 13:16 (owner, wheel button): side-by-side does NOT stay after the screen closes (single view 2 s and 15 s later; the app's `soft 0` ran at close, a close without it was not tried). So no theme option.
+- Seen during the test: parking guide lines appeared on the cluster camera and `camera_guide_lines ok=false` was logged (value=1 not confirmed). Not investigated.
+
 ## Max AC: limite, saída manual e rótulos — 2026-12-13
 
 Arquivos: `managers/MaxAcPolicy.kt` (regras + teste), `ServiceManager.java`, `InstrumentProjector2.kt`,
@@ -2877,23 +2921,6 @@ com o Max AC ligado (cabine abaixo do limite). Conferir `max_ac_end reason=user_
 ignorada. Conhecido: se o Impulse reiniciar com o Max AC ligado e a cabine já abaixo do limite, o A/C
 fica em 7/16 °C sem Max AC ativo (visto em 12/12 13:42).
 
-## 2026-12-12 — Minimalist camera: shorter side fades on "Principal" (1.0.13)
-- Owner: the side fades hide part of the principal view. Only that view changes: CSS fade left 22% → 10%, right 22% → 16% (menus on the right need it); 360 and "Ambas" unchanged; the right stays 0 with the car's card/warning.
-- Files: minimalist `night.style.css`, `cameraScreen.js` (class `principal`), `theme.xml`, built `Themes/v1.0/minimalist`.
-- Checks: `check-minimalist-camera.mjs` ok, computed fades checked in the simulator, `npm run build`. NOT installed, not seen on the car, not committed.
-- Also checked: AA and CarPlay maps copy the card-edge insets only when the map window/card changes, never when the masks change (same weakness as the camera had; not observed). Not changed.
-
-## 2026-12-12 — Side-by-side in the cluster camera: centre strip removed
-- Owner asked: a side-by-side choice in the theme camera, restored after the car's 360° screen closes; strip with buttons removed.
-- Measured (car in P, 20:16): the soft switch does nothing with the 360° screen closed, so a theme option is NOT added. Open test: does the picture keep side-by-side if the screen closes without `soft 0`?
-- Done: while `CameraViewSelector` holds side-by-side, `GlFanout` draws only the two flanks (452 of 1056 columns each), joined in the middle; cleared at once on screen close and on R. Files: `streams/GlFanout.kt`, `managers/CameraViewSelector.kt`.
-- Limit: if another view is tapped on the car's own screen while side-by-side is held, the cluster picture still has its centre removed until the screen closes (not tested).
-- Checks: assembleDebug, `CameraViewTest`, `CameraVisionMathTest` pass. NOT installed, the crop not seen on the car, not committed.
-- 2026-12-13 ~13:20: theme 1.0.13 (shorter fades) copied to the car (previous: `app.html.bak-camera-r9`). The app part (strip removal) is NOT installed yet: waiting for the camera-view session's install; build from a clean worktree, the main checkout holds other sessions' unfinished A/C and bottom-bar edits.
-- 2026-12-13 18:33 (car in P): app installed = a407e388 + my `CameraViewSelector`/`GlFanout` hunks (clean worktree). App restarted, theme loaded, no crash. Strip removal not yet seen on the car.
-- Hold test 2026-12-13 13:16 (owner, wheel button): side-by-side does NOT stay after the screen closes (single view 2 s and 15 s later; the app's `soft 0` ran at close, a close without it was not tried). So no theme option.
-- Seen during the test: parking guide lines appeared on the cluster camera and `camera_guide_lines ok=false` was logged (value=1 not confirmed). Not investigated.
-
 ## 2026-12-14 — Camera "Lateral" tried and removed; side cameras findings
 
 - Built a "Lateral" choice cut from the 360° top view (Minimalist 1.0.14, bridge 1.0.6); the owner wanted the
@@ -2905,3 +2932,93 @@ fica em 7/16 °C sem Max AC ativo (visto em 12/12 13:42).
   hub subscribers' copies of the picture while side-by-side is on (not gated on `effects`).
 - Validation: camera checks, `npm run build`, `:app:assembleDebug`, `CameraViewTest`, `CameraVisionMathTest`,
   `CompatTranslationLayerTest` (stale 1.0.5 expectation fixed). Strip removal not yet seen on the car.
+
+## 2026-12-18 — Investigation only (no code changed): boot insets before wallpaper + YT Music overscan
+
+- Source: car cluster-diagnostics `cluster-events-20261218.log` (boots 08:07 and 08:47) + live `dumpsys window` at 09:15.
+- Boot 08:07: `d1_bg_ready` logged at 24.28 s, 11 ms BEFORE `projector_created displayId=1`; D3 first create failed (WebView provider, `projector_create_failed`), retry at 29.4 s; theme `page_finished` 32.55 s → masks shown. The mask gate (`ClusterBackgroundSync.shouldHoldNativeMasks`) trusts "drawable assigned to D1 ImageView", not "D1 frame on the panel"; nothing logs D1's first drawn frame, so the gap the owner saw cannot be timed from the log. Boot 08:47 held masks correctly (`native_masks_hold` until `d1_bg_ready` 56.0 s after screen-on).
+- YT Music overscan (CORRECTED after owner challenge): `BottomBarGeometry.effectiveOverscanDp` multiplies the stored overscan x3 when the app is in `BottomBarState.restoredApps`. Override 20 dp + large bar = 30 px normally, 70 px when "restored". Apps enter the set when moved back from D1/D3 (`launchAnyApp`), `bringAllToMainDisplay` or eviction; a normal bar launch via Intent never clears it, only a configured `launchApp`, a move to a secondary display, or the stack dying. 09:12 today: 30 px applied → bar covered YT Music. (An earlier note blaming LAYOUT_HIDE_NAVIGATION was wrong: the app follows the insets.)
+- FIX (owner chose x3): `BottomBarGeometry.usesRestoredOverscan` makes YT Music (revanced + Google package) always use the restored x3 in BottomBarService's three overscan sites. Verified on the car 09:35: plain launch logs `20dp(70px)`, display 0 `mDisplayInfoOverscan=[0,0][0,70]`, player ends above the bar (docs/handoff/ytmusic-overscan-70px.png). Not changed: the settings labels still show the plain value for YT Music; DisplayAppLauncher stack-bounds path never applied x3.
+- Next step (not done): add a D1 first-frame signal to the mask gate.
+- Commands: adb pull of the diag log, `dumpsys window windows/displays`, `dumpsys activity activities`, `logcat -d`; `gradlew :app:testDebugUnitTest --tests ...BottomBarGeometryTest :app:assembleDebug -x installCarPlayAgentDependencies` (pass); push + `pm install -r -t` + `cmd package compile -m speed` on the car. APK built from the shared checkout, so it also carries other sessions' uncommitted work.
+
+## 2026-12-20 — YT Music overscan retest (investigation, no code changed)
+
+- Car 16:06: YT Music override now 0 → overscan 10 px; player controls under the bar. Direct `wm overscan` tests: YT Music pads its content by the window's `overscan` inset PLUS its `content` inset (`Cur insets: overscan=[..][0,70] content=[..][0,70]` → content ends 140 px above the bottom). The overscan inset also lags: after Impulse rewrote overscan to 10 the window still reported overscan 70 + content 10. So the gap is 1x or 2x the overscan depending on history; this, not only the x3 restored rule, is the "20 vs 60" the owner sees. Fixed stack bounds did not remove the stale overscan inset. Impulse rewrites `wm overscan` on every D0 window change, so manual tests get overwritten within seconds.
+- Left on the car: YT Music stack resized to explicit [0,0,1920,720] (was empty); Impulse set overscan back to 10.
+- 16:09–16:13 follow-up (display 0 read by id; an earlier `tail -1` read display 4096 after the display order changed): YT Music pads its content by 2 x its window's `overscan` inset (bounds 650 → ends 510; bounds 697 → 557; bounds 720 + overscan 35 → 580, inset stuck at 70). That per-window overscan inset rises with `wm overscan` but never falls while the window lives (other windows keep their own older values; display frames are current: mStable bottom 685 at overscan 35). So YT Music's gap = 2 x the largest overscan applied while it was in front, including the previous app's value during the switch. Fixed stack bounds do NOT help (inset stays). The planned "stack bounds + overscan 0" fix was dropped. Left the car at overscan 10, YT Music stack explicit [0,0,1920,720].
+
+## 2026-12-20 22:48 — YT Music overscan depends on the moment it opens (PROVEN on the car)
+
+Test (script kept local): from Settings, set `wm overscan` to X, open YT Music (cold = after force-stop, warm = task kept), then Impulse rewrites YT Music's own value (override 0 → 10 px) about 1 s later. Sampled `Cur insets` of the YT Music window and took a screenshot.
+
+- In every case the window's overscan inset followed the display down to 10 within about 1 s, so the window inset is not what goes wrong.
+- Cold open at 70: the content runs under the bar (it laid out once, after the 10 px write).
+- Warm open at 70: the content stops at about y=575 even though the inset is 10 (2 × 70 = 140 gap). YT Music keeps the padding from the first inset it sees on resume and does not follow a later decrease.
+- Screens: `DOCS/handoff/ytmusic-open-cold.png`, `DOCS/handoff/ytmusic-open-warm-after-70.png`.
+
+Cause of "different each time": Impulse writes the new app's overscan only after its poll sees the app in front, so a resumed YT Music latches the PREVIOUS app's overscan (Settings 30 px, AA 30, firefox 45 ...). The ×3 "restored" multiplier (a635bb40) only changed which wrong value it latched.
+
+Proposed fix (not done, car went offline): write the target app's overscan BEFORE launching it from the bar (and before bringing it back from the cluster); then consider reverting a635bb40 and using one plain value for YT Music.
+
+Boot insets (item 1), from 3 days of cluster-diagnostics: on every boot where the screen turns on after the theme is live (12-18 08:47, 12-19 07:56 and 13:44, 12-20 10:53), the masks are shown about 0.1–0.3 s after screen-on, and the car's card goes 0→1 about 2.3 s later (`native_cluster_card_changed from=0_to=1`), which is probably the end of the car's welcome animation. So the masks go up during the car's animation. Proposed fix: also hold the masks after a screen-on until the car's card leaves 0, with a ~4 s fallback. Not built; the card-0 = animation link is inferred.
+
+Other sessions this evening: windows/curtain findings in this file and `comfort-automation-findings.md` (session "Windows not closing at car off + sunroof curtain"); the Waze session stopped at the usage limit before reporting anything.
+
+## 2026-12-21 — Both fixes built (overscan before launch + insets hold after screen-on)
+
+- **Overscan:** `DisplayAppLauncher.launchAnyApp` now calls `BottomBarService.prepareOverscanForLaunch(pkg, restored, "LAUNCH_MAIN")` before moving/starting the app, so the app's own overscan is set before it resumes (logcat `[OVERSCAN_PREPARE]`). The monitoring loop writes the same value ~1 s later (no change). a635bb40 (YT Music always ×3) reverted; the old screenshot is kept. Only bar/dock launches through `launchAnyApp` get this; app switches by the car's own home/back/recents still get the loop's late write.
+- **YT Music setting after this:** it pads 2 × the inset, so with the large bar pick 30 in the slider (40 px → content ends at ~640, bar top 650). Owner to confirm on the car.
+- **Insets:** new `projectors/ScreenOnMaskHold.kt`. On `carMainScreenOn` with the car on card 0, `InstrumentProjector2` keeps the native masks down until the car's card leaves 0, max 4 s. Durable events: `native_masks_hold reason=car_screen_on_animation`, `native_masks_release reason=car_card_changed`. Card 0 = car animation is inferred from timing.
+- Built in a throwaway worktree with only these changes (another session was editing CarPlay files). Not installed: the car was offline. On-car test: cold morning start — insets should appear with the wallpaper after the animation; YT Music opened from the bar after Settings/Firefox should keep the same gap every time.
+
+## 2026-12-21 22:35 — CORRECTION: YT Music does NOT latch the previous overscan; overscan itself is unreliable
+
+Measured on the car, large bar (70 px, top edge y=650), build installed 21:32 (has 96e5faf1: `[OVERSCAN_PREPARE]` seen on a bar launch).
+- The 12-20 "proof" was wrong: the two screenshots differed because one had the mini-player loaded. Opening at 70 then 10 gives the same picture as opening at 10, and live changes 10→25→40→55→70→40→10 follow both ways.
+- The same `wm overscan` moves content by 1x, 2x or 3x its value, depending on app, screen and history. YT Music home: 3x in the live sweep (25 → ends ~645), 1x at 24 a few minutes later (tabs hidden). YT Music player at 70: 2x tonight, 1x on 12-18. Maps, Spotify at 30: 3x. Prime Video: 1x. So no per-app preset can be right.
+- Window fit works: overscan 0 + `am stack resize <id> 0 0 1920 650`. 7/7 apps exact (YT Music home and player, YouTube, Spotify, Maps, Prime, Firefox, ChatGPT), each tested right after overscan 70. `DOCS/handoff/overscan-window-fit-7apps.png`, `overscan-vs-window-ytmusic.png`.
+- The same method failed on 12-20 (inset stuck at 70, content ended at 510). Not reproduced tonight; any build must check `Cur insets: overscan=` after the resize.
+- Open: the on-screen keyboard is its own window and lost its bottom row under the bar with overscan 0. It fits with overscan 70.
+- Proposal, not built: Impulse fits each D0 app's window to the bar (as `fitAndroidAutoAboveBottomBarAsync` does for AA), with overscan only while the keyboard is up.
+
+## 2026-12-21 23:37 — Window fit built, on the car, commit 8b01c2a1 (v10)
+
+- Every full-width app on D0 ends at the bar's top edge by `am stack resize` (`DisplayAppLauncher.fitDisplay0AppsToBar`, rules in `BottomBarGeometry`). CarPlay and AA are left as they were.
+- Android puts a window back to 720 whenever another screen of the app opens or the app returns to the front, while `am stack list` keeps showing 650. So the fit runs again (649 then 650, an unchanged size is ignored) when the screen in front changes, plus once 1.5 s later. Freeform mode was tried and rejected (title bar, small windows).
+- Overscan is 0, except bar height while the keyboard is open (`InputMethodManager.getInputMethodWindowVisibleHeight`, polled every 400 ms, no shell) and the old value for CarPlay/AA. A window CREATED with overscan on keeps that inset for good, so it is cleared before Impulse opens an app.
+- Popup: overscan slider replaced by "Ajuste da altura do app (px)" (saved as `heightAdjust` in `bottomBarOverrides`); old overscan values are ignored for normal apps.
+- Car (v11 ce90dd71 + this change, parked): 10 apps cold-started and settled at 650 (YT Music, YouTube, Spotify, Maps, Prime, Firefox, Deezer, TV Brasil, Waze incl. its dialog, ChatGPT), Android Settings sub-screens and back, Impulse's own screen, keyboard open/closed, return from D3, Normal size 660, auto-hide 720 and back, adjustment +1/+3/+52 exact, kept after leaving, Reset. Measured with `dumpsys window` frames plus screenshots.
+- Tests: full v10 suite 1320, 11 failed (10 need /bin/sh, 1 CRLF pin of ServiceManager, untouched here); assembleDebug OK on v10 and v11.
+- Not tested: AA and CarPlay on D0 with this build, boot/cold start (also still open for the 96e5faf1 insets hold).
+- Known: a new screen can show at full height for up to ~1 s before it is fitted; going between two screens of the same class is not noticed; Spotify redraws once when its height changes. Older quirk, unchanged: switching auto-hide off does not cancel a 30 s timer already running.
+
+## 2026-12-22 07:55 — Factory screens: own window sizes, commit 05c1fd42 (v10), NOT installed yet
+
+- Owner reported: OEM settings needed a manual height, icons missing in the OEM app list. Both from 8b01c2a1.
+- Settings, vehiclecenter, energyassistant: fixed-size sheet. Window 1920x650 -> sheet [192,90][1984,679]. Window 1856x620 -> [192,90][1920,650], stable after leaving and returning (manual `am stack resize`, all three). They only recompute their size when the window height crosses about 660 px, so a small resize leaves a stale size until reopened. Overscan does not move them; negative stack bounds are refused.
+- App list (com.beantechs.applist): names are cut below 690 px (650: 8 px tall). btphone, personalcenter, mediacenter, fotaui, drivinganalysisservice fit as they are.
+- The owner's saved entry for com.beantechs.settings has heightAdjust 0, so there was no number to copy. The adjustment is now added on top of the built-in size.
+- Upgrade: old `bottomBarOverrides` entries still parse, their overscan is ignored except for AA/CarPlay; old versions ignore `heightAdjust` (code reading, no upgrade run).
+- Cold start 07:24: wallpaper ready at 26.8 s, D3 (insets) created at 33.2 s: right order. The 96e5faf1 hold itself did not run on this boot (screen was on before the theme).
+- Tests: 242 BottomBar/DisplayAppLauncher tests pass, assembleDebug OK (shared checkout, with other sessions' edits). The built app is not tested on the car.
+
+## 2026-12-22 08:26 — 05c1fd42 installed and checked on the car
+
+- APK from the "Two map streams" session: its branch 000f0c55 + 8b01c2a1 + 05c1fd42 + f6ae154e. First `compile -m speed` right after the install failed (dex2oat killed, signal 9); the retry worked.
+- Bar now 60 px (setting `normal`, already so before the install). Impulse's own fit: Settings [192,90][1920,659], Vehicle and Energy [192,95][1920,655], app list 690 with icon names, home 660. Settings same after returning.
+- Small gap: app-list names on two lines ("Configurações do veículo", "Assistente de ...") lose the second line at 690; about 704 would show it but hide the page dots.
+- Not checked in this build: 70 px bar, bar hidden. Open: map card test and the 96e5faf1 insets hold, both need a car restart.
+
+## 2026-12-22 08:35 — Factory screens keep their full size, commit ab3bd55d (v10), install PENDING
+
+- Owner: grey strip under OEM settings, and the app list can use the space of the page dots. The 05c1fd42 numbers were window frames; Android also crops the sheet at the stack bounds, so the visible part ended at x=1856, y=630. Check screenshots, not only frames.
+- With Impulse paused (kill -STOP for ~3 s, car in P) an untouched Energy sheet is [128,60][1920,720], full width, no strip; overscan 60 did not change it. Cost: the last row of a full menu is partly behind the bar.
+- ab3bd55d: settings, vehiclecenter, energyassistant and applist are never resized while their adjustment is 0. A stack already resized keeps its old size until the app is closed or the car restarts.
+- 350 related tests pass on the car base (000f0c55 + 8b01c2a1 + 05c1fd42 + f6ae154e + this). APK is on the car as /data/local/tmp/impulse-c.apk, not installed: the owner had a route and the AA map live. App list at full height with a visible bar was not seen on the car with this build.
+
+## 2026-12-22 08:52 — Installed: app list default 705 (27cbb5a0, v10) + map c19e87b3 + themes
+
+- Owner's -15 for the factory app list is the default: window end y=705 for both bar sizes (names end at 650). Their saved -15 was set to 0 on the car; copy of the old settings in the app's files/haval_prefs.bak-1222.
+- Car build (08:49:53, speed-compiled): 000f0c55 + 8b01c2a1 + 05c1fd42 + f6ae154e + ab3bd55d + app part of c19e87b3 + 27cbb5a0. Themes copied: VectorGT 1.0.132 (C:/w/g20), RR 0.10.1 (C:/w/rr). 351 related tests pass.
+- Seen on the car at 60 px: settings, vehicle, energy [128,60][1920,720] without the strip; app list 705. Not seen on the car: the 70 px bar.

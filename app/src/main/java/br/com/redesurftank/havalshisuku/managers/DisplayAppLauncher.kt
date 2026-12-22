@@ -7926,10 +7926,8 @@ object DisplayAppLauncher {
         if (!config.overrideThemeDimensions && config.displayId == 0) {
             val barEnabled = prefs.getBoolean(SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR.key, false)
             if (barEnabled) {
-                val overscanPx = getOverscanForPackage(config.packageName)
-                if (overscanPx > 0 && height > overscanPx) {
-                    height -= overscanPx
-                }
+                val limit = applyOverscanToDisplay0Height(config.packageName, y + height)
+                if (limit > y) height = limit - y
             }
         }
 
@@ -8081,8 +8079,9 @@ object DisplayAppLauncher {
         if (!barEnabled) return y2
         val overscanPx = getOverscanForPackage(packageName)
         if (overscanPx <= 0) return y2
-        val adjusted = y2 - overscanPx
-        return if (adjusted > 0) adjusted else y2
+        // Never below the bar's top edge. A saved height may already end there: do not cut it twice.
+        val limit = getDisplayResolution(0).second - overscanPx
+        return if (limit > 0) minOf(y2, limit) else y2
     }
 
     /**
@@ -8105,6 +8104,7 @@ object DisplayAppLauncher {
                 val pkg = findPackageNameForStack(stackId, stackList) ?: continue
                 if (pkg == "com.android.systemui") continue
                 if (pkg == App.getContext().packageName) continue // skip self
+                if (keepsFullDisplay0(pkg)) continue
 
                 // Only resize apps that Impulse manages (have an effective config).
                 // getOrCreateDefaultConfig falls back to a sensible Display 0 default
@@ -8128,7 +8128,131 @@ object DisplayAppLauncher {
 
     @JvmStatic
     fun reapplyDisplay0BoundsForOverscanAsync() {
-        scope.launch { reapplyDisplay0BoundsForOverscan() }
+        scope.launch {
+            reapplyDisplay0BoundsForOverscan()
+            fitDisplay0AppsToBar("reapply")
+        }
+    }
+
+    internal fun isProjectionPackage(packageName: String): Boolean =
+        isCarPlayPackage(packageName) || isAndroidAutoPackage(packageName)
+
+    /** Height of the bar on display 0, 0 while it is hidden or turned off. */
+    private fun display0BarHeightPx(): Int =
+        if (getPrefs().getBoolean(SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR.key, false)) {
+            BottomBarService.occupiedHeightPx()
+        } else {
+            0
+        }
+
+    /** The user's per-app height corrections, parsed again only when the saved text changes. */
+    @Volatile private var heightAdjusts: Pair<String, Map<String, Int>> = "" to emptyMap()
+
+    private fun heightAdjustPx(packageName: String): Int {
+        val json = getPrefs().getString(SharedPreferencesKeys.BOTTOM_BAR_OVERRIDES.key, null) ?: return 0
+        if (heightAdjusts.first != json) {
+            val parsed = try {
+                val type = object : TypeToken<Map<String, Map<String, Int>>>() {}.type
+                gson.fromJson<Map<String, Map<String, Int>>>(json, type).orEmpty()
+                    .mapValues { (_, v) ->
+                        v[br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.ADJUST_KEY] ?: 0
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "[BAR_FIT] unreadable per-app settings", e)
+                emptyMap()
+            }
+            heightAdjusts = json to parsed
+        }
+        return heightAdjusts.second[packageName] ?: 0
+    }
+
+    @Volatile private var ownMainBounds: Pair<String, Set<String>> = "" to emptySet()
+
+    /** Apps the user gave raw bounds on display 0; parsed again only when the saved text changes. */
+    private fun packagesWithOwnMainBounds(): Set<String> {
+        val json = getPrefs().getString(SharedPreferencesKeys.DISPLAY_APP_CONFIGS.key, null) ?: return emptySet()
+        if (ownMainBounds.first != json) {
+            ownMainBounds = json to getAllConfigs()
+                .filter { it.displayId == 0 && it.overrideThemeDimensions }
+                .map { it.packageName }.toSet()
+        }
+        return ownMainBounds.second
+    }
+
+    /** Where an app's window ends on display 0. */
+    private fun display0BottomFor(packageName: String): Int =
+        br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.bottomFor(
+            packageName, getDisplayResolution(0).second, display0BarHeightPx(), heightAdjustPx(packageName)
+        )
+
+    /** Factory screens that must not be resized, see BottomBarGeometry.keepsFullDisplay. */
+    private fun keepsFullDisplay0(packageName: String): Boolean =
+        br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.keepsFullDisplay(packageName, heightAdjustPx(packageName))
+
+    private val barFitLock = Any()
+    /** stackId -> (bottom, tries): a stack that refuses the size must not cost a command per second. */
+    private val barFitTries = mutableMapOf<Int, Pair<Int, Int>>()
+    private const val BAR_FIT_MAX_TRIES = 3
+    /** Screen in front when the last fit ran; see [fitDisplay0AppsToBar]. */
+    private var barFitFront: String? = null
+    private const val BAR_FIT_SECOND_PASS_MS = 1500L
+
+    /**
+     * Ends every full-width app window on display 0 at the bar's top edge (or at the display's end
+     * when the bar is hidden). This replaces per-app overscan, which Android applies differently from
+     * app to app. Android Auto has its own fit and CarPlay keeps the full display.
+     *
+     * Android puts the window back to the full display whenever another screen of the app opens or the
+     * app returns to the front, while `am stack list` keeps showing the fitted size (car, 2026-12-21).
+     * So a new screen in front is fitted again, by one pixel less and back because an unchanged size
+     * is ignored; and once more a moment later, for a screen still loading. Costs no command
+     * otherwise. [force] refits the front app regardless. Blocking: call it off the main thread.
+     */
+    fun fitDisplay0AppsToBar(reason: String, force: Boolean = false) {
+        try {
+            synchronized(barFitLock) {
+                val (width, height) = getDisplayResolution(0)
+                val stackList = getStackList()
+                val ownBounds = packagesWithOwnMainBounds()
+                val bottomFor = { pkg: String ->
+                    val skip = pkg == "com.android.systemui" || isProjectionPackage(pkg) || pkg in ownBounds
+                    if (skip) null else display0BottomFor(pkg)
+                }
+                val wrong = br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
+                    .stacksToFit(stackList, width, height, ::keepsFullDisplay0, bottomFor)
+                barFitTries.keys.retainAll(wrong.keys)
+                val stacks = wrong.filter { (id, bottom) ->
+                    val (lastBottom, tries) = barFitTries[id] ?: (bottom to 0)
+                    val next = if (lastBottom == bottom) tries + 1 else 1
+                    barFitTries[id] = bottom to next
+                    next <= BAR_FIT_MAX_TRIES
+                }
+                val front = br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
+                    .frontScreen(stackList, width)
+                val bottom = front?.let { bottomFor(it.packageName) } ?: height
+                val frontKey = front?.let { "${it.stackId}|${it.activity}|$bottom" }
+                val frontChanged = frontKey != barFitFront
+                barFitFront = frontKey
+                // Without the bar the size Android falls back to is already the right one.
+                val untouched = front != null && front.bottom == height && keepsFullDisplay0(front.packageName)
+                val refit = front?.stackId?.takeIf { bottom < height && !untouched && (force || frontChanged) }
+                if (stacks.isEmpty() && refit == null) return
+                Log.w(TAG, "[BAR_FIT] reason=$reason stacks=$stacks front=$frontKey refit=$refit")
+                val refitCommand = refit?.let {
+                    "am stack resize $it 0 0 $width ${bottom - 1}; am stack resize $it 0 0 $width $bottom"
+                }
+                sh((stacks.filterKeys { it != refit }.map { (id, end) -> "am stack resize $id 0 0 $width $end" } +
+                    listOfNotNull(refitCommand)).joinToString("; "))
+                if (refitCommand != null && frontChanged) {
+                    scope.launch(Dispatchers.IO) {
+                        delay(BAR_FIT_SECOND_PASS_MS)
+                        synchronized(barFitLock) { if (barFitFront == frontKey) sh(refitCommand) }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "[BAR_FIT] failed reason=$reason", e)
+        }
     }
 
     /**
@@ -8286,14 +8410,8 @@ object DisplayAppLauncher {
 
             // First try to find if it's already on another display and move it
             val taskInfo = findTaskForPackage(packageName)
-            // The app's overscan goes in before it reaches the front: a resumed app keeps the
-            // padding from the first inset it sees, i.e. the previous app's (car, 2026-12-20).
-            BottomBarService.prepareOverscanForLaunch(
-                packageName,
-                restored = (taskInfo != null && taskInfo.displayId != 0) ||
-                    BottomBarState.restoredApps.contains(packageName),
-                reason = "LAUNCH_MAIN"
-            )
+            // An app window created while overscan is on keeps that inset (car, 2026-12-21).
+            BottomBarService.clearOverscanForLaunch(packageName, reason = "LAUNCH_MAIN")
             if (taskInfo != null && taskInfo.displayId != 0) {
                 // Save current bounds before moving away
                 saveCurrentBounds(packageName, taskInfo)
@@ -8391,6 +8509,8 @@ object DisplayAppLauncher {
                     Log.e(TAG, "Could not launch $packageName: no launcher intent and no known activityName")
                 }
             }
+            invalidateStackListCache() // startActivity() does not go through sh()
+            fitDisplay0AppsToBar("launch_$packageName")
             preserveCarPlayClusterContract("LAUNCH_MAIN_AFTER_START_$packageName")
             preserveAndroidAutoClusterContract("LAUNCH_MAIN_AFTER_START_$packageName")
         } catch (e: Exception) {
@@ -8777,10 +8897,15 @@ object DisplayAppLauncher {
     private data class BarSettings(val overscan: Int, val yOffset: Int)
 
     /**
-     * Overscan of a Display 0 app in px. Stored values refer to the standard 60 dp bar; while a
+     * What a Display 0 app gives up at the bottom, in px: the whole bar, so it ends at the bar's top
+     * edge. The projections keep their own stored value: those refer to the standard 60 dp bar; while a
      * taller bar is up, apps with an overscan give up the extra height too.
      */
     private fun getOverscanForPackage(packageName: String): Int {
+        if (!isProjectionPackage(packageName)) {
+            if (keepsFullDisplay0(packageName)) return 0
+            return getDisplayResolution(0).second - display0BottomFor(packageName)
+        }
         val stored = getStoredOverscanForPackage(packageName)
         if (stored <= 0 || !BottomBarState.isVisible) return stored
         val extraDp = BottomBarState.barHeightDp -

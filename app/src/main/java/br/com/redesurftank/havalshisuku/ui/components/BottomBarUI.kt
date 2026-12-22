@@ -10545,18 +10545,14 @@ fun OverrideMenuContent() {
                         mutableIntStateOf(overscanValues.indexOf(currentOverscan).coerceAtLeast(0))
                 }
         var offset by remember(pkg) { mutableIntStateOf(currentSettings?.get("offset") ?: 0) }
+        var heightAdjust by
+                remember(pkg) {
+                        mutableIntStateOf(currentSettings?.get(BottomBarGeometry.ADJUST_KEY) ?: 0)
+                }
 
         // Helper to auto-apply and save
         val updateSettings = { newOverscan: Int, newOffset: Int ->
-                val density = context.resources.displayMetrics.density
-                val overscanPx =
-                        (BottomBarGeometry.effectiveOverscanDp(newOverscan, BottomBarState.barHeightDp) * density)
-                                .toInt()
-
-                // Apply immediately
-                br.com.redesurftank.havalshisuku.utils.ShizukuUtils.runCommandAndGetOutput(
-                        arrayOf("wm", "overscan", "0,0,0,$overscanPx")
-                )
+                // The service applies it (UPDATE_BAR_POSITION)
                 context.sendBroadcast(
                         android.content.Intent(
                                         "br.com.redesurftank.havalshisuku.UPDATE_BAR_POSITION"
@@ -10570,7 +10566,12 @@ fun OverrideMenuContent() {
 
                 // Save to preferences
                 val newOverrides = overrides.toMutableMap()
-                newOverrides[pkg] = mapOf("overscan" to newOverscan, "offset" to newOffset)
+                newOverrides[pkg] =
+                        mapOf(
+                                "overscan" to newOverscan,
+                                "offset" to newOffset,
+                                BottomBarGeometry.ADJUST_KEY to heightAdjust
+                        )
                 prefs.edit()
                         .putString(
                                 SharedPreferencesKeys.BOTTOM_BAR_OVERRIDES.key,
@@ -10645,14 +10646,27 @@ fun OverrideMenuContent() {
                                 }
                         }
 
-                        OverrideControlRow(
-                                overscanLabel(overscanValues[overscanIndex], BottomBarState.barHeightDp),
-                                overscanIndex,
-                                0..9,
-                                steps = 8
+                        // Every other app already ends at the bar's top edge. This corrects one that
+                        // does not: it moves the window's edge, so a step is one pixel in any app.
+                        if (br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
+                                        .isProjectionPackage(pkg)
                         ) {
-                                overscanIndex = it
-                                updateSettings(overscanValues[it], offset)
+                                OverrideControlRow(
+                                        overscanLabel(overscanValues[overscanIndex], BottomBarState.barHeightDp),
+                                        overscanIndex,
+                                        0..9,
+                                        steps = 8
+                                ) {
+                                        overscanIndex = it
+                                        updateSettings(overscanValues[it], offset)
+                                }
+                        } else {
+                                AppHeightAdjustRow(
+                                        value = heightAdjust,
+                                        range = BottomBarGeometry.adjustRangePx(BottomBarState.barHeightDp),
+                                        onChange = { heightAdjust = it },
+                                        onApply = { updateSettings(overscanValues[overscanIndex], offset) }
+                                )
                         }
 
                         OverrideControlRow(
@@ -10683,6 +10697,7 @@ fun OverrideMenuContent() {
                                                 // Reset everything
                                                 overscanIndex = overscanValues.indexOf(20).coerceAtLeast(0)
                                                 offset = 0
+                                                heightAdjust = 0
                                                 updateSettings(20, 0)
 
                                                 val newOverrides = overrides.toMutableMap()
@@ -10706,6 +10721,40 @@ fun OverrideMenuContent() {
                                 ) { Text("Resetar", color = Color.White) }
                         }
                 }
+        }
+}
+
+/** Per-app height correction: the slider for a rough value, the buttons for one pixel at a time. */
+@Composable
+private fun AppHeightAdjustRow(value: Int, range: IntRange, onChange: (Int) -> Unit, onApply: () -> Unit) {
+        val step = { delta: Int ->
+                onChange((value + delta).coerceIn(range))
+                onApply()
+        }
+        Column {
+                Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                ) {
+                        Text(text = "Ajuste da altura do app (px)", style = labelStyle)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { step(-1) }) { Text("−", color = Color.White, fontSize = 20.sp) }
+                                Text(
+                                        text = if (value > 0) "+$value" else value.toString(),
+                                        style = commonTextStyle.copy(fontSize = 14.sp)
+                                )
+                                TextButton(onClick = { step(1) }) { Text("+", color = Color.White, fontSize = 20.sp) }
+                        }
+                }
+                Slider(
+                        value = value.toFloat(),
+                        onValueChange = { onChange(kotlin.math.round(it).toInt()) },
+                        onValueChangeFinished = onApply,
+                        valueRange = range.first.toFloat()..range.last.toFloat(),
+                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White)
+                )
+                Text(text = "0 = termina na barra. + sobe a borda do app, − desce.", style = labelStyle)
         }
 }
 

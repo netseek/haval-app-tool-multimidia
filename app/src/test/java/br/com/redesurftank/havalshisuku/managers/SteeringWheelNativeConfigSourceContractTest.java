@@ -44,7 +44,9 @@ public class SteeringWheelNativeConfigSourceContractTest {
         String text = manager();
         assertEquals("0d931d2ff963c3d1a8b3648e1cc6548f21af6a277c3a6526783e0a13bbc2c1f2", sha256(between(text,
                 "    public void ensureSteeringWheelButtonIntegration() {", "        boolean enabled = sharedPreferences.getBoolean(")));
-        assertEquals("43df4b5cba53e3759b1f9edbea3c992b5352b797aed27e659565d21af0ca960a", sha256(between(text,
+        // Re-pinned at 5d7c9160: the AVM button calls setAvm(), which fetches the dvr binder again
+        // when it is missing (same setAVM call otherwise).
+        assertEquals("22f1d2a0dab9d229324f886cc4e07fa147bc2dd53b2615a966d1d3fc8cd2a3ba", sha256(between(text,
                 "    // ===== Toques nos botoes personalizados do volante", "    public void enableSteeringWheelButton1Integration() {")));
     }
 
