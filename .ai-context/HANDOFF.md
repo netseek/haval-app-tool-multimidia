@@ -1,8 +1,9 @@
 # A FAZER - fundo escolhido em Impulse > Telas só aparece numa faixa vertical no centro (dono, 2026-12-22)
 
 - Sintoma: ao trocar o fundo na aba Telas, o novo fundo aparece só numa faixa vertical estreita no centro do cluster. Tema em uso: a confirmar.
-- Causa provável no VectorGT (lida no código, não reproduzida): `.vector-wall` em `vector.css` pinta no D3 a imagem do próprio tema (`--wall-image`: `car-bg.png`, ou `sport-gradiente.webp` no Sport) sobre os dois lados e some só no centro (`--wall-fade`). O fundo do usuário, no D1, fica visível só ali.
-- Caminho: com fundo que não seja o do tema, pintar em `.vector-wall` o mesmo arquivo do D1 (o bridge já informa a origem, ver ThemeBridgeImpl perto da linha 272) ou deixar os lados transparentes. Manter as máscaras que cobrem o desenho original do carro.
+- Causa provável no VectorGT (lida no código, não reproduzida): `.g20-fade` em `vector.css` (perto da linha 245) cobre os dois lados do D3 com a imagem do próprio tema (`--wall-image`: `car-bg.png`, ou `sport-gradiente.webp` no Sport) e só fica transparente no centro (x 760 a 1160). O fundo do usuário, no D1, aparece só ali. Nas telas do card 1, `.vector-wall` ainda cobre o centro com a mesma imagem, menos no modo de velocidade limpo.
+- G20: `.g20-fade` cobre os lados com preto, então o efeito deve ser parecido.
+- Caminho: pintar nesses dois elementos o fundo que o D1 mostra. O bridge já o informa em `window.Android.getClusterBackdropSource()` (IMAGE ou COLOR, vazio se não houver imagem), e nenhum desses temas o usa hoje. Deixar os lados transparentes não serve: eles escondem os mostradores originais do carro.
 - Conferir: fundo do tema, imagem do usuário, URL e fundo desligado; Normal, Sport e Eco; aviso, mapa, Lateral e card 3; e se G20 e R&R têm o mesmo problema.
 
 # VectorGT 1.0.134 - capa e foto descem atrás do estado; lista aberta sem textos por trás
