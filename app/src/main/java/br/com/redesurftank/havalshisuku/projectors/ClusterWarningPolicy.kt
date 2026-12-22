@@ -363,6 +363,21 @@ internal object ClusterWarningPolicy {
     fun warningAgeAtPressMs(pressedAtMs: Long?, handledAtMs: Long, onsetMs: Long): Long =
             (pressedAtMs?.takeIf { it in (handledAtMs - MAX_PRESS_AGE_MS)..handledAtMs } ?: handledAtMs) - onsetMs
 
+    /**
+     * True when the warning that went away at [hiddenAtMs] (0 = never) was closed by this BACK press.
+     *
+     * The car closes its own card for the press too, and its message can be handled before the key:
+     * 107 ms after the press but 233 ms before the key reached the projector (2026-12-22 08:50:31).
+     * A little before the press counts as well: the key arrives here on its release.
+     */
+    fun warningClosedByPress(pressedAtMs: Long?, handledAtMs: Long, hiddenAtMs: Long): Boolean {
+        if (hiddenAtMs <= 0L) return false
+        val pressed = pressedAtMs?.takeIf { it in (handledAtMs - MAX_PRESS_AGE_MS)..handledAtMs } ?: handledAtMs
+        return hiddenAtMs in (pressed - PRESS_CLOSE_SLACK_MS)..handledAtMs
+    }
+
+    private const val PRESS_CLOSE_SLACK_MS = 300L
+
     /** A press time older than this is not trusted (clock change, stale event): use handling time. */
     internal const val MAX_PRESS_AGE_MS = 30_000L
 

@@ -337,6 +337,20 @@ class ClusterWarningPolicyTest {
     }
 
     @Test
+    fun aBackThatClosedTheWarningIsNotTheThemes() {
+        // 2026-12-22 08:50:31: pressed .582, car closed its card .689, key handled .939.
+        assertTrue(ClusterWarningPolicy.warningClosedByPress(31_582L, 31_939L, 31_689L))
+        // The car acted on the press just before the key's release reached us.
+        assertTrue(ClusterWarningPolicy.warningClosedByPress(31_582L, 31_600L, 31_500L))
+        // The next BACK, 3.3 s after the one that closed it, is the theme's.
+        assertFalse(ClusterWarningPolicy.warningClosedByPress(17_005L, 17_161L, 13_738L))
+        // No warning ever shown.
+        assertFalse(ClusterWarningPolicy.warningClosedByPress(500L, 510L, 0L))
+        // Unknown press time: judged at handling.
+        assertTrue(ClusterWarningPolicy.warningClosedByPress(null, 31_700L, 31_689L))
+    }
+
+    @Test
     fun warningAgeIsMeasuredAtThePress() {
         // Pressed at 2_500, main thread handled it at 4_000: age is judged at the press.
         assertEquals(2_500L, ClusterWarningPolicy.warningAgeAtPressMs(2_500L, 4_000L, 0L))

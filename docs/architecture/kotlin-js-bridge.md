@@ -19,6 +19,7 @@ Host → theme:
 
 - Telemetry updates for subscribed keys
 - Raw steering events via `window.onKeyEvent(key)` (`UP`, `DOWN`, `ENTER`, `BACK`, …)
+  A `BACK` that closed a warning is not forwarded (since 2026-12-22): the theme would act on it as a second press.
 
 System layout and versioning: [`themes-contract-v1.md`](themes-contract-v1.md).
 

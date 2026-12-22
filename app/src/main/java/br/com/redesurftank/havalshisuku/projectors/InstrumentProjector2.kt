@@ -191,6 +191,10 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     private var dismissalsRestored = false
     override var isWarningDismissed = false
     private var lastWarningActiveTime = 0L
+    /** When a shown warning last went away, 0 = never. For [backClosedWarning]. */
+    private var lastWarningHiddenAtMs = 0L
+    /** The BACK press being handled closed a warning: it is not the theme's too. */
+    private var backClosedWarning = false
     /** Last value seen per monitored warning key, so a re-emission of an unchanged value
      *  can be told apart from a genuinely new warning. */
     private val lastWarningValues = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -1541,8 +1545,17 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             pushVirtualDisplayState(1)
                         }
                         ServiceManagerEventType.DISMISS_WARNING -> {
+                            val pressedAtMs = args.firstOrNull() as? Long
+                            // Before dismissing: the car may already have closed its card for this
+                            // same press, and then there is nothing left to dismiss here.
+                            backClosedWarning =
+                                    ClusterWarningPolicy.warningClosedByPress(
+                                            pressedAtMs,
+                                            System.currentTimeMillis(),
+                                            lastWarningHiddenAtMs
+                                    )
                             dismissWarnings(
-                                    args.firstOrNull() as? Long,
+                                    pressedAtMs,
                                     args.getOrNull(1) as? Boolean ?: false
                             )
                         }
@@ -1583,7 +1596,13 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             // backend-driven (native msgId=133 -> onCardChanged), so we do NOT forward
                             // them to the theme; doing so lets a theme consume them and the card
                             // change gets lost. Matches the THEME_GUIDE contract (UP/DOWN/ENTER/BACK...).
-                            if (key != br.com.redesurftank.havalshisuku.models.ClusterKey.LEFT &&
+                            // ServiceManager sends DISMISS_WARNING first for the same BACK press. By now
+                            // the theme already knows the warning is gone, so it would take this BACK as
+                            // one on its root screen (VectorGT opened its layout choice, 2026-12-22).
+                            if (key == br.com.redesurftank.havalshisuku.models.ClusterKey.BACK && backClosedWarning) {
+                                backClosedWarning = false
+                                logClusterPerfEvent("theme_back_consumed", mapOf("reason" to "warning"))
+                            } else if (key != br.com.redesurftank.havalshisuku.models.ClusterKey.LEFT &&
                                     key != br.com.redesurftank.havalshisuku.models.ClusterKey.RIGHT) {
                                 if (key == br.com.redesurftank.havalshisuku.models.ClusterKey.ENTER_LONG ||
                                         key == br.com.redesurftank.havalshisuku.models.ClusterKey.BACK_LONG) {
@@ -2822,6 +2841,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             lastWarningActiveTime = System.currentTimeMillis()
             Log.w(TAG, "Warning onset ($reason). currentCard=$currentCard")
         }
+
+        if (!active && isWarningActive) lastWarningHiddenAtMs = System.currentTimeMillis()
 
         isWarningActive = active
         isWarningDismissed = dismissed
@@ -4630,6 +4651,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             val showing = unacknowledgedBadgeWarnings()
             if (showing.isEmpty() && refuelInfoActive) {
                 // BACK closes the refuel INFO at once, like the car's own popup.
+                backClosedWarning = true
                 stopRefuelInfo("BACK", immediate = true)
                 return@ensureUi
             }
@@ -4700,6 +4722,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 return@ensureUi
             }
 
+            backClosedWarning = true
             if (cardId == ClusterWarningPolicy.cardIdFor(CarConstants.CAR_BASIC_SEAT_BELT_WARNING.value)) {
                 setBeltHeldByDoorCard(false, "DISMISS")
             }
