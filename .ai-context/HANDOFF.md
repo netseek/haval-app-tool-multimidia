@@ -74,7 +74,7 @@
 
 - Owner request: on card 1 the right scale no longer fades (numbers, track, regen marks) while the car shows a warning, with or without the map. The glass panes still open for the car's card. Card 0 and the lateral layout are unchanged.
 - `src/vector.css`, `src/rails.js` (`alert-track` mask removed), `check.py` updated to match. Themes only; no bridge or app change.
-- Validation: build, `check-ac-focus-themes` (46 scenarios), before/after renders in Chrome (card 1 with and without map, card 0, no warning). `check.py` did not run: no Playwright on this PC. Copied to the car 2026-12-22 17:24; the owner checked it there and approved the look.
+- Validation: build, `check-ac-focus-themes` (46 scenarios), before/after renders in Chrome (card 1 with and without map, card 0, no warning). `check.py` did not run: no Playwright on this PC. Copied to the car 2026-12-22 17:24; the owner said it looks good. The car log up to 17:32 has a warning on card 0 with the map live (17:31:48, BACK closed it), but none on card 1, so the changed gauge is still to be seen there.
 
 # VectorGT 1.0.137 - "Chamando..." e cartão de chamada nos cards 0 e 1
 
