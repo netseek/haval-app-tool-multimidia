@@ -18,7 +18,7 @@
 - Files: ClusterMapRenderer, ClusterMapUnderlay (new), AaClusterVideoHost, CarPlayClusterVideoHost, MapInsetFade, InstrumentProjector, InstrumentProjector2 (masks hook), PerfSwitches. Doc: docs/architecture/cluster-map-card-opening.md.
 - Validation: assembleDebug OK, 110 projector unit tests OK. Shaders compiled and drawn in Chrome WebGL for the mock-ups. Installed on the parked car 2026-12-21 23:43 together with the bottom-bar fix 8b01c2a1: Impulse starts, theme draws, self_compile OK. The opening itself is not seen yet: no map was live (needs a car restart).
 - 2026-12-21 23:52, car with a live Android Auto map: the opening works, owner confirms. Asked for: gauges must stay, no visible mask steps.
-- 2026-12-22: app fixes for that (route card frost, phone turn card, blur) built with bottom-bar fix 8b01c2a1, projector and BottomBar tests OK, not installed. Theme rules in the doc, not yet in VectorGT.
+- 2026-12-22: app fixes for that (route card frost, phone turn card, blur) built with bottom-bar fix 8b01c2a1, installed on the parked car 2026-12-22 07:43 together with the settings dialog fix f6ae154e and VectorGT 1.0.131 (has the theme rules); 239 projector, BottomBar and theme tests OK. The new look over a live map is still to be checked after a car restart.
 - Risks: GL behaviour of a second window surface on display 1, day-map contrast, car graphics uncovered on card 0.
 - Next: VectorGT must drop its black column (rule in the doc, owner approved); then a parked test with a live map.
 
