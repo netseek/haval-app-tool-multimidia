@@ -1323,9 +1323,21 @@
 #g20:is(.lateral,.card-native.layout-lateral) .lateral-pair{display:inline}
 
 #g20.service-call-overlay #vector-services .service-list,
-#g20.service-call-overlay #speed-hint{display:none}
-#g20.service-call-overlay #vector-services .telephone:not([hidden]){left:1320px;top:252px}
-#g20.service-call-overlay.layout-lateral #vector-services .telephone:not([hidden]){left:1450px}
+#g20.service-call-overlay.choosing #vector-services{display:none}
+/* Calls outside card 3: a small card in the strip no menu, native card or route instruction uses. */
+#g20.service-call-overlay #vector-services .telephone:not([hidden]){
+    display:grid;grid-template:28px 24px/50px minmax(0,1fr) auto;column-gap:12px;align-items:center;
+    left:1118px;top:430px;width:302px;height:74px;box-sizing:border-box;padding:11px 12px;
+    text-align:left;border-radius:14px;background:#0a121ce0;box-shadow:inset 0 0 0 1px #ffffff2e
+}
+#g20.service-call-overlay.is-projecting #vector-services .telephone:not([hidden]){top:496px}
+#g20.service-call-overlay #vector-services .telephone .caller-avatar{grid-area:1/1/3/2;order:0;width:50px;height:50px;margin:0}
+#g20.service-call-overlay #vector-services .telephone strong{grid-area:1/2/2/4;font-size:21px;line-height:28px;color:#fff}
+#g20.service-call-overlay #vector-services .telephone small{
+    grid-area:2/2/3/3;font-size:17px;line-height:24px;letter-spacing:0;text-transform:none;color:#d3dfea
+}
+#g20.service-call-overlay #vector-services .telephone em{grid-area:2/3/3/4;margin:0;font-size:19px;line-height:24px;color:#fff}
+#g20.service-call-overlay #vector-services .telephone span{display:none}
 /* A/C follows the diagonal when it is rendered outside the Services card. */
 #g20.lateral:not([data-card-id="3"]) #g20-menu[data-view="ac"]{top:224px;height:260px}
 #g20.lateral:not([data-card-id="3"]) #g20-menu[data-view="ac"] section[data-page="ac"]{

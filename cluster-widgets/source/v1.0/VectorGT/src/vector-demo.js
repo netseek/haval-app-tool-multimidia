@@ -463,6 +463,7 @@
     }
     picker.add(new Option("Sem chamada", "idle"));
     picker.add(new Option("Recebendo chamada", "ringing"));
+    picker.add(new Option("Chamando", "dialling"));
     picker.add(new Option("Em chamada", "active"));
     function preview(event) {
         if (event) event.stopPropagation();
@@ -471,8 +472,8 @@
         window.onDataChanged("app.phone.caller_number", state === "idle" ? "" : "+55 11 90000-0000");
         window.onDataChanged("app.phone.call_duration", state === "active" ? "83" : "");
         window.onDataChanged("app.phone.caller_photo", state === "idle" ? "" : samplePhoto);
-        window.onDataChanged("app.phone.can_hangup", state === "active");
-        window.onDataChanged("app.phone.state", state);
+        window.onDataChanged("app.phone.can_hangup", state === "active" || state === "dialling");
+        window.onDataChanged("app.phone.state", state === "dialling" ? "active" : state);
     }
     window.VectorServices.demoHangup = function () { picker.value = "idle"; preview(); };
     panel.firstElementChild.appendChild(picker);
@@ -481,7 +482,7 @@
     file.addEventListener("input", selectPhoto);
     picker.addEventListener("input", preview);
     var state = new URLSearchParams(location.search).get("call");
-    if (state === "ringing" || state === "active") picker.value = state;
+    if (state === "ringing" || state === "dialling" || state === "active") picker.value = state;
     preview();
     window.addEventListener("g20-cleanup", function () {
         delete window.VectorServices.demoHangup;

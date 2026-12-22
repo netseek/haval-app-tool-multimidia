@@ -1,3 +1,11 @@
+## VectorGT 1.0.137 - "Chamando..." e cartão de chamada nos cards 0 e 1
+
+- Chamada feita e ainda não atendida (`app.phone.state = active` com `call_duration` vazio) mostra "Chamando..." em vez de "Em chamada". Sem chave nova e sem mudança de contrato.
+- Cards 0 e 1 mostram um cartão compacto (foto, nome ou número, estado e tempo) em recebida, chamando e em chamada. Antes só existia no card 1, solto sobre o mapa, e escondia o menu. O menu agora continua visível e utilizável.
+- O cartão fica à direita do centro, mais baixo com mapa. Some no aviso do carro e na escolha Normal/Lateral. O card 3 não mudou.
+- Limite: se o app usar só a notificação do telefone e ela não trouxer o início, uma chamada atendida também aparece como "Chamando...".
+- Validação: build, check-ac-focus-themes e navegador (estados, sem nome, número longo, menu, mapa, faixas, radar, aviso, Lateral, trocas 0-3-0 e 1-3-1). Pendente: carro.
+
 ## VectorGT 1.0.136 e Impulse - ícone do tempo ao lado da temperatura externa
 
 - Nova chave opcional `app.weather.current` (aditiva ao v1.0) com uma palavra: `clear`, `clear_night`, `cloud`, `fog`, `rain`, `storm` ou vazio. Qualquer tema pode usar e desenha o próprio ícone; hoje só o VectorGT usa, e volta às montanhas quando vem vazio.

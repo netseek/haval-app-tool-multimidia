@@ -66,7 +66,9 @@ window.VectorServices = (function () {
             finish(current);
         }
         function inCall() { return phone.state === "ringing" || phone.state === "active"; }
-        function callOverlay() { return root.getAttribute("data-card-id") === "1" && inCall(); }
+        function callOverlay() { return !enabled && inCall(); }
+        // The car has no dialling state: a call without a duration has not been answered yet.
+        function dialling() { return phone.state === "active" && !phone.call_duration; }
         function visibleService() { return callOverlay() ? 2 : enabled ? current : 0; }
 
         function line(index, value) {
@@ -97,7 +99,7 @@ window.VectorServices = (function () {
                 line(2, track.title ? track.artist || track.album || "" : "");
                 line(3, timed ? clock(position) + " / " + clock(duration) : "");
             } else {
-                line(0, !inCall() ? "Telefone" : phone.state === "ringing" ? "Chamada recebida" : "Em chamada");
+                line(0, !inCall() ? "Telefone" : phone.state === "ringing" ? "Chamada recebida" : dialling() ? "Chamando..." : "Em chamada");
                 line(1, inCall() ? phone.caller_name || phone.caller_number || "Sem identificação" : phone.state === "idle" ? "Sem chamada" : "Sem dados da MMI");
                 line(2, inCall() && phone.caller_name ? phone.caller_number || "" : "");
                 line(3, phone.state === "active" && phone.call_duration && isFinite(phone.call_duration) ?
@@ -110,7 +112,7 @@ window.VectorServices = (function () {
             panel.classList.toggle("expanded", enabled && editing);
             root.classList.toggle("service-browsing", enabled && editing);
             root.classList.toggle("ac-unfocused", enabled && current === 0 && !controlsFocused);
-            root.classList.toggle("service-info", shown !== 0);
+            root.classList.toggle("service-info", shown !== 0 && !overlay);
             root.classList.toggle("service-call-overlay", overlay);
             detail.hidden = shown === 0;
             detail.classList.toggle("telephone", shown === 2);
