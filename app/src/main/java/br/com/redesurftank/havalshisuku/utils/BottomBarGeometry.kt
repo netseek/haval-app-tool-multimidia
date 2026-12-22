@@ -45,6 +45,123 @@ object BottomBarGeometry {
         return storedDp * multiplier + (barHeightDp - STANDARD_HEIGHT_DP)
     }
 
+    /** Tallest strip at the bottom of display 0 that still reads as "full screen, cut for the bar". */
+    const val MAX_FITTED_STRIP_PX = 160
+
+    /**
+     * Bottom edge of an app window on display 0: the bar's top edge, or the display's end without it.
+     * [adjustPx] is the user's correction for one app, 1 to 1 in pixels: positive ends it higher.
+     */
+    @JvmStatic
+    fun fittedBottomPx(displayHeightPx: Int, barHeightPx: Int, adjustPx: Int = 0): Int =
+            if (barHeightPx in 1..MAX_FITTED_STRIP_PX) {
+                displayHeightPx - (barHeightPx + adjustPx).coerceIn(0, MAX_FITTED_STRIP_PX)
+            } else {
+                displayHeightPx
+            }
+
+    /** Corrections that still change something: from under the whole bar to the tallest strip. */
+    @JvmStatic
+    fun adjustRangePx(barHeightPx: Int): IntRange = -barHeightPx..(MAX_FITTED_STRIP_PX - barHeightPx)
+
+    /** Key of the correction inside a package's entry of the saved per-app bar settings. */
+    const val ADJUST_KEY = "heightAdjust"
+
+    /**
+     * System overscan for display 0. Android applies it once, twice or three times depending on the
+     * app and on what ran before (car, 2026-12-21), so apps are fitted by resizing their window
+     * instead and overscan stays 0. Two exceptions: the keyboard is a window of its own that only
+     * overscan moves above the bar, and CarPlay / Android Auto keep the value they always had.
+     */
+    @JvmStatic
+    fun overscanPx(
+            barVisible: Boolean,
+            screenOn: Boolean,
+            projectionOverscanPx: Int?,
+            keyboardVisible: Boolean,
+            barHeightPx: Int
+    ): Int =
+            when {
+                !barVisible || !screenOn -> 0
+                projectionOverscanPx != null -> projectionOverscanPx
+                keyboardVisible -> barHeightPx
+                else -> 0
+            }
+
+    private val STACK_LINE =
+            Regex("""Stack id=(\d+) bounds=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\] displayId=(\d+)""")
+    private val TASK_LINE = Regex("""taskId=\d+:\s*([a-zA-Z0-9._]+)/""")
+
+    /**
+     * Display 0 stacks from `am stack list` whose window is full width but does not end at
+     * their target, as stack id to target. Popups and windows the user sized (any other rectangle) are
+     * left alone, and so is a stack holding a package for which [bottomFor] gives null.
+     */
+    @JvmStatic
+    fun stacksToFit(
+            stackList: String,
+            displayWidth: Int,
+            displayHeight: Int,
+            bottomFor: (String) -> Int?
+    ): Map<Int, Int> {
+        val packages = linkedMapOf<Int, MutableSet<String>>()
+        val bottoms = mutableMapOf<Int, Int>()
+        var current: Int? = null
+        for (line in stackList.lineSequence()) {
+            val stack = STACK_LINE.find(line)
+            if (stack != null) {
+                val v = stack.groupValues.drop(1).map { it.toInt() }
+                val fullWidth = v[1] == 0 && v[2] == 0 && v[3] == displayWidth
+                val bottom = v[4]
+                val fitted = bottom in (displayHeight - MAX_FITTED_STRIP_PX)..displayHeight
+                bottoms[v[0]] = bottom
+                current = v[0].takeIf { v[5] == 0 && fullWidth && fitted }
+                continue
+            }
+            if (line.contains("Stack id=")) {
+                current = null
+                continue
+            }
+            val id = current ?: continue
+            TASK_LINE.find(line)?.let { packages.getOrPut(id) { mutableSetOf() }.add(it.groupValues[1]) }
+        }
+        val targets = linkedMapOf<Int, Int>()
+        for ((id, names) in packages) {
+            val wanted = names.map(bottomFor)
+            val target = wanted.first() // the task in front
+            if (target != null && null !in wanted && target != bottoms[id]) targets[id] = target
+        }
+        return targets
+    }
+
+    /** An app screen on display 0: its stack, its package and the activity on top. */
+    data class FrontScreen(val stackId: Int, val packageName: String, val activity: String)
+
+    private val TOP_ACTIVITY = Regex("""topActivity=ComponentInfo\{([^}]+)\}""")
+
+    /**
+     * The visible full-width stack in front on display 0, or null when there is none. Popups and picture-in-picture videos float over it and are passed
+     * over. `am stack list` goes from front to back.
+     */
+    @JvmStatic
+    fun frontScreen(stackList: String, displayWidth: Int): FrontScreen? {
+        var stack: List<Int>? = null
+        for (line in stackList.lineSequence()) {
+            if (line.contains("Stack id=")) {
+                stack = STACK_LINE.find(line)?.groupValues?.drop(1)?.map { it.toInt() }
+                continue
+            }
+            val v = stack?.takeIf { it[5] == 0 } ?: continue
+            val task = TASK_LINE.find(line) ?: continue
+            if (!line.contains("visible=true")) continue
+            val fullWidth = v[1] == 0 && v[2] == 0 && v[3] == displayWidth
+            if (!fullWidth) continue
+            val packageName = task.groupValues[1]
+            return FrontScreen(v[0], packageName, TOP_ACTIVITY.find(line)?.groupValues?.get(1) ?: packageName)
+        }
+        return null
+    }
+
     /** For callers that run before the bar service has loaded [BottomBarState] (boot, settings). */
     @JvmStatic
     fun heightDpFromPrefs(prefs: SharedPreferences): Int =

@@ -612,6 +612,7 @@ class BottomBarService : LifecycleService() {
         }
         startAudioMuteStateMonitoring()
         startDynamicOverscanMonitoring()
+        startKeyboardOverscanMonitoring()
         ensureAccessibilityServiceEnabled()
         // startAppMonitoring() // Disabled: Legacy focus watchdog replaced by permanent Frida hook
 
@@ -1067,6 +1068,10 @@ class BottomBarService : LifecycleService() {
                                             .fitAndroidAutoAboveBottomBarAsync("bar_foreground")
                                 }
                             }
+
+                            // Also catches apps opened outside Impulse and new screens inside an app. Reads
+                            // the stack list this loop already fetched; a command only runs on a change.
+                            DisplayAppLauncher.fitDisplay0AppsToBar("bar_loop")
 
                             // Update Frida status reactive to switches
                             updateFridaStatus(prefs)
@@ -3675,24 +3680,19 @@ class BottomBarService : LifecycleService() {
                     "BottomBarService",
                     "Bottom bar hidden, ignoring dynamic overscan request: ${settings.overscan}"
             )
-            lifecycleScope.launch(Dispatchers.IO) {
-                ShizukuUtils.runCommandAndGetOutput(arrayOf("wm", "overscan", "0,0,0,0"))
-            }
+            lifecycleScope.launch(Dispatchers.IO) { syncOverscan() }
             return
         }
 
-        val isRestored = lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
-        val overscanValueRaw = settings.overscan
-        val overscanValuePx = effectiveOverscanPx(overscanValueRaw, isRestored)
         val yOffsetPx = (settings.yOffset * density).toInt()
 
         Log.w(
                 "BottomBarService",
-                "[OVERSCAN_SYNC] App: $lastPackage | Overscan: ${overscanValueRaw}dp(${overscanValuePx}px) | Offset: ${settings.yOffset}dp(${yOffsetPx}px) | Visible: ${BottomBarState.isVisible}"
+                "[OVERSCAN_SYNC] App: $lastPackage | Overscan: ${currentOverscanPx()}px | Offset: ${settings.yOffset}dp(${yOffsetPx}px) | Visible: ${BottomBarState.isVisible}"
         )
 
         lifecycleScope.launch(Dispatchers.IO) {
-            writeOverscan(overscanValuePx)
+            syncOverscan()
             withContext(Dispatchers.Main) {
                 // Apply custom yOffset relative to the logical bottom (where y=0 is the edge)
                 lp.y = yOffsetPx
@@ -3737,11 +3737,14 @@ class BottomBarService : LifecycleService() {
                 // Force recompute touchable regions
                 composeView?.requestLayout()
                 menuComposeView?.requestLayout()
+                delay(300)
+                withContext(Dispatchers.IO) {
+                    DisplayAppLauncher.fitDisplay0AppsToBar("bar_visibility")
+                }
                 if (lastPackage == ANDROID_AUTO_MEDIA_APP_PACKAGE) {
                     // AA was fitted to the bar's edge on foreground: follow the bar when it
                     // hides (back to full height) or returns. collectLatest cancels this wait,
                     // so a quick hide/show resizes the stack once.
-                    delay(300)
                     br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher
                             .fitAndroidAutoAboveBottomBarAsync("bar_visibility")
                 }
@@ -3784,43 +3787,94 @@ class BottomBarService : LifecycleService() {
         }
     }
 
-    /**
-     * Writes [packageName]'s overscan before it comes to the front. An app brought back to the
-     * front (YouTube Music, proven on the car 2026-12-20) keeps the padding from the first inset
-     * it sees and ignores later decreases, so the value the monitoring loop writes ~1 s later
-     * came too late: the app kept the previous app's overscan. The loop then writes the same
-     * value again, which changes nothing. Blocking shell call: call it off the main thread.
-     */
-    private fun prepareOverscanFor(packageName: String, restored: Boolean, reason: String) {
-        if (!BottomBarState.isVisible) return
-        val storedDefault =
-                br.com.redesurftank.App.getDeviceProtectedContext()
-                        .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
-                        .getInt(
-                                SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key,
-                                REFERENCE_OVERSCAN
-                        )
-        val settings = getSettingsForPackage(packageName, storedDefault)
-        val px = effectiveOverscanPx(settings.overscan, restored)
-        Log.w(
-                "BottomBarService",
-                "[OVERSCAN_PREPARE] App: $packageName | Overscan: ${settings.overscan}dp(${px}px) | restored=$restored | reason=$reason"
-        )
-        writeOverscan(px)
+    /** Writes [currentOverscanPx], read inside the lock so an older value cannot land last. */
+    private fun syncOverscan() {
+        synchronized(overscanLock) { writeOverscan(currentOverscanPx()) }
     }
 
+    /**
+     * Overscan must be 0 while an app opens: a window created with overscan on keeps that inset for
+     * good, even after overscan goes back to 0 and its window is resized (car, 2026-12-21). Leaving
+     * Android Auto or an open keyboard is what would otherwise have it on. Blocking shell call: call
+     * it off the main thread.
+     */
+    private fun clearOverscanFor(packageName: String, reason: String) {
+        if (!BottomBarState.isVisible) return
+        synchronized(overscanLock) {
+            keyboardVisible = false
+            keyboardHoldUntilMs = android.os.SystemClock.elapsedRealtime() + KEYBOARD_LAUNCH_HOLD_MS
+            Log.w("BottomBarService", "[OVERSCAN_PREPARE] App: $packageName | 0px | reason=$reason")
+            writeOverscan(0)
+        }
+    }
+
+    /** See [BottomBarGeometry.overscanPx]: 0, except for the keyboard and the projections. */
     private fun currentOverscanPx(): Int {
-        if (!BottomBarState.isVisible) return 0
-        val storedDp =
-                currentAppSettings?.overscan
-                        ?: br.com.redesurftank.App.getDeviceProtectedContext()
-                                .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
-                                .getInt(
-                                        SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key,
-                                        REFERENCE_OVERSCAN
-                                )
-        val restored = lastPackage?.let { BottomBarState.restoredApps.contains(it) } == true
-        return effectiveOverscanPx(storedDp, restored)
+        val projection = lastPackage?.takeIf { DisplayAppLauncher.isProjectionPackage(it) }
+        val projectionPx = projection?.let {
+            val storedDp =
+                    currentAppSettings?.overscan
+                            ?: br.com.redesurftank.App.getDeviceProtectedContext()
+                                    .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
+                                    .getInt(
+                                            SharedPreferencesKeys.PERSISTENT_BOTTOM_BAR_OVERSCAN.key,
+                                            REFERENCE_OVERSCAN
+                                    )
+            effectiveOverscanPx(storedDp, BottomBarState.restoredApps.contains(it))
+        }
+        return BottomBarGeometry.overscanPx(
+                barVisible = BottomBarState.isVisible,
+                screenOn = !mainScreenOff,
+                projectionOverscanPx = projectionPx,
+                keyboardVisible = keyboardVisible,
+                barHeightPx = barHeightPx()
+        )
+    }
+
+    @Volatile private var keyboardVisible = false
+    @Volatile private var keyboardHoldUntilMs = 0L
+
+    /**
+     * The on-screen keyboard is a window of its own, so only overscan lifts it above the bar. Android
+     * has no event for it; its height is one Binder read (no Shizuku command), and the command only
+     * runs when the keyboard opens or closes.
+     */
+    private fun startKeyboardOverscanMonitoring() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            val heightMethod =
+                    try {
+                        android.view.inputmethod.InputMethodManager::class.java
+                                .getMethod("getInputMethodWindowVisibleHeight")
+                    } catch (e: Exception) {
+                        Log.e("BottomBarService", "[KEYBOARD] height not readable; keyboard stays under the bar", e)
+                        return@launch
+                    }
+            while (isActive) {
+                delay(KEYBOARD_POLL_MS)
+                try {
+                    if (!BottomBarState.isVisible || mainScreenOff) {
+                        keyboardVisible = false
+                        continue
+                    }
+                    if (android.os.SystemClock.elapsedRealtime() < keyboardHoldUntilMs) continue
+                    val height = heightMethod.invoke(imm) as? Int ?: 0
+                    val visible = height > 0
+                    if (visible == keyboardVisible) continue
+                    // The app's window is cut first, so overscan cannot leave an inset on it.
+                    if (visible) DisplayAppLauncher.fitDisplay0AppsToBar("keyboard", force = true)
+                    synchronized(overscanLock) {
+                        if (android.os.SystemClock.elapsedRealtime() >= keyboardHoldUntilMs) {
+                            keyboardVisible = visible
+                            Log.w("BottomBarService", "[KEYBOARD] visible=$visible height=$height overscan=${currentOverscanPx()}px")
+                            syncOverscan()
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e("BottomBarService", "[KEYBOARD] check failed", e)
+                }
+            }
+        }
     }
 
     private fun startOverscanPowerMonitoring() {
@@ -3837,7 +3891,7 @@ class BottomBarService : LifecycleService() {
                                 "bottom_bar_overscan_power",
                                 mapOf("screenOn" to !off, "engineState" to value)
                         )
-                        lifecycleScope.launch(Dispatchers.IO) { writeOverscan(currentOverscanPx()) }
+                        lifecycleScope.launch(Dispatchers.IO) { syncOverscan() }
                     }
                 }
                         .also { serviceManager.addDataChangedListener(it) }
@@ -4054,37 +4108,11 @@ class BottomBarService : LifecycleService() {
         val density = resources.displayMetrics.density
 
         lifecycleScope.launch(Dispatchers.IO) {
-            val overscanBottomPx: Int
             if (visible) {
-                val settings =
-                        currentAppSettings
-                                ?: run {
-                                    val prefs =
-                                            br.com.redesurftank.App.getDeviceProtectedContext()
-                                                    .getSharedPreferences(
-                                                            "haval_prefs",
-                                                            Context.MODE_PRIVATE
-                                                    )
-                                    val storedDefault =
-                                            prefs.getInt(
-                                                    SharedPreferencesKeys
-                                                            .PERSISTENT_BOTTOM_BAR_OVERSCAN
-                                                            .key,
-                                                    REFERENCE_OVERSCAN
-                                            )
-                                    BarSettings(overscan = storedDefault, yOffset = 0)
-                                }
-
-                val isRestored =
-                        lastPackage != null && BottomBarState.restoredApps.contains(lastPackage)
-                val overscanValuePx = effectiveOverscanPx(settings.overscan, isRestored)
-                val yOffsetPx = (settings.yOffset * density).toInt()
-
                 withContext(Dispatchers.Main) {
                     lp.height = barHeightPx()
                     lp.y = 0
                 }
-                overscanBottomPx = overscanValuePx
             } else {
                 withContext(Dispatchers.Main) {
                     BottomBarState.isDashboardExpanded = false
@@ -4101,10 +4129,9 @@ class BottomBarService : LifecycleService() {
                     lp.height = standardBarHeightPx()
                     lp.y = -(20 * density).toInt()
                 }
-                overscanBottomPx = 0
             }
 
-            writeOverscan(overscanBottomPx)
+            syncOverscan()
 
             withContext(Dispatchers.Main) {
                 try {
@@ -4317,7 +4344,6 @@ class BottomBarService : LifecycleService() {
                                     BarSettings(overscan = storedDefault, yOffset = 0)
                                 }
 
-                val overscanValuePx = effectiveOverscanPx(settings.overscan, restored = false)
                 val yOffsetPx = (settings.yOffset * density).toInt()
 
                 val lp = params
@@ -4325,7 +4351,7 @@ class BottomBarService : LifecycleService() {
                     lp.y = yOffsetPx
                 }
 
-                lifecycleScope.launch(Dispatchers.IO) { writeOverscan(overscanValuePx) }
+                lifecycleScope.launch(Dispatchers.IO) { syncOverscan() }
             } catch (e: Exception) {
                 Log.e("BottomBarService", "Error adding views", e)
                 stopSelf()
@@ -4840,10 +4866,14 @@ class BottomBarService : LifecycleService() {
             return service.barHeightPx()
         }
 
-        /** See [prepareOverscanFor]. No-op when the bar service is not running. */
-        fun prepareOverscanForLaunch(packageName: String, restored: Boolean, reason: String) {
+        /** Overscan is only turned on for the keyboard this long after Impulse opens an app. */
+        private const val KEYBOARD_LAUNCH_HOLD_MS = 1200L
+        private const val KEYBOARD_POLL_MS = 400L
+
+        /** See [clearOverscanFor]. No-op when the bar service is not running. */
+        fun clearOverscanForLaunch(packageName: String, reason: String) {
             try {
-                instance?.prepareOverscanFor(packageName, restored, reason)
+                instance?.clearOverscanFor(packageName, reason)
             } catch (e: Exception) {
                 Log.e("BottomBarService", "[OVERSCAN_PREPARE] failed for $packageName", e)
             }

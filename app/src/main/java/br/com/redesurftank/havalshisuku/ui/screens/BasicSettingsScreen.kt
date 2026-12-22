@@ -2388,25 +2388,6 @@ fun BasicSettingsTab() {
                                                                                         "wm size reset"
                                                                                 )
                                                                         )
-                                                                val overscan =
-                                                                        BottomBarGeometry.effectiveOverscanDp(
-                                                                                prefs.getInt(
-                                                                                        SharedPreferencesKeys
-                                                                                                .PERSISTENT_BOTTOM_BAR_OVERSCAN
-                                                                                                .key,
-                                                                                        20
-                                                                                ),
-                                                                                BottomBarGeometry.heightDpFromPrefs(prefs)
-                                                                        )
-                                                                br.com.redesurftank.havalshisuku
-                                                                        .utils.ShizukuUtils
-                                                                        .runCommandAndGetOutput(
-                                                                                arrayOf(
-                                                                                        "wm",
-                                                                                        "overscan",
-                                                                                        "0,0,0,$overscan"
-                                                                                )
-                                                                        )
                                                                 // v2.3: reflow Impulse-managed Display 0 apps to
                                                                 // honor the freshly-applied overscan.
                                                                 br.com.redesurftank.havalshisuku
