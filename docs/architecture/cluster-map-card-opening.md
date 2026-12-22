@@ -1,7 +1,7 @@
 # Opening the cluster map for the car's card
 
 Applies to the Android Auto and CarPlay maps on display 3, while a warning or card 0 is up.
-Status: prototype, compiles, **not run on the car** (2026-12-21). The pictures made for it are mock-ups.
+Status: prototype, installed on the car 2026-12-21, **the opening not seen there yet** (no live map). The pictures made for it are mock-ups.
 
 ## The three layers
 
