@@ -456,6 +456,7 @@ internal class ClusterMapRenderer(
         // so unit 1 holds it only for the window pass.
         GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uSmall"), 1)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrost"), if (frost != null) 1f else 0f)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uDown"), if (flip) 1f else 0f)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         val sides = !flip && sideFrost && smallFresh
         if (supportsSideFrost) {
@@ -499,10 +500,15 @@ internal class ClusterMapRenderer(
             uniform mat4 uTex;
             uniform vec4 uSrc;
             varying vec2 vTex;
+            varying vec2 vDx;
+            varying vec2 vDy;
             varying float vX;
             varying float vY;
             void main() {
                 gl_Position = vec4(aPos, 0.0, 1.0);
+                // One panel pixel along x and along y, in stream texture coordinates (for the small pass).
+                vDx = (uTex * vec4(1.0 / uSrc.z, 0.0, 0.0, 0.0)).xy;
+                vDy = (uTex * vec4(0.0, -1.0 / uSrc.w, 0.0, 0.0)).xy;
                 vTex = (uTex * vec4((aPanel.x - uSrc.x) / uSrc.z, 1.0 - (aPanel.y - uSrc.y) / uSrc.w, 0.0, 1.0)).xy;
                 vX = aPanel.x;
                 vY = aPanel.y;
@@ -549,6 +555,7 @@ internal class ClusterMapRenderer(
             uniform float uRight;
             uniform float uEdge;
             uniform float uFrost;
+            uniform float uDown;
             ${if (supportsSideFrost) "uniform float uSides;" else ""}
             uniform vec4 uFrostRect;
             uniform float uFrostRadius;
@@ -556,11 +563,29 @@ internal class ClusterMapRenderer(
             uniform float uInsetOn;
             uniform vec4 uInsetRect;
             varying vec2 vTex;
+            varying vec2 vDx;
+            varying vec2 vDy;
             varying float vX;
             varying float vY;
             vec3 small(vec2 uv) { return texture2D(uSmall, uv).rgb; }
             void main() {
-                vec3 rgb = texture2D(uSampler, vTex).rgb;
+                vec3 rgb;
+                if (uDown > 0.5) {
+                    // The 1/8 pass: average the whole 8 x 8 block (16 bilinear taps at +-1 and +-3 px). One tap per
+                    // block made thin roads and labels pop in and out as the map moved, and every frost built on
+                    // this texture (the VectorGT side glass, the turn card) shimmered as pixelation (2026-12-21).
+                    rgb = vec3(0.0);
+                    for (int i = 0; i < 4; i++) {
+                        float ox = float(i) * 2.0 - 3.0;
+                        for (int j = 0; j < 4; j++) {
+                            float oy = float(j) * 2.0 - 3.0;
+                            rgb += texture2D(uSampler, vTex + vDx * ox + vDy * oy).rgb;
+                        }
+                    }
+                    rgb *= 0.0625;
+                } else {
+                    rgb = texture2D(uSampler, vTex).rgb;
+                }
                 $sides
                 float black = 0.0;
                 if (uLeft > 0.5) black = max(black, clamp((${AaClusterVideoHost.LEFT_FADE_WIDTH}.0 - vX) / ${AaClusterVideoHost.LEFT_FADE_WIDTH / 2}.0, 0.0, 1.0));

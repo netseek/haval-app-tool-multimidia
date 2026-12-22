@@ -1,7 +1,7 @@
 <theme>
     <name>VectorGT</name>
     <description>Escalas diagonais de velocidade e potência, regeneração, cores por modo de condução e visual reduzido.</description>
-    <version>1.0.107</version>
+    <version>1.0.108</version>
     <thumbnail>thumbnail.png</thumbnail>
     <mainFile>app.html</mainFile>
     <decentralized>true</decentralized>
@@ -14,12 +14,13 @@
         <batteryMask enabled="true" x="1190" y="653" width="730" height="67"/>
         <topCenterMask enabled="true" x="710" y="0" width="500" height="67"/>
     </nativeMasks>
-    <!-- Centre the projected app inside the unchanged 1920 x 720 panel. -->
+    <!-- The map fills the panel, as in G20 and R&R; the dials and footer sit on top (owner 2026-12-21: the smaller
+         1440 x 540 window left a bare strip between the map and the odometer). -->
     <AppDefaultPosition>
-        <x>240</x>
-        <y>90</y>
-        <width>1440</width>
-        <height>540</height>
+        <x>0</x>
+        <y>0</y>
+        <width>1920</width>
+        <height>720</height>
     </AppDefaultPosition>
     <!-- Keep the host fallback position when the driver selects the standard card. -->
     <TurnByTurn owner="theme" x="960" y="80"/>

@@ -184,15 +184,17 @@
 
     // Fixed apertures let the two glass sheets slide out from behind the scale.
     // The same edges constrain the live HTML reflections in the speed view.
-    var nearGlass = "M217 369L326 246L560 624L570 639H362Z";
-    var farGlass = "M331 245L429 152L755 661H591L575 639Z";
+    // Their long edges run parallel to the lower half of the C (x grows 0.466 px per px down, see lower/fold),
+    // owner 2026-12-21: steeper sheets crossed the scale's own angle.
+    var nearGlass = "M217 369L326 246L502 624L509 639H343Z";
+    var farGlass = "M331 245L429 152L666 661H525L515 639Z";
     function blade(shape, rear) {
         return '<g class="' + (rear ? 'second-glass' : 'first-glass') + '" clip-path="url(#' + (rear ? 'far' : 'near') + '-window)">'
             + '<g class="retract"><g class="sliding-pane"><path fill="url(#blade)" d="' + shape + '"/>'
             + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" d="' + shape + '"/>'
             + '<path fill="url(#blade-sky)" stroke="#d6eaff" stroke-width="2" stroke-opacity=".38" d="' + shape + '"/>'
-            + (rear ? '<path fill="none" stroke="url(#seam-light)" stroke-width="2" d="M481 487L575 639L591 661"/>'
-                + '<ellipse class="foot-glint" cx="591" cy="660" rx="56" ry="25" fill="url(#foot-light)"/>' : '')
+            + (rear ? '<path fill="none" stroke="url(#seam-light)" stroke-width="2" d="M444 487L515 639L525 661"/>'
+                + '<ellipse class="foot-glint" cx="525" cy="660" rx="56" ry="25" fill="url(#foot-light)"/>' : '')
             + '</g></g></g>';
     }
 
@@ -205,7 +207,7 @@
             + '<path class="detail" fill="url(#backing)" d="' + ribbon(zeroMark,.99,60,350) + '"/>'
             + '<path class="scale-bed" fill="#050b13" fill-opacity=".86" d="' + ribbon(zeroMark,.988,75,151) + '"/>'
             + '<path class="gauge-status-bed" fill="url(#gauge-status-bed)" d="'
-            + rail(zeroMark, (610 - 369) / 466, 75) + 'H217L362 639V640Z"/>'
+            + rail(zeroMark, (610 - 369) / 466, 75) + 'H217L343 639V640Z"/>'
             + '<g class="blade-stack detail">'
             + blade(nearGlass, false) + blade(farGlass, true)
             + '</g>'
@@ -268,12 +270,12 @@
         // Each row ends on the same sloping seam as the SVG glass.
         for (var i = 0; i < 10; i++) {
             var y = 639 - (i + 1) * 40;
-            var outer = 362 + (y - 639) * 145 / 270;
-            var inner = 326 + (y - 246) * 234 / 378;
+            var outer = 343 + (y - 639) * 0.466;
+            var inner = 326 + (y - 246) * 0.466;
             add("main-cell", outer, y, inner - outer, 47, i);
             if (i < 6) {
                 var rearY = 661 - (i + 1) * 85;
-                add("side-cell", 575 + (rearY - 639) * 244 / 394, rearY, 166, 93, i + 1);
+                add("side-cell", 515 + (rearY - 639) * 0.466, rearY, 166, 93, i + 1);
             }
         }
         var mirror = cells.map(function (cell) {
@@ -546,6 +548,6 @@
         var t = (610 - row) / 466, half = 11 / 466;
         return { x: 1920 - x(t) - 151, y: row, path: rail(t + half, t - half, 151) };
     }
-    window.G20Gauges = { selectorSegment: selectorSegment, create: create, percent: percent, appBounds: [240, 90, 1440, 540] };
+    window.G20Gauges = { selectorSegment: selectorSegment, create: create, percent: percent, appBounds: [0, 0, 1920, 720] };   // the map fills the panel under the dials (owner 2026-12-21)
 })();
 
