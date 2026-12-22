@@ -1,3 +1,26 @@
+## 2026-12-22 — Factory app list ends at y=705 for both bar sizes
+
+- Owner's -15 adjustment as the default (27cbb5a0). Files: `BottomBarGeometry.kt` + test.
+- Validated: 351 related unit tests, assembleDebug, installed and seen on the car with the 60 px bar; the 70 px bar not seen.
+
+## 2026-12-22 — Factory screens and app list keep their full size
+
+- Replaces the smaller windows of 05c1fd42, which left a grey strip above the bar (ab3bd55d).
+- Files: `BottomBarGeometry.kt` + test, `DisplayAppLauncher.kt`.
+- Validated: 350 related unit tests, assembleDebug; Energy seen untouched on the car. Build not installed yet.
+
+## 2026-12-22 — Factory settings, vehicle, energy and app list screens fit above the bar
+
+- Own window sizes for four factory screens (05c1fd42); the user's adjustment comes on top.
+- Files: `BottomBarGeometry.kt` + test, `DisplayAppLauncher.kt`.
+- Validated: 242 related unit tests; sizes measured on the car by hand. The new build is not installed yet.
+
+## 2026-12-21 — App windows end at the bottom bar; overscan only for the keyboard
+
+- Replaces per-app overscan, which Android applied 1x to 3x. Per-app height adjustment in real pixels in the bar popup.
+- Files: `BottomBarGeometry.kt` + test, `DisplayAppLauncher.kt`, `BottomBarService.kt`, `BottomBarUI.kt`, `BasicSettingsScreen.kt`, `StealthModeManager.kt`, `AndroidManifest.xml` (8b01c2a1).
+- Validated on the car with 10 apps and both bar sizes; full unit suite 1320, 11 failed (Windows-only). Not tested: AA/CarPlay on D0, cold boot. See HANDOFF 23:37.
+
 ## 2026-12-21 — Window/sunroof/curtain binder fetched again when missing
 
 - `ServiceManager`: `ensureVoiceAdapterBinders()` fetches `IVehicle`/`IDvr`/`IVehicleModel` again when missing or dead (at most every 2 s, `VoiceAdapterBinderPolicy`), before windows, sunroof, curtain, vehicle commands, AVM and car info. Since 691c5f4d (release 89) a boot that started before the voice adapter left them null until the next boot. `closeAllWindow(trigger)`: one failing window no longer skips the others. New durable events: `voice_adapter_binders`, `window_close_request/result/skip`, `lock_trigger_refused`, `power_off_dms_state`. Trigger choice unchanged.
@@ -101,6 +124,11 @@
 - Bug: the mode kept `hudPreset` (a string) and `radarEnabled` (no `ENABLE_` prefix), so the HUD overlay and radar stayed on.
 - Fix (`StealthModeManager`): both are switched off on enter and applied live; restored on exit; re-applied at boot for a car already in the mode (`enforceOffState`, called from `ServiceManager` before HUD/radar start). `HudOverlayController.setConfig` now also stops the map feed when nothing is wanted.
 - Validated: `assembleDebug` OK (`-x installCarPlayAgentDependencies`); unit tests 1215 run, 11 failed (CarPlay shell tests needing `/bin/sh`, 1 source-hash test on a `ServiceManager` slice not edited). Not installed on the car.
+
+## 2026-12-13 — CarPlay: Maps guidance verified, Waze still silent on factory CarPlay
+
+- No code change. Car tests: Google Maps guidance works with the route-start request (`cc7ccb21`); Waze sends nothing even with the factory CarPlay files.
+- Table and open points: `docs/architecture/carplay-early-mount-cluster.md`, "Waze turn data".
 
 ## 2026-12-12 — Camera night: shadows never darker than the camera
 
@@ -566,6 +594,9 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - `BottomBarService`: all its `wm overscan` writes go through `writeOverscan`; 0 while `car.basic.engine_state` means main screen off, restored when it is on. Durable event `bottom_bar_overscan_power`.
 - `BottomBarBootReceiver`: no longer writes overscan at boot; the service does it once the bar is up.
 - Validation: `:app:assembleDebug` passed. `:app:testDebugUnitTest`: 1172 run, 11 failed (CarPlayBootstrapRoot / CarPlaySafetyPublicationGate: no `/bin/sh` on Windows and shell transport; SteeringWheelNativeConfigSourceContract: hash mismatch), none in the changed code. Not installed or tested on the car. Gradle run with `-x installCarPlayAgentDependencies`.
+## 2026-12-11 — Bottom-bar fan opens Impulse Home's A/C panel
+- `ViewerClimateBridgeService`: `MSG_SHOW_PANEL` (additive, opt-in by `showPanel`); `BottomBarUI` fan tap uses it, falling back to the quick menu; temporary SystemUI click log in `AccessibilityService`.
+- assembleDebug OK; unit tests 1182 run, 12 failures in unrelated classes. Not installed on the car.
 
 ## 2026-12-11 — Minimalist camera "Mostrar"; "Turn-by-turn" label
 - "Sempre visível" -> "Mostrar": Neste menu (default) / Em curvas / Ponto cego / Ambos / Sempre (Centro only). A saved "Sempre visível = Sim" becomes "Sempre". "Direções" renamed "Turn-by-turn".
@@ -584,14 +615,26 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Validação: `:app:assembleDebug` ok; instalado no carro (push + `pm install -r -t`, compile speed). No carro: `max_ac_startup_check ready=true` e `max_ac_skip insideTemp=25.0 reason=below_threshold threshold=35.0`. Ativação real não exercitada (cabine abaixo do limite). Testes unitários não rodados.
 - Cortina do teto 11/12 10:12: não é bug — janela de fechar 09:00–18:00 ativa, abrir usa o padrão 18:00–09:00.
 
-- 2026-12-11 17:31: SCI (CVPR 2022, MIT) on the night camera after the de-bloom, luma gain, night-gated; tests 11/11, harness on car, installed.
-
-- 2026-12-11 18:01: Minimalist 1.0.12: "Detecção de objetos" row removed, always sends detect=false; check script ok; on the car (theme files + reinstall of the same APK to reload), theme sent enhance=true detect=false.
+- 2026-12-11: camera detection parked (DETECTION_ENABLED=false); night enhancer de-bloom (CameraVeil, curves EQ off, target 0.30, unsharp). Tests 10/10, harness on car, installed 10:59.
 
 ## 2026-12-11 — Camera card-edge fade: car's gauge showed through with a warning up
 - Cause (from the cluster-diagnostics order of events, not seen on the OEM layer): with a warning already active at theme load, `cluster_camera card_edge faded=true` comes ~0.4 s after `PAGE_STARTED`, before the native masks are visible (they wait for `onPageFinished`), so `MapInsetFade.capture` returned null and the faded band stayed transparent.
 - Fix: `ClusterCameraHost.masksChanged()` (150 ms debounce) copies the insets again; called from `InstrumentProjector2.updateNativeMaskViews()`. AA/CarPlay maps untouched (same weakness possible, not reproduced).
 - Validation: assembleDebug OK; installed 17:29 and 18:03 (with `logInsets`). Owner: fine on the 18:03 build; cluster-diagnostics with a warning up shows the insets copy 144x720, bottom strip 100% opaque. Not seen on the OEM layer by me (screencap does not show it).
+
+- 2026-12-11 17:31: SCI (CVPR 2022, MIT) on the night camera after the de-bloom, luma gain, night-gated; tests 11/11, harness on car, installed.
+
+- 2026-12-11 18:01: Minimalist 1.0.12: "Detecção de objetos" row removed, always sends detect=false; check script ok; on the car (theme files + reinstall of the same APK to reload), theme sent enhance=true detect=false.
+
+## 2026-12-11 — Bar popups yield to Impulse Home's A/C popup
+- `BottomBarUI`: fan/temperature slider and swipe HUD hidden when `ViewerClimateBridgeService.hasPanel()`; classic taps open the panel; v2 menu and HUD backgrounds solid. `accessibility_service_config.xml`: `flagIncludeNotImportantViews`.
+- assembleDebug OK; `*BottomBar*` unit tests run. Not installed.
+
+## 2026-12-12 — Minimalist 1.0.13: shorter side fades on the principal camera
+- "Principal" centred: fade 10% left / 16% right (was 22/22). Other views unchanged. Not installed on the car.
+
+## 2026-12-12 — Cluster camera: side-by-side without the centre strip
+- Flanks only while side-by-side is held (app). Not installed. Soft switch confirmed to do nothing with the 360° screen closed.
 
 ## 2026-12-13 — Max AC: limite, saída manual e rótulos
 
@@ -602,13 +645,18 @@ closes at once. `RefuelReadyAlertTest` 10/10; not installed or seen on the car.
 - Traces: `max_ac_end` (reason/source/key/value) e `max_ac_temp`.
 - Validação: `MaxAcPolicyTest` 10/10; suíte completa: 15 falhas fora desta mudança (14 por `/bin/sh` ou CRLF no Windows, 1 `CompatTranslationLayerTest` com a bridge 1.0.5); renders no emulador (`renderMaxAc`) e tema no simulador. `check-ac-focus-themes.mjs` falha em "live telemetry subscription" (não investigado).
 
-## 2026-12-12 — Minimalist 1.0.13: shorter side fades on the principal camera
-- "Principal" centred: fade 10% left / 16% right (was 22/22). Other views unchanged. Not installed on the car.
-
-## 2026-12-12 — Cluster camera: side-by-side without the centre strip
-- Flanks only while side-by-side is held (app). Not installed. Soft switch confirmed to do nothing with the 360° screen closed.
-
 ## 2026-12-14 — Minimalist 1.0.15: shorter "Principal" fades, side-by-side without the strip
 
 Committed set: the two 2026-12-12 entries above. A "Lateral" choice cut from the 360° view was built and
 removed at the owner's request (they want the car's real side camera, which needs the 360° screen open).
+
+## 2026-12-18 — YT Music always gets the restored (x3) overscan
+- Cause: `effectiveOverscanDp` x3 only while the app is in `BottomBarState.restoredApps`; a bar launch never clears it, so YT Music got 30 px or 70 px depending on whether it had been moved back from the cluster.
+- Change: `BottomBarGeometry.usesRestoredOverscan`, used by BottomBarService; unit test added.
+- Validation: BottomBarGeometryTest + assembleDebug pass; on the car 09:35 display 0 overscan 70 px on a plain YT Music launch, screenshot in docs/handoff/ytmusic-overscan-70px.png.
+
+## 2026-12-21 — Overscan before launch; insets hold during the car's screen-on animation
+
+- `DisplayAppLauncher.launchAnyApp` → `BottomBarService.prepareOverscanForLaunch` writes the target app's overscan before it resumes (YT Music latches the first inset it sees; proven on the car 2026-12-20). Reverted a635bb40.
+- `ScreenOnMaskHold` + `InstrumentProjector2`: masks wait for the car's card to leave 0 after screen-on (max 4 s).
+- Validation: see HANDOFF 2026-12-21 (unit tests + assembleDebug in a clean worktree). Not tested on the car.
