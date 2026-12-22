@@ -1249,10 +1249,10 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
     to{transform:translate(-179px,-280px);opacity:.25}
 }
 @keyframes bars-beam{
-    0%,42%{transform:none;opacity:0}
+    0%,42%{transform:translateX(-262px);opacity:0}
     52%{opacity:.5}
     80%{opacity:.35}
-    92%,100%{transform:translateX(490px);opacity:0}
+    92%,100%{transform:translateX(230px);opacity:0}
 }
 /* Pirâmides: a light climbs behind the still triangle mesh, see STYLES in rails.js. */
 #g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-rise calc(3.8s * var(--pace)) linear infinite}
@@ -3231,10 +3231,10 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             },
             "Brilho": function (wing, colors) {
                 light(lean(wing.ambient[0], true), colors, 80, 135);   // fades out before the canvas ends, and only ever moves away from it
-                var pen = lean(wing.ambient[1], true), beam = pen.createLinearGradient(-60, 0, 0, 0);
+                var pen = lean(wing.ambient[1], true), beam = pen.createLinearGradient(200, 0, 260, 0);   // where the whole beam fits the canvas
                 [[0,clear(colors[1])],[.6,colors[1]],[1,clear(colors[1])]].forEach(function (stop) { beam.addColorStop(stop[0], stop[1]); });
                 pen.fillStyle = beam;
-                pen.fillRect(-60, -40, 60, 520);
+                pen.fillRect(200, -16, 60, 480);
             },
             // A light climbs behind a still mesh: every facet lets through its own share, so they light up as it passes.
             "Pirâmides": function (wing, colors) {

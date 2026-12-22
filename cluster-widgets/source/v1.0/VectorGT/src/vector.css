@@ -854,10 +854,10 @@
     to{transform:translate(-179px,-280px);opacity:.25}
 }
 @keyframes bars-beam{
-    0%,42%{transform:none;opacity:0}
+    0%,42%{transform:translateX(-262px);opacity:0}
     52%{opacity:.5}
     80%{opacity:.35}
-    92%,100%{transform:translateX(490px);opacity:0}
+    92%,100%{transform:translateX(230px);opacity:0}
 }
 /* Pirâmides: a light climbs behind the still triangle mesh, see STYLES in rails.js. */
 #g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-rise calc(3.8s * var(--pace)) linear infinite}

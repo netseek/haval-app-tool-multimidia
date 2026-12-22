@@ -1,3 +1,8 @@
+# VectorGT 1.0.126 - facho do Brilho sem corte
+
+- O facho que cruza as barras no estilo Brilho saía cortado por uma borda reta (o canvas acabava antes dele). Agora ele é desenhado onde cabe inteiro e só se desloca.
+- Validação: build, check-ac-focus-themes e gravação de 72 s do display 3 no carro, com percurso simulado, nos três estilos em Normal, Sport e Eco (consumo normal e regeneração). Pendente: condução real, mapa ativo e troca pelo menu de Telas.
+
 # VectorGT 1.0.125 - listras finas e Pirâmides como malha de triângulos
 
 - Listras: 4 px a cada 14 px (antes 14 a cada 26).

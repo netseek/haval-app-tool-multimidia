@@ -421,10 +421,10 @@
             },
             "Brilho": function (wing, colors) {
                 light(lean(wing.ambient[0], true), colors, 80, 135);   // fades out before the canvas ends, and only ever moves away from it
-                var pen = lean(wing.ambient[1], true), beam = pen.createLinearGradient(-60, 0, 0, 0);
+                var pen = lean(wing.ambient[1], true), beam = pen.createLinearGradient(200, 0, 260, 0);   // where the whole beam fits the canvas
                 [[0,clear(colors[1])],[.6,colors[1]],[1,clear(colors[1])]].forEach(function (stop) { beam.addColorStop(stop[0], stop[1]); });
                 pen.fillStyle = beam;
-                pen.fillRect(-60, -40, 60, 520);
+                pen.fillRect(200, -16, 60, 480);
             },
             // A light climbs behind a still mesh: every facet lets through its own share, so they light up as it passes.
             "Pirâmides": function (wing, colors) {
