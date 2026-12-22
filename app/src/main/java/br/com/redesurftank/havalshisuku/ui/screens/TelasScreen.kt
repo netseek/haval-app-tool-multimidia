@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
@@ -5439,6 +5440,55 @@ private fun CustomColorPickerDialog(
     }
 }
 
+/**
+ * Text pills of a combo. Equal cells on one line while every name fits its cell; otherwise as many
+ * lines as needed, so a long list never squeezes or cuts the names.
+ */
+@Composable
+private fun ThemeTextOptions(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        // 13 sp bold is under 8 dp a letter; 20 dp keep the name off the pill's round ends.
+        val cell = (options.maxOfOrNull { it.length } ?: 1) * 8 + 20
+        val perLine = ((maxWidth.value - 8f) / cell).toInt().coerceIn(1, options.size.coerceAtLeast(1))
+        // Even lines (3 + 3, never 5 + 1).
+        val lines = (options.size + perLine - 1) / perLine
+        val columns = if (lines <= 1) options.size.coerceAtLeast(1) else (options.size + lines - 1) / lines
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF13151A), RoundedCornerShape(24.dp))
+                .padding(4.dp)
+        ) {
+            options.chunked(columns).forEach { line ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    line.forEach { option ->
+                        val isSelected = selected == option
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(if (isSelected) Color(0xFF4A9EFF) else Color.Transparent)
+                                .clickable { onSelect(option) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = option,
+                                color = if (isSelected) Color.White else Color(0xFFB0B8C4),
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    repeat(columns - line.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemeSettingsDialog(
@@ -5448,6 +5498,7 @@ fun ThemeSettingsDialog(
     val context = LocalContext.current
     val prefs = App.getDeviceProtectedContext().getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
     val listState = rememberLazyListState()
+    val screen = LocalConfiguration.current
 
     val defaultGroup = "Geral"
     // "Geral" always leads; every other tab follows the order it first appears in
@@ -5471,21 +5522,34 @@ fun ThemeSettingsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Card(
-            modifier = Modifier.width(640.dp).heightIn(max = 720.dp).padding(16.dp),
+            // Wide enough for six options in a row; the bottom bar draws over the panel's last 60-70 px,
+            // so the height stays near 80% of it, like the other dialogs.
+            modifier = Modifier
+                .widthIn(max = minOf(920f, screen.screenWidthDp * 0.9f).dp)
+                .heightIn(max = (screen.screenHeightDp * 0.8f).dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2228)),
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.5.dp, Color(0xFF4A9EFF))
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Ajustes: ${theme.name}",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                // Closing sits beside the title: always in reach, and no footer taking room from the list.
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Ajustes: ${theme.name}",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text("Fechar", color = Color(0xFF4A9EFF), fontWeight = FontWeight.Bold)
+                    }
+                }
 
                 if (groups.size > 1) {
                     Row(
@@ -5518,12 +5582,12 @@ fun ThemeSettingsDialog(
                 HorizontalDivider(color = Color(0xFF2C3139))
 
                 Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                    // Extra bottom inset so the last control clears the "Role para ver
-                    // mais" fade/label and stays easy to tap when the list scrolls.
+                    // The "Role para ver mais" fade goes away at the end of the list, so the last
+                    // control only needs a small inset.
                     LazyColumn(
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(14.dp),
-                        contentPadding = PaddingValues(bottom = 40.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
                         modifier = Modifier.fillMaxWidth().padding(end = 6.dp)
                     ) {
                         // Keyed by id so the per-control remember{} state belongs to the
@@ -5643,39 +5707,14 @@ fun ThemeSettingsDialog(
                                                     prefs.edit().putString(scopedKey, option).apply()
                                                 }
                                             )
-                                        } else Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(Color(0xFF13151A), RoundedCornerShape(50.dp))
-                                                .padding(4.dp),
-                                            horizontalArrangement = Arrangement.SpaceEvenly
-                                        ) {
-                                            config.options.forEach { option ->
-                                                val isSelected = selectedOption == option
-                                                val backgroundColor = if (isSelected) Color(0xFF4A9EFF) else Color.Transparent
-                                                val textColor = if (isSelected) Color.White else Color(0xFFB0B8C4)
-
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .clip(RoundedCornerShape(50.dp))
-                                                        .background(backgroundColor)
-                                                        .clickable {
-                                                            selectedOption = option
-                                                            prefs.edit().putString(scopedKey, option).apply()
-                                                        }
-                                                        .padding(vertical = 10.dp),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        text = option,
-                                                        color = textColor,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                                    )
-                                                }
+                                        } else ThemeTextOptions(
+                                            options = config.options,
+                                            selected = selectedOption,
+                                            onSelect = { option ->
+                                                selectedOption = option
+                                                prefs.edit().putString(scopedKey, option).apply()
                                             }
-                                        }
+                                        )
                                     }
                                     // Unknown type: label only. Themes declaring a type this
                                     // app build does not know still fall back to their
@@ -5740,16 +5779,6 @@ fun ThemeSettingsDialog(
                     }
                 }
 
-                HorizontalDivider(color = Color(0xFF2C3139))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Fechar", color = Color(0xFF4A9EFF), fontWeight = FontWeight.Bold)
-                    }
-                }
             }
         }
     }
