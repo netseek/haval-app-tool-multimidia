@@ -1,5 +1,5 @@
 /* One line under the right wing (rr-menu.js), its neighbours small and faint. */
-#g20-menu{position:absolute;z-index:4;left:1390px;top:366px;width:460px;height:270px;text-shadow:var(--c-shadow)}
+#g20-menu{position:absolute;z-index:4;left:1270px;top:366px;width:460px;height:270px;text-shadow:var(--c-shadow)}
 .is-warning #g20-menu{display:none}
 .r-line,.r-other,.r-note{position:absolute;left:0;top:104px;width:460px;height:56px;margin:0;display:flex;align-items:center;justify-content:center;white-space:nowrap}
 .r-line{transition:transform .26s cubic-bezier(.2,.7,.2,1),opacity .26s linear;will-change:transform,opacity;opacity:0}

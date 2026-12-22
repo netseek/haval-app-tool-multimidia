@@ -43,10 +43,10 @@
         + '</span><span class="g20-demo-esp">ESP</span><span class="g20-demo-wheel"></span>'
         // The car lights its own lamps above everything (docs/architecture/display-system.md).
         + '<svg class="g20-demo-lamps" style="position:absolute;left:0;top:0;display:none" width="1920" height="720" fill="none" stroke-width="4" font-family="Arial" font-weight="700" text-anchor="middle">'
-        + '<g fill="#35c924"><path d="M555 49L582 23V37H610V61H582V75ZM1370 49L1343 25V37H1316V61H1343V74Z"/><path d="M1867 283Q1874 268 1890 265Q1906 268 1913 283L1903 290H1877Z"/><path d="M1764 181h12v20h-12zM1778 206h16v18h-16z"/></g>'
+        + '<g fill="#35c924"><path d="M555 49L582 23V37H610V61H582V75ZM1370 49L1343 25V37H1316V61H1343V74Z"/><path d="M1813 236Q1820 221 1836 218Q1852 221 1859 236L1849 243H1823Z"/><path d="M1764 181h12v20h-12zM1778 206h16v18h-16z"/></g>'
         + '<g stroke="#e0242c"><path d="M642 30L663 66H622ZM642 42V54M642 58V62"/><circle cx="1564" cy="99" r="14"/><path d="M1545 86Q1538 99 1545 113M1583 86Q1590 99 1583 113M1272 24L1300 64M1286 26a6 6 0 1 1-.1 0M1276 46h20v18h-20z"/></g>'
         + '<g stroke="#f08a1c"><circle cx="31" cy="440" r="14"/><path d="M12 427Q6 440 12 453M50 427Q56 440 50 453M346 80Q336 100 348 115H373Q385 100 375 80M360 84V102M360 107V111"/></g>'
-        + '<text x="31" y="447" font-size="20" fill="#f08a1c">A</text><text x="1564" y="106" font-size="20" fill="#e0242c">P</text><text x="1890" y="284" font-size="14" fill="#04140a">EV</text></svg>';
+        + '<text x="31" y="447" font-size="20" fill="#f08a1c">A</text><text x="1564" y="106" font-size="20" fill="#e0242c">P</text><text x="1836" y="237" font-size="14" fill="#04140a">EV</text></svg>';
     document.getElementById("g20").appendChild(layer);
     // The car's stack below the page: wallpaper, the car's own graphics, the wallpaper again
     // through Impulse's standard mask, then the map. Places measured on a photo of the stock cluster.

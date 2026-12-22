@@ -13,7 +13,7 @@ manifest = (root / "theme.xml").read_text("utf8")
 
 assert (published / "theme.xml").read_text("utf8") == manifest, "published manifest is stale"
 assert (published / "car-bg.png").read_bytes() == (root / "car-bg.png").read_bytes(), "published wallpaper is stale"
-for name in ("../assets/fonts.css", "../assets/mist.css", "rr-route.js", "rr-stars.js", "rr-gauges.js", "rr-colors.js", "rr.js", "rr-menu.js", "rr-menu.css", "rr-route.css"):
+for name in ("../assets/fonts.css", "../assets/mist.css", "rr-route.js", "../assets/light.js", "rr-stars.js", "rr-light.js", "rr-gauges.js", "rr-colors.js", "rr.js", "rr-menu.js", "rr-menu.css", "rr-route.css"):
     assert (root / "src" / name).read_text("utf8").strip() in html, f"package is stale: {name}"
 assert "g20-demo" not in html and not re.search(r'(?:src|href)=["\']\.', html), "demo or external file in the package"
 names = re.findall(r'name: "([^"]+)", primary', (root / "src/rr-colors.js").read_text("utf8"))
@@ -23,7 +23,7 @@ assert ", ".join(names) in manifest, "colours differ from theme.xml"
 LAMPS = {
     "Auto Hold": (8, 423, 47, 33), "tyre": (340, 78, 41, 39), "left": (555, 23, 55, 52), "hazard": (619, 27, 47, 41),
     "READY": (248, 344, 81, 18), "ESP": (365, 472, 36, 37), "belt": (1269, 22, 34, 45), "right": (1316, 25, 54, 49),
-    "brake": (1541, 82, 46, 35), "assist": (1762, 181, 32, 45), "EV": (1867, 265, 46, 25), "lights": (391, 52, 102, 46),
+    "brake": (1541, 82, 46, 35), "assist": (1762, 181, 32, 45), "EV": (1813, 218, 46, 26), "lights": (391, 52, 102, 46),
     "limit": (225, 475, 90, 90),
 }
 BRIDGE = """
@@ -100,21 +100,25 @@ with sync_playwright() as playwright:
                         side = min(x, 1920 - x - width)
                         assert side / 300 + (y + height * .2) / 150 >= 1, f"{state}: '{text}' behind the steering wheel"
                         if warning:
-                            assert x + width <= 1402 or y > 650, f"{state}: '{text}' over the warning"
+                            # Beside a route the whole power scale stays, above y 310 (owner, 2026-12-22).
+                            assert x + width <= 1402 or y > 650 or route and text.isdigit() and y + height * .8 < 310, f"{state}: '{text}' over the warning"
                         checked += 1
 
     page.evaluate("""() => { window.control('aaClusterInDash', false); window.control('warningActive', false);
         window.onDataChanged('app.navigation.directions', '{"active":false}'); window.onCardChanged(1);
         window.onDataChanged('car.ev_info.cur_charge_current', -75); }""")
     page.wait_for_timeout(900)
-    tone = "getComputedStyle(document.querySelector('.c-light-power .c-cloud')).backgroundImage"
-    assert "rgb(79, 227, 154)" in page.evaluate(tone) and page.locator(".c-halo").is_visible(), "recovered power must be green"
+    # The colour of the light on the floor of the right wing, read from the set that shows.
+    tone = """() => { const c = [...document.querySelectorAll('.c-light-power .c-still')].find(e => e.offsetParent !== null);
+        const d = c.getContext('2d').getImageData(200, 176, 1, 1).data; return [d[0], d[1], d[2], d[3]]; }"""
+    green = lambda pixel: pixel[3] > 100 and pixel[1] > pixel[0] + 20 and pixel[1] > pixel[2] + 10
+    assert green(page.evaluate(tone)) and page.locator(".c-halo").is_visible(), "recovered power must be green"
     assert page.text_content(".c-wing-power .is-open .is-last") == "100" and page.text_content(".c-wing-speed .is-open .is-last") == "200"
     page.evaluate("window.onDataChanged('car.ev_info.cur_charge_current', 175)")
     page.wait_for_timeout(500)
-    assert "rgb(79, 227, 154)" not in page.evaluate(tone)
+    assert not green(page.evaluate(tone)), "used power must not be green"
 
-    # The sky moves with the car, and nothing is drawn while it stands still or over a map.
+    # The sky moves with the car, floats when parked, and rests only over a map with the car parked.
     sky = "document.getElementById('c-stars').toDataURL()"
     drawn = """(below) => { const c = document.getElementById("c-stars"); const d = c.getContext("2d").getImageData(0, below, 1920, 340 - below).data;
         let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 8) n++; return n; }"""
@@ -126,8 +130,8 @@ with sync_playwright() as playwright:
     page.evaluate("window.control('aaClusterInDash', true)")
     page.wait_for_timeout(100)
     assert moves() and page.evaluate(drawn, 0) > 300, "stars must fly over a map too"
-    assert page.evaluate(drawn, 262) == 0, "no star on the map"
-    orb = "document.getElementById('c-orb-crest').style.transform"
+    assert page.evaluate(drawn, 276) == 0, "no star on the map"
+    orb = "document.querySelector('.c-orb-inner').style.transform"
     before = page.evaluate(orb)
     page.wait_for_timeout(200)
     assert page.evaluate(orb) == before, "the orb rests over a map"
@@ -136,7 +140,11 @@ with sync_playwright() as playwright:
     assert moves(), "stars must resume after a map"
     page.evaluate("window.onDataChanged('car.basic.vehicle_speed', 0)")
     page.wait_for_timeout(100)
-    assert not moves(), "stars must stop with the car"
+    assert moves(), "parked, the stars float (owner, 2026-12-20)"
+    page.evaluate("window.control('aaClusterInDash', true)")
+    page.wait_for_timeout(1200)
+    assert not moves(), "nothing moves over a map with the car parked"
+    page.evaluate("window.control('aaClusterInDash', false)")
 
     # Notches: off unless chosen in the app.
     assert not has("has-notch") and not page.locator(".c-notch").is_visible()

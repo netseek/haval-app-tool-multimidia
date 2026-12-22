@@ -18,10 +18,6 @@
         <div class="c-sky c-sky-right" aria-hidden="true"></div>
         <div class="c-horizon" aria-hidden="true"></div>
         <canvas id="c-stars" width="1920" height="340" aria-hidden="true"></canvas>
-        <svg class="c-ring" width="500" height="500" viewBox="0 0 500 500" aria-hidden="true">
-            <defs><linearGradient id="c-ring-light" x1="0" y1="0" x2="0" y2="1"><stop offset=".25" stop-color="#fff" stop-opacity=".1"/><stop offset=".7" class="c-stop-primary" stop-opacity=".5"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
-            <circle class="c-ring-band" cx="250" cy="250" r="230"/><circle class="c-ring-glow" cx="250" cy="250" r="214"/><circle cx="250" cy="250" r="214"/>
-        </svg>
         <div id="g20-gauges"></div>
         <div id="c-top">
             <time id="g20-clock">--</time>
@@ -30,20 +26,7 @@
         </div>
         <span id="g20-gear" hidden>--</span>
         <section class="c-orb" aria-label="Velocidade">
-            <svg width="340" height="340" viewBox="-170 -170 340 340" aria-hidden="true">
-                <defs>
-                    <linearGradient id="c-orb-arc-outer" x1="0" y1="-132" x2="0" y2="148" gradientUnits="userSpaceOnUse"><stop offset="0" class="c-stop-primary" stop-opacity="0"/><stop offset=".55" class="c-stop-primary" stop-opacity=".3"/><stop offset="1" class="c-stop-light" stop-opacity=".85"/></linearGradient>
-                    <linearGradient id="c-orb-arc-inner" x1="0" y1="-122" x2="0" y2="130" gradientUnits="userSpaceOnUse"><stop offset="0" class="c-stop-primary" stop-opacity="0"/><stop offset=".6" class="c-stop-primary" stop-opacity=".16"/><stop offset="1" class="c-stop-primary" stop-opacity=".42"/></linearGradient>
-                    <radialGradient id="c-orb-haze"><stop offset=".76" class="c-stop-primary" stop-opacity=".26"/><stop offset=".88" class="c-stop-primary" stop-opacity=".07"/><stop offset="1" class="c-stop-primary" stop-opacity="0"/></radialGradient>
-                </defs>
-                <circle cy="8" r="162" fill="url(#c-orb-haze)"/>
-                <circle cy="8" r="140" fill="#010204" fill-opacity=".8"/>
-                <!-- The two arcs (owner, 2026-12-20, after the reference video): thin, open at the top, lit underneath. -->
-                <circle cy="8" r="140" fill="none" stroke="url(#c-orb-arc-outer)" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="747 133" transform="rotate(-72 0 8)"/>
-                <circle cy="4" r="126" fill="none" stroke="url(#c-orb-arc-inner)" stroke-width="1" stroke-linecap="round" stroke-dasharray="560 232" transform="rotate(-36 0 4)"/>
-                <circle r="112" fill="#000"/><circle r="112" fill="none" class="c-orb-line" stroke-opacity=".34" stroke-width="1.5"/>
-            </svg>
-            <i class="c-orb-glow" id="c-orb-glow"></i><i class="c-orb-crest" id="c-orb-crest"></i>
+            <div class="c-glass" id="c-glass" aria-hidden="true"></div>
             <strong id="g20-speed">--</strong><span>KM/H</span>
         </section>
         <div id="g20-tbt" aria-label="Navegação"></div>
@@ -63,7 +46,8 @@
     <script src="./src/shared-runtime.js" defer></script>
     <script src="./src/rr-route.js" defer></script>
     <script src="./src/rr-stars.js" defer></script>
-    <script src="./src/rr-aurora.js" defer></script>
+    <script src="./assets/light.js" defer></script>
+    <script src="./src/rr-light.js" defer></script>
     <script src="./src/rr-gauges.js" defer></script>
     <script src="./src/rr-colors.js" defer></script>
     <script src="./src/rr-menu.js" defer></script>

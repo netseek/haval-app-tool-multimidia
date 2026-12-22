@@ -1,7 +1,7 @@
 <theme>
     <name>R&amp;R</name>
     <description>Céu noturno, velocímetro em forma de lua e duas asas de luz. Limpo, com o carro e as faixas da central visíveis no meio. Versão de teste.</description>
-    <version>0.9.5</version>
+    <version>0.10.6</version>
     <thumbnail>thumbnail.png</thumbnail>
     <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
     <mainFile>app.html</mainFile>
@@ -9,6 +9,8 @@
     <minBridgeVersion>1.0.2</minBridgeVersion>
     <contractVersion>v1.0</contractVersion>
     <background>car-bg.png</background>
+    <!-- The map goes on softly to both edges, instead of Impulse's black sides (owner, 2026-12-22). Older apps ignore it. -->
+    <mapSides>soft</mapSides>
     <!-- Turns on Impulse's standard mask: the car's clock, fuel and battery are covered with the wallpaper. -->
     <nativeMasks>
         <fuelMask enabled="true" x="0" y="653" width="730" height="67"/>

@@ -12,14 +12,14 @@
         var list = root.classList;
         var docked = list.contains("has-route");
         if (list.contains("is-docked") !== docked) list.toggle("is-docked", docked);
-        var next = [docked, list.contains("card-native"), list.contains("is-warning")].join();
+        var next = [docked, list.contains("card-native"), list.contains("is-warning"), root.style.getPropertyValue("--c-deep")].join();    // a new colour is painted too
         if (next === layout) return;
         layout = next;
         window.G20Gauges.current.layout();
     }
 
     var observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    observer.observe(root, { attributes: true, attributeFilter: ["class", "style"] });
     observer.observe(gear, { childList: true, characterData: true, subtree: true });
     window.addEventListener("g20-cleanup", function () { observer.disconnect(); }, { once: true });
     sync();

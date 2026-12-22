@@ -1,23 +1,26 @@
-/* Turn-by-turn (rr-route.js): no box, it floats on the sky between the wings. The stars pass behind, quieter near the
+/* Turn-by-turn (rr-route.js): no box, on a soft shade between the wings. The stars pass behind, quieter near the
    text (rr-stars.js). Distance on the left, the arrow in the middle, the trip on the right, the street below. */
 #g20-tbt{
     position:absolute;z-index:5;left:570px;top:64px;width:780px;height:190px;line-height:1;white-space:nowrap;text-shadow:0 0 6px #010204,0 0 14px #010204;
     opacity:0;visibility:hidden;transform:translateY(-14px) scale(.97);transition:opacity .2s linear,transform .25s ease-in,visibility 0s .25s
 }
 .has-route #g20-tbt{opacity:1;visibility:visible;transform:none;transition:opacity .3s linear .18s,transform .5s cubic-bezier(.2,.8,.3,1) .18s,visibility 0s}
-/* The map reaches up to here: a soft dark behind the text only. */
-.is-projecting #g20-tbt::before{content:"";position:absolute;left:-30px;top:-64px;width:840px;height:310px;background:radial-gradient(closest-side,#010204f0 45%,#010204c4 66%,#01020460 84%,transparent)}
+/* One shade hangs from the top of the screen and melts away downwards: no box, no border, no lower edge (owner,
+ * 2026-12-22). Blue-grey over the stars; darker over a map. Painted once: no backdrop blur, which the car's GPU pays
+ * for in every frame. */
+#g20-tbt::before{content:"";position:absolute;z-index:-1;left:-110px;top:-64px;width:1000px;height:320px;background:radial-gradient(ellipse 500px 320px at 50% 0,#141a2ab8 46%,#121827a0 60%,#0e13205c 76%,#0a0e1822 90%,transparent)}
+.is-projecting #g20-tbt::before{background:radial-gradient(ellipse 500px 320px at 50% 0,#04060af2 56%,#04060ad6 68%,#04060a8c 80%,#04060a38 91%,transparent)}
 .r-route{position:relative;display:block!important}
-.r-guide{height:108px;display:flex;align-items:center;justify-content:center}
+.r-guide{height:100px;display:flex;align-items:center;justify-content:center}
 .r-distance,.r-trip{width:270px}
 .r-distance{display:flex;align-items:baseline;justify-content:flex-end}
-.r-distance b{font-family:var(--c-slim);font-weight:400;font-size:88px;line-height:88px;color:#fff}
+.r-distance b{font-family:var(--c-slim);font-weight:400;font-size:78px;line-height:78px;color:#fff}
 .r-distance b.is-words{font-family:Khand,sans-serif;font-size:44px}
 .r-distance i{margin-left:12px;font-family:var(--c-wide);font-style:normal;font-size:21px;text-transform:uppercase;color:#c3ccd9}
 .is-over .r-distance b{color:#ff6b66}
-.r-arrow{flex:none;width:108px;height:108px;margin:0 34px}
-.r-arrow svg{display:block;width:108px;height:108px;overflow:visible}
-.r-arrow .dashboard-tbt-radar-sign{width:92px;height:92px;margin:8px}
+.r-arrow{flex:none;width:100px;height:100px;margin:0 30px}
+.r-arrow svg{display:block;width:100px;height:100px;overflow:visible}
+.r-arrow .dashboard-tbt-radar-sign{width:88px;height:88px;margin:6px}
 .r-aura{fill:none;stroke:var(--c-primary);stroke-width:17;stroke-opacity:.2;stroke-linejoin:round}
 .r-way{fill:none;stroke:url(#r-fade);stroke-width:6.5;stroke-linejoin:round}
 .r-way.is-ring{stroke:var(--c-light);stroke-width:4}
@@ -31,18 +34,17 @@
 .r-trip .r-left{line-height:28px}
 .r-left span:not(:empty)+span:not(:empty){margin-left:12px;padding-left:12px;border-left:2px solid #ffffff40}
 /* The street, in the typeface of the menu. */
-.r-street{margin-top:2px;height:42px;overflow:hidden;text-overflow:ellipsis;text-align:center;font-size:34px;line-height:42px;color:#e9eef5}
+.r-street{margin-top:4px;height:38px;overflow:hidden;text-overflow:ellipsis;text-align:center;font-size:29px;line-height:38px;color:#dbe2ec}
 /* CarPlay may send only the street and the distance: no arrow is made up for it. What is there stands in the middle. */
 .is-bare .r-distance{margin-right:34px}
 .is-short .r-guide .r-distance,.is-bare.is-short .r-distance{width:auto;margin:0}
 .is-short .r-arrow{order:-1;margin-left:0}
 .is-short .r-trip{display:none}
 /* Lanes: the route's arrows are lit, the others dim. */
-.r-lanes{position:absolute;left:50%;top:154px;transform:translateX(-50%);display:flex!important;opacity:0}
+.r-lanes{position:absolute;left:50%;top:146px;transform:translateX(-50%);display:flex!important;opacity:0}
 .has-lanes .r-lanes{opacity:1;transition:opacity .25s linear .2s}
-.r-lane{box-sizing:content-box;flex:none;width:36px;height:36px;padding:0 11px;border-left:1px solid #ffffff2e;overflow:visible}
-.r-lane:first-child{border:0}
+.r-lane{box-sizing:content-box;flex:none;width:30px;height:30px;padding:0 9px;overflow:visible}
 .r-lane .r-way{stroke:currentColor;stroke-width:9}
 .r-lane .r-dart{fill:currentColor}
 .r-lane .is-on{color:#fff}
-.r-lane .is-off{color:#8d97a5}
+.r-lane .is-off{color:#77818f}

@@ -1,3 +1,68 @@
+## R&R 0.10.6 - card 0 sem círculo e potência durante avisos - 2026-12-22
+
+- Pedido do dono (por foto e pela sessão de testes de temas): no card 0 com mapa, sem o círculo preto; o mapa segue por trás do cartão do carro, com a mesma borda suave das barras (`bake-sky.py`). Sem mapa, a abertura redonda continua.
+- Com aviso e rota, a barra de potência continua visível, na posição alta do card 0, para o dono comparar. Atrás dela, sobre o mapa, só uma sombra de até 70 %, que some abaixo da barra. `check.py` agora permite esses números acima de y 310 nesse caso.
+- `check.py` OK (854 leituras) e capturas no PC com cartão simulado. Copiada para o carro sem recarregar; ainda não vista no carro. A confirmar: se números e aviso real se sobrepõem, e se o anel azul do carro aparece em volta do cartão.
+
+## R&R 0.10.5 - luz das asas perto de zero e mancha do ESP - 2026-12-22
+
+- A luz de cada asa agora surge junto com a agulha nos primeiros 96 px; antes terminava num corte vertical perto de 0 (`rr-gauges.js`).
+- A mancha escura atrás da luz ESP sobre o mapa caiu de 28 % para 10 % (`bake-sky.py`). Num mapa claro, o ESP verde fica um pouco menos destacado.
+- `check.py` OK e capturas no PC. Copiada para o carro sem reiniciar o Impulse; só carrega ao escolher o R&R de novo. Ainda não vista no carro.
+
+## R&R 0.10.4 - mapa fora das barras, e o mapa que ficava desligado - 2026-12-22
+
+- Pedido do dono: o mapa não pode entrar nas barras de velocidade e potência. A linha de baixo das asas agora é o horizonte: acima dela é tudo escuro, o mapa começa nela e clareia em 84 px (`scripts/bake-sky.py`, mesma fórmula de `foot()` em `rr-gauges.js`). A mancha atrás do READY saiu, porque a luz agora fica no escuro.
+- Correção no Impulse, para todos os temas: ao iniciar, a cópia dos últimos valores podia reenviar um "stopped" antigo de `app.androidauto.session` depois do "active", e o tema desligava o mapa de vez. `InstrumentProjector2` agora entrega sempre o valor do momento (`currentSessionValue()`) e não descarta repetidos dessa chave. Chave, valores e contrato iguais. O CarPlay não foi alterado.
+- Testes no PC: 1350 testes, só as 11 falhas já conhecidas; `check.py` OK; capturas com mapa escuro e claro.
+- Instalado às 16:50 (APK md5 b04ccb24, com a 0.10.4 já copiada); o Impulse iniciou sem travar. O teste foi com o VectorGT ativo, que está em "Só no menu" (`vectorGTNavAlways=false`) e por isso não mostra o mapa. Com o R&R ativo (16:59, em P, sem chamada), o Impulse foi reiniciado uma vez: vieram "stopped" e depois "active", e o único pedido do tema foi `setAaClusterMapEnabled(true)`, que ficou ligado. Não havia rota ativa, e o Impulse só mostra o mapa durante a navegação (`wantsOutput()`), então a imagem só foi vista depois, com uma rota ativa: às 17:03 o mapa estava ao vivo e as barras totalmente pretas por dentro (medido em 12 pontos), com o mapa começando abaixo da linha de baixo. Visto parado, com mapa escuro e card 1; falta ver dirigindo, com mapa claro, no card 0 e com aviso. A mancha escura atrás da luz ESP (380,490) aparece sobre o mar com a luz apagada (não corrigida). Visto também: com potência perto de 0 %, a luz da asa direita termina num corte vertical junto ao "0" (não corrigido). Não há teste automático da ordem das mensagens.
+
+## Lados do mapa suaves, só no R&R - 2026-12-22
+
+- Pedido do dono: os lados pretos do mapa bem sutis, só no R&R. Item opcional novo no `theme.xml`: `<mapSides>soft</mapSides>` (contrato v1.0, aditivo). Sem ele nada muda; apps antigos ignoram.
+- Só o mapa do Android Auto no cluster. CarPlay, VectorGT, os outros temas, o mapa do display 1 e o caminho de reserva (TextureView) ficam com os lados pretos.
+- As pontas não têm mapa de verdade (o vídeo começa em x 175 e o cartão do Google em x 1745): `ClusterMapRenderer.setSoftSides` mostra ali o mapa vizinho espelhado e desfocado, com sombra de 30% na borda que some em 420 px. O logotipo do Google (até x 324, a partir de y 685) também fica coberto. Usa a miniatura que o vidro do VectorGT já usa.
+- No PC: shader desenhado no Chrome com mapa real, escuro e claro, com faixa vazia, cartão e logotipo falsos: faixa e cartão não aparecem.
+- Testes: 1350 testes no app combinado, só as 11 falhas já conhecidas neste PC (shell do CarPlay e volante); `check.py` do R&R OK.
+- No carro desde 2026-12-22 09:40: APK debug com v11 e3102230 + este trabalho + 3a8b9870 (chamadas e mídia, commit local de outra sessão, sem push), e R&R 0.10.3 (md5 conferido). Mapa do Android Auto de borda a borda, sem cartão nem logotipo do Google (captura 09:41, estacionado). Percurso simulado com mapa e rota: 53,1 e 52,5 fps, 59,3 parado (antes 56 e 59). Medir só depois do `self_compile`: durante ele deu 26 a 30 fps.
+- Defeito encontrado, anterior a esta mudança: depois de o Impulse reiniciar, o mapa pode não voltar no R&R. O tema recebeu `app.androidauto.session` = active e logo depois um "stopped" atrasado do início do app, desligou o mapa (`setAaClusterMapEnabled false`, 09:40:20) e nada o corrige, embora `getCarData` diga active. Às 09:30 a ordem foi a certa. Contorno: escolher o tema de novo; às 09:41 o valor certo foi reenviado à página. Corrigido na entrada acima.
+- Pendente: condução real, abertura do card 0 e aviso reais, mapa claro (a luz ESP fica fraca sobre ele). A mancha escura atrás da luz ESP aparece sobre o mar quando a luz está apagada. Trabalho em C:/w/rr, sem commit; o código das chamadas também está aplicado ali e não deve ir no commit do R&R.
+
+## R&R 0.10.3 - rodapé quase sem escuro sobre o mapa - 2026-12-22
+
+- Pedido do dono: o degradê preto de baixo bem sutil. No rodapé, sobre o mapa, o escuro foi de 100% para cerca de 34%; as leituras têm sombra própria.
+- `scripts/live.mjs` (novo): mostra no painel, em cerca de 1 s, os estilos do último build, sem instalar nem recarregar. Só em builds debug, só CSS, dura até o tema ser recarregado. `--off` desfaz.
+- Segundo ajuste (dono, 09:18): rodapé um pouco mais escuro (cerca de 55% no fim) e lados do mapa bem leves no tema (55% para 15%; manchas atrás do READY/ESP e do menu também mais fracas).
+- O preto forte dos lados NÃO é do tema: o Impulse pinta o mapa de preto até 260 px de cada borda, sumindo em 520 px (`ClusterMapRenderer.kt`, `LEFT_FADE_WIDTH`/`RIGHT_FADE_LEFT`), para todos os temas. Conferido no carro com o tema escondido. O dono pediu para suavizar só no R&R: ver a entrada "Lados do mapa suaves".
+- Correção: sobre o mapa, uma parada deixava as estrelas congeladas como riscos; agora assentam antes de parar.
+- No carro, 09:17, estacionado, percurso simulado, mapa e rota reais, card 3: 56,3 e 55,5 fps em movimento, 59,3 parado. O CSS está ao vivo; a correção das estrelas precisa dos arquivos copiados.
+- Validação: build, `check.py` (818 leituras em 24 layouts) e captura no carro às 09:15, estacionado, com mapa e rota reais, card 2. No carro os arquivos ainda são da 0.10.2; a 0.10.3 está só ao vivo. Pendente: mapa claro (contraste do rodapé).
+
+## R&R 0.10.2 - card 0 sem anel e curva a curva sem caixa - 2026-12-22
+
+- Pedido do dono depois de ver no carro: o círculo do card 0 briga com o mapa; deixar só o degradê. Cartão de curva a curva pesado, principalmente embaixo.
+- Card 0: sem anel e sem faixa. O cartão do carro aparece por um degradê simples (172 a 216 px do centro), fechado antes do anel azul do próprio carro. O mapa termina antes dele.
+- Curva a curva: o vidro fosco (0.9.5) e o escuro antigo do mapa valiam ao mesmo tempo, daí a caixa preta com borda. Agora é uma sombra só, que some para baixo; distância, seta, rua e faixas menores, sem divisórias. Substitui o vidro (opção A de 2026-12-21).
+- Validação no PC: build, `check.py` (818 leituras em 24 layouts) e capturas com um anel azul simulado. Pendente: carro (tamanho real do anel azul e do conteúdo do card 0). Arquivos da 0.10.2 copiados para o carro em 2026-12-22 09:10 (md5 conferido), com o VectorGT ativo; ainda não vista no cluster. Trabalho em C:/w/rr, sem commit.
+
+## R&R 0.10.1 - asas mais altas nas bordas, sem vermelho no fim da escala - 2026-12-22
+
+- Pedido, com foto do carro: "100" ficava atrás da luz EV; asas maiores nas bordas; menu mais para dentro; sem o vermelho que brigava com as luzes do carro.
+- Números e linha de cima descem mais na borda (290 em vez de 246); piso vai a y 446 (era 338) e passa abaixo do READY. Menu 120 px para a esquerda. No card 0 a asa direita usa um piso mais raso (360). Borda do mapa acompanha a nova inclinação.
+- Fim da escala: luz sempre na cor do tema, "200"/"100" brancos e um pouco mais fortes, linha grossa branca. Opções cinza e branca foram desenhadas e descartadas por sujarem a ponta.
+- `display-system.md`: posição da luz EV corrigida (1813,218). O simulador do G20 desenha a luz no lugar novo. O G20 e o VectorGT não foram conferidos contra ela.
+- Validação no PC: build, `check.py` (818 leituras em 24 layouts, com a posição nova da EV) e capturas com as luzes. No carro (2026-12-22 09:00, estacionado, percurso simulado, mapa do Android Auto e rota reais, card 0): 56,0 e 56,6 fps em movimento, 59,3 parado; pior quadro 67 ms. A 0.10.1 está instalada e selecionada. Pendente: asas inteiras sem rota (com rota são mais curtas), menu do card 1 no carro, foto do "100" com a luz EV acesa, condução real e luz do dia. Trabalho em C:/w/rr, sobre a v11, sem commit.
+
+## R&R 0.10.0 - vidro e névoa no lugar das duas linhas e da aurora - 2026-12-22
+
+- Pedido: animações e velocímetro central mais próximos da referência do Dribbble. Velocidade agora num domo de vidro escuro com dois anéis de luz que oscilam em sentidos opostos e crescem com a força; asas com névoa, poeira e feixes que saem do ponto de fuga do piso; ponteiros com mola sem ultrapassar o valor; estrelas em forma de cometa, algumas azuis ou quentes.
+- Novos: `scripts/bake-light.py`, `assets/light.js`, `src/rr-light.js`. Saiu `src/rr-aurora.js` (era pintada em canvas a cada quadro). As máscaras CSS das asas e do orbe também saíram; as figuras são pintadas uma vez por cor e layout e depois só se movem.
+- Sem mudança em bridge, chaves, menus, mapa, avisos ou posições. Cada paleta ganhou `deep` (cor da névoa).
+- `scripts/check.py` falhava antes desta mudança (esperava estrelas paradas com o carro parado, contra o pedido de 2026-12-20); a regra foi corrigida.
+- Validação no PC: build, `check.py` (818 leituras em 24 layouts) e capturas de todos os layouts. Custo da CPU igual ao da 0.9.5 no Chrome com CPU 6x mais lenta. No carro (2026-12-22, estacionado, percurso simulado, display 3, asa inteira), só a 0.10.0: 57,4 / 58,9 / 56,6 / 58,6 fps em movimento, 59,0 e 60,0 parado. Logo após abrir, com o aviso do carro ativo: 56,3 e 45,4 fps (a queda não se repetiu). A 0.9.5 NÃO foi medida: a troca de tema não aconteceu porque o YouTube estava na frente.
+- Pendente: condução real, mapa ativo, rota, luz do dia.
+- Próximo passo: o usuário avaliar dirigindo. A 0.10.0 está instalada e selecionada no carro (antes: VectorGT). Trabalho em C:/w/rr, sobre a v11, sem commit.
+
 ## 2026-12-22 — VectorGT 1.0.138: a warning on card 1 keeps the whole power gauge
 
 - Owner request: on card 1 the right scale no longer fades (numbers, track, regen marks) while the car shows a warning, with or without the map. The glass panes still open for the car's card. Card 0 and the lateral layout are unchanged.
@@ -11,6 +76,7 @@
 - O cartão fica à direita do centro, mais baixo com mapa. Some no aviso do carro e na escolha Normal/Lateral. O card 3 não mudou.
 - Limite: se o app usar só a notificação do telefone e ela não trouxer o início, uma chamada atendida também aparece como "Chamando...".
 - Validação: build, check-ac-focus-themes e navegador (estados, sem nome, número longo, menu, mapa, faixas, radar, aviso, Lateral, trocas 0-3-0 e 1-3-1). Pendente: carro.
+
 
 ## VectorGT 1.0.136 e Impulse - ícone do tempo ao lado da temperatura externa
 

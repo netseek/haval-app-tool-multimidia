@@ -9,10 +9,10 @@
         { name: "rrRouteSpeed", on: "mostrar", off: "Ocultar", css: "keeps-speed" }
     ];
     var PALETTES = [
-        { name: "Luar", primary: "#8097bd", light: "#e9eef7" },
-        { name: "Champanhe", primary: "#d9a55c", light: "#ffe9c4" },
-        { name: "Aurora", primary: "#9179dc", light: "#ece4ff" },
-        { name: "Rubi", primary: "#e0455a", light: "#ffd3d6" }
+        { name: "Luar", primary: "#8097bd", light: "#e9eef7", deep: "#5b84cc" },
+        { name: "Champanhe", primary: "#d9a55c", light: "#ffe9c4", deep: "#c07f2e" },
+        { name: "Aurora", primary: "#9179dc", light: "#ece4ff", deep: "#6d52d6" },
+        { name: "Rubi", primary: "#e0455a", light: "#ffd3d6", deep: "#c2243f" }
     ];
 
     function find(name) {
@@ -29,6 +29,7 @@
                 shown = palette;
                 root.style.setProperty("--c-primary", palette.primary);
                 root.style.setProperty("--c-light", palette.light);
+                root.style.setProperty("--c-deep", palette.deep);      // the nebula and the depth of the glass
                 if (options.onChange) options.onChange();
             }
             // The setting often arrives again unchanged; that must not end a preview.

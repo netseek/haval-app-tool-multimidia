@@ -3,9 +3,8 @@
 car-bg.png is the cluster wallpaper: a night valley. Impulse paints it under the car's own graphics and again over
 the car's clock, fuel and battery (<nativeMasks>). assets/sky.webp is the same picture without the stars, for the
 page: there src/rr-stars.js moves them.
-assets/mist.css holds the light inside the wings and on the rings of the orb
-(src/rr-gauges.js): two clouds that take turns, and the bright edge with its dust. Only their alpha counts.
-They are written as data: Chrome refuses a mask from another file when index.html is opened from the disk.
+assets/mist.css holds the edge of the map (.c-horizon in src/rr.css). The light of the wings and of the orb is baked by
+bake-light.py. The masks are written as data: Chrome refuses a mask from another file when index.html is opened from the disk.
 """
 import base64
 import io
@@ -135,64 +134,30 @@ still[:SH] = stars * smooth((sy - 10) / 40) * smooth((SH - sy) / 120)
 still *= sky_part * smooth((np.hypot((x - CX) / 262, (y - 540) / 290) - 1) / 0.15)
 save(rgb + STARS * still[:, :, None]).save(root / "car-bg.png", optimize=True)
 
-# Light inside a wing, for the right side: distance 170..890 from the middle, y 120..380.
-MW, MH = 720, 260
-my, mx = np.mgrid[0:MH, 0:MW].astype(float)
-t = mx / MW
-foot = 240 + 98 * t - 120               # foot() in rr-gauges.js
-rise = 46 + 86 * t                      # how high the cloud stands
-
-up = (foot - my) / rise
-near = smooth(mx / 60)
 css = ""
-for name in (".c-cloud.is-a", ".c-cloud.is-b"):
-    # Tall shafts and soft puffs.
-    cloud = 0.44 * noise(15, 2, MW, MH) + 0.34 * noise(26, 7, MW, MH) + 0.22 * noise(60, 20, MW, MH)
-    cloud = np.clip((cloud - 0.30) / 0.42, 0, 1)
-    body = np.where(up >= 0, np.exp(-(np.clip(up, 0, None) * 1.55) ** 1.5) * (0.30 + 0.70 * cloud) * smooth((1.5 - up) / 0.7), 0)
-    below = np.where(up < 0, 0.34 * smooth(1 + (foot - my) / (9 + 20 * t)), 0)        # on the floor
-    css += mask(name, (body * (0.62 + 0.38 * t) + below) * near)
-edge = np.exp(-np.abs(foot - my) / (1.3 + 1.6 * t)) + 0.55 * np.exp(-np.clip(foot - my, 0, None) / (5 + 13 * t)) * (my <= foot)
-dust = np.zeros((MH, MW))
-for _ in range(430):
-    dx = int(rng.uniform(30, MW - 3))
-    dy = int(foot[0, dx] - rise[0, dx] * rng.beta(2.0, 1.8) * 1.05)
-    dust[dy, dx] = max(dust[dy, dx], rng.uniform(0.25, 0.95))
-    if rng.random() < 0.2:
-        dust[dy:dy + 2, dx:dx + 2] = 0.8
-css += mask(".c-edge", np.clip(edge * smooth(mx / 150) + dust * 0.8, 0, 1))
-
-# Light gathered at the bottom of the orb's two rings, thinning out up both sides. 340 x 340, as in index.html.
-oy, ox = np.mgrid[0:340, 0:340].astype(float) + 0.5
-halo, crest = np.zeros((340, 340)), np.zeros((340, 340))
-for radius, centre_y, strength in ((112, 170, 1.0), (140, 178, 0.9)):
-    dx, dy = ox - 170, oy - centre_y
-    away, angle = np.hypot(dx, dy) - radius, np.abs(np.arctan2(dx, dy))       # 0 at the bottom
-    spread = 0.72 * np.exp(-(angle / 0.62) ** 2) + 0.28 * np.exp(-(angle / 1.5) ** 2)
-    soft = np.where(away < 0, np.exp(-np.abs(away) / 11), np.exp(-np.abs(away) / 6))
-    halo = np.maximum(halo, strength * 0.8 * soft * spread)
-    width = 0.75 + 1.7 * np.exp(-(angle / 0.55) ** 2)                         # the line swells towards the middle
-    line = np.exp(-(away / width) ** 2)
-    crest = np.maximum(crest, strength * line * (0.62 * np.exp(-(angle / 0.5) ** 2) + 0.38 * np.exp(-(angle / 1.25) ** 2)))
-border = smooth((168 - np.hypot(ox - 170, oy - 170)) / 8)
-css += mask(".c-orb-glow", halo * border) + mask(".c-orb-crest", crest)
-
-# Over a map (.c-horizon): the sky gives way slowly around the wings and the map lies below it like the ground, from
-# side to side, a little darker behind the menu (the foot is .c-shade in rr.css). One picture, so no edge shows.
+# Over a map (.c-horizon): the lower line of the wings is the horizon. Nothing of the map shows inside the speed and
+# power bars (owner, 2026-12-22); it starts at that line (foot() in src/rr-gauges.js) and lies below it from side to side, barely darker at the sides and behind the menu (owner, 2026-12-22; Impulse adds its own black sides) (the foot is .c-shade in rr.css). One picture, so no edge shows.
 hy, hx = np.mgrid[0:360, 0:640].astype(float)
 hy, hx = hy * 2 + 1, hx * 3 + 1.5
 aside = np.abs(hx - CX)
-line = 214 + 0.1361 * np.hypot(aside, 110)
-sky_above = 1 - smooth((hy - line + 97) / 260)       # half way just under the numbers
-borders = 0.55 * (1 - smooth(np.minimum(hx, W - hx) / 150))
-menu = 0.8 * np.exp(-(((hx - 1625) / 340) ** 2 + ((hy - 505) / 180) ** 2) ** 1.25)      # wide and weak: no patch to be seen
-# The car lights READY and ESP there, in thin green.
-for lx, ly, rx, ry in ((290, 346, 110, 46), (380, 490, 74, 58)):
-    borders = 1 - (1 - borders) * (1 - 0.62 * np.exp(-((hx - lx) / rx) ** 2 - ((hy - ly) / ry) ** 2))
+foot = 240 + (446 - 240) * np.maximum(aside - 170, 0) / 720
+sky_above = 1 - smooth((hy - foot - 2) / 84)
+borders = 0.15 * (1 - smooth(np.minimum(hx, W - hx) / 150))
+menu = 0.5 * np.exp(-(((hx - 1505) / 340) ** 2 + ((hy - 505) / 180) ** 2) ** 1.25)      # wide and weak: no patch to be seen
+# The car lights ESP there, in thin green.
+for lx, ly, rx, ry in ((380, 490, 74, 58),):
+    borders = 1 - (1 - borders) * (1 - 0.10 * np.exp(-((hx - lx) / rx) ** 2 - ((hy - ly) / ry) ** 2))
 ground = 1 - (1 - sky_above) * (1 - borders)
 full = 1 - (1 - ground) * (1 - menu)
-hole = smooth((np.hypot(hx - 1633, hy - 421) - 212) / 10)
-beside = 1 - (1 - ground) * (1 - smooth((hx - 1300) / 190))
-css += mask(".c-horizon", full) + mask(".card-native .c-horizon", beside * hole)
+# Card 0: the map runs on behind the car's card, with no hole and no dark band around it (owner, 2026-12-22). The right
+# wing is raised there (shallow() in src/rr-gauges.js), so the sky ends higher on that side.
+raised = 240 + 120 * np.maximum(aside - 170, 0) / 720
+right = smooth((hx - 1200) / 220)
+above = 1 - smooth((hy - (foot * (1 - right) + (raised - 34) * right) - 2) / (84 - 24 * right))
+native = 1 - (1 - above) * (1 - borders)
+css += mask(".c-horizon", full) + mask(".card-native .c-horizon", native)
 css += mask(".is-warning .c-horizon", ground * smooth((1402 - hx) / 60))
+# A warning beside a route: only a shade behind the raised wing, so nothing of the car's warning is ever covered.
+shade = 1 - 0.30 * smooth((hx - 1402) / 80) * smooth((hy - 120) / 80)
+css += mask(".is-warning.is-docked .c-horizon", native * shade)
 (root / "assets/mist.css").write_text(css, "utf8", newline="\n")
