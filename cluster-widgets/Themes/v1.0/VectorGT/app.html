@@ -758,9 +758,9 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
     --glass-gold:#ff9870;--glass-foot:#ff563b
 }
 #g20[data-drive="ECO"].high-draw .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
-#blade stop:nth-child(4){stop-opacity:var(--eco-strength,.59)}
-#blade stop:nth-child(5){stop-opacity:var(--eco-strength,.63)}
-#blade stop:nth-child(6){stop-opacity:var(--eco-strength,.74)}
+#blade stop:nth-child(4){stop-opacity:var(--eco-strength,.75)}
+#blade stop:nth-child(5){stop-opacity:var(--eco-strength,.85)}
+#blade stop:nth-child(6){stop-opacity:var(--eco-strength,.92)}
 @media(prefers-reduced-motion:no-preference){
     #blade stop:nth-child(n+4){transition:stop-opacity .35s,stop-color .35s}
 }
@@ -2898,10 +2898,11 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             [0,"#c8dbe7"], [.18,"#f7fbff"], [.36,"#aac1d4"], [.41,"#fff"],
             [.54,"#c2d1e1"], [.77,"#8398b0"], [.94,"#f4fbff"], [1,"#fff4da"]
         ]) + gradient("blade", vertical, [
-            // A plain gradient in the mode's colour, dark at the top (owner 2026-12-21: less glass).
-            [0,"var(--glass-shadow)",.04],[.3,"var(--glass-shadow)",.18],[.55,"var(--glass-mid)",.36],
-            [.75,"var(--glass-mid)",.59],[.9,"var(--glass-hot)",.6],
-            [.98,"var(--glass-gold)",.7],[1,"var(--glass-gold)",.78]
+            // A clean gradient in the mode's colour, dark at the top and bright at the foot (owner 2026-12-21:
+            // vivid and clean, BMW-like).
+            [0,"var(--glass-shadow)",.12],[.3,"var(--glass-mid)",.32],[.55,"var(--glass-mid)",.55],
+            [.75,"var(--glass-hot)",.75],[.9,"var(--glass-hot)",.85],
+            [.98,"var(--glass-gold)",.92],[1,"var(--glass-gold)",.95]
         ]) + gradient("blade-depth", 'gradientUnits="userSpaceOnUse" x1="287" y1="500" x2="429" y2="412"', [
             [0,"#040816",.78],[.12,"#15223e",.38],[.42,"#fff4de",.09],
             [.74,"#c4d9ff",.02],[.96,"#060916",.53],[1,"#badbff",.46]
@@ -3015,8 +3016,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         var edges = GLASS_EDGES[rear ? "far" : "near"];
         return '<g class="' + (rear ? 'second-glass' : 'first-glass') + '" clip-path="url(#' + (rear ? 'far' : 'near') + '-window)">'
             + '<g class="retract"><g class="sliding-pane"><path fill="url(#blade)" d="' + shape + '"/>'
-            + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" fill-opacity=".45" d="' + shape + '"/>'
-            + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.2" stroke-opacity=".16" stroke-linejoin="round" d="' + shape + '"/>'
+            + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" fill-opacity=".18" d="' + shape + '"/>'
             + '<path fill="none" stroke="url(#edge-light)" stroke-width="2" stroke-linecap="round" d="' + edges.lead + '"/>'
             + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.5" stroke-opacity=".4" stroke-linecap="round" d="' + edges.top + '"/>'
             + (rear ? '<path fill="none" stroke="url(#seam-light)" stroke-width="2" d="M575 639L591 661"/>' : '')
@@ -3031,14 +3031,16 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         var html = '<g class="' + (right ? 'power' : 'velocity') + '"' + (right ? ' transform="translate(1920 0) scale(-1 1)"' : '') + '>';
         html += '<g class="wing"><g class="dial-body">'
             + '<path class="map-glass" fill="url(#projected-glass)" d="' + ribbon(zeroMark,1.16,60,350) + '"/>'
-            // The glass sheets sit behind the gauge (owner 2026-12-21): drawn first, so its dark panel covers them.
-            + '<g class="blade-stack detail">'
-            + blade(nearGlass, false) + blade(farGlass, true)
-            + '</g>'
-            + '<path class="detail" fill="url(#backing)" d="' + ribbon(zeroMark,.99,60,350) + '"/>'
+            // The panel ends on the far sheet's outer edge, so no navy wedge pokes out past it at the top.
+            + '<path class="detail" fill="url(#backing)" clip-path="url(#backing-cut)" d="' + ribbon(zeroMark,.99,60,350) + '"/>'
             + '<path class="scale-bed" fill="#050b13" fill-opacity=".86" d="' + ribbon(zeroMark,.988,75,151) + '"/>'
             + '<path class="gauge-status-bed" fill="url(#gauge-status-bed)" d="'
             + rail(zeroMark, (610 - 369) / 466, 75) + 'H197.8L323.5 639V640Z"/>'
+            // The sheets sit on the dark panel, behind the scale ring, ticks and numbers drawn after them. Under the
+            // panel their colours went muddy (owner 2026-12-21: wants them clean and vivid).
+            + '<g class="blade-stack detail">'
+            + blade(nearGlass, false) + blade(farGlass, true)
+            + '</g>'
             + '</g>'
 
             + '<g class="scale-track"><path class="track" fill="url(#glass)" d="' + ribbon(start,1,4,74) + '"/>'
@@ -3292,6 +3294,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + '<linearGradient id="seam-light" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff3cb" stop-opacity=".87"/></linearGradient>'
             + '<radialGradient id="foot-light"><stop stop-color="#fff4c4"/><stop offset="1" stop-color="#ff9a47" stop-opacity="0"/></radialGradient>'
             + '<clipPath id="near-window"><path d="' + nearGlass + '"/></clipPath>'
+            // Left of the far sheet's outer edge (431.7,156.2)-(755,661), extended to both screen edges.
+            + '<clipPath id="backing-cut"><path d="M0 0H331.7L792.8 720H0Z"/></clipPath>'
             + '<clipPath id="far-window"><path d="' + farGlass + '"/></clipPath>'
             + '<clipPath id="blade-window"><path d="' + nearGlass + farGlass + '"/></clipPath>'
             + '<linearGradient id="rear-depth" href="#blade-depth" gradientTransform="translate(248 80) scale(.84)"/>'

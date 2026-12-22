@@ -363,9 +363,9 @@
     --glass-gold:#ff9870;--glass-foot:#ff563b
 }
 #g20[data-drive="ECO"].high-draw .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
-#blade stop:nth-child(4){stop-opacity:var(--eco-strength,.59)}
-#blade stop:nth-child(5){stop-opacity:var(--eco-strength,.63)}
-#blade stop:nth-child(6){stop-opacity:var(--eco-strength,.74)}
+#blade stop:nth-child(4){stop-opacity:var(--eco-strength,.75)}
+#blade stop:nth-child(5){stop-opacity:var(--eco-strength,.85)}
+#blade stop:nth-child(6){stop-opacity:var(--eco-strength,.92)}
 @media(prefers-reduced-motion:no-preference){
     #blade stop:nth-child(n+4){transition:stop-opacity .35s,stop-color .35s}
 }
