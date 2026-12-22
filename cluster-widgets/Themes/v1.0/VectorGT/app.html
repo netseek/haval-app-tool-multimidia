@@ -3005,18 +3005,18 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
     // Their top ends run parallel to the upper half of the C (1.256 px right per px up, see upper/fold), owner
     // 2026-12-21. The near sheet's outer side also follows the lower C (0.4655 px per px), with a rounded
     // corner where the two meet, like the C's own bend. That side sits 140 px from the C, as close as the scale's
-    // numbers allow. Its inner side is the edge of the gauge's dark panel (the C offset 350, see backing), so no
-    // strip of the sheet sticks out past the panel, and the far sheet starts on that same edge, so no black
-    // strip opens between them. Both top ends sit on one line parallel to the upper C (the C offset 165), and
+    // numbers allow. Its inner side runs parallel to the far sheet's outer side (0.6405 px per px) down to the
+    // corner of the gold step at (569,640), the angle blade-depth's highlight already has. The far sheet and the
+    // dark panel (backing-cut) share that edge, and the far sheet's foot traces the gold step. Both top ends sit on one line parallel to the upper C (the C offset 165), and
     // the gold accent's diagonal runs parallel to it as well (owner 2026-12-21).
-    var nearGlass = "M200.4 374.5Q188.8 349.5 213.9 329.5L342 227.5L533.6 639H323.5Z";
-    var farGlass = "M342 227.5L431.7 156.2L755 661H591L575 639H533.5Z";
+    var nearGlass = "M200.4 374.5Q188.8 349.5 213.9 329.5L317.8 246.8L569 639H323.5Z";
+    var farGlass = "M317.8 246.8L431.7 156.2L755 661L756 662H588Q584 662 581 658L571 644L569 639Z";
     // Light on the glass (owner, 2026-12-21), all static: a bevel (a wide stroke the sheet's own clip halves into
     // an inner glow), the lit leading edge fading down the sheet, the top cut catching the light, a sheen band across
     // and a warm glint at the foot. No filters, so nothing is rasterized per frame.
     var GLASS_EDGES = {
-        near: { lead: "M342 227.5L533.6 639", top: "M213.9 329.5L342 227.5", foot: [532, 637] },
-        far: { lead: "M431.7 156.2L755 661", top: "M342 227.5L431.7 156.2", foot: [591, 660] }
+        near: { lead: "M317.8 246.8L569 639", top: "M213.9 329.5L317.8 246.8", foot: [567, 637] },
+        far: { lead: "M431.7 156.2L755 661", top: "M317.8 246.8L431.7 156.2", foot: [591, 660] }
     };
     function blade(shape, rear) {
         var edges = GLASS_EDGES[rear ? "far" : "near"];
@@ -3025,7 +3025,6 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" fill-opacity=".18" d="' + shape + '"/>'
             + '<path fill="none" stroke="url(#edge-light)" stroke-width="2" stroke-linecap="round" d="' + edges.lead + '"/>'
             + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.5" stroke-opacity=".4" stroke-linecap="round" d="' + edges.top + '"/>'
-            + (rear ? '<path fill="none" stroke="url(#seam-light)" stroke-width="2" d="M575 639L591 661"/>' : '')
             + '<ellipse class="foot-glint" cx="' + edges.foot[0] + '" cy="' + edges.foot[1] + '" rx="' + (rear ? 56 : 44)
             + '" ry="' + (rear ? 25 : 18) + '" fill="url(#foot-light)"/>'
             + '</g></g></g>';
@@ -3037,8 +3036,8 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         var html = '<g class="' + (right ? 'power' : 'velocity') + '"' + (right ? ' transform="translate(1920 0) scale(-1 1)"' : '') + '>';
         html += '<g class="wing"><g class="dial-body">'
             + '<path class="map-glass" fill="url(#projected-glass)" d="' + ribbon(zeroMark,1.16,60,350) + '"/>'
-            // The panel ends on the far sheet's outer edge, so no navy wedge pokes out past it at the top.
-            + '<path class="detail" fill="url(#backing)" clip-path="url(#backing-cut)" d="' + ribbon(zeroMark,.99,60,350) + '"/>'
+            // The panel ends on the sheets' own edges (backing-cut), so its border never shows beside or through them.
+            + '<path class="detail" fill="url(#backing)" clip-path="url(#backing-cut)" d="' + ribbon(zeroMark,.99,60,400) + '"/>'
             + '<path class="scale-bed" fill="#050b13" fill-opacity=".86" d="' + ribbon(zeroMark,.988,75,151) + '"/>'
             + '<path class="gauge-status-bed" fill="url(#gauge-status-bed)" d="'
             + rail(zeroMark, (610 - 369) / 466, 75) + 'H197.8L323.5 639V640Z"/>'
@@ -3110,11 +3109,11 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         for (var i = 0; i < 10; i++) {
             var y = 639 - (i + 1) * 40;
             var outer = 323.5 + (y - 639) * 0.4655;
-            var inner = 392 + (y + 47 - 335) * 0.4655;   // at the row's bottom, so the slanted edge is filled
+            var inner = 569 + (y + 47 - 639) * 0.6405;   // at the row's bottom, so the slanted edge is filled
             add("main-cell", outer, y, inner - outer, 47, i);
             if (i < 6) {
                 var rearY = 661 - (i + 1) * 85;
-                add("side-cell", 533.5 + (rearY - 639) * 0.4655, rearY, 166, 93, i + 1);
+                add("side-cell", 569 + (rearY - 639) * 0.6405, rearY, 232, 93, i + 1);   // 172 wide plus the slant over 93 px
             }
         }
         var mirror = cells.map(function (cell) {
@@ -3298,11 +3297,10 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + '<clipPath id="alert-window"><path d="M0 0H960V720H0V654H518V188H0Z" clip-rule="evenodd"/></clipPath>'
             + '<linearGradient id="edge-light" x2="0" y2="1"><stop stop-color="var(--glass-gold)" stop-opacity=".55"/><stop offset=".45" stop-color="var(--glass-hot)" stop-opacity=".18"/><stop offset=".85" stop-color="var(--glass-hot)" stop-opacity=".35"/><stop offset="1" stop-color="var(--glass-gold)" stop-opacity=".75"/></linearGradient>'
             + '<linearGradient id="glass-sheen" x1="0" y1=".62" x2="1" y2=".28"><stop offset=".38" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#e8f2ff" stop-opacity=".09"/><stop offset=".56" stop-color="#fff" stop-opacity=".02"/><stop offset=".62" stop-color="#fff" stop-opacity=".16"/><stop offset=".645" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-            + '<linearGradient id="seam-light" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff3cb" stop-opacity=".87"/></linearGradient>'
             + '<radialGradient id="foot-light"><stop stop-color="#fff4c4"/><stop offset="1" stop-color="#ff9a47" stop-opacity="0"/></radialGradient>'
             + '<clipPath id="near-window"><path d="' + nearGlass + '"/></clipPath>'
-            // Left of the far sheet's outer edge (431.7,156.2)-(755,661), extended to both screen edges.
-            + '<clipPath id="backing-cut"><path d="M0 0H331.7L792.8 720H0Z"/></clipPath>'
+            // Above the sheets' top line up to the far sheet's outer edge; below it, up to the near sheet's inner edge.
+            + '<clipPath id="backing-cut"><path d="M0 0H331.7L431.7 156.2L317.8 246.8L569 639V720H0Z"/></clipPath>'
             + '<clipPath id="far-window"><path d="' + farGlass + '"/></clipPath>'
             + '<clipPath id="blade-window"><path d="' + nearGlass + farGlass + '"/></clipPath>'
             + '<linearGradient id="rear-depth" href="#blade-depth" gradientTransform="translate(248 80) scale(.84)"/>'
