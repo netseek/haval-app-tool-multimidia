@@ -23,10 +23,10 @@ with sync_playwright() as pw:
                 -webkit-mask-image: none!important; mask-image: none!important;
             }
         </style>
-        <main id="g20" data-drive="SPORT"><div class="vector-wall"></div></main>
+        <main id="g20" data-look="SPORT"><div class="vector-wall"></div></main>
     """)
     for mode in ("SPORT", "ECO"):
-        page.locator("#g20").evaluate("(el, mode) => el.dataset.drive = mode", mode)
+        page.locator("#g20").evaluate("(el, mode) => el.dataset.look = mode", mode)
         for name in (sys.argv[1:] or ("Gradiente", "Prisma", "Fluxo", "Matriz")):
             page.evaluate("""async name => {
                 document.querySelector("#g20").dataset.wall = name;

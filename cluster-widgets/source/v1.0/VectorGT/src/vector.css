@@ -1,8 +1,10 @@
+/* data-look (profiles.js) is what every colour follows: the driving mode with Adaptativo, else the chosen colour.
+   data-drive stays for what the mode changes in the readings. */
 /* Keep G20's projection fades, OEM masks, host card and warning cutouts. */
-#g20[data-color="Adaptativo"][data-drive="SPORT"] {
+#g20[data-look="SPORT"] {
     --g20-primary:#fa2409!important; --g20-light:#ff4821!important; --g20-deep:#9c0e00!important;
 }
-#g20[data-color="Adaptativo"][data-drive="ECO"] {
+#g20[data-look="ECO"] {
     --g20-primary:#32de78!important; --g20-light:#9affb4!important; --g20-deep:#08723c!important;
 }
 @font-face{
@@ -234,8 +236,9 @@
 }
 .is-warning #g20-menu footer{visibility:hidden}
 #g20.is-warning .vector-pager{display:none}
-#g20[data-drive="ECO"]{--wall-base:#17403a;--wall-blend:luminosity}     /* darker, less saturated: tone-walls.py */
-#g20[data-drive="SPORT"]{--wall-base:#000;--wall-image:url("../sport-gradiente.webp")}   /* own artwork, the same file D1 shows */
+#g20[data-look="ECO"]{--wall-base:#17403a;--wall-blend:luminosity}     /* darker, less saturated: tone-walls.py */
+#g20[data-look="VIOLETA"]{--wall-base:#33215c;--wall-blend:luminosity}   /* violeta-*.webp on D1, see tone-walls.py */
+#g20[data-look="SPORT"]{--wall-base:#000;--wall-image:url("../sport-gradiente.webp")}   /* own artwork, the same file D1 shows */
 #g20 .vector-wall{background-blend-mode:var(--wall-blend,normal)}
 
 /* The sides still conceal the native dial graphics. Match their covering
@@ -279,32 +282,27 @@
 .glass-flare.right{right:0;transform:scaleX(-1)}
 /* Painted by flares() in rails.js. Only opacity and transform change, so the compositor does all the work. */
 .glass-flare canvas{position:absolute;will-change:transform,opacity}
-.flare-ambient{left:190px;top:150px;width:566px;height:512px;opacity:.07;animation:flare-breathe calc(11s * var(--pace)) infinite}
-.flare-ambient.late{animation-duration:calc(14s * var(--pace));animation-delay:-6s}
+.flare-ambient{left:190px;top:150px;width:566px;height:512px;opacity:0}
+/* Pieces of the fine lines, lit one after the other: the light climbs smoothly while the lines stand still. */
+.flare-band{left:190px;width:566px;height:230px;opacity:0;display:none}
+[data-bars="Listras"] .flare-band,[data-bars="Pirâmides"] .flare-band{display:block}
 /* Leans with the seam between the two sheets, whose foot is at (569,639). */
 .flare-slope{position:absolute;left:0;top:639px;width:0;height:0;transform:matrix(1,0,.6405,1,0,0);transform-origin:0 0}
 .glass-flare .flare-glow{
     left:324px;top:-346px;width:417px;height:660px;opacity:0;transform:scaleY(.14);
     transition:transform var(--travel-time) ease-out,opacity var(--fade-time) ease-out
 }
-.card-native .flare-ambient,.is-warning .flare-ambient,.is-projecting .flare-ambient{animation:none}
-/* Small steps: the eye sees a fade, and the screen only has to be composed a few times a second at rest. */
-@keyframes flare-breathe{
-    0%,100%{opacity:.035;animation-timing-function:steps(24)}
-    40%{opacity:.12;animation-timing-function:steps(24)}
-    72%{opacity:.045;animation-timing-function:steps(6)}
-}
 .glass-flare.returning{--halo-tint:#00dafa;--halo-core:#e8fcff}
-[data-drive="SPORT"] .glass-flare{
+[data-look="SPORT"] .glass-flare{
     --pace:.85;--travel-time:165ms;--fade-time:135ms;
     --tint:#ff1006;--core:#ff6329
 }
-[data-drive="ECO"] .glass-flare{
+[data-look="ECO"] .glass-flare{
     --pace:1.18;--travel-time:420ms;--fade-time:340ms;
     --tint:#2ab873;--core:#d5ffb3
 }
-[data-drive="ECO"].efficient .glass-flare{--tint:#38f862;--core:#dcff9e}
-#g20[data-drive="ECO"].efficient{--glass-hot:#30eb62;--glass-gold:#a0ff83}
+[data-look="ECO"].efficient .glass-flare{--tint:#38f862;--core:#dcff9e}
+#g20[data-look="ECO"][data-look].efficient{--glass-hot:#30eb62;--glass-gold:#a0ff83}
 .is-warning .glass-flare.right{opacity:0;visibility:hidden}
 .card-native .glass-flare.right,
 .cluster-disabled .glass-flare{display:none}
@@ -320,38 +318,46 @@
 #g20[data-sheets="Azul M"]{--glass-shadow:#101a3c;--glass-mid:#1f4fae;--glass-hot:#3f8ff0;--glass-gold:#a9d6ff;--glass-foot:#3f8ff0}
 #g20[data-sheets="Platina"]{--glass-shadow:#1b1f24;--glass-mid:#56606b;--glass-hot:#a2acb8;--glass-gold:#eef2f6;--glass-foot:#a2acb8}
 #g20[data-sheets="Grafite e ciano"]{--glass-shadow:#0e1a20;--glass-mid:#1f5560;--glass-hot:#3fb6c8;--glass-gold:#c9f4fa;--glass-foot:#3fb6c8}
-#g20[data-drive="SPORT"][data-drive],#g20[data-color="Vermelho Sport"][data-color]{
+#g20[data-look="SPORT"][data-look]{
     --glass-shadow:#3e1410;--glass-mid:#96301e;--glass-hot:#d0583a;
     --glass-gold:#f0a27c;--glass-foot:#c86a50
 }
-#g20[data-drive="ECO"][data-drive]{
+#g20[data-look="ECO"][data-look]{
     --glass-shadow:#2c3416;--glass-mid:#7a8a2c;--glass-hot:#b9c95a;
     --glass-gold:#e4ec9e;--glass-foot:#a8bc5c
 }
-#g20[data-drive="ECO"].high-draw{
+#g20[data-look="AZUL"][data-look]{
+    --glass-shadow:#0c1a3a;--glass-mid:#1b56a8;--glass-hot:#3f9cf5;--glass-gold:#b9e6ff;--glass-foot:#3f9cf5
+}
+#g20[data-look="VIOLETA"][data-look]{
+    --glass-shadow:#21123e;--glass-mid:#5b3199;--glass-hot:#9a66ec;--glass-gold:#dcc4ff;--glass-foot:#9a66ec
+}
+#g20[data-look="ECO"].high-draw{
     --glass-shadow:#645008;--glass-mid:#c09d00;--glass-hot:#ffe123;
     --glass-gold:#fffbb0;--glass-foot:#ffe350
 }
-#g20[data-drive="ECO"].extreme-draw{
+#g20[data-look="ECO"].extreme-draw{
     --glass-shadow:#670e05;--glass-mid:#a8200a;--glass-hot:#ff3918;
     --glass-gold:#ff9870;--glass-foot:#ff563b
 }
-#g20[data-drive="ECO"].high-draw .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
-#blade stop:nth-child(4){stop-opacity:var(--eco-strength,.75)}
-#blade stop:nth-child(5){stop-opacity:var(--eco-strength,.85)}
-#blade stop:nth-child(6){stop-opacity:var(--eco-strength,.92)}
+#g20[data-look="ECO"].high-draw .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
+#g20[data-look="ECO"] #blade stop:nth-child(4){stop-opacity:var(--eco-strength,.75)}
+#g20[data-look="ECO"] #blade stop:nth-child(5){stop-opacity:var(--eco-strength,.85)}
+#g20[data-look="ECO"] #blade stop:nth-child(6){stop-opacity:var(--eco-strength,.92)}
 @media(prefers-reduced-motion:no-preference){
     #blade stop:nth-child(n+4){transition:stop-opacity .35s,stop-color .35s}
 }
-[data-drive="SPORT"] .tick{stroke-width:4}
+[data-look="SPORT"] .tick{stroke-width:4}
 .tick.zero-mark{stroke:#fff;stroke-width:8}
-[data-drive="ECO"] .velocity .live{fill-opacity:.62}
-#g20[data-drive="ECO"] #g20-mode{color:#7df69e}
-[data-drive="ECO"] .glass-flare.returning{--halo-tint:#00e9aa;--halo-core:#d2ffed}
-#g20[data-drive="SPORT"]:not(.is-projecting) [data-page="power"]::after{
+[data-look="ECO"] .velocity .live{fill-opacity:.62}
+#g20[data-look] #g20-mode{color:#dbe4ec}
+#g20[data-look="SPORT"] #g20-mode{color:#ff5d5d}
+#g20[data-look="ECO"] #g20-mode{color:#7df69e}
+[data-look="ECO"] .glass-flare.returning{--halo-tint:#00e9aa;--halo-core:#d2ffed}
+#g20[data-look="SPORT"]:not(.is-projecting) [data-page="power"]::after{
     height:7px;background:repeating-linear-gradient(90deg,var(--g20-primary) 0,var(--g20-light) 13px,transparent 13px,transparent 17px)
 }
-#g20[data-drive="ECO"]:not(.is-projecting) [data-page="power"]::after{
+#g20[data-look="ECO"]:not(.is-projecting) [data-page="power"]::after{
     background:linear-gradient(90deg,transparent,var(--g20-primary),#edffe4,var(--g20-primary),transparent)
 }
 
@@ -617,35 +623,27 @@
 }
 .is-projecting .g20-ac>strong{font-size:40px}
 
-/* The existing swatch supplies the palette colour. Only the glint moves. */
-[data-page="look"] .g20-row{background:none;justify-content:center;text-align:center}
+/* Every choice shows a picture of itself (option-chips.webp, baked by bake-options.py from the theme): 100 x 40 px cells, one row
+   per setting. g20-menu.js moves the picture to the right cell. */
+[data-page="look"] .g20-row{background:none;gap:14px;padding:0 6px;transform:none}
 [data-page="look"] .g20-edge,[data-page="look"] b{display:none}
-[data-page="look"] .g20-row span{flex:none;position:relative;line-height:32px;margin-bottom:10px}
-[data-page="look"] .is-active span{font-synthesis:weight;font-weight:700;color:white}
-[data-page="look"] .is-focused span::before,[data-page="look"] .is-focused span::after{
-    content:"";position:absolute;top:11px;width:8px;height:8px;border:solid var(--g20-light);border-width:2px 2px 0 0
-}
-[data-page="look"] .is-focused span::before{left:-22px;transform:rotate(45deg)}
-[data-page="look"] .is-focused span::after{right:-22px;transform:rotate(225deg)}
+[data-page="look"] .g20-row span{flex:1;text-align:left;color:#c3cfda;white-space:nowrap}
+.g20-swatch,.g20-chip{background:url("../option-chips.webp") no-repeat;flex:none}
 [data-page="look"] .g20-swatch{
-    position:absolute;left:30px;bottom:2px;width:220px;height:16px;margin:0;border:0;border-radius:0;overflow:hidden;
-    clip-path:polygon(0 0,14% 40%,86% 40%,100% 0,88% 100%,12% 100%);
-    -webkit-mask-image:radial-gradient(ellipse 52% 60% at 50% 45%,#000 10%,#0009 52%,transparent);
-    opacity:.8
+    width:100px;height:40px;margin:0;border:0;border-radius:4px;opacity:.72;box-shadow:0 0 0 1px #c5def640
 }
-[data-page="look"] .is-active .g20-swatch,[data-page="look"] .is-focused .g20-swatch{opacity:1}
-.g20-swatch::after{
-    content:"";position:absolute;top:5px;left:0;width:80px;height:5px;
-    background:radial-gradient(ellipse closest-side,#fff,transparent);
-    animation:palette-glint 3.1s ease-in-out -1s infinite alternate
+[data-page="look"] .is-focused .g20-swatch{opacity:1;box-shadow:0 0 0 2px var(--g20-light)}
+[data-page="look"] .is-focused span{color:white}
+[data-page="look"] .is-active span::after{
+    content:"";display:inline-block;width:6px;height:12px;margin:0 0 3px 11px;border:solid var(--g20-light);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)
 }
-.g20-row:nth-child(2) .g20-swatch::after{animation-duration:3.8s;animation-delay:-4s}
-.g20-row:nth-child(3) .g20-swatch::after{animation-duration:3.4s;animation-delay:-2s}
-.g20-row:nth-child(4) .g20-swatch::after{animation-duration:4.2s;animation-delay:-7.8s}
-@keyframes palette-glint{from{transform:translateX(-16px)}to{transform:translateX(156px)}}
-@media (prefers-reduced-motion:reduce){
-    .g20-swatch::after{animation:none;transform:translateX(70px)}
-}
+.g20-chip{width:50px;height:20px;border-radius:3px;background-size:300px 80px;box-shadow:0 0 0 1px #c5def640;margin-right:8px}
+.g20-chip[hidden]{display:none}
+/* The group title takes 25 px: keep the fifth row clear of the hint. */
+#g20:not(.is-projecting):not(.has-lanes) #g20-menu [data-page="vehicle"] .g20-row{height:46px}
+#g20.is-projecting .g20-chip{zoom:.8;transform:translateX(calc((var(--settings-offset,0px) - var(--chip-back,36px)) / .8))}
+#g20.is-projecting .g20-row:last-child{--chip-back:6px}
+#g20.is-projecting .g20-row:last-child .g20-chip{width:38px}
 
 /* Lane guidance lives below the rim. Keep the centre heading below it. */
 .has-lanes:not(.is-projecting) .g20-menu-head{position:relative;top:40px}
@@ -694,9 +692,8 @@
 .regen-setting[data-level="2"] path:not(:last-child),
 .regen-setting[data-level="3"] path{fill:#47eeb0}
 .regen-setting[data-level="pedal"] path{fill:#60baff}
-#g20[data-drive="SPORT"] .edge{stroke-width:2}
-#g20[data-drive="SPORT"][data-color="Adaptativo"] .track,
-#g20[data-color="Vermelho Sport"] .track{fill:#260805}
+#g20[data-look="SPORT"] .edge{stroke-width:2}
+#g20[data-look="SPORT"] .track{fill:#260805}
 
 /* Anchor the selector to the right scale in either menu position. */
 #g20-menu:not([data-view="ac"]):not([data-view="graph"]) .g20-menu-head{display:none}
@@ -768,23 +765,33 @@
 #g20 .cursor{filter:drop-shadow(0 0 5px #fffc)}
 #g20 .number,
 #g20 .g20-level{text-shadow:0 2px 4px #000,0 0 8px #ffffff36}
-#g20[data-drive="SPORT"]:not(.is-projecting) .g20-fade::after{
+#g20[data-look="SPORT"]:not(.is-projecting) .g20-fade::after{
     content:"";position:absolute;top:125px;right:0;width:227px;height:420px;
     background:radial-gradient(ellipse closest-side,#a80f0045,transparent)
 }
-#g20[data-drive="SPORT"]:not(.is-projecting) .g20-fade-right::after{left:0;right:auto}
-#g20[data-drive="SPORT"] #vector-power{text-shadow:0 1px 4px #000,0 0 8px #000}
-#g20[data-drive="SPORT"] .power .side-gauge{color:#ffa488}
-#g20[data-drive="SPORT"] .power .level{fill:#ff7451}
-#g20[data-drive="SPORT"] .side-gauge{color:#ff6136}
-#g20[data-drive="SPORT"] .level{fill:#ff3b14}
-#g20[data-drive="SPORT"] .meter{fill:#32100a}
-#g20[data-drive="SPORT"] #glass stop{stop-color:#340905}
-#g20[data-drive="SPORT"] #glass stop:nth-child(even){stop-color:#69190e}
-#g20[data-drive="SPORT"] #backing stop,#g20[data-drive="SPORT"] #prism stop{stop-color:#361009}
-#g20[data-drive="SPORT"] #backing stop:nth-child(3){stop-color:#150503}
-#g20[data-drive="SPORT"] #lens stop:nth-child(2){stop-color:#ffb18d}
-#g20[data-drive="SPORT"] .glass-flare.returning{--halo-tint:#ff2304;--halo-core:#ffad67}
+#g20[data-look="SPORT"]:not(.is-projecting) .g20-fade-right::after{left:0;right:auto}
+#g20[data-look="SPORT"] #vector-power{text-shadow:0 1px 4px #000,0 0 8px #000}
+#g20[data-look="SPORT"] .power .side-gauge{color:#ffa488}
+#g20[data-look="SPORT"] .power .level{fill:#ff7451}
+#g20[data-look="SPORT"] .side-gauge{color:#ff6136}
+#g20[data-look="SPORT"] .level{fill:#ff3b14}
+#g20[data-look="SPORT"] .meter{fill:#32100a}
+#g20[data-look="SPORT"] #glass stop{stop-color:#340905}
+#g20[data-look="SPORT"] #glass stop:nth-child(even){stop-color:#69190e}
+#g20[data-look="SPORT"] #backing stop,#g20[data-look="SPORT"] #prism stop{stop-color:#361009}
+#g20[data-look="SPORT"] #backing stop:nth-child(3){stop-color:#150503}
+#g20[data-look="SPORT"] #lens stop:nth-child(2){stop-color:#ffb18d}
+#g20[data-look="AZUL"] .power .side-gauge{color:#a9dbff}
+#g20[data-look="AZUL"] .power .level{fill:#5fc4ff}
+#g20[data-look="VIOLETA"] .side-gauge{color:#cdb2ff}
+#g20[data-look="VIOLETA"] .level{fill:#9a63ff}
+#g20[data-look="VIOLETA"] .power .level{fill:#bd94ff}
+#g20[data-look="VIOLETA"] .meter{fill:#1d1236}
+#g20[data-look="VIOLETA"] #glass stop{stop-color:#170c2e}
+#g20[data-look="VIOLETA"] #glass stop:nth-child(even){stop-color:#38225f}
+#g20[data-look="VIOLETA"] #backing stop,#g20[data-look="VIOLETA"] #prism stop{stop-color:#1f1339}
+#g20[data-look="VIOLETA"] #backing stop:nth-child(3){stop-color:#0b0618}
+#g20[data-look="SPORT"] .glass-flare.returning{--halo-tint:#ff2304;--halo-core:#ffad67}
 
 /* Recessed warm glass behind the scale. Keep the map and factory windows clear. */
 /* The scale-side pane is common to every page. Only Speed unfolds the rear pane. */
@@ -792,7 +799,7 @@
 .speed-view #drive-reading,.speed-view #vector-power,#g20-menu[data-view="speed"] footer{display:none}
 .is-projecting:not([data-sweep="open"]) .blade-stack{display:none}
 .second-glass{visibility:hidden}
-/* Only while the outer sheet is there to cast it. */
+/* Falls on the inner sheet, so it waits until that sheet is out. */
 .sheet-shadow{opacity:0}
 .speed-view:not(.speed-left):not(.choosing) .sheet-shadow{opacity:1}
 @media(prefers-reduced-motion:no-preference){
@@ -829,48 +836,32 @@
 /* Both mirrored wings use local left-hand coordinates. The pane's clip
  * stays fixed, so a translated sheet starts underneath its neighbour. */
 .second-glass{opacity:.59}
-/* Bar animations (theme setting). Same three layers each; the light takes the sheets' own colour. */
-#g20:not([data-bars="Reflexos"]) .glass-flare,
-#g20[data-drive="NORMAL"]:not([data-sheets="Dourado"]) .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
-/* Listras: still stripes, with a light that climbs them one by one. */
-[data-bars="Listras"] .flare-ambient{opacity:.2;animation:none}
-#g20[data-bars="Listras"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-climb calc(9s * var(--pace)) infinite}
-[data-bars="Listras"] .flare-ambient.late{opacity:0}
-@keyframes bars-climb{
-    /* 32 stripes of 14 px, along the slope: four to fade in, the rest to fade out, then a pause */
-    0%{transform:none;opacity:0;animation-timing-function:steps(4)}
-    10%{transform:translate(-35.86px,-56px);opacity:.55;animation-timing-function:steps(28)}
-    72%,100%{transform:translate(-286.9px,-448px);opacity:0}
-}
-/* Brilho: a soft light that drifts up and down, and a beam that now and then crosses the near sheet, goes out at the seam, and
-   half a second later crosses the far one (owner 2026-12-21). */
-#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-drift calc(8.5s * var(--pace)) ease-in-out infinite alternate}
-#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-beam calc(13s * var(--pace)) linear infinite}
-[data-bars="Brilho"] .flare-ambient{opacity:.3}
-[data-bars="Brilho"] .flare-ambient.late{opacity:0}
+/* Bar animations (theme setting, owner 2026-12-22: clean, fine and smooth). Still drawings from rails.js; only opacity and
+   transform move, never in steps. The light takes the sheets' own colour. */
+#g20 .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
+/* Reflexos: one wide, clean reflection across the glass that drifts a little. */
+[data-bars="Reflexos"] .flare-ambient:not(.late){opacity:.13}
+#g20[data-bars="Reflexos"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-sheen calc(9s * var(--pace)) ease-in-out infinite alternate}
+@keyframes bars-sheen{from{transform:translate(18px,28px);opacity:.08}to{transform:translate(-18px,-28px);opacity:.16}}
+/* Listras: very fine still lines and the light that climbs them. */
+[data-bars="Listras"] .flare-ambient:not(.late){opacity:.1}
+/* Brilho: a soft light that drifts up and down. */
+[data-bars="Brilho"] .flare-ambient:not(.late){opacity:.3}
+#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-drift calc(8.5s * var(--pace)) ease-in-out infinite alternate}
 @keyframes bars-drift{
-    from{transform:none;opacity:.6}
-    to{transform:translate(-179px,-280px);opacity:.3}
+    from{transform:none;opacity:.5}
+    to{transform:translate(-179px,-280px);opacity:.26}
 }
-@keyframes bars-beam{
-    0%,40%{transform:translateX(-260px);opacity:0}
-    46%{opacity:.4}
-    54%{opacity:.32}
-    57.5%{transform:translateX(20px);opacity:0}
-    61.5%{transform:translateX(40px);opacity:0}
-    65.5%{opacity:.42}
-    71%{opacity:.32}
-    75%,100%{transform:translateX(222px);opacity:0}
+/* Pirâmides: a barely visible mesh whose lines light up as the light passes. */
+[data-bars="Pirâmides"] .flare-ambient:not(.late){opacity:.07}
+#g20:is([data-bars="Listras"],[data-bars="Pirâmides"]):not(.is-warning):not(.card-native):not(.is-projecting) .flare-band{
+    animation:bars-wave calc(10s * var(--pace)) calc((var(--i) * 1.4s - 10s) * var(--pace)) infinite
 }
-/* Pirâmides: a light climbs behind the still triangle mesh, see STYLES in rails.js. */
-#g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-rise calc(9s * var(--pace)) linear infinite}
-[data-bars="Pirâmides"] .flare-ambient{opacity:.2}
-#g20[data-bars="Pirâmides"] .flare-ambient.late{opacity:.16;animation:none}
-@keyframes bars-rise{
-    0%{transform:none;opacity:0}
-    20%{opacity:.42}
-    55%{opacity:.3}
-    78%,100%{transform:translate(-269px,-420px);opacity:0}
+[data-bars="Listras"]{--wave:.32}
+[data-bars="Pirâmides"]{--wave:.22}
+@keyframes bars-wave{
+    0%,28%,100%{opacity:0;animation-timing-function:ease-in-out}
+    14%{opacity:var(--wave);animation-timing-function:ease-in-out}
 }
 #g20 .glass-flare{clip-path:url(#near-window)}
 #g20.speed-view:not(.speed-left):not(.choosing) .glass-flare,#g20.sweep-double .glass-flare{clip-path:url(#blade-window)}
@@ -1046,11 +1037,10 @@
 #g20[data-wall="Prisma"]{--wall-image:url("../prisma.webp")}
 #g20[data-wall="Fluxo"]{--wall-image:url("../fluxo.webp")}
 #g20[data-wall="Matriz"]{--wall-image:url("../matriz.webp")}
-#g20[data-drive="SPORT"][data-wall="Prisma"]{--wall-image:url("../sport-prisma.webp")}
-#g20[data-drive="SPORT"][data-wall="Fluxo"]{--wall-image:url("../sport-fluxo.webp")}
-#g20[data-drive="SPORT"][data-wall="Matriz"]{--wall-image:url("../sport-matriz.webp")}
-#g20-menu.wall-options .g20-swatch{background:var(--g20-light)!important}
-#g20-menu[data-view="vehicle"] :is([data-g20="set-color"],[data-g20="set-sheets"]){font-size:18px;white-space:nowrap}
+#g20[data-look="SPORT"][data-wall="Prisma"]{--wall-image:url("../sport-prisma.webp")}
+#g20[data-look="SPORT"][data-wall="Fluxo"]{--wall-image:url("../sport-fluxo.webp")}
+#g20[data-look="SPORT"][data-wall="Matriz"]{--wall-image:url("../sport-matriz.webp")}
+#g20-menu[data-view="vehicle"] .g20-chip ~ b{font-size:18px;white-space:nowrap}
 /* Driving settings above, looks below: a hairline and a small name between them (owner 2026-12-21). */
 .g20-group{
     display:flex;align-items:center;gap:10px;height:20px;margin:0 6px 5px;

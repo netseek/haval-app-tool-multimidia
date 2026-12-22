@@ -93,9 +93,6 @@
             [0,"var(--glass-shadow)",.12],[.3,"var(--glass-mid)",.32],[.55,"var(--glass-mid)",.55],
             [.75,"var(--glass-hot)",.75],[.9,"var(--glass-hot)",.85],
             [.98,"var(--glass-gold)",.92],[1,"var(--glass-gold)",.95]
-        ]) + gradient("blade-depth", 'gradientUnits="userSpaceOnUse" x1="287" y1="500" x2="429" y2="412"', [
-            [0,"#040816",.78],[.12,"#15223e",.38],[.42,"#fff4de",.09],
-            [.74,"#c4d9ff",.02],[.96,"#060916",.53],[1,"#badbff",.46]
         ]) + gradient("blade-sky", 'x1=".3" y1="0" x2=".7" y2="1"', [
             [0,"#daeaff",0],[.24,"#bdd8ff",.04],[.35,"#a1bfe2",.14],
             [.45,"#44506b",.08],[.68,"#020516",.02],[1,"#fff5d7",.24]
@@ -206,14 +203,14 @@
         var edges = GLASS_EDGES[rear ? "far" : "near"];
         return '<g class="' + (rear ? 'second-glass' : 'first-glass') + '" clip-path="url(#' + (rear ? 'far' : 'near') + '-window)">'
             + '<g class="retract"><g class="sliding-pane"><path fill="url(#blade)" d="' + shape + '"/>'
-            // The outer sheet lies over the inner one and drops a soft shadow along their seam (owner 2026-12-21).
-            + (rear ? '' : '<path class="sheet-shadow" fill="url(#sheet-shadow)" d="' + shape + '"/>')
-            + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" fill-opacity=".18" d="' + shape + '"/>'
             + '<path fill="none" stroke="url(#edge-light)" stroke-width="2" stroke-linecap="round" d="' + edges.lead + '"/>'
             + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.5" stroke-opacity=".4" stroke-linecap="round" d="' + edges.top + '"/>'
             + '<ellipse class="foot-glint" cx="' + edges.foot[0] + '" cy="' + edges.foot[1] + '" rx="' + (rear ? 56 : 44)
             + '" ry="' + (rear ? 25 : 18) + '" fill="url(#foot-light)"/>'
-            + '</g></g></g>';
+            + '</g></g>'
+            // The sheet by the scale lies over the inner one: both stay flat, and only the inner one gets the shadow,
+            // along the seam (owner 2026-12-22). It stays put while the inner sheet slides out from under it.
+            + (rear ? '<path class="sheet-shadow" fill="url(#sheet-shadow)" d="' + shape + '"/>' : '') + '</g>';
     }
 
     function face(right) {
@@ -273,63 +270,20 @@
         return html + '</g>';
     }
 
-    var SPREAD = [1, 1.2, 1.5, 1.8, 2.1, 2.45, 2.8], GAIN = [0, .15, .25, .36, .48, .68, .85];
+    var GAIN = [0, .15, .25, .36, .48, .68, .85];
 
-    // Place the facets once per mirrored pair, so both wings share the same geometry.
-    function facetCells() {
-        var cells = [];
-        function add(side, left, top, width, height) {
-            cells.push({ side: side, left: left, top: top, width: width, height: height, peak: .40 + Math.random() * .28 });
-        }
-        // Each row ends on the same sloping seam as the SVG glass.
-        for (var i = 0; i < 10; i++) {
-            var y = 639 - (i + 1) * 40;
-            var outer = 323.5 + (y - 639) * 0.4655;
-            var inner = 569 + (y + 47 - 639) * 0.6405;   // at the row's bottom, so the slanted edge is filled
-            add(false, outer, y, inner - outer, 47);
-            if (i < 6) {
-                var rearY = 661 - (i + 1) * 85;
-                add(true, 569 + (rearY - 639) * 0.6405, rearY, 232, 93);   // 172 wide plus the slant over 93 px
-            }
-        }
-        return cells;
-    }
-
-    // A face's gradient times its soft top and bottom, baked once per colour.
-    function sprite(across, down) {
-        var canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
-        canvas.width = 96;
-        canvas.height = 48;
-        [[across, 96, 0], [down, 0, 48]].forEach(function (pass, index) {
-            var paint = pen.createLinearGradient(0, 0, pass[1], pass[2]);
-            pass[0].forEach(function (stop) { paint.addColorStop(stop[0], stop[1]); });
-            if (index) pen.globalCompositeOperation = "destination-in";
-            pen.fillStyle = paint;
-            pen.fillRect(0, 0, 96, 48);
-        });
-        return canvas;
-    }
     // "transparent" would fade a canvas gradient through grey, so fade the colour itself.
-    function clear(color) {
+    function fade(color, alpha) {
         var parts = /^#(..)(..)(..)/.exec(color);
-        return parts ? "rgba(" + parts.slice(1).map(function (part) { return parseInt(part, 16); }).join() + ",0)" : "transparent";
-    }
-    function faces(tint, core, halo) {
-        var down = halo
-            ? [[0,"#0000"],[.22,"#0004"],[.46,"#000"],[.54,"#000"],[.78,"#0004"],[1,"#0000"]]
-            : [[0,"#0000"],[.26,"#0009"],[.5,"#000"],[.74,"#0009"],[1,"#0000"]];
-        return {
-            main: sprite([[0,clear(tint)],[.02,clear(tint)],[.34,tint],[.65,core],[.85,tint],[1,clear(tint)]], down),
-            side: sprite([[0,clear(tint)],[.12,tint],[.63,core],[.87,tint],[1,clear(tint)]], down)
-        };
+        return parts ? "rgba(" + parts.slice(1).map(function (part) { return parseInt(part, 16); }).join() + "," + alpha.toFixed(3) + ")" : "transparent";
     }
 
     // Draws the light once per colour and lets the compositor move it (2026-12-21). 64 masked DOM cells took 90
     // render passes a frame (2-3 fps on the car with the speed moving), and redrawing a canvas stalls in this head
     // unit's GPU driver. So nothing here repaints while driving: only transform and opacity change.
-    // Per wing: two still halves of the ambient facets that breathe out of step, and one glow that travels the sheets.
+    // Per wing: two still layers, six bands that light up in turn, and one glow that climbs with the load.
     function flares(root, hosts) {
-        var cells = facetCells(), S = 1, REACH = 330, SEAM = 245, REAR = 172, LEAN = .6405, disposed = false, drawn, api;
+        var S = 1, BANDS = 6, REACH = 330, SEAM = 245, REAR = 172, LEAN = .6405, disposed = false, drawn, api;
         function canvas(host, kind, width, height) {
             var el = document.createElement("canvas");
             el.className = kind;
@@ -338,52 +292,72 @@
             host.appendChild(el);
             return el;
         }
+        function bandMiddle(i) { return i * 88; }
+        function bandTop(i) { return 623 - bandMiddle(i) - 115; }
         var wings = hosts.map(function (host) {
             var slope = document.createElement("div");   // leans like the seam between the sheets, see .flare-slope
             slope.className = "flare-slope";
             var wing = { host: host, colors: "", halo: "", ambient: [canvas(host, "flare-ambient", 566, 512),
-                canvas(host, "flare-ambient late", 566, 512)], glow: canvas(slope, "flare-glow", SEAM + REAR, REACH * 2) };
+                canvas(host, "flare-ambient late", 566, 512)], bands: [], glow: canvas(slope, "flare-glow", SEAM + REAR, REACH * 2) };
+            for (var i = 0; i < BANDS; i++) {
+                var band = canvas(host, "flare-band", 1, 1);   // sized when a style draws in it
+                band.style.top = bandTop(i) + "px";
+                band.style.setProperty("--i", i);
+                wing.bands.push(band);
+            }
             host.appendChild(slope);
             return wing;
         });
         // The other styles draw in the sheets' own leaning coordinates: x from the near sheet's foot, y up from the
         // glow's resting line. One period up the slope lands on the same pattern, so stepped layers stay aligned.
-        function lean(el, still) {
+        function lean(el, still, top) {
             var pen = el.getContext("2d");
             pen.setTransform(1, 0, 0, 1, 0, 0);
             pen.globalAlpha = 1;
             pen.clearRect(0, 0, el.width, el.height);
             // The glow's canvas already leans (it lives in .flare-slope); the still ones do not.
-            if (still) pen.setTransform(S, 0, -LEAN * S, -S, (324 - 16 * LEAN - 190) * S, (623 - 150) * S);
+            if (still) pen.setTransform(S, 0, -LEAN * S, -S, (324 - 16 * LEAN - 190) * S, (623 - (top === undefined ? 150 : top)) * S);
             else pen.setTransform(S, 0, 0, -S, 0, REACH * S);
             return pen;
         }
-        function sides(pen, color, edge, draw) {
-            [[0, SEAM, 1], [SEAM, REAR, .6]].forEach(function (side) {
-                var paint = pen.createLinearGradient(side[0], 0, side[0] + side[1], 0);
-                [[0,edge],[.3,color[0]],[.66,color[1]],[1,color[0]]].forEach(function (stop) { paint.addColorStop(stop[0], stop[1]); });
-                pen.fillStyle = paint;
-                draw(side[0], side[1], side[2]);
-            });
+        // One flat colour per sheet. Shading across it made the bars look round.
+        function sides(pen, color, draw) {
+            pen.fillStyle = color;
+            draw(0, SEAM, 1);
+            draw(SEAM, REAR, .6);
         }
         function bell(y, reach) { return Math.exp(-Math.pow(y / reach, 2)); }
         // On the outer sheet every pattern sits half a period higher and is cut at the seam. Running straight across,
         // it made the two sheets look like one flat block (owner 2026-12-21).
-        var STRIPE = 14, FACE = 26;
-        function stripes(pen, colors, from, to, strength) {
-            sides(pen, colors, colors[0], function (left, width, share) {
+        var STRIPE = 10, FACE = 26;
+        function stripes(pen, color, from, to, strength) {
+            sides(pen, color, function (left, width, share) {
                 for (var n = from; n <= to; n++) {
                     pen.globalAlpha = share * strength(n * STRIPE);
-                    pen.fillRect(left, n * STRIPE - 2 + (left ? STRIPE / 2 : 0), width, 4);
+                    pen.fillRect(left, n * STRIPE + (left ? STRIPE / 2 : 0), width, 1);
                 }
             });
         }
-        function light(pen, colors, reach, middle) {
-            sides(pen, colors, clear(colors[0]), function (left, width, share) {
-                for (var y = -REACH; y < REACH + 150; y += 2) {
+        function light(pen, color, reach, middle) {
+            sides(pen, color, function (left, width, share) {
+                for (var y = -REACH; y < REACH + 170; y += 1) {
                     pen.globalAlpha = share * bell(y - middle, reach);
-                    pen.fillRect(left, y, width, 2);
+                    pen.fillRect(left, y, width, 1);
                 }
+            });
+        }
+        // A reflection crosses the sheet at a slant and breaks at the seam, as on two panes at different depths.
+        function sheen(pen, color, middle, half, rise) {
+            [[0, SEAM, 1, 0], [SEAM, REAR, .6, -46]].forEach(function (side) {
+                var y = middle + side[3], along = rise * half * 2 / (1 + rise * rise), up = half * 2 / (1 + rise * rise);
+                // Square to the slant, so the band keeps one width.
+                var paint = pen.createLinearGradient(side[0] + along / 2, y - up / 2, side[0] - along / 2, y + up / 2);
+                [0, .2, .4, .5, .6, .8, 1].forEach(function (at) {
+                    var level = Math.pow(Math.sin(Math.PI * at), 2);
+                    paint.addColorStop(at, fade(color, level));
+                });
+                pen.fillStyle = paint;
+                pen.fillRect(side[0], -REACH, side[1], REACH * 2 + 200);
             });
         }
         // The triangle mesh of the scale and the wallpaper: thin lines only, the glass shows through evenly. Two sides follow the
@@ -408,60 +382,40 @@
                 pen.restore();
             });
         }
-        // [first still layer, second still layer, travelling glow]; how they move is in vector.css.
-        var STYLES = {
-            "Listras": function (wing, colors) {
-                stripes(lean(wing.ambient[0], true), colors, -1, 34, function () { return 1; });
-                stripes(lean(wing.ambient[1], true), colors, -1, 9, function (y) { return bell(y - 52, 42); });
-            },
-            "Brilho": function (wing, colors) {
-                light(lean(wing.ambient[0], true), colors, 80, 135);   // fades out before the canvas ends, and only ever moves away from it
-                var pen = lean(wing.ambient[1], true), beam = pen.createLinearGradient(200, 0, 260, 0);   // where the whole beam fits the canvas
-                [[0,clear(colors[1])],[.6,colors[1]],[1,clear(colors[1])]].forEach(function (stop) { beam.addColorStop(stop[0], stop[1]); });
-                pen.fillStyle = beam;
-                pen.fillRect(200, -38, 60, 502);   // down to the far sheet's foot
-            },
-            // A soft light climbs behind a still, faint mesh.
-            "Pirâmides": function (wing, colors) {
-                light(lean(wing.ambient[0], true), colors, 70, 85);
-                mesh(lean(wing.ambient[1], true), colors[1], 1, -2, 19, function () { return 1; });
-            }
-        };
-        var GLOWS = {
-            "Listras": function (pen, halo) { stripes(pen, halo, -23, 23, function (y) { return bell(y, 150); }); },
-            "Brilho": function (pen, halo) { light(pen, halo, 165, 0); },
-            "Pirâmides": function (pen, halo) {
-                light(pen, halo, 150, 0);
-                mesh(pen, halo[1], 1.2, -12, 12, function (j) { return .35 * bell(j * FACE + 13, 130); });
-            }
-        };
-        function ambient(el, half, face) {
-            var pen = el.getContext("2d");
-            pen.setTransform(1, 0, 0, 1, 0, 0);
-            pen.clearRect(0, 0, el.width, el.height);
-            cells.forEach(function (cell, index) {
-                if (index % 2 !== half) return;
-                pen.setTransform(S, 0, .619 * S, S, (cell.left - 190) * S, (cell.top - 150) * S);
-                pen.globalAlpha = cell.peak * (cell.side ? .9 : 1.47);
-                pen.drawImage(cell.side ? face.side : face.main, 0, 0, cell.width, cell.height);
+        // The bands of a wave: a piece of the drawing each, soft at both ends so neighbours melt into each other.
+        function wave(wing, draw) {
+            wing.bands.forEach(function (band, i) {
+                if (band.width === 1) { band.width = 566 * S; band.height = 230 * S; }
+                draw(lean(band, true, bandTop(i)), bandMiddle(i));
             });
         }
-        // Full strength: rows of facets, brightest in the middle, over both sheets.
-        function glow(el, face) {
-            var pen = el.getContext("2d");
-            pen.setTransform(1, 0, 0, 1, 0, 0);
-            pen.clearRect(0, 0, el.width, el.height);
-            pen.setTransform(S, 0, 0, S, 0, REACH * S);
-            function rows(image, left, width, pitch, height, share) {
-                for (var y = -REACH + 40; y <= REACH - 40; y += pitch) {
-                    var level = Math.max(0, Math.min(6, Math.round(6.16 - Math.abs(y) * .021)));
-                    if (!level) continue;
-                    pen.globalAlpha = GAIN[level] / GAIN[6] * share;
-                    pen.drawImage(image, left, y - height * SPREAD[level] / 2, width, height * SPREAD[level]);
-                }
+        // How the layers move is in vector.css.
+        var STYLES = {
+            "Reflexos": function (wing, colors) {
+                sheen(lean(wing.ambient[0], true), colors[1], 235, 150, .55);
+            },
+            "Listras": function (wing, colors) {
+                stripes(lean(wing.ambient[0], true), colors[1], -4, 48, function () { return 1; });
+                wave(wing, function (pen, middle) {
+                    stripes(pen, colors[1], -14, 60, function (y) { return bell(y - middle, 52); });
+                });
+            },
+            "Brilho": function (wing, colors) {
+                light(lean(wing.ambient[0], true), colors[0], 80, 135);   // fades out before the canvas ends, and only ever moves away from it
+            },
+            "Pirâmides": function (wing, colors) {
+                mesh(lean(wing.ambient[0], true), colors[1], 1, -2, 19, function () { return 1; });
+                wave(wing, function (pen, middle) {
+                    light(pen, fade(colors[0], .16), 52, middle);
+                    mesh(pen, colors[1], 1, -4, 22, function (j) { return bell(j * FACE + 13 - middle, 52); });
+                });
             }
-            rows(face.main, 0, SEAM, 40, 47, 1);
-            rows(face.side, SEAM, REAR, 72.5, 70, .61);
+        };
+        // The glow that follows the load: the same clean light for all, with the mesh lit in Pirâmides.
+        function glow(pen, halo) {
+            var lines = drawn === "Pirâmides";
+            light(pen, lines ? fade(halo[0], .45) : halo[0], 150, 0);
+            if (lines) mesh(pen, halo[1], 1, -12, 12, function (j) { return .5 * bell(j * FACE + 13, 130); });
         }
         function paint() {
             if (disposed) return;
@@ -474,27 +428,22 @@
                 var tint = colors.slice(0, 2), halo = colors.slice(2);
                 if (wing.colors !== drawn + tint) {
                     wing.colors = drawn + tint;
+                    wing.ambient.forEach(function (el) { lean(el, true); });
                     if (STYLES[drawn]) STYLES[drawn](wing, tint);
-                    else {
-                        var face = faces(tint[0], tint[1], false);
-                        ambient(wing.ambient[0], 0, face);
-                        ambient(wing.ambient[1], 1, face);
-                    }
                 }
                 if (wing.halo === drawn + halo) return;   // regen changes only this one
                 wing.halo = drawn + halo;
-                if (GLOWS[drawn]) GLOWS[drawn](lean(wing.glow), halo);
-                else glow(wing.glow, faces(halo[0], halo[1], true));
+                glow(lean(wing.glow), halo);
             });
         }
         var watcher = new MutationObserver(paint);
-        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-drive", "data-color", "data-sheets", "data-bars"] });
+        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-look", "data-sheets", "data-bars"] });
         paint();
         api = {
             paint: paint,
             restyled: [],
             // How far one step up the sheets is, so patterned glows stop on the pattern.
-            pitch: function () { return { "Listras": STRIPE, "Pirâmides": FACE }[root.getAttribute("data-bars")] || 0; },
+            pitch: function () { return { "Pirâmides": FACE }[root.getAttribute("data-bars")] || 0; },
             cleanup: function () { disposed = true; watcher.disconnect(); }
         };
         return api;
@@ -737,9 +686,9 @@
             + '<clipPath id="alert-window"><path d="M0 0H960V720H0V654H518V188H0Z" clip-rule="evenodd"/></clipPath>'
             + '<linearGradient id="edge-light" x2="0" y2="1"><stop stop-color="var(--glass-gold)" stop-opacity=".55"/><stop offset=".45" stop-color="var(--glass-hot)" stop-opacity=".18"/><stop offset=".85" stop-color="var(--glass-hot)" stop-opacity=".35"/><stop offset="1" stop-color="var(--glass-gold)" stop-opacity=".75"/></linearGradient>'
             + '<linearGradient id="glass-sheen" x1="0" y1=".62" x2="1" y2=".28"><stop offset=".38" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#e8f2ff" stop-opacity=".09"/><stop offset=".56" stop-color="#fff" stop-opacity=".02"/><stop offset=".62" stop-color="#fff" stop-opacity=".16"/><stop offset=".645" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-            // Square to the seam (317.8,246.8)-(569,639), fading 78 px into the inner sheet.
-            + '<linearGradient id="sheet-shadow" gradientUnits="userSpaceOnUse" x1="443.4" y1="442.9" x2="377.7" y2="484.9">'
-            + '<stop stop-color="#000" stop-opacity=".82"/><stop offset=".22" stop-color="#000" stop-opacity=".5"/>'
+            // Square to the seam (317.8,246.8)-(569,639), fading 66 px into the inner sheet.
+            + '<linearGradient id="sheet-shadow" gradientUnits="userSpaceOnUse" x1="443.4" y1="442.9" x2="499" y2="407.3">'
+            + '<stop stop-color="#000" stop-opacity=".74"/><stop offset=".22" stop-color="#000" stop-opacity=".46"/>'
             + '<stop offset=".55" stop-color="#000" stop-opacity=".17"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>'
             + '<radialGradient id="foot-light"><stop stop-color="#fff4c4"/><stop offset="1" stop-color="#ff9a47" stop-opacity="0"/></radialGradient>'
             + '<clipPath id="near-window"><path d="' + nearGlass + '"/></clipPath>'
@@ -747,7 +696,6 @@
             + '<clipPath id="backing-cut"><path d="M0 0H331.7L431.7 156.2L317.8 246.8L569 639V720H0Z"/></clipPath>'
             + '<clipPath id="far-window"><path d="' + farGlass + '"/></clipPath>'
             + '<clipPath id="blade-window"><path d="' + nearGlass + farGlass + '"/></clipPath>'
-            + '<linearGradient id="rear-depth" href="#blade-depth" gradientTransform="translate(248 80) scale(.84)"/>'
             + paints() + '</defs>'  + sill() + lateralTrim()
             + '<g class="single-rail"><g class="native-rail">'
             + '<g class="rail-pane"><path fill="url(#glass)" d="M132 144H252L695 651H575Z"/>'

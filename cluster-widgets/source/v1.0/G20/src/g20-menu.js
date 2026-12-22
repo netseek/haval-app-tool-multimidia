@@ -99,7 +99,7 @@
             '<section data-page="tires"><div class="g20-tires">',
             ["FL", "FR", "RL", "RR"].map(function (id) { return '<div class="g20-tire g20-tire-' + id + '"><strong data-g20="tire-' + id + '">--</strong></div>'; }).join(""),
             curve ? '<i class="g20-car-top"></i><svg class="g20-leads" width="268" height="272" viewBox="0 0 268 272" aria-hidden="true"><path d="M0 88H58L75 74M268 88H210L193 74M0 246H58L75 232M268 246H210L193 232"/></svg>' : '<svg class="g20-car" viewBox="0 0 80 150" aria-hidden="true"><path d="M22 8Q40 0 58 8Q68 14 69 32L70 112Q70 136 60 142Q40 149 20 142Q10 136 10 112L11 32Q12 14 22 8Z"/><path d="M19 46Q40 37 61 46L56 62Q40 57 24 62ZM24 112Q40 117 56 112L60 126Q40 133 20 126Z"/></svg>', '</div><p class="g20-unit">psi</p></section>',
-            '<section data-page="vehicle" class="g20-list">', settings.map(function (item) { return (item.group ? '<div class="g20-group">' + item.group + '</div>' : "") + '<div class="g20-row g20-cut"><i class="g20-edge"></i><span>' + item.title + '</span><b data-g20="set-' + item.field + '">--</b></div>'; }).join(""), '</section>',
+            '<section data-page="vehicle" class="g20-list">', settings.map(function (item) { return (item.group ? '<div class="g20-group">' + item.group + '</div>' : "") + '<div class="g20-row g20-cut"><i class="g20-edge"></i><span>' + item.title + '</span>' + (item.choices && item.choices.art !== undefined ? '<i class="g20-chip" data-g20="chip-' + item.field + '"></i>' : "") + '<b data-g20="set-' + item.field + '">--</b></div>'; }).join(""), '</section>',
             '<section data-page="look" class="g20-list">', lookRows.map(function (palette) { return '<div class="g20-row g20-cut"><i class="g20-edge"></i><i class="g20-swatch" style="background:' + palette.primary + '"></i><span>' + palette.name + '</span><b></b></div>'; }).join(""), '</section>',
             '<section data-page="ac"><div class="g20-ac g20-cut" data-focus="temp"><i class="g20-edge"></i><span>Temperatura</span><strong data-g20="ac-temp">--</strong><div class="g20-rail"><i data-g20="ac-rail"></i></div></div>',
             '<div class="g20-ac g20-cut" data-focus="fan"><i class="g20-edge"></i><span>Ventilação</span><strong data-g20="ac-fan">--</strong><div class="g20-fan" data-g20="ac-bars">', new Array(8).join("<i></i>"), '</div></div>',
@@ -310,9 +310,18 @@
             return "Viagem " + which;
         }
 
+        // The theme's sheet of option pictures: one row per setting, cells of `width` by 0.4 `width`.
+        function picture(node, source, index, width) {
+            var place = -index * width + "px " + -source.art * width * .4 + "px";
+            if (node.dataset.place === place) return;
+            node.dataset.place = place;
+            node.style.background = "";
+            node.style.backgroundPosition = place;
+        }
+
         function hint(current) {
             if (note) return note;
-            if (choices === colors.sheets && choices && state.driveMode !== 0) return "Vale no modo Normal";
+            if (choices && choices.note && choices.note()) return choices.note();
             if (choices) return "OK: confirmar · ↩: cancelar";
             if (current === "ac") {
                 return signedGraph ? "Auto: Segurar OK\nRecircular: Segurar ↩" : "Segure OK: Auto · ↩: Recircular";
@@ -340,7 +349,6 @@
             if (picker) picker.render(current, options.warning());
             if (surroundings) root.classList.toggle("oem-view", current === "oem");
             mount.setAttribute("data-view", current);
-            if (colors.wallpapers) mount.classList.toggle("wall-options", Boolean(choices) && choices !== colors && !choices.swatches);
             sections.forEach(function (section) { section.hidden = section.getAttribute("data-page") !== current; });
             text("title", current === "ac" ? "Clima" : current === "trip" ? tripTitle(trip) : current === "graph" ? (graph === "speed" ? "Velocidade" : graph === "consumption" ? "Consumo" : "Potência") : pages[pageIndex].title);
             if (selector) selector(choices ? "vehicle" : current, choices ? settings[settingIndex].title : el.title.textContent, root.classList.contains("is-projecting"));
@@ -365,7 +373,12 @@
             });
             if (current === "vehicle") renderList("vehicle", settingIndex, function (row, index) {
                 var item = settings[index];
-                text("set-" + item.field, item.choices ? item.choices.current() : settingLabel(item));
+                text("set-" + item.field, item.choices ? (item.choices.label || item.choices.current)() : settingLabel(item));
+                var chip = el["chip-" + item.field];
+                if (chip) {
+                    chip.hidden = Boolean(item.choices.label) && item.choices.label() !== item.choices.current();
+                    picture(chip, item.choices, item.choices.names.indexOf(item.choices.current()), 50);
+                }
                 row.classList.toggle("is-pending", Boolean(pending && Object.prototype.hasOwnProperty.call(pending, item.field)));
             });
             if (current === "look") {
@@ -375,8 +388,9 @@
                         var label = row.querySelector("span");
                         var name = source.names[index] || "";
                         if (label.textContent !== name) label.textContent = name;
-                        var tone = choices.swatches ? choices.swatches[index] : (colors.palettes[index] || {}).primary;
-                        row.querySelector(".g20-swatch").style.background = tone || "transparent";
+                        var swatch = row.querySelector(".g20-swatch");
+                        if (choices.art !== undefined) picture(swatch, choices, index, 100);
+                        else swatch.style.background = (colors.palettes[index] || {}).primary || "transparent";
                     }
                     row.classList.toggle("is-active", source.names[index] === source.current());
                 });

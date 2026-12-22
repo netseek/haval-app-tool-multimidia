@@ -1,3 +1,13 @@
+## VectorGT 1.0.145 - cores que obedecem à opção, opções com imagem, barras limpas e planas
+
+- Cor: antes só mudava alguns detalhes; fundo, barras, luz, mostradores e níveis seguiam sempre o modo de condução. Agora `data-look` (profiles.js) manda em todas as cores: Adaptativo segue Normal/Sport/Eco; Azul Polar, Vermelho Sport e Violeta ficam iguais em qualquer modo, inclusive no display 1 (novos `violeta-*.webp`). `data-drive` ficou só para o que o modo muda nas leituras.
+- "Cor das barras" vale com Adaptativo em Normal; com cor fixa a linha mostra "Segue a cor".
+- Configurações com exemplos: cada opção mostra uma imagem tirada do próprio tema (`bake-options.py` gera `option-chips.webp` para o menu do cluster e `opcao-*.webp` para Telas, via `<optionImages>`).
+- Animações: Reflexos virou um reflexo largo e limpo (saíram os retângulos que pareciam sujeira); Listras são linhas de 1 px e a luz sobe sem degraus; Brilho perdeu o feixe que cruzava as barras; Pirâmides com malha quase invisível que acende de leve com a luz. Só opacity/transform, sem repintar.
+- Barras planas: saiu o sombreado que arredondava a de fora; a sombra agora cai na barra de dentro, ao longo da emenda.
+- As animações deixaram de andar em passos (steps), que poupavam composição na central. Falta medir o custo no carro.
+- Validação: build, check-ac-focus-themes e Chrome (4 cores x 3 modos, prévia/cancelar/confirmar, mapa, Lateral, card 3, movimento em todos os quadros). Pendente: carro e tela Telas.
+
 ## VectorGT 1.0.144 - terceiro modo de Velocidade com o número no centro
 
 - Modos de Velocidade (OK alterna): 1 número no centro, centro transparente; 2 número à esquerda, centro transparente; 3 número no centro, com fundo do tema.

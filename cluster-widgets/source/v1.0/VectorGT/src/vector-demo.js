@@ -240,7 +240,7 @@
             return;
         }
         var c = colors[alertColor.value];
-        palette.textContent = '#g20[data-drive="ECO"].high-draw{--glass-mid:' + c[1] +
+        palette.textContent = '#g20[data-look="ECO"].high-draw{--glass-mid:' + c[1] +
             ';--glass-hot:' + c[2] + ';--glass-gold:' + c[3] + '}';
     }
     controls.appendChild(alertColor);
@@ -320,14 +320,14 @@
     var root = document.getElementById("g20");
     function sync() {
         menu.value = root.getAttribute("data-wall");
-        var image = window.G20Colors.backgroundFile(menu.value, root.getAttribute("data-drive"));
+        var image = window.G20Colors.backgroundFile(menu.value, root.getAttribute("data-look"));
         document.querySelectorAll(".g20-demo-back,.g20-demo-mask").forEach(function (el) {
             el.style.backgroundImage = 'url("' + image + '")';
         });
         controls.parentNode.closest(".g20-demo-panel").querySelector("[data-color]").value = root.getAttribute("data-color");
     }
     var observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ["data-wall", "data-color", "data-drive"] });
+    observer.observe(root, { attributes: true, attributeFilter: ["data-wall", "data-color", "data-look"] });
     menu.addEventListener("input", change);
     change();
     sync();

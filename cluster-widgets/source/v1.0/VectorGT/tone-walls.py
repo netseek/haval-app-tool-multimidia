@@ -6,7 +6,7 @@ live (background-blend-mode: luminosity over --wall-base), so D1 and the WebView
 Sport is its own artwork instead (owner, 2026-12-21: strong red, smooth from the bottom up, the blue one's triangles). The
 theme shows those same files, so nothing is blended live in Sport.
 
-Run once from this folder: python tone-walls.py [--check]. Needs NumPy and Pillow. Keeps the originals as *.orig.*.
+Run once from this folder: python tone-walls.py [--check]. --violet bakes only the Violeta files from the finished neutral ones. Needs NumPy and Pillow. Keeps the originals as *.orig.*.
 """
 import shutil
 import sys
@@ -19,7 +19,7 @@ root = Path(__file__).resolve().parent
 NEUTRAL = {"Gradiente": "car-bg.png", "Prisma": "prisma.webp", "Fluxo": "fluxo.webp", "Matriz": "matriz.webp"}
 # Must equal --wall-base in src/vector.css.
 BASE_OLD = {"SPORT": (0x82, 0x0F, 0x04), "ECO": (0x13, 0x55, 0x4A)}
-BASE = {"SPORT": (0x4A, 0x26, 0x22), "ECO": (0x17, 0x40, 0x3A)}
+BASE = {"SPORT": (0x4A, 0x26, 0x22), "ECO": (0x17, 0x40, 0x3A), "VIOLETA": (0x33, 0x21, 0x5C)}
 RED = [(0, (0, 0, 0)), (.12, (52, 3, 2)), (.28, (118, 10, 5)), (.5, (196, 30, 14)), (.75, (255, 92, 52)), (1, (255, 190, 150))]
 GLOW, LINES = (90, 3, 3), (235, 20, 11)                    # Sport gradient: the soft light, the triangle lines
 DARK, GREY = 0.62, 0.45          # overall level, share of each pixel's colour moved to grey
@@ -84,6 +84,11 @@ def sport_gradient():
     noise = np.random.default_rng(7).uniform(-.5, .5, glow.shape)[..., None] / 255   # no banding in the dark end
     return rgb + noise * (glow > .004)[..., None]
 
+
+if "--violet" in sys.argv:
+    for wall, name in NEUTRAL.items():
+        save("violeta-" + wall.lower() + ".webp", tinted(load(name), BASE["VIOLETA"]))
+    sys.exit()
 
 if "--check" in sys.argv:
     # The blend math against the shipped Sport/Eco files baked by bake-modes.py in Chrome.

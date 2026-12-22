@@ -16,14 +16,19 @@
     var BAR_KEY = "vectorGTBars";
     var BARS = ["Reflexos", "Listras", "Brilho", "Pirâmides"];
     var PALETTES = [
-        { name: "Adaptativo", primary: "#298cff", light: "#7deaff", deep: "#123788" },
-        { name: "Azul Polar", primary: "#008dff", light: "#83faff", deep: "#0038a6" },
-        { name: "Vermelho Sport", primary: "#ef2410", light: "#ff4821", deep: "#800e03" },
-        { name: "Violeta", primary: "#9b5cff", light: "#c7a0ff", deep: "#4b218a" }
+        { name: "Adaptativo", look: "", primary: "#298cff", light: "#7deaff", deep: "#123788" },
+        { name: "Azul Polar", look: "AZUL", primary: "#008dff", light: "#83faff", deep: "#0038a6" },
+        { name: "Vermelho Sport", look: "SPORT", primary: "#ef2410", light: "#ff4821", deep: "#800e03" },
+        { name: "Violeta", look: "VIOLETA", primary: "#9b5cff", light: "#c7a0ff", deep: "#4b218a" }
     ];
 
-    function backgroundFile(name, mode) {
-        if (mode === "SPORT" || mode === "ECO") return mode.toLowerCase() + "-" + name.toLowerCase() + ".webp";
+    // The look every colour follows (data-look in vector.css). Only Adaptativo follows the driving mode; the other
+    // colours stay the same in every mode (owner 2026-12-22).
+    function lookOf(palette, mode) {
+        return palette.look || (mode === "SPORT" || mode === "ECO" ? mode : "NORMAL");
+    }
+    function backgroundFile(name, look) {
+        if (look === "SPORT" || look === "ECO" || look === "VIOLETA") return look.toLowerCase() + "-" + name.toLowerCase() + ".webp";
         return name === WALLPAPERS[0] ? "car-bg.png" : name.toLowerCase() + ".webp";
     }
 
@@ -42,12 +47,20 @@
             if (disposed || !palette) return;
             ["primary", "light", "deep"].forEach(function (tone) { root.style.setProperty("--g20-" + tone, palette[tone]); });
             root.setAttribute("data-color", palette.name);
+            shown = palette;
+            syncLook();
+        }
+        var shown;
+        function syncLook(look) {
+            look = look || lookOf(shown, root.getAttribute("data-drive"));
+            if (root.getAttribute("data-look") !== look) root.setAttribute("data-look", look);
         }
 
         function apply(palette) {
             if (disposed || !palette || palette === current) return;
             current = palette;
             paint(palette);
+            if (wallpaper) syncBackground(false);
             if (options.onChange) options.onChange();
         }
 
@@ -60,7 +73,7 @@
                 nativeFile = null;
                 return;
             }
-            var file = backgroundFile(wallpaper, mode);
+            var file = backgroundFile(wallpaper, lookOf(current, mode));   // the saved colour, never a preview
             if (file === nativeFile) return;
             try {
                 if (window.Android && typeof window.Android.setThemeBackground === "function") {
@@ -69,7 +82,10 @@
                 }
             } catch (error) {}
         }
-        var backdrop = new MutationObserver(function () { syncBackground(false); });
+        var backdrop = new MutationObserver(function (changes) {
+            if (changes.some(function (change) { return change.attributeName === "data-drive"; })) syncLook();
+            syncBackground(false);
+        });
         backdrop.observe(root, { attributes: true, attributeFilter: ["data-drive", "class"] });
         function setWallpaper(name) {
             if (disposed || WALLPAPERS.indexOf(name) < 0 || name === wallpaper) return;
@@ -170,14 +186,30 @@
         syncHostWall();
 
         var sheetChoice = choice(SHEETS, "data-sheets", SHEET_KEY, function () { return sheets; }, setSheets);
-        // --glass-hot of each name in vector.css, for the line under it in the list.
-        sheetChoice.swatches = ["#d4a656", "#69b2ea", "#c48558", "#3f8ff0", "#a2acb8", "#3fb6c8"];
+        // The colour setting owns the bars too, except with Adaptativo in Normal. The preview shows them there.
+        ["preview", "cancel", "select"].forEach(function (action) {
+            var run = sheetChoice[action];
+            sheetChoice[action] = function (name) {
+                run(name);
+                if (!disposed) syncLook(action === "preview" ? "NORMAL" : undefined);
+            };
+        });
+        sheetChoice.label = function () { return current.look ? "Segue a cor" : sheets; };
+        sheetChoice.note = function () {
+            return current.look ? "Vale na cor Adaptativo" : root.getAttribute("data-drive") === "NORMAL" ? "" : "Vale no modo Normal";
+        };
+        var barChoice = choice(BARS, "data-bars", BAR_KEY, function () { return bars; }, setBars);
+        // Row of each setting in option-chips.webp.
+        sheetChoice.art = 2;
+        barChoice.art = 3;
         return {
             keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY].concat(HOST_WALL_KEYS),
             syncHostWall: syncHostWall,
             sheets: sheetChoice,
-            bars: choice(BARS, "data-bars", BAR_KEY, function () { return bars; }, setBars),
+            bars: barChoice,
+            art: 0,
             wallpapers: {
+                art: 1,
                 names: WALLPAPERS,
                 current: function () { return wallpaper; },
                 // Keep previews in the WebView. Only a commit may change the host background.
@@ -220,5 +252,5 @@
         };
     }
 
-    window.G20Colors = { create: create, backgroundFile: backgroundFile, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS, SHEETS: SHEETS, BARS: BARS };
+    window.G20Colors = { create: create, backgroundFile: backgroundFile, lookOf: lookOf, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS, SHEETS: SHEETS, BARS: BARS };
 })();
