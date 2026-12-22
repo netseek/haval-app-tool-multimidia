@@ -187,7 +187,18 @@ object AaClusterVideoHost {
      * bottom follow the theme's default cluster app rect — the rect a regular app sent
      * to D1/D3 gets — else [DEFAULT_MAP_BOUNDS].
      */
-    fun mapBounds(): IntArray {
+    fun mapBounds(): IntArray = boundsFor(nativeCardShown)
+
+    /**
+     * The map's SurfaceView: the window without the card. It keeps this size while the card is up; the
+     * renderer makes the room ([ClusterMapRenderer.setCard]), so nothing is reallocated for a warning.
+     */
+    internal fun surfaceBounds(): IntArray = boundsFor(card = false)
+
+    /** Where the map has faded out for the car's card: the right edge of the window it used to shrink to. */
+    internal fun cardEdge(): Int = boundsFor(card = true)[2]
+
+    private fun boundsFor(card: Boolean): IntArray {
         val custom = App.getDeviceProtectedContext()
             .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
             .getString(SharedPreferencesKeys.AA_CLUSTER_MAP_CUSTOM_BOUNDS.key, null)
@@ -200,7 +211,7 @@ object AaClusterVideoHost {
         }
         // With the native card up the map runs past the 70% line and fades out over the
         // card's left edge ([CARD_EDGE_FADE_WIDTH] px from the line).
-        val right = if (nativeCardShown) NATIVE_CARD_LEFT + CARD_EDGE_FADE_WIDTH else PANEL_WIDTH
+        val right = if (card) NATIVE_CARD_LEFT + CARD_EDGE_FADE_WIDTH else PANEL_WIDTH
         return intArrayOf(0, top, right, bottom)
     }
 
@@ -251,6 +262,7 @@ object AaClusterVideoHost {
         leftFade = null
         // Destroys the surface; the renderer lets go of it first. The renderer and its tee input stay.
         surfaceView?.let { parent?.removeView(it) }
+        renderer?.let { ClusterMapUnderlay.setSource(it, false) }
         surfaceView = null
         surfaceClip = Rect()
         surfaceOn = false
@@ -411,6 +423,7 @@ object AaClusterVideoHost {
         renderer?.fadeTo(if (on) 1f else 0f, 0)
         val visible = if (on) View.VISIBLE else View.GONE
         if (view.visibility != visible) view.visibility = visible
+        if (!on) renderer?.let { ClusterMapUnderlay.setSource(it, false) }
         if (on) applySurfaceWindow()
         if (on == surfaceOn) return
         surfaceOn = on
@@ -433,6 +446,7 @@ object AaClusterVideoHost {
         surfaceOn = false
         val parent = parentRef?.get()
         surfaceView?.let { parent?.removeView(it) }
+        renderer?.let { ClusterMapUnderlay.setSource(it, false) }
         surfaceView = null
         surfaceClip = Rect()
         renderer?.inputTexture?.let { ImpulseStreams.fanout.removeLocalMapOutput(it) {} }
@@ -444,10 +458,22 @@ object AaClusterVideoHost {
         }
     }
 
-    /** The view is the map window ([mapBounds]); the shader does the fades. Main thread. */
+    /** The masks changed: the ones shown under the card's opening are copied again. Main thread. */
+    fun masksChanged() {
+        if (nativeCardShown && shown && surfaceView != null) applyCard()
+    }
+
+    private fun applyCard() {
+        val edge = if (nativeCardShown) cardEdge() else -1
+        // The theme's insets in the opening, so the car's own gauges don't show through it.
+        MapInsetFade.apply(renderer, aboveRef?.get(), surfaceClip, edge)
+        renderer?.setCard(edge)
+    }
+
+    /** The view is the map window ([surfaceBounds]); the shader does the fades. Main thread. */
     private fun applySurfaceWindow() {
         val view = surfaceView ?: return
-        val bounds = mapBounds()
+        val bounds = surfaceBounds()
         val next = Rect(bounds[0], bounds[1], bounds[2], bounds[3])
         if (next != surfaceClip) {
             surfaceClip = next
@@ -458,10 +484,9 @@ object AaClusterVideoHost {
             }
             Log.w(TAG, "CLUSTER map window=${bounds.joinToString(",")}")
         }
-        // As the TextureView path: the right fade only on card 0, the card-edge fade while the native card is up.
-        renderer?.setLook(leftFade = true, rightFade = !nativeCardShown, edge = if (nativeCardShown) next.right else -1)
-        // The theme's insets under that fade, so the car's own gauges don't show through it.
-        MapInsetFade.apply(renderer, aboveRef?.get(), next, if (nativeCardShown) next.right else -1)
+        if (shown && live) renderer?.let { ClusterMapUnderlay.setSource(it, true) }
+        renderer?.setLook(leftFade = true, rightFade = true)
+        applyCard()
     }
 
     private class SurfaceCallback(private val owner: SurfaceView) : SurfaceHolder.Callback {

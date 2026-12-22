@@ -4890,6 +4890,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         applyNativeMaskViews()
         // The camera's card-edge fade shows these masks under it: it copies them again.
         ClusterCameraHost.masksChanged()
+        // So do the maps, in the opening for the car's card.
+        AaClusterVideoHost.masksChanged()
+        CarPlayClusterVideoHost.masksChanged()
     }
 
     private fun applyNativeMaskViews() {

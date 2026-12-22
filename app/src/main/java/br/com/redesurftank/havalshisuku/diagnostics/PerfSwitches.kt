@@ -11,11 +11,12 @@ import br.com.redesurftank.havalshisuku.BuildConfig
  * - frost: the card frost over the projection maps (ClusterCardFrost)
  * - widgets: drawing into the hub's widget outputs (GlFanout)
  * - map: the CarPlay map view on display 3 (the decoder keeps running)
+ * - underlay: the map behind the car's card on display 1 (ClusterMapUnderlay), read when a map goes live
  * - shizuku_shell: the persistent Shizuku shell for read-only commands (ShizukuPersistentShell)
  */
 object PerfSwitches {
     private const val REFRESH_MS = 1_000L
-    private val names = arrayOf("frost", "widgets", "map", "shizuku_shell")
+    private val names = arrayOf("frost", "widgets", "map", "shizuku_shell", "underlay")
     @Volatile private var values = BooleanArray(names.size) { true }
     @Volatile private var readAtMs = 0L
 
@@ -29,6 +30,7 @@ object PerfSwitches {
     fun widgets(): Boolean = on(1)
     fun map(): Boolean = on(2)
     fun shizukuShell(): Boolean = on(3)
+    fun underlay(): Boolean = on(4)
 
     private fun on(index: Int): Boolean {
         if (!BuildConfig.DEBUG) return true

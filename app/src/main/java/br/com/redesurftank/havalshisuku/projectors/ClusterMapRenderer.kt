@@ -40,6 +40,10 @@ import java.util.concurrent.TimeUnit
  * into a small texture, and inside the card's rounded rectangle the shader shows a blur of it instead of the
  * map. No pixels leave the GPU and the projector window is never redrawn for it (the frost used to read the
  * small frame back and redraw an ImageView 5 times a second, about 5 % of a core; measured 2026-12-03).
+ *
+ * The car's own card ([setCard]): the map turns transparent where the card is, in this shader, with the
+ * surface unchanged. Resizing the window for it reallocated its buffers and cut in one frame. The same frame
+ * also goes, small and blurred, to a second surface on display 1 behind the card ([setUnder]).
  * [snapshotInto] still reads the small frame back, for callers that want the pixels.
  */
 internal class ClusterMapRenderer(
@@ -80,7 +84,22 @@ internal class ClusterMapRenderer(
     private var outputHeight = 0
     private var leftFade = true
     private var rightFade = true
+    /** Panel x where the map has faded out for the car's card, -1 when no card is up. */
     private var edge = -1
+    /** How far the map has made room for the card, 0..1. */
+    private var open = 0f
+    private var openFrom = 0f
+    private var openTo = 0f
+    private var openStartMs = 0L
+    private var openMs = 0L
+
+    // The second output, behind the car's card on display 1.
+    private var under: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var underRect = Rect()
+    private var underWidth = 0
+    private var underHeight = 0
+    private var underProgram = 0
+    private var underDrawnMs = 0L
     private var alpha = 0f
     private var alphaFrom = 0f
     private var alphaTo = 0f
@@ -109,7 +128,9 @@ internal class ClusterMapRenderer(
 
     private val animate = object : Runnable {
         override fun run() {
-            if (!stepAlpha()) return
+            val fading = stepAlpha()
+            val opening = stepOpen()
+            if (!fading && !opening) return
             draw()
             gl.postDelayed(this, 16)
         }
@@ -152,13 +173,46 @@ internal class ClusterMapRenderer(
         }
     }
 
-    fun setLook(leftFade: Boolean, rightFade: Boolean, edge: Int) {
+    fun setLook(leftFade: Boolean, rightFade: Boolean) {
         gl.post {
             this.leftFade = leftFade
             this.rightFade = rightFade
-            this.edge = edge
             draw()
         }
+    }
+
+    /**
+     * Makes room for the car's card: the map fades out over the last CARD_SOFT_WIDTH px before [edge] and
+     * is transparent right of it. -1 brings the map back. Off screen it applies at once. Any thread.
+     */
+    fun setCard(edge: Int) {
+        gl.post {
+            val target = if (edge >= 0) 1f else 0f
+            if (edge >= 0) this.edge = edge
+            if (target == openTo) {
+                if (openStartMs == 0L) draw()
+                return@post
+            }
+            openFrom = open
+            openTo = target
+            openMs = if (window == EGL14.EGL_NO_SURFACE || !hasFrame || alpha == 0f) 0 else CARD_FADE_MS
+            openStartMs = SystemClock.uptimeMillis()
+            // Behind first: what the opening uncovers is already there when it starts.
+            if (target > 0f) runCatching { drawUnder(force = true) }
+            gl.removeCallbacks(animate)
+            gl.post(animate)
+        }
+    }
+
+    /** The surface behind the car's card and the part of the panel it covers; null when it is gone. */
+    fun setUnder(surface: Surface?, rect: Rect) {
+        val done = CountDownLatch(1)
+        gl.post {
+            runCatching { applyUnder(surface, Rect(rect)) }.onFailure { onError("under: $it") }
+            done.countDown()
+        }
+        // As in setOutput: a destroyed surface must not be used after the view's callback returns.
+        done.await(1, TimeUnit.SECONDS)
     }
 
     /**
@@ -169,7 +223,8 @@ internal class ClusterMapRenderer(
     fun setInset(insets: Bitmap?, rect: Rect?) {
         gl.post {
             if (insets == null || rect == null) {
-                insetRect = null
+                // While the card closes its insets still cover the car's gauges; stepOpen drops them.
+                if (rect != null || open == 0f) insetRect = null
             } else if (EGL14.eglMakeCurrent(display, idle, idle, context)) {
                 if (insetTex == 0) {
                     insetTex = IntArray(1).also { GLES20.glGenTextures(1, it, 0) }[0]
@@ -203,6 +258,8 @@ internal class ClusterMapRenderer(
                 alphaStartMs = 0
                 draw()
                 onFaded?.let { onFaded = null; it() }
+                // The card's opening shares this callback; keep it moving.
+                if (openStartMs != 0L) gl.post(animate)
             } else {
                 fadeMs = durationMs
                 gl.post(animate)
@@ -260,6 +317,8 @@ internal class ClusterMapRenderer(
         gl.post {
             runCatching {
                 applyOutput(null, Rect())
+                applyUnder(null, Rect())
+                if (underProgram != 0) GLES20.glDeleteProgram(underProgram)
                 input?.release()
                 inputSurface?.release()
                 if (program != 0) GLES20.glDeleteProgram(program)
@@ -360,7 +419,99 @@ internal class ClusterMapRenderer(
             return
         }
         if (frostRect != null || sideFrost) runCatching { renderSmall() }
+        if (openTo > 0f || open > 0f) runCatching { drawUnder(force = false) }
         draw()
+    }
+
+    private fun applyUnder(surface: Surface?, rect: Rect) {
+        if (under != EGL14.EGL_NO_SURFACE) {
+            EGL14.eglMakeCurrent(display, idle, idle, context)
+            EGL14.eglDestroySurface(display, under)
+            under = EGL14.EGL_NO_SURFACE
+        }
+        if (surface == null || !surface.isValid || rect.isEmpty) return
+        if (underProgram == 0) underProgram = buildUnderProgram()
+        if (underProgram == 0) return
+        val created = EGL14.eglCreateWindowSurface(display, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
+        if (created == EGL14.EGL_NO_SURFACE) {
+            onError("under surface: 0x${Integer.toHexString(EGL14.eglGetError())}")
+            return
+        }
+        under = created
+        underRect = rect
+        val size = IntArray(1)
+        EGL14.eglQuerySurface(display, under, EGL14.EGL_WIDTH, size, 0)
+        underWidth = size[0]
+        EGL14.eglQuerySurface(display, under, EGL14.EGL_HEIGHT, size, 0)
+        underHeight = size[0]
+        // Its display must never hold back the map's frames on display 3.
+        if (EGL14.eglMakeCurrent(display, under, under, context)) EGL14.eglSwapInterval(display, 0)
+        drawUnder(force = true)
+    }
+
+    /**
+     * The map behind the car's card: the 1/8 frame, blurred and dimmed. At most every UNDER_INTERVAL_MS unless
+     * [force]; it is out of focus, so it does not need every frame.
+     */
+    private fun drawUnder(force: Boolean) {
+        if (under == EGL14.EGL_NO_SURFACE) return
+        val now = SystemClock.uptimeMillis()
+        if (!force && now - underDrawnMs < UNDER_INTERVAL_MS) return
+        if (hasFrame && !smallFresh) renderSmall()
+        if (!EGL14.eglMakeCurrent(display, under, under, context)) return
+        underDrawnMs = now
+        GLES20.glViewport(0, 0, underWidth, underHeight)
+        GLES20.glClearColor(0f, 0f, 0f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        if (smallFresh) {
+            val r = underRect
+            GLES20.glUseProgram(underProgram)
+            quad.clear()
+            quad.put(floatArrayOf(
+                -1f, -1f, r.left.toFloat(), r.bottom.toFloat(),
+                1f, -1f, r.right.toFloat(), r.bottom.toFloat(),
+                -1f, 1f, r.left.toFloat(), r.top.toFloat(),
+                1f, 1f, r.right.toFloat(), r.top.toFloat()
+            ))
+            val position = GLES20.glGetAttribLocation(underProgram, "aPos")
+            val panel = GLES20.glGetAttribLocation(underProgram, "aPanel")
+            quad.position(0)
+            GLES20.glVertexAttribPointer(position, 2, GLES20.GL_FLOAT, false, 16, quad)
+            GLES20.glEnableVertexAttribArray(position)
+            quad.position(2)
+            GLES20.glVertexAttribPointer(panel, 2, GLES20.GL_FLOAT, false, 16, quad)
+            GLES20.glEnableVertexAttribArray(panel)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, snapshotTex)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(underProgram, "uSmall"), 0)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glDisableVertexAttribArray(position)
+            GLES20.glDisableVertexAttribArray(panel)
+        }
+        if (!EGL14.eglSwapBuffers(display, under)) {
+            // Only the backdrop is lost: the map on display 3 carries on without it.
+            onError("under swap: 0x${Integer.toHexString(EGL14.eglGetError())}")
+            applyUnder(null, Rect())
+        }
+    }
+
+    /** True while the card's opening is still moving. */
+    private fun stepOpen(): Boolean {
+        if (openStartMs == 0L) return false
+        val t = if (openMs <= 0) 1f else
+            ((SystemClock.uptimeMillis() - openStartMs).toFloat() / openMs).coerceIn(0f, 1f)
+        val eased = t * t * (3f - 2f * t)
+        open = openFrom + (openTo - openFrom) * eased
+        if (t < 1f) return true
+        openStartMs = 0
+        if (openTo == 0f) {
+            edge = -1
+            insetRect = null
+        }
+        draw()
+        return false
     }
 
     /** True while the fade is still running. */
@@ -447,6 +598,7 @@ internal class ClusterMapRenderer(
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uLeft"), if (left) 1f else 0f)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uRight"), if (right) 1f else 0f)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uEdge"), edgeX.toFloat())
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uOpen"), open)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uSampler"), 0)
@@ -554,6 +706,7 @@ internal class ClusterMapRenderer(
             uniform float uLeft;
             uniform float uRight;
             uniform float uEdge;
+            uniform float uOpen;
             uniform float uFrost;
             uniform float uDown;
             ${if (supportsSideFrost) "uniform float uSides;" else ""}
@@ -589,10 +742,10 @@ internal class ClusterMapRenderer(
                 $sides
                 float black = 0.0;
                 if (uLeft > 0.5) black = max(black, clamp((${AaClusterVideoHost.LEFT_FADE_WIDTH}.0 - vX) / ${AaClusterVideoHost.LEFT_FADE_WIDTH / 2}.0, 0.0, 1.0));
-                if (uRight > 0.5) black = max(black, clamp((vX - ${AaClusterVideoHost.RIGHT_FADE_LEFT}.0) / ${(AaClusterVideoHost.PANEL_WIDTH - AaClusterVideoHost.RIGHT_FADE_LEFT) / 2}.0, 0.0, 1.0));
+                if (uRight > 0.5) black = max(black, clamp((vX - ${AaClusterVideoHost.RIGHT_FADE_LEFT}.0) / ${(AaClusterVideoHost.PANEL_WIDTH - AaClusterVideoHost.RIGHT_FADE_LEFT) / 2}.0, 0.0, 1.0) * (1.0 - uOpen));
                 rgb = mix(rgb, vec3(0.0), black);
                 float a = uAlpha;
-                if (uEdge >= 0.0) a *= clamp((uEdge - vX) / ${AaClusterVideoHost.CARD_EDGE_FADE_WIDTH}.0, 0.0, 1.0);
+                if (uEdge >= 0.0) a *= mix(1.0, smoothstep(0.0, ${CARD_SOFT_WIDTH}.0, uEdge - vX), uOpen);
                 if (uFrost > 0.5) {
                     vec2 p = vec2(vX, vY);
                     vec2 c = (uFrostRect.xy + uFrostRect.zw) * 0.5;
@@ -622,6 +775,56 @@ internal class ClusterMapRenderer(
                 gl_FragColor = outColor;
             }
         """.trimIndent()
+        return link(vertex, fragment)
+    }
+
+    /**
+     * Behind the car's card: the map as bright as it is on display 3 where the opening starts, so the two melt
+     * together. The car's text is white, so the light parts of a day map are shaded around the card, down to
+     * UNDER_SHADE of their light at its centre. A factor, not a ceiling: a ceiling left a flat grey block that
+     * ended abruptly. A night map is hardly darkened (owner, 2026-12-21).
+     */
+    private fun buildUnderProgram(): Int = link(
+        """
+            attribute vec2 aPos;
+            attribute vec2 aPanel;
+            varying vec2 vUv;
+            void main() {
+                gl_Position = vec4(aPos, 0.0, 1.0);
+                vUv = aPanel / vec2(${PANEL_W}.0, ${PANEL_H}.0);
+            }
+        """.trimIndent(),
+        """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
+            precision mediump float;
+            #endif
+            uniform sampler2D uSmall;
+            varying vec2 vUv;
+            vec3 small(vec2 uv) { return texture2D(uSmall, uv).rgb; }
+            void main() {
+                vec2 o = vec2(1.5 / ${SNAPSHOT_W}.0, 1.5 / ${SNAPSHOT_H}.0);
+                vec3 f = small(vUv) * 4.0
+                    + (small(vUv + vec2(o.x, 0.0)) + small(vUv - vec2(o.x, 0.0))
+                     + small(vUv + vec2(0.0, o.y)) + small(vUv - vec2(0.0, o.y))) * 2.0
+                    + small(vUv + o) + small(vUv - o) + small(vUv + vec2(o.x, -o.y)) + small(vUv + vec2(-o.x, o.y));
+                f /= 16.0;
+                vec2 p = vUv * vec2(${PANEL_W}.0, ${PANEL_H}.0);
+                // A soft pool of shade around the card, gone before the opening's left and top edges.
+                float pool = 1.0 - smoothstep(0.28, 1.0, length((p - vec2(1633.0, 440.0)) / vec2(350.0, 390.0)));
+                // Lighter shade at the panel's side, under the theme's battery scale.
+                pool = max(pool, 0.7 * smoothstep(1700.0, 1880.0, p.x));
+                float light = dot(f, vec3(0.299, 0.587, 0.114));
+                f *= mix(1.0, $UNDER_SHADE, pool * smoothstep(0.2, 0.7, light));
+                // Down into the masks' bottom strip instead of stopping at it.
+                f *= 1.0 - smoothstep(540.0, 653.0, p.y);
+                gl_FragColor = vec4(f, 1.0);
+            }
+        """.trimIndent()
+    )
+
+    private fun link(vertex: String, fragment: String): Int {
         fun shader(type: Int, source: String): Int {
             val s = GLES20.glCreateShader(type)
             GLES20.glShaderSource(s, source)
@@ -672,5 +875,13 @@ internal class ClusterMapRenderer(
         /** Same size as ClusterCardFrost's downscaled copy. */
         const val SNAPSHOT_W = 240
         const val SNAPSHOT_H = 90
+        /** The opening for the car's card, and its way back. */
+        private const val CARD_FADE_MS = 300L
+        private const val UNDER_INTERVAL_MS = 60L
+        private const val UNDER_SHADE = 0.50
+        /** The car's middle panel ends at x 1274; starting here, the fade never shows it. */
+        const val CARD_SOFT_LEFT = 1274
+        /** To x 1498, where the map has always ended beside the car's card. */
+        const val CARD_SOFT_WIDTH = 224
     }
 }

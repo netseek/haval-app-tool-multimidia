@@ -275,6 +275,7 @@ object CarPlayClusterVideoHost {
     fun detachParent() {
         val parent = parentRef?.get()
         view?.let { parent?.removeView(it) } // destroys the surface; the renderer lets go of it first
+        renderer?.let { ClusterMapUnderlay.setSource(it, false) }
         view = null
 
         parentRef = null
@@ -315,6 +316,7 @@ object CarPlayClusterVideoHost {
         renderer?.fadeTo(if (show) 1f else 0f, 0)
         val visible = if (show) View.VISIBLE else View.GONE
         if (surfaceView.visibility != visible) surfaceView.visibility = visible
+        if (!show) renderer?.let { ClusterMapUnderlay.setSource(it, false) }
         if (show) applyWindow()
     }
 
@@ -330,7 +332,7 @@ object CarPlayClusterVideoHost {
 
     private fun applyWindow() {
         val surfaceView = view ?: return
-        val bounds = AaClusterVideoHost.mapBounds()
+        val bounds = AaClusterVideoHost.surfaceBounds()
         val next = Rect(bounds[0], bounds[1], bounds[2], bounds[3])
         if (next != clip) {
             clip = next
@@ -341,14 +343,21 @@ object CarPlayClusterVideoHost {
             }
             Log.w(TAG, "map window=${bounds.joinToString(",")}")
         }
+        if (wanted && live) renderer?.let { ClusterMapUnderlay.setSource(it, true) }
         applyLook()
     }
 
     private fun applyLook() {
-        // On the native card the map already stops before the right panel and fades out at its edge.
-        renderer?.setLook(leftFade = true, rightFade = !nativeCardShown, edge = if (nativeCardShown) clip.right else -1)
-        // The theme's insets under that fade, so the car's own gauges don't show through it.
-        MapInsetFade.apply(renderer, aboveRef?.get(), clip, if (nativeCardShown) clip.right else -1)
+        renderer?.setLook(leftFade = true, rightFade = true)
+        val edge = if (nativeCardShown) AaClusterVideoHost.cardEdge() else -1
+        // The theme's insets in the card's opening, so the car's own gauges don't show through it.
+        MapInsetFade.apply(renderer, aboveRef?.get(), clip, edge)
+        renderer?.setCard(edge)
+    }
+
+    /** The masks changed: the ones shown under the card's opening are copied again. Main thread. */
+    fun masksChanged() {
+        if (nativeCardShown && live && view != null) applyLook()
     }
 
     private fun create(parent: FrameLayout): SurfaceView {

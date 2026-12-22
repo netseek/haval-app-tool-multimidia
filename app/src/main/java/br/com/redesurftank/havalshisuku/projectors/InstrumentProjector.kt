@@ -116,6 +116,7 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
 
         rootLayout.addView(imageView)
         setContentView(rootLayout)
+        ClusterMapUnderlay.attachParent(rootLayout)
 
         isAnyAppOnDisplay1 = br.com.redesurftank.havalshisuku.managers.DisplayAppLauncher.isAnyAppOnDisplay(1)
 
@@ -537,6 +538,7 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
 
     override fun onStop() {
         super.onStop()
+        ClusterMapUnderlay.detachParent()
         ClusterBackgroundSync.removeListener(backgroundSyncListener)
         ClusterBackgroundSync.markD1Detached()
         sharedPreferences.unregisterOnSharedPreferenceChangeListener(prefsListener)

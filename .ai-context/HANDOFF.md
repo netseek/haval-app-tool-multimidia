@@ -12,6 +12,14 @@
 - O seletor Normal/Lateral foi para o vão inferior direito, entre o centro e o instrumento direito. No layout Normal o menu some enquanto o seletor está aberto.
 - Validação: build, check-ac-focus-themes e capturas no carro em Normal, Sport e Eco. O seletor foi conferido na prévia nos dois layouts, com e sem mapa. Pendente: condução real e mapa do Android Auto ou CarPlay ativo. check.py ainda consulta as células .facet antigas e precisa ser atualizado (Playwright não está instalado aqui).
 
+# Cluster map: fading opening for the car's card - 2026-12-21
+
+- Branch claude/dual-map-d1-d3-ba5913, local, from v11 ce90dd71. The map no longer resizes for a warning or card 0: it fades in the shader, and the same frame goes blurred, not darkened, to a small surface on display 1 behind the card. One stream, one decoder.
+- Files: ClusterMapRenderer, ClusterMapUnderlay (new), AaClusterVideoHost, CarPlayClusterVideoHost, MapInsetFade, InstrumentProjector, InstrumentProjector2 (masks hook), PerfSwitches. Doc: docs/architecture/cluster-map-card-opening.md.
+- Validation: assembleDebug OK, 110 projector unit tests OK. Shaders compiled and drawn in Chrome WebGL for the mock-ups. Not installed, not seen on the car.
+- Risks: GL behaviour of a second window surface on display 1, day-map contrast, car graphics uncovered on card 0.
+- Next: VectorGT must drop its black column (rule in the doc, owner approved); then a parked test with a live map.
+
 # VectorGT 1.0.106 - faixas escuras espelhadas
 
 - Validação: `npm run build`, suítes npm e `git diff --check` passaram. No Chrome, ambos os instrumentos usam a mesma geometria e o tom #050b13 da referência. Uma comparação de pixels confirmou o fundo central idêntico com e sem as faixas e a ausência delas sobre o mapa. O APK compilou na iteração de Telefonia. A suíte Android completa daquela iteração registrou falhas de shell e quebra de linha no Windows.

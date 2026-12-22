@@ -10,8 +10,8 @@ import android.view.View
  * The theme's insets under the map's card-edge fade.
  *
  * A cluster map SurfaceView cuts through the window, masks included, over its whole rect. While the
- * car's native card is up the map fades to transparent over its last [AaClusterVideoHost.CARD_EDGE_FADE_WIDTH]
- * px, and there the car's own cluster showed through, including the range/battery gauge the insets
+ * car's native card is up the map fades to transparent over [ClusterMapRenderer.CARD_SOFT_WIDTH] px and
+ * stays so to its right edge, and there the car's own cluster showed through, including the range/battery gauge the insets
  * normally hide (owner, 2026-12-04). Drawing the insets over the band as a view left their edges
  * visible on top of the map (owner, 2026-12-06), so the band is captured here into a bitmap and the
  * map's shader draws the map over it ([ClusterMapRenderer.setInset]): the map fades into the insets.
@@ -20,9 +20,9 @@ import android.view.View
 internal object MapInsetFade {
     private const val TAG = "MapInsetFade"
 
-    /** The fade band of a map window that ends at [edge], or null when there is no edge. */
+    /** The part of the map [window] that shows less than the whole map for a card at [edge], or null. */
     fun bandFor(window: Rect, edge: Int, width: Int): Rect? =
-        if (edge < 0) null else Rect((edge - width).coerceAtLeast(window.left), window.top, edge, window.bottom)
+        if (edge < 0) null else Rect((edge - width).coerceAtLeast(window.left), window.top, window.right, window.bottom)
 
     /**
      * What [source] (the masks container, a sibling of the map in the projector) shows over [band]
@@ -45,7 +45,7 @@ internal object MapInsetFade {
     /** Hands the band's insets to [renderer] while [edge] is set, else clears them. Main thread. */
     fun apply(renderer: ClusterMapRenderer?, source: View?, window: Rect, edge: Int) {
         renderer ?: return
-        val band = bandFor(window, edge, AaClusterVideoHost.CARD_EDGE_FADE_WIDTH)
+        val band = bandFor(window, edge, ClusterMapRenderer.CARD_SOFT_WIDTH)
         renderer.setInset(capture(source, band), band)
     }
 }
