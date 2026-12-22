@@ -1,3 +1,9 @@
+# VectorGT 1.0.127 - malha discreta e facho em duas passagens
+
+- Pirâmides: sem triângulos claros e escuros. Cada barra é um gradiente liso com uma malha fina e fraca por cima (opacidade .16); a luz suave continua subindo.
+- Brilho: o facho cruza a barra interna, apaga na emenda e, cerca de meio segundo depois, cruza a externa.
+- Validação: build, check-ac-focus-themes e gravação de 53 s do display 3 no carro, com percurso simulado, dos dois estilos em Normal, Sport e Eco. Taxa de quadros sem gravação não foi medida de novo. Pendente: condução real, mapa ativo e troca pelo menu de Telas.
+
 # VectorGT 1.0.126 - facho do Brilho sem corte
 
 - O facho que cruza as barras no estilo Brilho saía cortado por uma borda reta (o canvas acabava antes dele). Agora ele é desenhado onde cabe inteiro e só se desloca.

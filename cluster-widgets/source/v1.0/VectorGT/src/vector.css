@@ -844,9 +844,10 @@
     from{transform:none;opacity:.75}
     to{transform:translate(-286.9px,-448px);opacity:0}      /* 32 stripes of 14 px, along the slope */
 }
-/* Brilho: a soft light that drifts up and down, and a beam that crosses the sheets now and then. */
+/* Brilho: a soft light that drifts up and down, and a beam that now and then crosses the near sheet, goes out at the seam, and
+   half a second later crosses the far one (owner 2026-12-21). */
 #g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-drift calc(4.6s * var(--pace)) ease-in-out infinite alternate}
-#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-beam calc(6s * var(--pace)) ease-in-out infinite}
+#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-beam calc(6s * var(--pace)) linear infinite}
 [data-bars="Brilho"] .flare-ambient{opacity:.3}
 [data-bars="Brilho"] .flare-ambient.late{opacity:0}
 @keyframes bars-drift{
@@ -854,19 +855,23 @@
     to{transform:translate(-179px,-280px);opacity:.25}
 }
 @keyframes bars-beam{
-    0%,42%{transform:translateX(-262px);opacity:0}
-    52%{opacity:.5}
-    80%{opacity:.35}
-    92%,100%{transform:translateX(230px);opacity:0}
+    0%,30%{transform:translateX(-260px);opacity:0}
+    36%{opacity:.5}
+    48.8%{opacity:.4}
+    51.5%{transform:translateX(20px);opacity:0}
+    59%{transform:translateX(40px);opacity:0}
+    62%{opacity:.55}
+    70%{opacity:.4}
+    73%,100%{transform:translateX(222px);opacity:0}
 }
 /* Pirâmides: a light climbs behind the still triangle mesh, see STYLES in rails.js. */
 #g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-rise calc(3.8s * var(--pace)) linear infinite}
 [data-bars="Pirâmides"] .flare-ambient{opacity:.2}
-#g20[data-bars="Pirâmides"] .flare-ambient.late{opacity:1;animation:none}
+#g20[data-bars="Pirâmides"] .flare-ambient.late{opacity:.16;animation:none}
 @keyframes bars-rise{
     0%{transform:none;opacity:0}
-    14%{opacity:.85}
-    60%{opacity:.6}
+    16%{opacity:.5}
+    60%{opacity:.36}
     88%,100%{transform:translate(-269px,-420px);opacity:0}
 }
 #g20 .glass-flare{clip-path:url(#near-window)}

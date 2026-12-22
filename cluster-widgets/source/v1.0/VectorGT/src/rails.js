@@ -386,33 +386,28 @@
                 }
             });
         }
-        // The triangle mesh of the scale and the wallpaper: thin lines, every facet its own shade. Two sides follow the
+        // The triangle mesh of the scale and the wallpaper: thin lines only, the glass shows through evenly. Two sides follow the
         // seam and its mirror, so one row up the slope lands on the same mesh.
-        function mesh(pen, from, to, facet, line) {
+        function mesh(pen, color, width, from, to, strength) {
             var w = FACE * LEAN * 2;
-            [[0, SEAM, 1, 0], [SEAM, REAR, .7, .5]].forEach(function (side, sheet) {
+            pen.strokeStyle = color;
+            pen.lineWidth = width;
+            [[0, SEAM, 1, 0], [SEAM, REAR, .7, .5]].forEach(function (side) {
                 pen.save();
                 pen.beginPath();
                 pen.rect(side[0], -2000, side[1], 4000);
                 pen.clip();
                 pen.translate(side[0], side[3] * FACE);
                 for (var j = from - 1; j <= to; j++) for (var i = -1; i * w < side[1]; i++) {
-                    [[[0, 0], [1, 0], [1, 1]], [[0, 0], [0, 1], [1, 1]]].forEach(function (corners, down) {
-                        pen.beginPath();
-                        corners.forEach(function (c) { pen.lineTo((i + c[0]) * w, (j + c[1]) * FACE); });
-                        pen.closePath();
-                        facet(pen, chance(i + sheet * 31, j, down), down, side[2], j);
-                        pen.fill();
-                        if (down) return;   // the upright ones carry all three directions
-                        line(pen, side[2], j);
-                        pen.stroke();
-                    });
+                    pen.globalAlpha = strength(j) * side[2];
+                    pen.beginPath();   // the upright ones carry all three directions
+                    [[0, 0], [1, 0], [1, 1]].forEach(function (c) { pen.lineTo((i + c[0]) * w, (j + c[1]) * FACE); });
+                    pen.closePath();
+                    pen.stroke();
                 }
                 pen.restore();
             });
         }
-        function tip(j) { return Math.max(0, Math.min(1, (14 - j) / 4)); }
-        function chance(i, j, down) { return Math.abs(Math.sin(i * 12.99 + j * 78.23 + down * 37.7) * 43758.55) % 1; }
         // [first still layer, second still layer, travelling glow]; how they move is in vector.css.
         var STYLES = {
             "Listras": function (wing, colors) {
@@ -424,34 +419,20 @@
                 var pen = lean(wing.ambient[1], true), beam = pen.createLinearGradient(200, 0, 260, 0);   // where the whole beam fits the canvas
                 [[0,clear(colors[1])],[.6,colors[1]],[1,clear(colors[1])]].forEach(function (stop) { beam.addColorStop(stop[0], stop[1]); });
                 pen.fillStyle = beam;
-                pen.fillRect(200, -16, 60, 480);
+                pen.fillRect(200, -38, 60, 502);   // down to the far sheet's foot
             },
-            // A light climbs behind a still mesh: every facet lets through its own share, so they light up as it passes.
+            // A soft light climbs behind a still, faint mesh.
             "Pirâmides": function (wing, colors) {
-                light(lean(wing.ambient[0], true), [colors[1], colors[1]], 58, 75);
-                mesh(lean(wing.ambient[1], true), -2, 19, function (pen, luck, down, share, j) {
-                    // Clear by the top, where the gold line crosses the sheets.
-                    pen.globalAlpha = (.06 + .5 * luck * (down ? 1 : .7)) * tip(j);
-                    pen.fillStyle = "#000";
-                }, function (pen, share, j) {
-                    pen.globalAlpha = .34 * share * (.35 + .65 * tip(j));
-                    pen.strokeStyle = colors[1];
-                    pen.lineWidth = 1.2;
-                });
+                light(lean(wing.ambient[0], true), colors, 70, 85);
+                mesh(lean(wing.ambient[1], true), colors[1], 1, -2, 19, function () { return 1; });
             }
         };
         var GLOWS = {
             "Listras": function (pen, halo) { stripes(pen, halo, -23, 23, function (y) { return bell(y, 150); }); },
             "Brilho": function (pen, halo) { light(pen, halo, 165, 0); },
             "Pirâmides": function (pen, halo) {
-                mesh(pen, -12, 12, function (pen, luck, down, share, j) {
-                    pen.globalAlpha = bell(j * FACE + 13, 150) * share * (.2 + .6 * luck);
-                    pen.fillStyle = halo[0];
-                }, function (pen, share, j) {
-                    pen.globalAlpha = bell(j * FACE + 13, 150) * share;
-                    pen.strokeStyle = halo[1];
-                    pen.lineWidth = 1.4;
-                });
+                light(pen, halo, 150, 0);
+                mesh(pen, halo[1], 1.2, -12, 12, function (j) { return .35 * bell(j * FACE + 13, 130); });
             }
         };
         function ambient(el, half, face) {
