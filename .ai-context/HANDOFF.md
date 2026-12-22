@@ -151,7 +151,7 @@
 - Arquivos: `CarPhoneCallMonitor.kt`, `CarCallTracker.kt`, `PhoneCallSnapshot.kt`, `AndroidAutoMediaInfo.kt`, `AndroidAutoNavigationMonitor.kt`, `BottomBarNotificationListenerService.kt`, `InstrumentProjector2.kt`, dois testes, `docs/architecture/car-phone-calls.md`.
 - Validação: testes novos (rastreio de chamadas e mídia do Android Auto) passam; na suíte completa 11 falhas de CarPlay e volante, o mesmo número e grupos já registrados no v11; assembleDebug gera o APK.
 - No carro (22/12, build conjunto com a sessão R&R): chamada de app mostra estado e tempo e some ao terminar; chamada normal feita e não atendida mostra nome e número e some ao terminar.
-- O carro passa do card 0 para o 3 quando a chamada é atendida, não ao discar. Atendida a partir do card 1: a confirmar.
+- O carro passa para o card 3 quando a chamada fica ativa (caixa postal também conta), não ao discar, e volta ao card anterior no fim. Visto a partir dos cards 0 e 1.
 - Pendente no carro: chamada recebida (toque), tempo de chamada normal atendida, desligar com BACK longo, música pelo Android Auto, áudio Bluetooth e YouTube.
 # Telas - prévias alternadas nos cards de tema (2026-12-22)
 

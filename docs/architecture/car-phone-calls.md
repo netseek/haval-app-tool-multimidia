@@ -37,7 +37,8 @@ Names, numbers and addresses stay in memory. Durable events carry flags only: `c
 
 ## Which card shows the call (car, 2026-12-22)
 
-- The car moves the cluster from card 0 to card 3 when a call becomes active (HFP 0), and from 3 to 0 when it ends. Seen in two calls, within 0.1 s. It does not move while dialing (HFP 2).
-- From card 1 no switch was seen, but no call was answered while on card 1: open question. Impulse knows no command to choose the card.
+- The car moves the cluster to card 3 when a call becomes active (HFP 0) and back to the earlier card when it ends, within 0.1 s. Seen from card 0 (two calls) and from card 1 (one call). It does not move while dialing or alerting (HFP 2, 3). Voicemail also counts as active.
+- Impulse knows no command to choose the card.
+- Android Auto can come to the main screen when an outgoing call starts (seen once, 09:51:20, over the Impulse screen, with a video focus change in the same second). Likely Android Auto itself; the log does not name the caller.
 - On card 1 VectorGT shows its small call display on purpose (`callOverlay()` in `services.js`). Hang-up by long BACK works only on card 3 with the call answered.
 - Android Auto media codes 4, 5 and 6: none logged so far, because no music was played with the new code.
