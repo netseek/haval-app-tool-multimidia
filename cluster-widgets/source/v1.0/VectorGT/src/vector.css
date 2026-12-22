@@ -241,7 +241,7 @@
 .is-warning #g20-menu footer{visibility:hidden}
 #g20.is-warning .vector-pager{display:none}
 #g20[data-drive="ECO"]{--wall-base:#17403a;--wall-blend:luminosity}     /* darker, less saturated: tone-walls.py */
-#g20[data-drive="SPORT"]{--wall-base:#4a2622;--wall-blend:luminosity}
+#g20[data-drive="SPORT"]{--wall-base:#000;--wall-image:url("../sport-gradiente.webp")}   /* own artwork, the same file D1 shows */
 #g20 .vector-wall{background-blend-mode:var(--wall-blend,normal)}
 
 /* The sides still conceal the native dial graphics. Match their covering
@@ -796,6 +796,12 @@
 .speed-view #drive-reading,.speed-view #vector-power,#g20-menu[data-view="speed"] footer{display:none}
 .is-projecting:not([data-sweep="open"]) .blade-stack{display:none}
 .second-glass{visibility:hidden}
+/* Only while the outer sheet is there to cast it. */
+.sheet-shadow{opacity:0}
+.speed-view:not(.speed-left):not(.choosing) .sheet-shadow{opacity:1}
+@media(prefers-reduced-motion:no-preference){
+    .speed-view:not(.speed-left):not(.choosing) .sheet-shadow{transition:opacity 420ms ease-out 1s}   /* as the outer sheet arrives */
+}
 .second-glass .sliding-pane{transform:translateX(-225px);opacity:0}
 .speed-view:not(.speed-left):not(.choosing) .second-glass,.sweep-double .second-glass{visibility:visible}
 .speed-view:not(.speed-left):not(.choosing) .second-glass .sliding-pane,.sweep-double .second-glass .sliding-pane{
@@ -827,6 +833,37 @@
 /* Both mirrored wings use local left-hand coordinates. The pane's clip
  * stays fixed, so a translated sheet starts underneath its neighbour. */
 .second-glass{opacity:.59}
+/* Bar animations (theme setting). Same three layers each; the light takes the sheets' own colour. */
+#g20:not([data-bars="Reflexos"]) .glass-flare,
+#g20[data-drive="NORMAL"]:not([data-sheets="Dourado"]) .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
+/* Listras: still stripes, with a light that climbs them one by one. */
+[data-bars="Listras"] .flare-ambient{opacity:.2;animation:none}
+#g20[data-bars="Listras"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-climb calc(3.4s * var(--pace)) steps(17) infinite}
+[data-bars="Listras"] .flare-ambient.late{opacity:0}
+@keyframes bars-climb{
+    from{transform:none;opacity:.75}
+    to{transform:translate(-283.1px,-442px);opacity:0}      /* 17 stripes of 26 px, along the slope */
+}
+/* Brilho: a soft light that drifts up and down, and a beam that crosses the sheets now and then. */
+#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-drift calc(4.6s * var(--pace)) ease-in-out infinite alternate}
+#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-beam calc(6s * var(--pace)) ease-in-out infinite}
+[data-bars="Brilho"] .flare-ambient{opacity:.3}
+[data-bars="Brilho"] .flare-ambient.late{opacity:0}
+@keyframes bars-drift{
+    from{transform:none;opacity:.6}
+    to{transform:translate(-179px,-280px);opacity:.25}
+}
+@keyframes bars-beam{
+    0%,42%{transform:none;opacity:0}
+    52%{opacity:.5}
+    80%{opacity:.35}
+    92%,100%{transform:translateX(490px);opacity:0}
+}
+/* Pirâmides: two halves of the facets light up in turn. */
+#g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-facets calc(3.8s * var(--pace)) infinite alternate}
+#g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation-direction:alternate-reverse;animation-delay:-.6s}
+[data-bars="Pirâmides"] .flare-ambient{opacity:.22}
+@keyframes bars-facets{from{opacity:.08;animation-timing-function:steps(24)}to{opacity:.42}}
 #g20 .glass-flare{clip-path:url(#near-window)}
 #g20.speed-view:not(.speed-left):not(.choosing) .glass-flare,#g20.sweep-double .glass-flare{clip-path:url(#blade-window)}
 @keyframes flare-pass{from{transform:translateY(0) scaleY(.4);opacity:.1}45%{opacity:.55}to{transform:translateY(-400px) scaleY(.4);opacity:0}}
@@ -1002,6 +1039,9 @@
 #g20[data-wall="Prisma"]{--wall-image:url("../prisma.webp")}
 #g20[data-wall="Fluxo"]{--wall-image:url("../fluxo.webp")}
 #g20[data-wall="Matriz"]{--wall-image:url("../matriz.webp")}
+#g20[data-drive="SPORT"][data-wall="Prisma"]{--wall-image:url("../sport-prisma.webp")}
+#g20[data-drive="SPORT"][data-wall="Fluxo"]{--wall-image:url("../sport-fluxo.webp")}
+#g20[data-drive="SPORT"][data-wall="Matriz"]{--wall-image:url("../sport-matriz.webp")}
 #g20-menu.wall-options .g20-swatch{background:var(--g20-light)!important}
 #g20-menu[data-view="vehicle"] [data-g20="set-color"]{font-size:18px;white-space:nowrap}
 

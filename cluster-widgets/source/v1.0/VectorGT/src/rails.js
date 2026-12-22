@@ -206,6 +206,8 @@
         var edges = GLASS_EDGES[rear ? "far" : "near"];
         return '<g class="' + (rear ? 'second-glass' : 'first-glass') + '" clip-path="url(#' + (rear ? 'far' : 'near') + '-window)">'
             + '<g class="retract"><g class="sliding-pane"><path fill="url(#blade)" d="' + shape + '"/>'
+            // The outer sheet lies over the inner one and drops a soft shadow along their seam (owner 2026-12-21).
+            + (rear ? '' : '<path class="sheet-shadow" fill="url(#sheet-shadow)" d="' + shape + '"/>')
             + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" fill-opacity=".18" d="' + shape + '"/>'
             + '<path fill="none" stroke="url(#edge-light)" stroke-width="2" stroke-linecap="round" d="' + edges.lead + '"/>'
             + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.5" stroke-opacity=".4" stroke-linecap="round" d="' + edges.top + '"/>'
@@ -327,8 +329,8 @@
     // unit's GPU driver. So nothing here repaints while driving: only transform and opacity change.
     // Per wing: two still halves of the ambient facets that breathe out of step, and one glow that travels the sheets.
     function flares(root, hosts) {
-        var cells = facetCells(), S = .5, REACH = 330, SEAM = 245, REAR = 172, disposed = false;
-        function canvas(host, kind, width, height) {
+        var cells = facetCells(), S = .5, REACH = 330, SEAM = 245, REAR = 172, LEAN = .6405, disposed = false, drawn, api;
+        function canvas(host, kind, width, height) {   // drawn at half size: soft light, and little GPU memory
             var el = document.createElement("canvas");
             el.className = kind;
             el.width = width * S;
@@ -344,6 +346,85 @@
             host.appendChild(slope);
             return wing;
         });
+        // The other styles draw in the sheets' own leaning coordinates: x from the near sheet's foot, y up from the
+        // glow's resting line. One period up the slope lands on the same pattern, so stepped layers stay aligned.
+        function lean(el, still) {
+            var pen = el.getContext("2d");
+            pen.setTransform(1, 0, 0, 1, 0, 0);
+            pen.globalAlpha = 1;
+            pen.clearRect(0, 0, el.width, el.height);
+            // The glow's canvas already leans (it lives in .flare-slope); the still ones do not.
+            if (still) pen.setTransform(S, 0, -LEAN * S, -S, (324 - 16 * LEAN - 190) * S, (623 - 150) * S);
+            else pen.setTransform(S, 0, 0, -S, 0, REACH * S);
+            return pen;
+        }
+        function sides(pen, color, edge, draw) {
+            [[0, SEAM, 1], [SEAM, REAR, .6]].forEach(function (side) {
+                var paint = pen.createLinearGradient(side[0], 0, side[0] + side[1], 0);
+                [[0,edge],[.3,color[0]],[.66,color[1]],[1,color[0]]].forEach(function (stop) { paint.addColorStop(stop[0], stop[1]); });
+                pen.fillStyle = paint;
+                draw(side[0], side[1], side[2]);
+            });
+        }
+        function bell(y, reach) { return Math.exp(-Math.pow(y / reach, 2)); }
+        var STRIPE = 26, FACE = 44;
+        function stripes(pen, colors, from, to, strength) {
+            sides(pen, colors, colors[0], function (left, width, share) {
+                for (var n = from; n <= to; n++) {
+                    pen.globalAlpha = share * strength(n * STRIPE);
+                    pen.fillRect(left, n * STRIPE - 7, width, 14);
+                }
+            });
+        }
+        function light(pen, colors, reach, middle) {
+            sides(pen, colors, clear(colors[0]), function (left, width, share) {
+                for (var y = -REACH; y < REACH + 150; y += 2) {
+                    pen.globalAlpha = share * bell(y - middle, reach);
+                    pen.fillRect(left, y, width, 2);
+                }
+            });
+        }
+        // Upright pyramids, a lit and a shaded face each. The grid's width makes a row's shift match the slope.
+        function pyramids(pen, colors, from, to, strength) {
+            var w = FACE * LEAN * 2;
+            function face(points, color, alpha) {
+                pen.globalAlpha = alpha;
+                pen.fillStyle = color;
+                pen.beginPath();
+                points.forEach(function (point) { pen.lineTo(point[0] * w, point[1] * FACE); });
+                pen.fill();
+            }
+            for (var j = from; j <= to; j++) for (var i = -1; i < 9; i++) {
+                var power = strength(i, j) * (i * w >= SEAM ? .6 : 1);
+                if (power < .01) continue;
+                face([[i, j], [i + .5, j], [i + 1, j + 1]], colors[1], power);
+                face([[i + .5, j], [i + 1, j], [i + 1, j + 1]], colors[0], power * .55);
+                face([[i, j], [i, j + 1], [i + 1, j + 1]], colors[0], power * .2);
+            }
+        }
+        function half(i, j) { return (Math.abs(Math.sin(i * 12.99 + j * 78.23) * 43758.55) % 1) < .5 ? 0 : 1; }
+        // [first still layer, second still layer, travelling glow]; how they move is in vector.css.
+        var STYLES = {
+            "Listras": function (wing, colors, halo) {
+                stripes(lean(wing.ambient[0], true), colors, -1, 18, function () { return 1; });
+                stripes(lean(wing.ambient[1], true), colors, -1, 5, function (y) { return bell(y - 52, 60); });
+                stripes(lean(wing.glow), halo, -12, 12, function (y) { return bell(y, 150); });
+            },
+            "Brilho": function (wing, colors, halo) {
+                light(lean(wing.ambient[0], true), colors, 80, 135);   // fades out before the canvas ends, and only ever moves away from it
+                var pen = lean(wing.ambient[1], true), beam = pen.createLinearGradient(-60, 0, 0, 0);
+                [[0,clear(colors[1])],[.6,colors[1]],[1,clear(colors[1])]].forEach(function (stop) { beam.addColorStop(stop[0], stop[1]); });
+                pen.fillStyle = beam;
+                pen.fillRect(-60, -40, 60, 520);
+                light(lean(wing.glow), halo, 165, 0);
+            },
+            "Pirâmides": function (wing, colors, halo) {
+                [0, 1].forEach(function (part) {
+                    pyramids(lean(wing.ambient[part], true), colors, -1, 11, function (i, j) { return half(i, j) === part ? 1 : 0; });
+                });
+                pyramids(lean(wing.glow), halo, -7, 7, function (i, j) { return bell(j * FACE + 14, 150); });
+            }
+        };
         function ambient(el, half, face) {
             var pen = el.getContext("2d");
             pen.setTransform(1, 0, 0, 1, 0, 0);
@@ -374,11 +455,16 @@
         }
         function paint() {
             if (disposed) return;
+            var restyle = drawn !== root.getAttribute("data-bars");
+            drawn = root.getAttribute("data-bars");
+            if (restyle && api) api.restyled.forEach(function (place) { place(); });
             wings.forEach(function (wing) {
-                var style = getComputedStyle(wing.host);
-                var colors = ["--tint", "--core", "--halo-tint", "--halo-core"].map(function (name) { return style.getPropertyValue(name).trim(); });
-                if (colors.join() === wing.colors) return;
-                wing.colors = colors.join();
+                var css = getComputedStyle(wing.host);
+                var colors = ["--tint", "--core", "--halo-tint", "--halo-core"].map(function (name) { return css.getPropertyValue(name).trim(); });
+                var style = root.getAttribute("data-bars"), key = style + colors.join();
+                if (key === wing.colors) return;
+                wing.colors = key;
+                if (STYLES[style]) return STYLES[style](wing, colors.slice(0, 2), colors.slice(2));
                 var face = faces(colors[0], colors[1], false);
                 ambient(wing.ambient[0], 0, face);
                 ambient(wing.ambient[1], 1, face);
@@ -386,16 +472,30 @@
             });
         }
         var watcher = new MutationObserver(paint);
-        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-drive", "data-color"] });
+        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-drive", "data-color", "data-sheets", "data-bars"] });
         paint();
-        return {
+        api = {
             paint: paint,
+            restyled: [],
+            // How far one step up the sheets is, so patterned glows stop on the pattern.
+            pitch: function () { return { "Listras": STRIPE, "Pirâmides": FACE }[root.getAttribute("data-bars")] || 0; },
             cleanup: function () { disposed = true; watcher.disconnect(); }
         };
+        return api;
     }
 
     function highlight(light, host) {
         var previous = 0, glow = host.querySelector(".flare-glow");
+        // The glow climbs from the foot with the load. Negative current reverses the direction,
+        // while magnitude controls its reach and strength.
+        function place() {
+            var step = previous, row = step < 0 ? 12 + step : Math.min(9, step), strength = Math.abs(step);
+            var level = step ? Math.min(6, Math.round((strength + 2) * .44)) : 0;
+            var pitch = light.pitch(), rise = pitch ? Math.round(40 * row / pitch) * pitch : 40 * row;
+            glow.style.transform = "translateY(" + -rise + "px) scaleY(" + (pitch ? 1 : (strength + 2) / 14).toFixed(2) + ")";
+            glow.style.opacity = (GAIN[level] * .62).toFixed(2);
+        }
+        light.restyled.push(place);
         return function (value) {
             var target = value * 12;
             if (target && Math.abs(target - previous) < .7) return;
@@ -406,12 +506,7 @@
                 light.paint();
             }
             previous = step;
-            // The glow climbs from the foot with the load. Negative current reverses the direction,
-            // while magnitude controls its reach and strength.
-            var row = step < 0 ? 12 + step : Math.min(9, step), strength = Math.abs(step);
-            var level = step ? Math.min(6, Math.round((strength + 2) * .44)) : 0;
-            glow.style.transform = "translateY(" + (-40 * row) + "px) scaleY(" + ((strength + 2) / 14).toFixed(2) + ")";
-            glow.style.opacity = (GAIN[level] * .62).toFixed(2);
+            place();
         };
     }
 
@@ -561,6 +656,10 @@
             + '<clipPath id="alert-window"><path d="M0 0H960V720H0V654H518V188H0Z" clip-rule="evenodd"/></clipPath>'
             + '<linearGradient id="edge-light" x2="0" y2="1"><stop stop-color="var(--glass-gold)" stop-opacity=".55"/><stop offset=".45" stop-color="var(--glass-hot)" stop-opacity=".18"/><stop offset=".85" stop-color="var(--glass-hot)" stop-opacity=".35"/><stop offset="1" stop-color="var(--glass-gold)" stop-opacity=".75"/></linearGradient>'
             + '<linearGradient id="glass-sheen" x1="0" y1=".62" x2="1" y2=".28"><stop offset=".38" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#e8f2ff" stop-opacity=".09"/><stop offset=".56" stop-color="#fff" stop-opacity=".02"/><stop offset=".62" stop-color="#fff" stop-opacity=".16"/><stop offset=".645" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+            // Square to the seam (317.8,246.8)-(569,639), fading 78 px into the inner sheet.
+            + '<linearGradient id="sheet-shadow" gradientUnits="userSpaceOnUse" x1="443.4" y1="442.9" x2="377.7" y2="484.9">'
+            + '<stop stop-color="#000" stop-opacity=".82"/><stop offset=".22" stop-color="#000" stop-opacity=".5"/>'
+            + '<stop offset=".55" stop-color="#000" stop-opacity=".17"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>'
             + '<radialGradient id="foot-light"><stop stop-color="#fff4c4"/><stop offset="1" stop-color="#ff9a47" stop-opacity="0"/></radialGradient>'
             + '<clipPath id="near-window"><path d="' + nearGlass + '"/></clipPath>'
             // Above the sheets' top line up to the far sheet's outer edge; below it, up to the near sheet's inner edge.

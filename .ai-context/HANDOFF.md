@@ -1,3 +1,10 @@
+# VectorGT 1.0.123 - fundo Sport, animações das barras e sombra
+
+- Sport tem arte própria (tone-walls.py: rampa do preto ao vermelho saturado e malha de pirâmides). O tema embute os mesmos arquivos usados no D1, sem blend ao vivo no Sport.
+- Nova opção "Animação das barras" (vector_gt_bars): Reflexos (padrão), Listras, Brilho e Pirâmides. As três novas seguem a cor das barras e usam 3 camadas por instrumento, pintadas uma vez por cor e estilo. Em Normal, cores de barra diferentes de Dourado também tingem os Reflexos.
+- A barra externa projeta sombra sobre a interna, só quando as duas aparecem.
+- Validação: build, check-ac-focus-themes e capturas no carro em Normal e Sport para os três estilos novos. Desempenho medido em sequência no carro: 1.0.122 com 25 a 33 fps e 1.0.123 com 23 a 33 fps em percurso simulado (59 a 60 parado). Mais cedo a 1.0.122 marcou 33 a 51 fps, então a carga do carro varia. Pendente: Eco com os estilos novos, condução real, mapa ativo e troca pelo menu de Telas.
+
 # VectorGT 1.0.122 - desempenho e seletor de layout
 
 - Medido no carro (WebView 91, DevTools, percurso simulado com o carro parado): o tema caía para 1 a 6 fps com a velocidade mudando e cerca de 18 fps parado. Causas: 64 camadas de reflexo com máscara (cerca de 90 passes de render por quadro) e as barras diagonais repintadas a cada mudança de velocidade.

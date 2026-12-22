@@ -1,7 +1,7 @@
 <theme>
     <name>VectorGT</name>
     <description>Escalas diagonais de velocidade e potência, regeneração, cores por modo de condução e visual reduzido.</description>
-    <version>1.0.122</version>
+    <version>1.0.123</version>
     <thumbnail>thumbnail.png</thumbnail>
     <mainFile>app.html</mainFile>
     <decentralized>true</decentralized>
@@ -52,6 +52,16 @@
             <options>Dourado, Azul gelo, Bronze, Azul M, Platina, Grafite e ciano</options>
             <default>Dourado</default>
             <stateVariable>vectorGTSheets</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- Names must match BARS in src/profiles.js. -->
+        <configuration>
+            <id>vector_gt_bars</id>
+            <label>Animação das barras</label>
+            <type>combo</type>
+            <options>Reflexos, Listras, Brilho, Pirâmides</options>
+            <default>Reflexos</default>
+            <stateVariable>vectorGTBars</stateVariable>
             <group>Aparência</group>
         </configuration>
         <configuration>

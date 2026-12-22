@@ -12,6 +12,9 @@
     // match the <options> of vector_gt_sheets in theme.xml and the [data-sheets] rules in vector.css.
     var SHEET_KEY = "vectorGTSheets";
     var SHEETS = ["Dourado", "Azul gelo", "Bronze", "Azul M", "Platina", "Grafite e ciano"];
+    // Animation on the sheets, see STYLES in rails.js and [data-bars] in vector.css. Same names as in theme.xml.
+    var BAR_KEY = "vectorGTBars";
+    var BARS = ["Reflexos", "Listras", "Brilho", "Pirâmides"];
     var PALETTES = [
         { name: "Adaptativo", primary: "#298cff", light: "#7deaff", deep: "#123788" },
         { name: "Azul Polar", primary: "#008dff", light: "#83faff", deep: "#0038a6" },
@@ -76,7 +79,11 @@
             syncBackground(!initial);
             if (options.onChange) options.onChange();
         }
-        var saved = null, savedWall, savedSheets;
+        var saved = null, savedWall, savedSheets, savedBars;
+        function setBars(name) {
+            if (disposed || BARS.indexOf(name) < 0) return;
+            root.setAttribute("data-bars", name);
+        }
         function setSheets(name) {
             if (disposed || SHEETS.indexOf(name) < 0) return;
             root.setAttribute("data-sheets", name);
@@ -86,15 +93,17 @@
             if (window.Android && typeof window.Android.getPreference === "function") {
                 savedWall = window.Android.getPreference(WALL_KEY, WALLPAPERS[0]);
                 savedSheets = window.Android.getPreference(SHEET_KEY, SHEETS[0]);
+                savedBars = window.Android.getPreference(BAR_KEY, BARS[0]);
                 saved = find(window.Android.getPreference(PREFERENCE, PALETTES[0].name));
             }
         } catch (error) {}
         apply(saved || PALETTES[0]);
         setWallpaper(WALLPAPERS.indexOf(savedWall) >= 0 ? savedWall : WALLPAPERS[0]);
         setSheets(SHEETS.indexOf(savedSheets) >= 0 ? savedSheets : SHEETS[0]);
+        setBars(BARS.indexOf(savedBars) >= 0 ? savedBars : BARS[0]);
 
         return {
-            keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY],
+            keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY],
             wallpapers: {
                 names: WALLPAPERS,
                 current: function () { return wallpaper; },
@@ -119,6 +128,8 @@
                     (allowAliases && (key === WALL_KEY || key === "vector_gt_wallpaper"))) return setWallpaper(value);
                 if (key === "app.preferences." + SHEET_KEY || key === "app.preferences.vector_gt_sheets" ||
                     (allowAliases && (key === SHEET_KEY || key === "vector_gt_sheets"))) return setSheets(value);
+                if (key === "app.preferences." + BAR_KEY || key === "app.preferences.vector_gt_bars" ||
+                    (allowAliases && (key === BAR_KEY || key === "vector_gt_bars"))) return setBars(value);
                 if (key === CANONICAL) canonicalSeen = true;
                 else if (canonicalSeen || !(key === "app.preferences." + SNAKE || (allowAliases && (key === PREFERENCE || key === SNAKE)))) return;
                 apply(find(value));
@@ -135,5 +146,5 @@
         };
     }
 
-    window.G20Colors = { create: create, backgroundFile: backgroundFile, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS, SHEETS: SHEETS };
+    window.G20Colors = { create: create, backgroundFile: backgroundFile, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS, SHEETS: SHEETS, BARS: BARS };
 })();
