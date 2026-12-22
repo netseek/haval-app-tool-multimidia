@@ -23,9 +23,9 @@
 .meter{fill:#152534}
 .level{fill:#75caf7}
 .power .level,.charging{fill:#42ebad}
-/* Let the host wallpaper show through behind the original energy card. */
-#g20.card-native:not(.is-projecting) .g20-lens,
-#g20.is-warning:not(.is-projecting) .g20-lens{background:none}
+/* Let the wallpaper, or the map Impulse continues on display 1, show through behind the car's own card. */
+#g20.card-native .g20-lens,
+#g20.is-warning .g20-lens{background:none}
 /* Projected and lateral cards retain their original warning clearance. */
 .is-warning .power{clip-path:url(#warning-sill);visibility:hidden;opacity:0}
 .is-warning .rail-trim{clip-path:url(#lane-window)}
@@ -838,15 +838,16 @@
 #g20[data-drive="NORMAL"]:not([data-sheets="Dourado"]) .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
 /* Listras: still stripes, with a light that climbs them one by one. */
 [data-bars="Listras"] .flare-ambient{opacity:.2;animation:none}
-#g20[data-bars="Listras"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-climb calc(3.4s * var(--pace)) steps(17) infinite}
+#g20[data-bars="Listras"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-climb calc(3.4s * var(--pace)) steps(32) infinite}
 [data-bars="Listras"] .flare-ambient.late{opacity:0}
 @keyframes bars-climb{
     from{transform:none;opacity:.75}
-    to{transform:translate(-283.1px,-442px);opacity:0}      /* 17 stripes of 26 px, along the slope */
+    to{transform:translate(-286.9px,-448px);opacity:0}      /* 32 stripes of 14 px, along the slope */
 }
-/* Brilho: a soft light that drifts up and down, and a beam that crosses the sheets now and then. */
+/* Brilho: a soft light that drifts up and down, and a beam that now and then crosses the near sheet, goes out at the seam, and
+   half a second later crosses the far one (owner 2026-12-21). */
 #g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-drift calc(4.6s * var(--pace)) ease-in-out infinite alternate}
-#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-beam calc(6s * var(--pace)) ease-in-out infinite}
+#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-beam calc(6s * var(--pace)) linear infinite}
 [data-bars="Brilho"] .flare-ambient{opacity:.3}
 [data-bars="Brilho"] .flare-ambient.late{opacity:0}
 @keyframes bars-drift{
@@ -854,16 +855,25 @@
     to{transform:translate(-179px,-280px);opacity:.25}
 }
 @keyframes bars-beam{
-    0%,42%{transform:none;opacity:0}
-    52%{opacity:.5}
-    80%{opacity:.35}
-    92%,100%{transform:translateX(490px);opacity:0}
+    0%,30%{transform:translateX(-260px);opacity:0}
+    36%{opacity:.5}
+    48.8%{opacity:.4}
+    51.5%{transform:translateX(20px);opacity:0}
+    59%{transform:translateX(40px);opacity:0}
+    62%{opacity:.55}
+    70%{opacity:.4}
+    73%,100%{transform:translateX(222px);opacity:0}
 }
-/* Pirâmides: two halves of the facets light up in turn. */
-#g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-facets calc(3.8s * var(--pace)) infinite alternate}
-#g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation-direction:alternate-reverse;animation-delay:-.6s}
-[data-bars="Pirâmides"] .flare-ambient{opacity:.22}
-@keyframes bars-facets{from{opacity:.08;animation-timing-function:steps(24)}to{opacity:.42}}
+/* Pirâmides: a light climbs behind the still triangle mesh, see STYLES in rails.js. */
+#g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-rise calc(3.8s * var(--pace)) linear infinite}
+[data-bars="Pirâmides"] .flare-ambient{opacity:.2}
+#g20[data-bars="Pirâmides"] .flare-ambient.late{opacity:.16;animation:none}
+@keyframes bars-rise{
+    0%{transform:none;opacity:0}
+    16%{opacity:.5}
+    60%{opacity:.36}
+    88%,100%{transform:translate(-269px,-420px);opacity:0}
+}
 #g20 .glass-flare{clip-path:url(#near-window)}
 #g20.speed-view:not(.speed-left):not(.choosing) .glass-flare,#g20.sweep-double .glass-flare{clip-path:url(#blade-window)}
 @keyframes flare-pass{from{transform:translateY(0) scaleY(.4);opacity:.1}45%{opacity:.55}to{transform:translateY(-400px) scaleY(.4);opacity:0}}

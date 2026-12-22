@@ -1,3 +1,37 @@
+# VectorGT 1.0.129 - fundo Sport igual ao azul, em vermelho forte
+
+- sport-gradiente refeito (tone-walls.py): mesma luz suave e mesma grade fina de triângulos do car-bg (linhas a 76 e 38 px, medidas no original), subida longa do preto ao vermelho e linhas mais saturadas que a luz. Saíram os triângulos cheios claros e escuros.
+- Só o Gradiente mudou; Prisma, Fluxo e Matriz do Sport seguem iguais.
+- Validação: build, check-ac-focus-themes e capturas no carro em Normal e Sport, estacionado, com valores simulados. Pendente: condução real e mapa ativo.
+
+# VectorGT 1.0.128 - sem a coluna preta sobre o mapa
+
+- Com mapa, `.g20-lens` não pinta mais fundo preto em aviso e card 0 (saiu o `:not(.is-projecting)`). Para sair junto com o APK do mapa em D1+D3 (branch local claude/dual-map-d1-d3-ba5913), que abre o mapa com fade. O usuário aprovou remover a coluna naquela sessão.
+- Validação: só build e check-ac-focus-themes. Pendente: ver no carro com mapa ativo, aviso e card 0 (o anel azul original pode aparecer), com e sem o APK novo.
+
+# VectorGT 1.0.127 - malha discreta e facho em duas passagens
+
+- Pirâmides: sem triângulos claros e escuros. Cada barra é um gradiente liso com uma malha fina e fraca por cima (opacidade .16); a luz suave continua subindo.
+- Brilho: o facho cruza a barra interna, apaga na emenda e, cerca de meio segundo depois, cruza a externa.
+- Validação: build, check-ac-focus-themes e gravação de 53 s do display 3 no carro, com percurso simulado, dos dois estilos em Normal, Sport e Eco. Taxa de quadros sem gravação não foi medida de novo. Pendente: condução real, mapa ativo e troca pelo menu de Telas.
+
+# VectorGT 1.0.126 - facho do Brilho sem corte
+
+- O facho que cruza as barras no estilo Brilho saía cortado por uma borda reta (o canvas acabava antes dele). Agora ele é desenhado onde cabe inteiro e só se desloca.
+- Validação: build, check-ac-focus-themes e gravação de 72 s do display 3 no carro, com percurso simulado, nos três estilos em Normal, Sport e Eco (consumo normal e regeneração). Pendente: condução real, mapa ativo e troca pelo menu de Telas.
+
+# VectorGT 1.0.125 - listras finas e Pirâmides como malha de triângulos
+
+- Listras: 4 px a cada 14 px (antes 14 a cada 26).
+- Pirâmides: malha triangular fina, como a da escala e do fundo. Uma luz sobe por trás da malha parada e cada triângulo deixa passar uma parte, então eles acendem conforme ela passa. A malha some perto do topo para não apagar a linha dourada.
+- Canvas dos reflexos agora em tamanho real (antes metade), para as linhas finas; ocupam cerca de 4x a memória de antes. A troca para regeneração repinta só o canvas do brilho, não os três.
+- Validação: build, check-ac-focus-themes e capturas no carro em Normal e Sport; 43 a 50 fps em percurso simulado nos três estilos novos, medido antes do último ajuste do topo da malha. Pendente: Eco, condução real, mapa ativo e troca pelo menu de Telas.
+
+# VectorGT 1.0.124 - padrão desencontrado entre as duas barras
+
+- Listras e Pirâmides: na barra externa o padrão fica meio passo acima e é cortado na emenda, para as duas barras não parecerem um bloco só (pedido do usuário). Só o desenho dos canvas mudou (rails.js); camadas e animações são as mesmas.
+- Validação: build, check-ac-focus-themes e capturas no carro em Normal, Sport e Eco nos três estilos novos; 43 a 53 fps em percurso simulado. Eco foi visto só com consumo alto simulado (barras vermelhas, regra extreme-draw já existente). Pendente: Eco em consumo normal, condução real, mapa ativo e troca pelo menu de Telas.
+
 # VectorGT 1.0.123 - fundo Sport, animações das barras e sombra
 
 - Sport tem arte própria (tone-walls.py: rampa do preto ao vermelho saturado e malha de pirâmides). O tema embute os mesmos arquivos usados no D1, sem blend ao vivo no Sport.

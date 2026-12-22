@@ -329,8 +329,8 @@
     // unit's GPU driver. So nothing here repaints while driving: only transform and opacity change.
     // Per wing: two still halves of the ambient facets that breathe out of step, and one glow that travels the sheets.
     function flares(root, hosts) {
-        var cells = facetCells(), S = .5, REACH = 330, SEAM = 245, REAR = 172, LEAN = .6405, disposed = false, drawn, api;
-        function canvas(host, kind, width, height) {   // drawn at half size: soft light, and little GPU memory
+        var cells = facetCells(), S = 1, REACH = 330, SEAM = 245, REAR = 172, LEAN = .6405, disposed = false, drawn, api;
+        function canvas(host, kind, width, height) {
             var el = document.createElement("canvas");
             el.className = kind;
             el.width = width * S;
@@ -341,7 +341,7 @@
         var wings = hosts.map(function (host) {
             var slope = document.createElement("div");   // leans like the seam between the sheets, see .flare-slope
             slope.className = "flare-slope";
-            var wing = { host: host, colors: "", ambient: [canvas(host, "flare-ambient", 566, 512),
+            var wing = { host: host, colors: "", halo: "", ambient: [canvas(host, "flare-ambient", 566, 512),
                 canvas(host, "flare-ambient late", 566, 512)], glow: canvas(slope, "flare-glow", SEAM + REAR, REACH * 2) };
             host.appendChild(slope);
             return wing;
@@ -367,12 +367,14 @@
             });
         }
         function bell(y, reach) { return Math.exp(-Math.pow(y / reach, 2)); }
-        var STRIPE = 26, FACE = 44;
+        // On the outer sheet every pattern sits half a period higher and is cut at the seam. Running straight across,
+        // it made the two sheets look like one flat block (owner 2026-12-21).
+        var STRIPE = 14, FACE = 26;
         function stripes(pen, colors, from, to, strength) {
             sides(pen, colors, colors[0], function (left, width, share) {
                 for (var n = from; n <= to; n++) {
                     pen.globalAlpha = share * strength(n * STRIPE);
-                    pen.fillRect(left, n * STRIPE - 7, width, 14);
+                    pen.fillRect(left, n * STRIPE - 2 + (left ? STRIPE / 2 : 0), width, 4);
                 }
             });
         }
@@ -384,45 +386,53 @@
                 }
             });
         }
-        // Upright pyramids, a lit and a shaded face each. The grid's width makes a row's shift match the slope.
-        function pyramids(pen, colors, from, to, strength) {
+        // The triangle mesh of the scale and the wallpaper: thin lines only, the glass shows through evenly. Two sides follow the
+        // seam and its mirror, so one row up the slope lands on the same mesh.
+        function mesh(pen, color, width, from, to, strength) {
             var w = FACE * LEAN * 2;
-            function face(points, color, alpha) {
-                pen.globalAlpha = alpha;
-                pen.fillStyle = color;
+            pen.strokeStyle = color;
+            pen.lineWidth = width;
+            [[0, SEAM, 1, 0], [SEAM, REAR, .7, .5]].forEach(function (side) {
+                pen.save();
                 pen.beginPath();
-                points.forEach(function (point) { pen.lineTo(point[0] * w, point[1] * FACE); });
-                pen.fill();
-            }
-            for (var j = from; j <= to; j++) for (var i = -1; i < 9; i++) {
-                var power = strength(i, j) * (i * w >= SEAM ? .6 : 1);
-                if (power < .01) continue;
-                face([[i, j], [i + .5, j], [i + 1, j + 1]], colors[1], power);
-                face([[i + .5, j], [i + 1, j], [i + 1, j + 1]], colors[0], power * .55);
-                face([[i, j], [i, j + 1], [i + 1, j + 1]], colors[0], power * .2);
-            }
+                pen.rect(side[0], -2000, side[1], 4000);
+                pen.clip();
+                pen.translate(side[0], side[3] * FACE);
+                for (var j = from - 1; j <= to; j++) for (var i = -1; i * w < side[1]; i++) {
+                    pen.globalAlpha = strength(j) * side[2];
+                    pen.beginPath();   // the upright ones carry all three directions
+                    [[0, 0], [1, 0], [1, 1]].forEach(function (c) { pen.lineTo((i + c[0]) * w, (j + c[1]) * FACE); });
+                    pen.closePath();
+                    pen.stroke();
+                }
+                pen.restore();
+            });
         }
-        function half(i, j) { return (Math.abs(Math.sin(i * 12.99 + j * 78.23) * 43758.55) % 1) < .5 ? 0 : 1; }
         // [first still layer, second still layer, travelling glow]; how they move is in vector.css.
         var STYLES = {
-            "Listras": function (wing, colors, halo) {
-                stripes(lean(wing.ambient[0], true), colors, -1, 18, function () { return 1; });
-                stripes(lean(wing.ambient[1], true), colors, -1, 5, function (y) { return bell(y - 52, 60); });
-                stripes(lean(wing.glow), halo, -12, 12, function (y) { return bell(y, 150); });
+            "Listras": function (wing, colors) {
+                stripes(lean(wing.ambient[0], true), colors, -1, 34, function () { return 1; });
+                stripes(lean(wing.ambient[1], true), colors, -1, 9, function (y) { return bell(y - 52, 42); });
             },
-            "Brilho": function (wing, colors, halo) {
+            "Brilho": function (wing, colors) {
                 light(lean(wing.ambient[0], true), colors, 80, 135);   // fades out before the canvas ends, and only ever moves away from it
-                var pen = lean(wing.ambient[1], true), beam = pen.createLinearGradient(-60, 0, 0, 0);
+                var pen = lean(wing.ambient[1], true), beam = pen.createLinearGradient(200, 0, 260, 0);   // where the whole beam fits the canvas
                 [[0,clear(colors[1])],[.6,colors[1]],[1,clear(colors[1])]].forEach(function (stop) { beam.addColorStop(stop[0], stop[1]); });
                 pen.fillStyle = beam;
-                pen.fillRect(-60, -40, 60, 520);
-                light(lean(wing.glow), halo, 165, 0);
+                pen.fillRect(200, -38, 60, 502);   // down to the far sheet's foot
             },
-            "Pirâmides": function (wing, colors, halo) {
-                [0, 1].forEach(function (part) {
-                    pyramids(lean(wing.ambient[part], true), colors, -1, 11, function (i, j) { return half(i, j) === part ? 1 : 0; });
-                });
-                pyramids(lean(wing.glow), halo, -7, 7, function (i, j) { return bell(j * FACE + 14, 150); });
+            // A soft light climbs behind a still, faint mesh.
+            "Pirâmides": function (wing, colors) {
+                light(lean(wing.ambient[0], true), colors, 70, 85);
+                mesh(lean(wing.ambient[1], true), colors[1], 1, -2, 19, function () { return 1; });
+            }
+        };
+        var GLOWS = {
+            "Listras": function (pen, halo) { stripes(pen, halo, -23, 23, function (y) { return bell(y, 150); }); },
+            "Brilho": function (pen, halo) { light(pen, halo, 165, 0); },
+            "Pirâmides": function (pen, halo) {
+                light(pen, halo, 150, 0);
+                mesh(pen, halo[1], 1.2, -12, 12, function (j) { return .35 * bell(j * FACE + 13, 130); });
             }
         };
         function ambient(el, half, face) {
@@ -461,14 +471,20 @@
             wings.forEach(function (wing) {
                 var css = getComputedStyle(wing.host);
                 var colors = ["--tint", "--core", "--halo-tint", "--halo-core"].map(function (name) { return css.getPropertyValue(name).trim(); });
-                var style = root.getAttribute("data-bars"), key = style + colors.join();
-                if (key === wing.colors) return;
-                wing.colors = key;
-                if (STYLES[style]) return STYLES[style](wing, colors.slice(0, 2), colors.slice(2));
-                var face = faces(colors[0], colors[1], false);
-                ambient(wing.ambient[0], 0, face);
-                ambient(wing.ambient[1], 1, face);
-                glow(wing.glow, faces(colors[2], colors[3], true));
+                var tint = colors.slice(0, 2), halo = colors.slice(2);
+                if (wing.colors !== drawn + tint) {
+                    wing.colors = drawn + tint;
+                    if (STYLES[drawn]) STYLES[drawn](wing, tint);
+                    else {
+                        var face = faces(tint[0], tint[1], false);
+                        ambient(wing.ambient[0], 0, face);
+                        ambient(wing.ambient[1], 1, face);
+                    }
+                }
+                if (wing.halo === drawn + halo) return;   // regen changes only this one
+                wing.halo = drawn + halo;
+                if (GLOWS[drawn]) GLOWS[drawn](lean(wing.glow), halo);
+                else glow(wing.glow, faces(halo[0], halo[1], true));
             });
         }
         var watcher = new MutationObserver(paint);
