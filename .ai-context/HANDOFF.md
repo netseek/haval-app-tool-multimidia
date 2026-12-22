@@ -1,3 +1,12 @@
+# Impulse - tempo no cluster sempre ativo, sem opção em Configurações
+
+- Decisão do dono (2026-12-22): sem opção para desligar. A consulta ao Open-Meteo roda sempre que o tema ativo assina `app.weather.current`; tema que não usa a chave não gera consulta nem envio de posição.
+- Removidos a opção "Mostrar tempo (sol, nuvens, chuva) no cluster" e a preferência `clusterWeather`. O valor salvo em quem já testou é ignorado.
+- Visto no carro antes desta mudança (17:40, com a opção ligada): o VectorGT 1.0.138 trocou as montanhas pela nuvem em segundos.
+- Atenção: a posição aproximada (0,1°, cerca de 11 km) agora sai sem escolha do usuário; avisar nas notas da versão. O limite gratuito do Open-Meteo é de 10.000 consultas por dia, uso não comercial.
+- Validação: APK debug monta; `WeatherFeedTest` passa; suíte completa com as mesmas 11 falhas de CarPlay e volante já registradas; check-ac-focus-themes passa.
+- Pendente: instalar no carro a versão sem a opção.
+
 # Left bar A/C icon opens our A/C popup; factory A/C back at power-off — 2026-12-22
 
 - Problem 1: with `com.beantechs.hvac` held disabled, the A/C icon of the car's left bar opened nothing (SystemUI starts `com.beantechs.hvac/.MainActivity` by component name).
@@ -11,6 +20,7 @@
 - Risks: window tracking adds a little work in system_server on window changes (not measured). After an install or crash the icon does nothing for ~40-50 s.
 - Pushed to v10 and v11 at the owner's request, without 3a8b9870.
 - Tests and build: see `CHANGELOG-AI.md`.
+
 
 # R&R 0.10.7 - as duas barras mais baixas no card 0, com animação - 2026-12-22
 

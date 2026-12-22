@@ -8,7 +8,6 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import br.com.redesurftank.App
-import br.com.redesurftank.havalshisuku.models.SharedPreferencesKeys
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -16,7 +15,7 @@ import kotlin.math.roundToInt
 
 /**
  * Current sky for the cluster themes, one word on [KEY]; empty = unknown (docs/architecture/themes-contract-v1.md).
- * Off by default, and idle unless the active theme subscribes to [KEY]. Reads the last known GPS
+ * Idle unless the active theme subscribes to [KEY]; no switch (owner, 2026-12-22). Reads the last known GPS
  * position (never asks for updates) and sends it to Open-Meteo rounded to 0.1 degree, about 11 km.
  */
 object WeatherFeed {
@@ -42,22 +41,12 @@ object WeatherFeed {
     fun setWanted(value: Boolean) {
         if (wanted == value) return
         wanted = value
-        settingChanged()
-    }
-
-    /** The owner's switch changed. Any thread. */
-    fun settingChanged() {
         handler.removeCallbacks(tick)
         handler.post(tick)
     }
 
     private fun run() {
         handler.removeCallbacks(tick)
-        if (!enabled()) {
-            fetchedAt = 0L
-            publish("")
-            return
-        }
         if (!wanted) return
         // elapsedRealtime counts sleep, so a sky from before the car slept is not kept.
         val age = SystemClock.elapsedRealtime() - fetchedAt
@@ -67,16 +56,11 @@ object WeatherFeed {
                 .getOrNull()
             if (sky != null) {
                 fetchedAt = SystemClock.elapsedRealtime()
-                // The switch may have gone off during the request; its own run is already queued.
-                if (enabled()) publish(sky)
+                publish(sky)
             } else if (age >= EXPIRY_MS) publish("")
         }
         handler.postDelayed(tick, TICK_MS)
     }
-
-    private fun enabled(): Boolean = App.getDeviceProtectedContext()
-        .getSharedPreferences("haval_prefs", Context.MODE_PRIVATE)
-        .getBoolean(SharedPreferencesKeys.CLUSTER_WEATHER.key, false)
 
     private fun publish(sky: String) {
         if (sky == current) return

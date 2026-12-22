@@ -432,9 +432,6 @@ fun BasicSettingsTab() {
                         prefs.getBoolean(SharedPreferencesKeys.DISABLE_MONITORING.key, false)
                 )
         }
-        var clusterWeather by remember {
-                mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.CLUSTER_WEATHER.key, false))
-        }
         var disableAvas by remember {
                 mutableStateOf(prefs.getBoolean(SharedPreferencesKeys.DISABLE_AVAS.key, false))
         }
@@ -2441,20 +2438,6 @@ fun BasicSettingsTab() {
                         ),
                         // "Abrir Impulse Drive na projeção do cluster" virou "Iniciar serviço na
                         // projeção no cluster" e mudou para a aba Telas (owner, 2026-12-03).
-                        SettingItem(
-                                title = SharedPreferencesKeys.CLUSTER_WEATHER.description,
-                                group = SettingsGroups.FEATURES,
-                                description =
-                                        "Ícone do tempo ao lado da temperatura externa, nos temas compatíveis. Envia a posição aproximada do carro (cerca de 11 km) ao Open-Meteo.com a cada 30 minutos.",
-                                checked = clusterWeather,
-                                onCheckedChange = {
-                                        clusterWeather = it
-                                        prefs.edit {
-                                                putBoolean(SharedPreferencesKeys.CLUSTER_WEATHER.key, it)
-                                        }
-                                        br.com.redesurftank.havalshisuku.managers.WeatherFeed.settingChanged()
-                                }
-                        ),
                         SettingItem(
                                 title = "Desativar AVAS",
                                 group = SettingsGroups.SAFETY,
