@@ -149,7 +149,9 @@
 - Não cobre: chamadas pelo CarPlay (não usam HFP), foto do contato (o carro não envia) e atender pelo volante (a propor).
 - Arquivos: `CarPhoneCallMonitor.kt`, `CarCallTracker.kt`, `PhoneCallSnapshot.kt`, `AndroidAutoMediaInfo.kt`, `AndroidAutoNavigationMonitor.kt`, `BottomBarNotificationListenerService.kt`, `InstrumentProjector2.kt`, dois testes, `docs/architecture/car-phone-calls.md`.
 - Validação: testes novos (rastreio de chamadas e mídia do Android Auto) passam; na suíte completa 11 falhas de CarPlay e volante, o mesmo número e grupos já registrados no v11; assembleDebug gera o APK.
-- Pendente no carro (nada disto foi testado lá): chamada normal, chamada com Android Auto, chamada de app, desligar, música pelo Android Auto, áudio Bluetooth e YouTube.
+- No carro (22/12, build conjunto com a sessão R&R): chamada de app mostra estado e tempo e some ao terminar; chamada normal feita e não atendida mostra nome e número e some ao terminar.
+- O carro passa do card 0 para o 3 quando a chamada é atendida, não ao discar. Atendida a partir do card 1: a confirmar.
+- Pendente no carro: chamada recebida (toque), tempo de chamada normal atendida, desligar com BACK longo, música pelo Android Auto, áudio Bluetooth e YouTube.
 ## Telas - prévias alternadas nos cards de tema (2026-12-22)
 
 - Cada card de tema em Telas alterna entre até 5 prévias, com fade. A cada 5 s começa uma rodada: um card muda, 300 ms depois o próximo, na ordem da tela. Só roda com a tela visível.

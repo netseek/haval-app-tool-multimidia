@@ -1,6 +1,6 @@
 # Calls and media on the cluster
 
-Read from the car's own APKs and one real call on 2026-12-22. "Not tested" means the new code has not run on the car.
+Read from the car's own APKs and one real call on 2026-12-22. "Not tested" means that case was not seen on the car with the new code.
 
 ## Where calls come from
 
@@ -16,9 +16,9 @@ It is bound only while VectorGT is subscribed to `app.phone.state`. Mapping (`Ca
 
 | Case | State, time, direction | Name, number | Hang up | On the car |
 |---|---|---|---|---|
-| Normal Bluetooth call | yes | number; name if in the synced contacts | yes | not tested |
-| Call with Android Auto connected | yes, same HFP link | same | yes | source seen in a real call; new code not tested |
-| App call | yes | the car got neither in the call observed | yes | source seen in a real call; new code not tested |
+| Normal Bluetooth call | yes | number; name if in the synced contacts | yes | outgoing, unanswered: name, number and clearing at the end work; ringing, answered time and hang-up not tested |
+| Call with Android Auto connected | yes, same HFP link | same | yes | app calls worked with Android Auto connected; hang-up not tested |
+| App call | yes | the car got neither in any call observed | yes | state, running time and clearing at the end work; hang-up not tested |
 | Call under CarPlay | no: it does not use HFP | no | no | not covered |
 
 The car sends no caller photo with a call. Answering is available (acceptCall) but not used.
@@ -34,3 +34,10 @@ Other sources ruled out: `btphone` posts no call notification, `telephony.regist
 ## Privacy and events
 
 Names, numbers and addresses stay in memory. Durable events carry flags only: `car_call_service`, `car_call` (state, hfp_state, outgoing, app_call, has_name, has_number), `car_call_hangup`, `aa_media`, `aa_media_status`.
+
+## Which card shows the call (car, 2026-12-22)
+
+- The car moves the cluster from card 0 to card 3 when a call becomes active (HFP 0), and from 3 to 0 when it ends. Seen in two calls, within 0.1 s. It does not move while dialing (HFP 2).
+- From card 1 no switch was seen, but no call was answered while on card 1: open question. Impulse knows no command to choose the card.
+- On card 1 VectorGT shows its small call display on purpose (`callOverlay()` in `services.js`). Hang-up by long BACK works only on card 3 with the call answered.
+- Android Auto media codes 4, 5 and 6: none logged so far, because no music was played with the new code.
