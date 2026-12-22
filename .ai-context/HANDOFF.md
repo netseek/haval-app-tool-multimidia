@@ -1,3 +1,10 @@
+# A FAZER - fundo escolhido em Impulse > Telas só aparece numa faixa vertical no centro (dono, 2026-12-22)
+
+- Sintoma: ao trocar o fundo na aba Telas, o novo fundo aparece só numa faixa vertical estreita no centro do cluster. Tema em uso: a confirmar.
+- Causa provável no VectorGT (lida no código, não reproduzida): `.vector-wall` em `vector.css` pinta no D3 a imagem do próprio tema (`--wall-image`: `car-bg.png`, ou `sport-gradiente.webp` no Sport) sobre os dois lados e some só no centro (`--wall-fade`). O fundo do usuário, no D1, fica visível só ali.
+- Caminho: com fundo que não seja o do tema, pintar em `.vector-wall` o mesmo arquivo do D1 (o bridge já informa a origem, ver ThemeBridgeImpl perto da linha 272) ou deixar os lados transparentes. Manter as máscaras que cobrem o desenho original do carro.
+- Conferir: fundo do tema, imagem do usuário, URL e fundo desligado; Normal, Sport e Eco; aviso, mapa, Lateral e card 3; e se G20 e R&R têm o mesmo problema.
+
 # VectorGT 1.0.134 - capa e foto descem atrás do estado; lista aberta sem textos por trás
 
 - Capa e foto do contato terminam 44 px mais abaixo, escurecem e somem na cor da barra; "Em chamada" e "Reproduzindo" ficam sobre elas.
