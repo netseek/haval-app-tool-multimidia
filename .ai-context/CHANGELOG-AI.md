@@ -1,3 +1,10 @@
+## VectorGT 1.0.143 - Velocidade mostra o carro no centro; papel de parede troca de uma vez
+
+- Velocidade com o número à esquerda: o tema não pinta mais o fundo no centro. O fundo vem só do display 1, e o carro, as faixas e os ícones aparecem. O modo com o número no lugar do carro continua com fundo próprio.
+- Papel de parede escolhido em Telas: o display 1 trocava na hora e as laterais do tema até 2 s depois. O tema agora assina `app.preferences.enableCustomBackgroundD1`, `customBackgroundTypeD1` e `customBackgroundValueD1`, que o app já anuncia. Não precisa de app novo; a consulta a cada 2 s continua como reserva.
+- Resta o tempo de abrir a imagem no WebView. Não há espera comum entre os dois displays.
+- Validação: build, check-ac-focus-themes e navegador (Velocidade no Normal e no Lateral; imagem, cor e desligado). Pendente: carro.
+
 ## VectorGT 1.0.142 - posições do cartão de chamada aprovadas pelo dono
 
 - Cartão de 302x74. Com mapa, e no Normal sem mapa no card 1: esquerda 370, topo 544. Sem mapa no card 0 e no Lateral do card 1: esquerda 212, topo 562.

@@ -658,7 +658,8 @@
     position:absolute;z-index:5;top:554px;left:660px;width:600px;text-align:center;
     font:24px/32px Vector,sans-serif;color:white;text-shadow:0 1px 4px black
 }
-#g20.speed-clear .vector-wall{visibility:hidden}
+/* With the number out of the centre, display 1 alone paints the wallpaper and the car's own drawing shows. */
+#g20:is(.speed-clear,.speed-left) .vector-wall{visibility:hidden}
 .speed-clear #speed-hint{top:calc(385px + var(--route-gap,0px))}
 .speed-clear.has-route{--route-gap:14px}
 .speed-clear.has-lanes{--route-gap:48px}

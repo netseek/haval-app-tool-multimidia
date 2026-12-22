@@ -80,9 +80,11 @@
             if (options.onChange) options.onChange();
         }
         // Wallpaper picked in Telas (owner 2026-12-22). Display 1 shows it, but this page covers the car's dials with
-        // its own copy of the wallpaper, so that copy has to be the same picture. The host sends nothing when one
-        // picture replaces another: services.js asks again on the theme's 2 s heartbeat (the host caches the answer).
+        // its own copy of the wallpaper, so that copy has to be the same picture. The three
+        // settings behind it are announced as they are saved (HOST_WALL_KEYS), so both copies change together; services.js
+        // also asks on the theme's 2 s heartbeat (the host caches the answer).
         var hostWall = "";
+        var HOST_WALL_KEYS = ["enableCustomBackgroundD1", "customBackgroundTypeD1", "customBackgroundValueD1"].map(function (name) { return "app.preferences." + name; });
         function wallStyle(values) {
             ["image", "base", "blend", "size", "x", "y"].forEach(function (name) {
                 if (values && values[name]) root.style.setProperty("--wall-" + name, values[name]);
@@ -171,7 +173,7 @@
         // --glass-hot of each name in vector.css, for the line under it in the list.
         sheetChoice.swatches = ["#d4a656", "#69b2ea", "#c48558", "#3f8ff0", "#a2acb8", "#3fb6c8"];
         return {
-            keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY],
+            keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY].concat(HOST_WALL_KEYS),
             syncHostWall: syncHostWall,
             sheets: sheetChoice,
             bars: choice(BARS, "data-bars", BAR_KEY, function () { return bars; }, setBars),
@@ -195,6 +197,7 @@
             preview: function (name) { paint(find(name)); },
             cancel: function () { paint(current); },
             update: function (key, value, allowAliases) {
+                if (HOST_WALL_KEYS.indexOf(key) >= 0) return syncHostWall();
                 if (key === "app.preferences." + WALL_KEY || key === "app.preferences.vector_gt_wallpaper" ||
                     (allowAliases && (key === WALL_KEY || key === "vector_gt_wallpaper"))) return setWallpaper(value);
                 if (key === "app.preferences." + SHEET_KEY || key === "app.preferences.vector_gt_sheets" ||
