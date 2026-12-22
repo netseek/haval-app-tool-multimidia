@@ -1,3 +1,9 @@
+## 2026-12-22 — Left bar A/C icon opens our popup; factory A/C comes back at power-off
+
+- Icon: `AccessibilityService`, new `LeftBarAcTapPolicy`, `accessibility_service_config.xml` (window tracking), `BottomBarService.kt`, `BasicSettingsScreen.kt` (text).
+- Power cycle: `HvacPanelSuppressor.kt`, `HvacSuppressionPolicy.kt`, `ForegroundService.java`.
+- Validated on v11 d4f1d004 + 3a8b9870: assembleDebug, related unit tests (LeftBarAc, Hvac, BottomBar, ThemeManagerCatalog, AndroidAutoMediaInfo, CarCallTracker); full suite not run. Installed; the icon seen working on the car. The power cycle is not tested on the car.
+
 ## 2026-12-22 — Factory app list ends at y=705 for both bar sizes
 
 - Owner's -15 adjustment as the default (27cbb5a0). Files: `BottomBarGeometry.kt` + test.

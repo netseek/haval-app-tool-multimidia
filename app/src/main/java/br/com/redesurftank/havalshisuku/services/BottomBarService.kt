@@ -4866,6 +4866,25 @@ class BottomBarService : LifecycleService() {
             return service.barHeightPx()
         }
 
+        /** True while the bar can draw its A/C quick menu (only the new bar has one). */
+        fun canShowAcMenu(): Boolean =
+                instance != null &&
+                        BottomBarState.isVisible &&
+                        BottomBarState.barVersion == BottomBarState.BarVersion.NEW.key
+
+        /** Opens (or closes) the A/C quick menu, as the bar's own fan does. Main thread. */
+        fun toggleAcMenu(): Boolean {
+            if (!canShowAcMenu()) return false
+            val open = !BottomBarState.isAcMenuExpanded
+            BottomBarState.isAcMenuExpanded = open
+            if (open) {
+                BottomBarState.isMenuExpanded = false
+                BottomBarState.isSettingsMenuExpanded = false
+                BottomBarState.isOverrideMenuExpanded = false
+            }
+            return true
+        }
+
         /** Overscan is only turned on for the keyboard this long after Impulse opens an app. */
         private const val KEYBOARD_LAUNCH_HOLD_MS = 1200L
         private const val KEYBOARD_POLL_MS = 400L

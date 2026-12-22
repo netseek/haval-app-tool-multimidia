@@ -843,6 +843,7 @@ public class ForegroundService extends Service implements Shizuku.OnBinderDeadLi
         // this point, so a set marker can only mean we died while holding it. `pm disable-user`
         // persists across reboots, so this is the only thing that recovers such a car.
         try {
+            HvacPanelSuppressor.INSTANCE.start();
             HvacPanelSuppressor.INSTANCE.reconcile("service_start");
         } catch (Exception e) {
             Log.e(TAG, "Error reconciling HVAC suppression: " + e.getMessage(), e);

@@ -85,4 +85,34 @@ class HvacSuppressionPolicyTest {
             HvacSuppressionPolicy.decide(leaseHeld = held, markerSet = true)
         )
     }
+
+    // --- power cycle ------------------------------------------------------
+
+    /** The disable survives a reboot, so the car must sleep with its own A/C app enabled. */
+    @Test
+    fun theOemAppComesBackWhenTheMainScreenGoesOff() {
+        val holders = setOf("viewer", "user_hide_screen")
+        assertTrue(HvacSuppressionPolicy.heldOff(holders, mainScreenOff = false))
+        assertFalse(HvacSuppressionPolicy.heldOff(holders, mainScreenOff = true))
+        assertEquals(
+            HvacSuppressionPolicy.Action.ENABLE,
+            HvacSuppressionPolicy.decide(HvacSuppressionPolicy.heldOff(holders, true), markerSet = true)
+        )
+    }
+
+    @Test
+    fun theUserOptionWaitsForOurControlsWhenTheCarStarts() {
+        val deadline = HvacSuppressionPolicy.waitDeadlineAtStart(13_000L)
+        assertEquals(73_000L, deadline)
+        assertFalse(HvacSuppressionPolicy.userOptionApplies(true, false, 20_000L, deadline))
+        assertTrue(HvacSuppressionPolicy.userOptionApplies(true, true, 20_000L, deadline))
+        assertTrue(HvacSuppressionPolicy.userOptionApplies(true, false, 73_000L, deadline))
+        assertFalse(HvacSuppressionPolicy.userOptionApplies(false, true, 80_000L, deadline))
+    }
+
+    @Test
+    fun aRestartMidDriveDoesNotWait() {
+        val deadline = HvacSuppressionPolicy.waitDeadlineAtStart(2_000_000L)
+        assertTrue(HvacSuppressionPolicy.userOptionApplies(true, false, 2_000_000L, deadline))
+    }
 }
