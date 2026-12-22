@@ -1,3 +1,9 @@
+# VectorGT 1.0.134 - capa e foto descem atrás do estado; lista aberta sem textos por trás
+
+- Capa e foto do contato terminam 44 px mais abaixo, escurecem e somem na cor da barra; "Em chamada" e "Reproduzindo" ficam sobre elas.
+- Com a lista de menus aberta (até 2 s), os textos do menu, os controles e a dica do A/C somem; a imagem fica. Com mapa a lista mostra só um nome e nada muda; Lateral também não muda.
+- Validação: build, check-ac-focus-themes e navegador (capa, foto, chamada com desligar, lista, mapa, Lateral). Pendente: carro.
+
 # VectorGT 1.0.133 - menus do card 3 centrados na barra diagonal
 
 - A/C, Mídia e Telefone: cada linha fica no meio do vidro diagonal (x = 1606 - .553 * (y - 400)), com espaços iguais; capa e foto preenchem a face de cima; o nome da página segue a mesma linha. A lista aberta cobre as últimas linhas por até 2 s, sem sobrepor texto.
