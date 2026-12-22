@@ -1,3 +1,9 @@
+## VectorGT 1.0.132 - sem faixa preta acima do hodômetro no aviso sobre o mapa
+
+- Com mapa e aviso, o rodapé é o normal e o mapa desce até ele. Vale no layout padrão e no Lateral. As regras antigas da faixa (::after) saíram de vector.css.
+- O 1.0.131 foi conferido no carro com mapa ativo pela sessão do mapa: mostradores e transição certos.
+- Validação: build, check-ac-focus-themes e navegador (mapa claro, padrão e Lateral). Pendente: carro.
+
 ## VectorGT 1.0.131 - aviso sobre o mapa com o mesmo desenho do aviso sem mapa
 
 - Com mapa e aviso, potência e bateria ficam no lugar, sem degrau preto no rodapé; acima do mostrador o mapa some aos poucos. Regras no fim de vector.css, vindas da sessão do mapa. Só layout padrão; Lateral e card 0 não mudam.

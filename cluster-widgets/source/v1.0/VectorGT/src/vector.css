@@ -181,10 +181,6 @@
     left:0;width:100%;height:160px;
     background:linear-gradient(#000 90px,transparent 160px)
 }
-#g20.is-projecting.is-warning::after{
-    height:115px;background:linear-gradient(transparent,#02060c 25px);
-    clip-path:polygon(0 0,1402px 0,1402px 48px,100% 48px,100% 100%,0 100%)
-}
 /* Reserve the centre for the map and keep rows off the route marker. */
 .is-projecting #g20-menu{
     transform:translateX(538px);text-shadow:0 1px 2px #000,var(--g20-shadow)
@@ -1443,12 +1439,12 @@
     display:block;position:absolute;right:0;top:0;width:400px;height:720px;z-index:1;pointer-events:none;background:#000;
     clip-path:path("M400 0H116V144L131.6 156.4L147.2 168.8L162.7 181.2L178.3 193.6L193.9 206L209.5 218.4L225.1 230.8L240.6 243.2L256.2 255.6L271.8 268L287.4 280.4L303 292.8L318.6 305.2L331.8 317.6L340.6 330L345.1 342.4L345.2 354.8L341 367.2L335.2 379.6L329.5 392L323.7 404.4L317.9 416.8L312.2 429.2L306.4 441.6L300.6 454L294.8 466.4L289.1 478.8L283.3 491.2L277.5 503.6L271.8 516L266 528.4L260.2 540.8L254.4 553.2L248.7 565.6L242.9 578L237.1 590.4L231.4 602.8L225.6 615.2L219.8 627.6L214 640L176.8 720H400Z")
 }
-/* No step in the foot at the car's card: its upper part fades out towards the card. */
-#g20.is-projecting.is-warning::after{
-    clip-path:none;
-    -webkit-mask:linear-gradient(#000,#000) 0 100%/100% 67px no-repeat,linear-gradient(90deg,#000 1300px,transparent 1498px) 0 0/100% 48px no-repeat
-}
 /* Above the instrument the map fades out before the black outside its rim, down to the metal lip. */
 #g20.is-projecting.is-warning:not(.card-native):not(.lateral):not(.oem-view) .g20-cover-top::before{
     content:"";position:absolute;left:1380px;top:0;width:540px;height:142px;background:linear-gradient(90deg,transparent,#000 256px)
 }
+/* The foot of a warning over the map is the normal one: the map runs down to the sill (owner, 2026-12-22). */
+#g20.is-projecting.is-warning::after{content:none}
+#g20.is-projecting.is-warning:not(.lateral):not(.layout-lateral) .footer-standard,
+#g20.is-projecting.is-warning:is(.lateral,.layout-lateral) .footer-lateral{display:inline}
+#g20.is-projecting.is-warning .footer-backing path+path{clip-path:url(#warning-sill)}
