@@ -1,3 +1,8 @@
+## VectorGT 1.0.128 - sem a coluna preta sobre o mapa
+
+- Com mapa, `.g20-lens` não pinta mais fundo preto em aviso e card 0 (saiu o `:not(.is-projecting)`). Para sair junto com o APK do mapa em D1+D3 (branch local claude/dual-map-d1-d3-ba5913), que abre o mapa com fade. O usuário aprovou remover a coluna naquela sessão.
+- Validação: só build e check-ac-focus-themes. Pendente: ver no carro com mapa ativo, aviso e card 0 (o anel azul original pode aparecer), com e sem o APK novo.
+
 ## VectorGT 1.0.127 - malha discreta e facho em duas passagens
 
 - Pirâmides: sem triângulos claros e escuros. Cada barra é um gradiente liso com uma malha fina e fraca por cima (opacidade .16); a luz suave continua subindo.

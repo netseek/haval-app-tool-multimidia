@@ -23,9 +23,9 @@
 .meter{fill:#152534}
 .level{fill:#75caf7}
 .power .level,.charging{fill:#42ebad}
-/* Let the host wallpaper show through behind the original energy card. */
-#g20.card-native:not(.is-projecting) .g20-lens,
-#g20.is-warning:not(.is-projecting) .g20-lens{background:none}
+/* Let the wallpaper, or the map Impulse continues on display 1, show through behind the car's own card. */
+#g20.card-native .g20-lens,
+#g20.is-warning .g20-lens{background:none}
 /* Projected and lateral cards retain their original warning clearance. */
 .is-warning .power{clip-path:url(#warning-sill);visibility:hidden;opacity:0}
 .is-warning .rail-trim{clip-path:url(#lane-window)}
