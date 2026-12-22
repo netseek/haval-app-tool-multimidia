@@ -1,3 +1,10 @@
+## 2026-12-22 — Telas theme pictures installed on the car (v11 e3102230)
+
+- `TelasScreen.kt`: an installed theme keeps its own `<thumbnails>` when the catalog package has none.
+- Debug APK of e3102230 installed 09:30, over the 08:57 build (its app changes are all in v11). `thumb-1..3.webp` copied into VectorGT, G20, RR, ApexGT and minimalist, plus the `<thumbnails>` line where missing (VectorGT already had it); themes themselves not replaced.
+- Seen on the car: cards cycle one after another in Impulse > Telas, cluster and Android Auto map came back. `ThemeManager*` tests pass. Not measured: CPU cost and fade smoothness.
+- Pending: publish the packages to `bobaoapae/preview`; rebuild G20 (published `app.html` older than its source).
+
 ## VectorGT 1.0.135 - o fundo escolhido em Impulse > Telas aparece no cluster inteiro
 
 - Imagem, foto do usuário, URL de imagem e cor sólida agora valem também nas camadas do D3 que cobrem os mostradores do carro (`.g20-fade`, `.vector-wall`, `.vector-outer-right`), com o mesmo recorte do D1 (centro, 1920x720) e a mesma vinheta da cor. Antes só aparecia a faixa central.
