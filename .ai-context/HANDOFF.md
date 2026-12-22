@@ -1,3 +1,10 @@
+# VectorGT 1.0.125 - listras finas e Pirâmides como malha de triângulos
+
+- Listras: 4 px a cada 14 px (antes 14 a cada 26).
+- Pirâmides: malha triangular fina, como a da escala e do fundo. Uma luz sobe por trás da malha parada e cada triângulo deixa passar uma parte, então eles acendem conforme ela passa. A malha some perto do topo para não apagar a linha dourada.
+- Canvas dos reflexos agora em tamanho real (antes metade), para as linhas finas; ocupam cerca de 4x a memória de antes. A troca para regeneração repinta só o canvas do brilho, não os três.
+- Validação: build, check-ac-focus-themes e capturas no carro em Normal e Sport; 43 a 50 fps em percurso simulado nos três estilos novos, medido antes do último ajuste do topo da malha. Pendente: Eco, condução real, mapa ativo e troca pelo menu de Telas.
+
 # VectorGT 1.0.124 - padrão desencontrado entre as duas barras
 
 - Listras e Pirâmides: na barra externa o padrão fica meio passo acima e é cortado na emenda, para as duas barras não parecerem um bloco só (pedido do usuário). Só o desenho dos canvas mudou (rails.js); camadas e animações são as mesmas.
