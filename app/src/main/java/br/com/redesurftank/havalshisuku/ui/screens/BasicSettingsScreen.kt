@@ -1114,8 +1114,8 @@ fun BasicSettingsTab() {
                         description =
                                 "Mantém o app de ar-condicionado do carro desativado, inclusive " +
                                         "ao mudar pelo volante. Os botões físicos continuam " +
-                                        "funcionando; a aba de A/C da barra lateral deixa de " +
-                                        "abrir a tela enquanto estiver ligado.",
+                                        "funcionando; o ícone de A/C da barra lateral abre o " +
+                                        "painel de ar do Impulse Home ou da barra nova.",
                         checked = hideHvacScreen,
                         onCheckedChange = {
                                 hideHvacScreen = it

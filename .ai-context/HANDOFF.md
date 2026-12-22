@@ -1,3 +1,17 @@
+# Left bar A/C icon opens our A/C popup; factory A/C back at power-off — 2026-12-22
+
+- Problem 1: with `com.beantechs.hvac` held disabled, the A/C icon of the car's left bar opened nothing (SystemUI starts `com.beantechs.hvac/.MainActivity` by component name).
+- Fix: `AccessibilityService` handles the click of `air_wind_button`: Impulse Home's popup (`MSG_SHOW_PANEL`), else the new bar's A/C menu. Nothing changes with the factory app enabled. Policy in `LeftBarAcTapPolicy`.
+- Measured: Android 9 delivers that click only to a service with `canRetrieveWindowContent` + `flagRetrieveInteractiveWindows`. After an app update it keeps the old service configuration until the entry is re-registered or the car reboots; `AccessibilityService.reRegister()` does it (that automatic path was NOT exercised: it was done by hand once on the car).
+- Problem 2 (owner): at car start there was no A/C screen while Impulse loaded. `pm disable-user` survives the reboot, and the "Não mostrar a tela" option disabled the app again at service start.
+- Fix: `HvacPanelSuppressor.start()` follows `car.basic.engine_state` like the overscan reset: main screen off gives the factory app back, on takes it again. At a start with the car, the user's option waits for Impulse Home's popup (or the bar without Impulse Home), 60 s at most. A restart mid-drive does not wait.
+- Evidence for the signal: 2026-12-22 00:23:28 and 09:53:04, `cluster_map_main_screen screenOn=false` within 1 s of the ready state going off, and the head unit still logging ~2.5 min later.
+- On the car (17:30, apk md5 853667de...): v11 d4f1d004 + 3a8b9870 (calls and media, unpushed) + this change. Icon opens and closes the popup, seen in screenshots. NOT tested: a real power-off and start.
+- Next: after a power-off and start, `grep hvac_suppress` in cluster-diagnostics: expect `hvac_suppress_off reason=reconcile:main_screen_off confirmed=true`, then `hvac_suppress_on` once Impulse Home is up.
+- Risks: window tracking adds a little work in system_server on window changes (not measured). After an install or crash the icon does nothing for ~40-50 s.
+- Pushed to v10 and v11 at the owner's request, without 3a8b9870.
+- Tests and build: see `CHANGELOG-AI.md`.
+
 # R&R 0.10.7 - as duas barras mais baixas no card 0, com animação - 2026-12-22
 
 - Pedido do dono: no card 0 a barra esquerda fica com a mesma altura menor da direita, e a mudança é animada. Vale também para aviso com rota.

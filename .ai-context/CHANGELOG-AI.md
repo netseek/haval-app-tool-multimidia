@@ -1,3 +1,9 @@
+## 2026-12-22 — Left bar A/C icon opens our popup; factory A/C comes back at power-off
+
+- Icon: `AccessibilityService`, new `LeftBarAcTapPolicy`, `accessibility_service_config.xml` (window tracking), `BottomBarService.kt`, `BasicSettingsScreen.kt` (text).
+- Power cycle: `HvacPanelSuppressor.kt`, `HvacSuppressionPolicy.kt`, `ForegroundService.java`.
+- Validated on v11 d4f1d004 + 3a8b9870: assembleDebug, related unit tests (LeftBarAc, Hvac, BottomBar, ThemeManagerCatalog, AndroidAutoMediaInfo, CarCallTracker); full suite not run. Installed; the icon seen working on the car. The power cycle is not tested on the car.
+
 ## R&R 0.10.7 - as duas barras mais baixas no card 0, com animação - 2026-12-22
 
 - Pedido do dono: no card 0 a barra esquerda fica com a mesma altura menor da direita, e a mudança é animada. Vale também para aviso com rota.

@@ -40,6 +40,38 @@ object HvacSuppressionPolicy {
         else -> Action.NONE
     }
 
+    /** How long the user's option waits for something that can show A/C controls. */
+    const val REPLACEMENT_WAIT_MS = 60_000L
+
+    /** A process that starts this soon after the head unit booted started with the car. */
+    const val BOOT_WINDOW_MS = 180_000L
+
+    /**
+     * When the user's option stops waiting (elapsed realtime), for a process that has just started.
+     * Only a start with the car waits: after a crash or an update mid-drive the option applies at once.
+     */
+    fun waitDeadlineAtStart(elapsedMs: Long): Long =
+        if (elapsedMs < BOOT_WINDOW_MS) elapsedMs + REPLACEMENT_WAIT_MS else 0L
+
+    /**
+     * Whether the user's "hide the A/C screen" option counts right now. While the car starts it waits
+     * for our own A/C controls: disabling the OEM app earlier leaves the driver with no A/C screen
+     * at all while Impulse loads (owner, 2026-12-22). It never waits past [deadlineMs].
+     */
+    fun userOptionApplies(
+        enabled: Boolean,
+        replacementReady: Boolean,
+        nowMs: Long,
+        deadlineMs: Long
+    ): Boolean = enabled && (replacementReady || nowMs >= deadlineMs)
+
+    /**
+     * Whether the OEM app is held off. Never while the car's main screen is off: the disable is
+     * persisted, so it would still be there at the next start, before Impulse is up.
+     */
+    fun heldOff(holders: Set<String>, mainScreenOff: Boolean): Boolean =
+        !mainScreenOff && leaseHeld(holders)
+
     /**
      * Whether a lease is held, given the holders currently registered. Kept here rather than
      * inlined so "no holders means release" is covered by a test — this is the line that decides
