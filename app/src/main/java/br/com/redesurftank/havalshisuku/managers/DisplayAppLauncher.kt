@@ -8104,6 +8104,7 @@ object DisplayAppLauncher {
                 val pkg = findPackageNameForStack(stackId, stackList) ?: continue
                 if (pkg == "com.android.systemui") continue
                 if (pkg == App.getContext().packageName) continue // skip self
+                if (keepsFullDisplay0(pkg)) continue
 
                 // Only resize apps that Impulse manages (have an effective config).
                 // getOrCreateDefaultConfig falls back to a sensible Display 0 default
@@ -8178,17 +8179,19 @@ object DisplayAppLauncher {
         return ownMainBounds.second
     }
 
-    /** An app's window on display 0. */
-    private fun display0FitFor(packageName: String): br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.Fit {
-        val (width, height) = getDisplayResolution(0)
-        return br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
-            .fitFor(packageName, width, height, display0BarHeightPx(), heightAdjustPx(packageName))
-    }
+    /** Where an app's window ends on display 0. */
+    private fun display0BottomFor(packageName: String): Int =
+        br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.bottomFor(
+            packageName, getDisplayResolution(0).second, display0BarHeightPx(), heightAdjustPx(packageName)
+        )
+
+    /** Factory screens that must not be resized, see BottomBarGeometry.keepsFullDisplay. */
+    private fun keepsFullDisplay0(packageName: String): Boolean =
+        br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.keepsFullDisplay(packageName, heightAdjustPx(packageName))
 
     private val barFitLock = Any()
-    /** stackId -> (size, tries): a stack that refuses the size must not cost a command per second. */
-    private val barFitTries =
-        mutableMapOf<Int, Pair<br.com.redesurftank.havalshisuku.utils.BottomBarGeometry.Fit, Int>>()
+    /** stackId -> (bottom, tries): a stack that refuses the size must not cost a command per second. */
+    private val barFitTries = mutableMapOf<Int, Pair<Int, Int>>()
     private const val BAR_FIT_MAX_TRIES = 3
     /** Screen in front when the last fit ran; see [fitDisplay0AppsToBar]. */
     private var barFitFront: String? = null
@@ -8211,40 +8214,34 @@ object DisplayAppLauncher {
                 val (width, height) = getDisplayResolution(0)
                 val stackList = getStackList()
                 val ownBounds = packagesWithOwnMainBounds()
-                val fitFor = { pkg: String ->
+                val bottomFor = { pkg: String ->
                     val skip = pkg == "com.android.systemui" || isProjectionPackage(pkg) || pkg in ownBounds
-                    if (skip) null else display0FitFor(pkg)
+                    if (skip) null else display0BottomFor(pkg)
                 }
                 val wrong = br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
-                    .stacksToFit(stackList, width, height, fitFor)
+                    .stacksToFit(stackList, width, height, ::keepsFullDisplay0, bottomFor)
                 barFitTries.keys.retainAll(wrong.keys)
-                val stacks = wrong.filter { (id, fit) ->
-                    val (lastFit, tries) = barFitTries[id] ?: (fit to 0)
-                    val next = if (lastFit == fit) tries + 1 else 1
-                    barFitTries[id] = fit to next
+                val stacks = wrong.filter { (id, bottom) ->
+                    val (lastBottom, tries) = barFitTries[id] ?: (bottom to 0)
+                    val next = if (lastBottom == bottom) tries + 1 else 1
+                    barFitTries[id] = bottom to next
                     next <= BAR_FIT_MAX_TRIES
                 }
                 val front = br.com.redesurftank.havalshisuku.utils.BottomBarGeometry
                     .frontScreen(stackList, width)
-                val frontFit = front?.let { fitFor(it.packageName) }
-                val frontKey = front?.let { "${it.stackId}|${it.activity}|${frontFit?.bottom ?: height}" }
+                val bottom = front?.let { bottomFor(it.packageName) } ?: height
+                val frontKey = front?.let { "${it.stackId}|${it.activity}|$bottom" }
                 val frontChanged = frontKey != barFitFront
                 barFitFront = frontKey
                 // Without the bar the size Android falls back to is already the right one.
-                val refit = front?.stackId?.takeIf {
-                    frontFit != null && display0BarHeightPx() > 0 && frontFit.bottom < height &&
-                        (force || frontChanged)
-                }
+                val untouched = front != null && front.bottom == height && keepsFullDisplay0(front.packageName)
+                val refit = front?.stackId?.takeIf { bottom < height && !untouched && (force || frontChanged) }
                 if (stacks.isEmpty() && refit == null) return
                 Log.w(TAG, "[BAR_FIT] reason=$reason stacks=$stacks front=$frontKey refit=$refit")
-                val refitCommand = if (refit != null && frontFit != null) {
-                    val resize = "am stack resize $refit 0 0 ${frontFit.width}"
-                    "$resize ${frontFit.bottom - 1}; $resize ${frontFit.bottom}"
-                } else {
-                    null
+                val refitCommand = refit?.let {
+                    "am stack resize $it 0 0 $width ${bottom - 1}; am stack resize $it 0 0 $width $bottom"
                 }
-                sh((stacks.filterKeys { it != refit }
-                    .map { (id, fit) -> "am stack resize $id 0 0 ${fit.width} ${fit.bottom}" } +
+                sh((stacks.filterKeys { it != refit }.map { (id, end) -> "am stack resize $id 0 0 $width $end" } +
                     listOfNotNull(refitCommand)).joinToString("; "))
                 if (refitCommand != null && frontChanged) {
                     scope.launch(Dispatchers.IO) {
@@ -8906,8 +8903,8 @@ object DisplayAppLauncher {
      */
     private fun getOverscanForPackage(packageName: String): Int {
         if (!isProjectionPackage(packageName)) {
-            if (display0BarHeightPx() == 0) return 0
-            return getDisplayResolution(0).second - display0FitFor(packageName).bottom
+            if (keepsFullDisplay0(packageName)) return 0
+            return getDisplayResolution(0).second - display0BottomFor(packageName)
         }
         val stored = getStoredOverscanForPackage(packageName)
         if (stored <= 0 || !BottomBarState.isVisible) return stored

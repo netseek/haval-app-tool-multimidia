@@ -87,20 +87,18 @@ class BottomBarGeometryTest {
     """.trimIndent()
 
     private fun toFit(bottom: Int) =
-        BottomBarGeometry.stacksToFit(stackList, 1920, 720) { pkg ->
-            BottomBarGeometry.Fit(1920, bottom).takeIf { pkg != "com.ts.carplay.app" }
-        }.mapValues { it.value.bottom }
+        BottomBarGeometry.stacksToFit(stackList, 1920, 720) { bottom.takeIf { _ -> it != "com.ts.carplay.app" } }
 
     @Test
     fun stacksToFit_eachAppHasItsOwnTarget() {
         val fits = BottomBarGeometry.stacksToFit(stackList, 1920, 720) {
             when (it) {
-                "com.openai.chatgpt" -> BottomBarGeometry.Fit(1920, 640)
+                "com.openai.chatgpt" -> 640
                 "com.ts.carplay.app" -> null
-                else -> BottomBarGeometry.Fit(1920, 650)
+                else -> 650
             }
         }
-        assertEquals(mapOf(61 to 640, 30 to 650, 7 to 650), fits.mapValues { it.value.bottom })
+        assertEquals(mapOf(61 to 640, 30 to 650, 7 to 650), fits)
     }
 
     @Test
@@ -146,51 +144,28 @@ class BottomBarGeometryTest {
         assertEquals(mapOf(61 to 720, 7 to 720), toFit(720))
     }
 
-    private fun fit(pkg: String, bar: Int, adjust: Int = 0) =
-        BottomBarGeometry.fitFor(pkg, 1920, 720, bar, adjust).let { it.width to it.bottom }
-
     @Test
-    fun fitFor_ordinaryAppsEndAtTheBar() {
-        assertEquals(1920 to 650, fit("com.waze", 70))
-        assertEquals(1920 to 660, fit("com.waze", 60))
-        assertEquals(1920 to 720, fit("com.waze", 0))
-        assertEquals(1920 to 649, fit("com.waze", 70, 1))
-    }
-
-    @Test
-    fun fitFor_factorySheetsGetASmallerWindowAndTheUsersCorrectionComesOnTop() {
-        for (pkg in listOf("settings", "vehiclecenter", "energyassistant")) {
-            assertEquals(1856 to 620, fit("com.beantechs.$pkg", 70))
-            assertEquals(1856 to 630, fit("com.beantechs.$pkg", 60))
-            assertEquals(1856 to 610, fit("com.beantechs.$pkg", 70, 10))
+    fun factoryScreensKeepTheFullDisplayUntilTheUserCorrectsThem() {
+        for (pkg in listOf("settings", "vehiclecenter", "energyassistant", "applist")) {
+            assertEquals(true, BottomBarGeometry.keepsFullDisplay("com.beantechs.$pkg"))
+            assertEquals(false, BottomBarGeometry.keepsFullDisplay("com.beantechs.$pkg", 5))
         }
+        assertEquals(false, BottomBarGeometry.keepsFullDisplay("com.waze"))
+        assertEquals(655, BottomBarGeometry.bottomFor("com.beantechs.settings", 720, 60, 5))
+        assertEquals(715, BottomBarGeometry.bottomFor("com.beantechs.applist", 720, 60, 5))
+        assertEquals(720, BottomBarGeometry.bottomFor("com.beantechs.applist", 720, 60, -5))
+        assertEquals(660, BottomBarGeometry.bottomFor("com.waze", 720, 60))
     }
 
     @Test
-    fun fitFor_factoryAppListKeepsItsIconNames() {
-        assertEquals(1920 to 690, fit("com.beantechs.applist", 70))
-        assertEquals(1920 to 690, fit("com.beantechs.applist", 60))
-        assertEquals(1920 to 680, fit("com.beantechs.applist", 70, 10))
-        assertEquals(1920 to 720, fit("com.beantechs.applist", 70, -70))
-        assertEquals(1920 to 720, fit("com.beantechs.applist", 0))
-    }
-
-    private fun sheetFits(bounds: String, bar: Int) = BottomBarGeometry.stacksToFit(
-        "Stack id=4 bounds=$bounds displayId=0 userId=0\n" +
-            "  taskId=1: com.beantechs.settings/.A bounds=$bounds userId=0 visible=true", 1920, 720
-    ) { BottomBarGeometry.fitFor(it, 1920, 720, bar) }[4]?.let { it.width to it.bottom }
-
-    @Test
-    fun stacksToFit_factorySheets() {
-        assertEquals(1856 to 620, sheetFits("[0,0][1920,720]", 70))
-        assertEquals(1856 to 620, sheetFits("[0,0][1920,650]", 70))
-        assertEquals(null, sheetFits("[0,0][1856,620]", 70))
-        assertEquals(1856 to 690, sheetFits("[0,0][1856,620]", 0)) // bar just hid
-        assertEquals(null, sheetFits("[0,0][1856,690]", 0))
-        assertEquals(null, sheetFits("[0,0][1920,720]", 0)) // users without the bar: never touched
-        assertEquals(4, BottomBarGeometry.frontScreen(
-            "Stack id=4 bounds=[0,0][1856,620] displayId=0 userId=0\n" +
-                "  taskId=1: com.beantechs.settings/.A bounds=[0,0][1856,620] userId=0 visible=true", 1920
-        )?.stackId)
+    fun stacksToFit_neverResizesAnUntouchedFactoryScreen() {
+        fun fits(bottom: Int, adjust: Int) = BottomBarGeometry.stacksToFit(
+            "Stack id=4 bounds=[0,0][1920,$bottom] displayId=0 userId=0\n" +
+                "  taskId=1: com.beantechs.settings/.A bounds=[0,0][1920,$bottom] userId=0 visible=true",
+            1920, 720, { BottomBarGeometry.keepsFullDisplay(it, adjust) }
+        ) { BottomBarGeometry.bottomFor(it, 720, 60, adjust) }
+        assertEquals(emptyMap<Int, Int>(), fits(720, 0))
+        assertEquals(mapOf(4 to 650), fits(720, 10))
+        assertEquals(mapOf(4 to 660), fits(650, 0)) // correction set back to 0
     }
 }
