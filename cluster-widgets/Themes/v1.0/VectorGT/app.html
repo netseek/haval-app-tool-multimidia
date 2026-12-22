@@ -2983,15 +2983,17 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
     // Their top ends run parallel to the upper half of the C (1.256 px right per px up, see upper/fold), owner
     // 2026-12-21. The near sheet's outer side also follows the lower C (0.4655 px per px), with a rounded
     // corner where the two meet, like the C's own bend. That side sits 140 px from the C, as close as the scale's
-    // numbers allow; the inner edge runs straight to the footer so it meets its reflection (owner 2026-12-21).
-    var nearGlass = "M202.3 378.6Q190.7 353.6 215.8 333.6L326 246L569.3 639H323.5Z";
-    var farGlass = "M325 235L429 152L755 661H591L575 639Z";
+    // numbers allow. Its inner side is the edge of the gauge's dark panel (the C offset 350, see backing), so no
+    // strip of the sheet sticks out past the panel, and the far sheet starts on that same edge, so no black
+    // strip opens between them (owner 2026-12-21).
+    var nearGlass = "M202.3 378.6Q190.7 353.6 215.8 333.6L343.9 231.6L533.6 639H323.5Z";
+    var farGlass = "M340 222.9L429 152L755 661H591L575 639H533.5Z";
     // Light on the glass (owner, 2026-12-21), all static: a bevel (a wide stroke the sheet's own clip halves into
     // an inner glow), the lit leading edge fading down the sheet, the top cut catching the light, a sheen band across
     // and a warm glint at the foot. No filters, so nothing is rasterized per frame.
     var GLASS_EDGES = {
-        near: { lead: "M326 246L569.3 639", top: "M215.8 333.6L326 246", foot: [567, 637] },
-        far: { lead: "M429 152L755 661", top: "M325 235L429 152", foot: [591, 660] }
+        near: { lead: "M343.9 231.6L533.6 639", top: "M215.8 333.6L343.9 231.6", foot: [532, 637] },
+        far: { lead: "M429 152L755 661", top: "M340 222.9L429 152", foot: [591, 660] }
     };
     function blade(shape, rear) {
         var edges = GLASS_EDGES[rear ? "far" : "near"];
@@ -3001,7 +3003,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.2" stroke-opacity=".16" stroke-linejoin="round" d="' + shape + '"/>'
             + '<path fill="none" stroke="url(#edge-light)" stroke-width="2" stroke-linecap="round" d="' + edges.lead + '"/>'
             + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.5" stroke-opacity=".4" stroke-linecap="round" d="' + edges.top + '"/>'
-            + (rear ? '<path fill="none" stroke="url(#seam-light)" stroke-width="2" d="M481 487L575 639L591 661"/>' : '')
+            + (rear ? '<path fill="none" stroke="url(#seam-light)" stroke-width="2" d="M575 639L591 661"/>' : '')
             + '<ellipse class="foot-glint" cx="' + edges.foot[0] + '" cy="' + edges.foot[1] + '" rx="' + (rear ? 56 : 44)
             + '" ry="' + (rear ? 25 : 18) + '" fill="url(#foot-light)"/>'
             + '</g></g></g>';
@@ -3081,11 +3083,11 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         for (var i = 0; i < 10; i++) {
             var y = 639 - (i + 1) * 40;
             var outer = 323.5 + (y - 639) * 0.4655;
-            var inner = 326 + (y - 246) * 234 / 378;
+            var inner = 392 + (y - 335) * 0.4655;
             add("main-cell", outer, y, inner - outer, 47, i);
             if (i < 6) {
                 var rearY = 661 - (i + 1) * 85;
-                add("side-cell", 575 + (rearY - 639) * 244 / 394, rearY, 166, 93, i + 1);
+                add("side-cell", 533.5 + (rearY - 639) * 0.4655, rearY, 166, 93, i + 1);
             }
         }
         var mirror = cells.map(function (cell) {
