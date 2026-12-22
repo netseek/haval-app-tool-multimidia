@@ -1,7 +1,7 @@
 # Opening the cluster map for the car's card
 
 Applies to the Android Auto and CarPlay maps on display 3, while a warning or card 0 is up.
-Status: prototype, installed on the car 2026-12-21, **the opening works there with a live Android Auto map (owner, 2026-12-21 23:52)**; the refinements below are installed since 2026-12-22 07:43, not yet seen with a live map. The pictures made for it are mock-ups.
+Status: prototype, installed on the car 2026-12-21, **the opening works there with a live Android Auto map (owner, 2026-12-21 23:52)**; the refinements below are installed since 2026-12-22 07:43 and checked with a live night map at 08:34. The pictures made for it are mock-ups.
 
 ## The three layers
 
