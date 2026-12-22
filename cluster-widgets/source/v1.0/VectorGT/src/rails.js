@@ -190,15 +190,16 @@
     // corner where the two meet, like the C's own bend. That side sits 140 px from the C, as close as the scale's
     // numbers allow. Its inner side is the edge of the gauge's dark panel (the C offset 350, see backing), so no
     // strip of the sheet sticks out past the panel, and the far sheet starts on that same edge, so no black
-    // strip opens between them (owner 2026-12-21).
-    var nearGlass = "M202.3 378.6Q190.7 353.6 215.8 333.6L343.9 231.6L533.6 639H323.5Z";
-    var farGlass = "M340 222.9L429 152L755 661H591L575 639H533.5Z";
+    // strip opens between them. Both top ends sit on one line parallel to the upper C (the C offset 165), and
+    // the gold accent's diagonal runs parallel to it as well (owner 2026-12-21).
+    var nearGlass = "M200.4 374.5Q188.8 349.5 213.9 329.5L342 227.5L533.6 639H323.5Z";
+    var farGlass = "M342 227.5L431.7 156.2L755 661H591L575 639H533.5Z";
     // Light on the glass (owner, 2026-12-21), all static: a bevel (a wide stroke the sheet's own clip halves into
     // an inner glow), the lit leading edge fading down the sheet, the top cut catching the light, a sheen band across
     // and a warm glint at the foot. No filters, so nothing is rasterized per frame.
     var GLASS_EDGES = {
-        near: { lead: "M343.9 231.6L533.6 639", top: "M215.8 333.6L343.9 231.6", foot: [532, 637] },
-        far: { lead: "M429 152L755 661", top: "M340 222.9L429 152", foot: [591, 660] }
+        near: { lead: "M342 227.5L533.6 639", top: "M213.9 329.5L342 227.5", foot: [532, 637] },
+        far: { lead: "M431.7 156.2L755 661", top: "M342 227.5L431.7 156.2", foot: [591, 660] }
     };
     function blade(shape, rear) {
         var edges = GLASS_EDGES[rear ? "far" : "near"];
@@ -228,7 +229,7 @@
             + '<path class="scale-bed" fill="#050b13" fill-opacity=".86" d="' + ribbon(zeroMark,.988,75,151) + '"/>'
             + '<path class="gauge-status-bed" fill="url(#gauge-status-bed)" d="'
             + rail(zeroMark, (610 - 369) / 466, 75) + 'H197.8L323.5 639V640Z"/>'
-            + '</g><path class="detail gold-trim" fill="url(#champagne)" d="M381 231L429 182H545V186H435L392 231Z"/>'
+            + '</g>'
 
             + '<g class="scale-track"><path class="track" fill="url(#glass)" d="' + ribbon(start,1,4,74) + '"/>'
             + (right ? '<path class="recovery-zone" fill="url(#recovery-hatch)" d="' + ribbon(start, powerZero, 5, 74) + '"/>' : '')
@@ -261,6 +262,8 @@
         html += '<path class="cursor" stroke="#011023" stroke-width="1" fill="#fff"/></g><g class="dial-frame">'
             + '<path class="rim" fill="url(#metal)" d="' + rim() + '"/>'
             + '<path class="edge" d="' + rail(-.15,.966,10) + " Q296 144 306 144 H518" + '"/>'
+            // The gold accent sits in front of the scale's blue sheen (owner 2026-12-21).
+            + '<path class="detail gold-trim" fill="url(#champagne)" d="M367.5 231L429 182H545V186H435L378.5 231Z"/>'
             + '<path class="detail gold-trim" fill="none" stroke="url(#rail-gold)" stroke-width="3" stroke-linecap="round" d="M812 682H780Q776 682 773 679L759 665Q756 662 752 662H588Q584 662 581 658L571 644Q568 640 564 640H258"/></g></g>';
         html += sideGauge(right);
         return html + '</g>';
@@ -288,7 +291,7 @@
         for (var i = 0; i < 10; i++) {
             var y = 639 - (i + 1) * 40;
             var outer = 323.5 + (y - 639) * 0.4655;
-            var inner = 392 + (y - 335) * 0.4655;
+            var inner = 392 + (y + 47 - 335) * 0.4655;   // at the row's bottom, so the slanted edge is filled
             add("main-cell", outer, y, inner - outer, 47, i);
             if (i < 6) {
                 var rearY = 661 - (i + 1) * 85;
