@@ -1,3 +1,10 @@
+## R&R 1.0.0 - segundo velocímetro (hexágono em espiral), opções com imagem, miniaturas novas - 2026-12-22
+
+- Pedido do dono (ideia 5 de seis): opção nova "Velocímetro" (`rrDial`: Redondo, padrão, ou Hexágono). Quatro hexágonos, cada um girado um pouco mais, abrem e fecham devagar (18 s) e um pouco mais com a potência; a luz passa de uma face de baixo para a outra. Figuras pintadas uma vez em `scripts/bake-light.py`, só giradas e apagadas (`turn()` em `src/rr-light.js`). As figuras do redondo não mudaram. Contrato igual (só uma opção de tema).
+- "Velocímetro" e "Luz" aparecem com imagens em Telas (`<optionImages>`, que o app e o Minimalist já usavam; contrato igual), feitas por `scripts/make-option-pictures.py`. Miniaturas refeitas.
+- As folhas do hexágono são só dele: na primeira versão ele repintava a do redondo, e o carro mostrou por baixo a figura antiga (sem isso nas capturas depois da correção).
+- `check.py` (com o hexágono) e `check-ac-focus-themes.mjs` OK. No carro, sem mapa: 60 fps parado; troca de card 44 a 54 fps (redondo: 47 a 55). Falta: dirigindo, com mapa e com rota.
+
 ## R&R 0.10.8 - barras quase horizontais no card 0, bordas pretas, estrelas vivas sobre o mapa - 2026-12-22
 
 - Pedido do dono: no card 0 (e em qualquer aviso) as duas barras ficam mais altas nas pontas e quase horizontais. Um número `low` 0..1 move linhas, números, luz e agulha (`middle/rail/foot/end` em `rr-gauges.js`). O último número vai um pouco para dentro (x ~1766): acima dele estão as luzes EV e assistência do carro.

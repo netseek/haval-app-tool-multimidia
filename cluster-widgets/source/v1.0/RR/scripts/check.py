@@ -16,6 +16,12 @@ assert (published / "car-bg.png").read_bytes() == (root / "car-bg.png").read_byt
 for name in ("../assets/fonts.css", "../assets/mist.css", "rr-route.js", "../assets/light.js", "rr-stars.js", "rr-light.js", "rr-gauges.js", "rr-colors.js", "rr.js", "rr-menu.js", "rr-menu.css", "rr-route.css"):
     assert (root / "src" / name).read_text("utf8").strip() in html, f"package is stale: {name}"
 assert "g20-demo" not in html and not re.search(r'(?:src|href)=["\']\.', html), "demo or external file in the package"
+for block in re.findall(r"<configuration>.*?</configuration>", manifest, re.S):
+    pictures = re.search(r"<optionImages>([^<]*)<", block)
+    if pictures:        # one per option, or the app falls back to plain buttons
+        files = [name.strip() for name in pictures[1].split(",")]
+        assert len(files) == len(re.search(r"<options>([^<]*)<", block)[1].split(",")), files
+        assert all((published / name).read_bytes() == (root / name).read_bytes() for name in files), f"stale: {files}"
 names = re.findall(r'name: "([^"]+)", primary', (root / "src/rr-colors.js").read_text("utf8"))
 assert ", ".join(names) in manifest, "colours differ from theme.xml"
 
@@ -228,6 +234,20 @@ with sync_playwright() as playwright:
     for name in ("BACK", "DOWN", "ENTER", "DOWN"):
         key(name)
     assert line() == "AutomáticoLigado" and ["updateCarData", "car.hvac.auto_enable", "0"] in calls()
+
+    # The other dial: chosen in the app, it replaces the round one at once, and its hexagons move.
+    shown = "[...document.querySelectorAll('.c-glass canvas')].filter(c => getComputedStyle(c).display !== 'none').map(c => c.className).join()"
+    spiral = "[...document.querySelectorAll('.c-hex')].map(c => c.style.transform + c.style.opacity).join()"
+    page.evaluate("window.onDataChanged('app.preferences.rrDial', 'Hexágono')")
+    page.wait_for_timeout(300)
+    assert page.evaluate(shown) == ",".join(["c-hex"] * 7), page.evaluate(shown)
+    assert page.evaluate("[...document.querySelectorAll('.c-hex')].every(c => c.getContext('2d').getImageData(0, 0, 440, 440).data.some(v => v))")
+    before = page.evaluate(spiral)
+    page.wait_for_timeout(300)
+    assert page.evaluate(spiral) != before, "the hexagons must move"
+    page.evaluate("window.onDataChanged('app.preferences.rrDial', 'Redondo')")
+    page.wait_for_timeout(300)
+    assert page.evaluate(shown) == "c-orb-still,c-orb-smoke,c-orb-outer,c-orb-inner", page.evaluate(shown)
 
     # A wallpaper picked in Telas fills the space below the gauges; the theme's own picture changes nothing.
     wall = "(source) => { window.Android.getClusterBackdropSource = () => JSON.stringify(source); }"

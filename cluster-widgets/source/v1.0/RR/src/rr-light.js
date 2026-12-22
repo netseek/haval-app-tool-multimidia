@@ -161,11 +161,17 @@
         };
     }
 
-    // The orb: a dome of dark glass in two rings of light.
+    // The orb: a dome of dark glass in two rings of light, or four hexagons of light.
     function orb(host) {
         var still = sheet("c-orb-still", 440, 440, host), smoke = sheet("c-orb-smoke", 440, 440, host);
         var outer = sheet("c-orb-outer", 440, 440, host), inner = sheet("c-orb-inner", 440, 440, host);
-        var painted = "", time = 0, swell = 0;
+        var painted = "", time = 0, swell = 0, root = document.getElementById("g20"), hexagons = null;
+        // The other dial (option "Velocímetro"): made only when it is chosen. None of its sheets is shared with the
+        // round one: on the car a sheet painted over could go on showing the old picture (2026-12-22).
+        function geometry() {
+            if (!hexagons) hexagons = { back: sheet("c-hex", 440, 440, host), left: sheet("c-hex", 440, 440, host), right: sheet("c-hex", 440, 440, host), lines: [1, 2, 3, 4].map(function () { return sheet("c-hex", 440, 440, host); }) };
+            return hexagons;
+        }
         function sunken(tone) {         // deep colour at the sides, paler where the light gathers
             return function (pen) {
                 var paint = pen.createRadialGradient(220, 366, 10, 220, 300, 250);
@@ -184,13 +190,32 @@
                 return paint;
             };
         }
+        // The hexagons open and close like a slow fan, about 18 seconds each way round, a little further with power. Turning
+        // all the way round would look like a machine. The light crosses from one lower face to the other.
+        function turn() {
+            if (!hexagons) return;
+            var open = 4.5 + 4.5 * (0.5 - 0.5 * Math.cos(time * 0.35)) + 3 * swell, tilt = 0.5 + 0.5 * Math.sin(time * 0.5);
+            hexagons.lines.forEach(function (line, index) { line.style.transform = "rotate(" + (open * index).toFixed(2) + "deg)"; });
+            hexagons.left.style.opacity = Math.min(1, 0.15 + 0.6 * tilt + 0.25 * swell).toFixed(3);
+            hexagons.right.style.opacity = Math.min(1, 0.15 + 0.6 * (1 - tilt) + 0.25 * swell).toFixed(3);
+        }
         return {
             paint: function () {
-                var tone = colours(host), key = JSON.stringify(tone);
+                var tone = colours(host), hexagon = root.classList.contains("is-hexagon"), key = JSON.stringify(tone) + hexagon;
                 if (key === painted) return;
                 painted = key;
                 whenReady(function () {
                     if (painted !== key) return;
+                    if (hexagon) {
+                        var parts = geometry();
+                        tint(parts.back, [["hexDark", "#010204"], ["hexGlow", sunken(tone)]]);
+                        tint(parts.left, [["hexGlintLeft", sunken(tone)]]);
+                        tint(parts.right, [["hexGlintRight", sunken(tone)]]);
+                        parts.lines.forEach(function (line, index) { tint(line, [["hexLine" + (index + 1), lit(tone)]]); });
+                        turn();
+                        host.classList.add("is-lit");
+                        return;
+                    }
                     tint(still, [["orbDark", "#010204"], ["orbGlow", sunken(tone)]]);
                     tint(smoke, [["orbSmoke", sunken(tone)]]);
                     tint(inner, [["crestInner", lit(tone)]]);
@@ -202,6 +227,7 @@
             fly: function (seconds, energy, surge) {
                 time += seconds;
                 swell += (Math.min(1, 0.45 * energy + surge) - swell) * Math.min(1, seconds * 3);
+                if (root.classList.contains("is-hexagon")) { turn(); return; }
                 var breath = 0.5 + 0.5 * Math.sin(time * 0.9);
                 smoke.style.transform = "rotate(" + (26 * Math.sin(time * 0.21)).toFixed(2) + "deg)";
                 smoke.style.opacity = Math.min(1, 0.42 + 0.26 * breath + 0.4 * swell).toFixed(3);

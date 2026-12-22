@@ -63,7 +63,7 @@ DEFAULT = "Themes/v1.0/Default/index.html"
 MINIMALIST = "Themes/v1.0/minimalist/app.html"
 WALL = "shot.back(\"url('car-bg.png') 0 0/1920px 720px\");"
 # Per theme: what the driver sees first, the climate screen, the map. RR's climate screen is only
-# a three-line list, so it also takes another light and speed; Apex GT shows its second display there.
+# a three-line list, so it also takes another light, speed and dial; Apex GT shows its second display there.
 SHOTS = {
     "VectorGT": [(DEMO % ("VectorGT", "card=1&mode=normal&speed=77&kw=12"), ""),
                  (DEMO % ("VectorGT", "card=3&mode=sport&speed=100&kw=60"), ""),
@@ -71,9 +71,9 @@ SHOTS = {
     "G20": [(DEMO % ("G20", "card=1&speed=72&kw=46"), ""),
             (DEMO % ("G20", "card=3&speed=72&kw=46&color=Azul%20Oceano"), ""),
             (DEMO % ("G20", "card=1&map=1&route=Faixas&speed=72&kw=46"), "shot.demoMap()")],
-    "RR": [(DEMO % ("RR", "card=1&speed=60&kw=20"), ""),
-           (DEMO % ("RR", "card=3&speed=140&kw=90&color=Rubi"), ""),
-           (DEMO % ("RR", "card=1&map=1&route=Faixas&speed=60&kw=20"), "shot.demoMap()")],
+    "RR": [(DEMO % ("RR", "card=1&speed=96&kw=70&rrDial=Hex%C3%A1gono"), ""),
+           (DEMO % ("RR", "card=3&speed=140&kw=90&color=Champanhe"), ""),
+           (DEMO % ("RR", "card=1&map=1&route=Faixas&speed=80&kw=45"), "shot.demoMap()")],
     "ApexGT": [(APEX, "shot.sample();window.onCardChanged(1)"),
                (APEX, "shot.sample();window.onCardChanged(3);shot.send({'app.preferences.apexDisplayMode':'Vector','car.drive_setting.drive_mode':1})"),
                (APEX, "shot.sample();window.onCardChanged(1);shot.map()")],

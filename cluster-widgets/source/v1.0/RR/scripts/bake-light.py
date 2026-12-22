@@ -178,6 +178,37 @@ def crest(radius, away, angle, top, swell):
 keep("crestInner", shrink(np.clip(crest(112, r - 112, a, .15, 1.0), 0, 1)), quality=95)
 keep("crestOuter", shrink(np.clip(crest(140, ro - 140, ao, .055, 1.3), 0, 1) * border), quality=95)
 
+
+# ---- the other dial: four hexagons, each turned a little more than the last (owner, 2026-12-22) ----
+def hexagon(radius):
+    """Distance to a hexagon standing on a corner, and how much light its face takes: one tone per face, as cut glass."""
+    turns = np.radians(np.arange(6) * 60)                           # 60: the lower right face
+    faces = np.stack([(ox - C) * np.cos(q) + (oy - C) * np.sin(q) for q in turns])
+    down = (np.sin(turns) + 1) / 2
+    return faces.max(0) - radius * np.cos(np.pi / 6), (.10 + .90 * down ** 2.2 * (1 + .10 * np.cos(turns)))[faces.argmax(0)]
+
+
+def hexline(away, light, width):
+    foot = 1 + .45 * bump((ox - C) / 46) * (oy > C)                 # a little brighter where the lower faces meet
+    return light * foot * (bump(away / width) + .28 * np.exp(-np.abs(away) / 3.6) + .10 * np.exp(-np.abs(away) / 12))
+
+
+away, light = hexagon(126)
+far = np.hypot(ox - C, oy - C)
+keep("hexDark", shrink(np.clip(np.maximum(smooth(-away / 1.2), .88 * smooth((166 - far) / 26)), 0, 1)), quality=95)
+grain = .82 + .36 * silk
+keep("hexGlow", shrink(np.clip(np.where(away < 0, (np.exp(away / 13) * .50 + .06 * np.exp(away / 42)) * light, .22 * np.exp(-away / 26) * light) * grain * border, 0, 1)), quality=92)
+# Light on one of the two lower faces; the page fades one into the other, like a stone that is slowly tilted.
+glint = np.where(away < 0, np.exp(away / 20), .5 * np.exp(-away / 12)) * bump((away + 2) / 60) * smooth((oy - C - 8) / 80) * smooth((ox - C) / 26) * bump((ox - C - 56) / 48)
+glint = shrink(np.clip(.95 * glint * (.7 + .6 * silk) * border, 0, 1))
+keep("hexGlintRight", glint)
+keep("hexGlintLeft", glint[:, ::-1])
+keep("hexLine1", shrink(np.clip(hexline(away, .16 + .84 * light, 1.1), 0, 1)), quality=95)
+for number, (radius, force) in enumerate(((138, .72), (150, .56), (161, .42)), 2):
+    away, light = hexagon(radius)
+    pane = np.where(away < 0, .10 * np.exp(away / 9) * light, 0)
+    keep(f"hexLine{number}", shrink(np.clip((hexline(away, force * (.20 + .80 * light), .95) + pane) * smooth((218 - far) / 20), 0, 1)), quality=95)
+
 text = "// Written by scripts/bake-light.py. Tinted and moved by src/rr-light.js.\nwindow.RRLightPictures = " + json.dumps(pictures, indent=0) + ";\n"
 (root / "assets/light.js").write_text(text, "utf8", newline="\n")
 print({name: len(value) for name, value in pictures.items()}, len(text))

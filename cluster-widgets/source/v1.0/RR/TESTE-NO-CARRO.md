@@ -1,4 +1,4 @@
-# R&R 0.10.8: teste no carro
+# R&R 1.0.0: teste no carro
 
 Faça com o carro parado. Os itens marcados "rodando" são para um passageiro observar.
 
@@ -9,7 +9,7 @@ e do computador na mesma rede do carro. O script copia só a pasta do tema e rei
 
 1. Conectar: `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" connect <IP DO CARRO>:5555`
 2. Instalar, na raiz desta cópia do projeto: `.\scripts\Deploy-Theme-To-Car.ps1 -Theme RR`
-3. No Impulse, escolher o tema **R&R** e conferir a versão 0.10.8.
+3. No Impulse, escolher o tema **R&R** e conferir a versão 1.0.0.
 
 Voltar atrás: escolher outro tema no Impulse. Depois disso o R&R pode ser apagado na mesma tela.
 
@@ -22,7 +22,7 @@ Voltar atrás: escolher outro tema no Impulse. Depois disso o R&R pode ser apaga
 | Card 0 | Quanto a asa direita cobre do card do carro |
 | Card 1 | Cima/baixo troca a linha, OK muda. **ESP: um único OK desliga**; religar em seguida |
 | Card 3 | OK abre, cima/baixo altera, voltar retorna |
-| Opções no app | "Luz", "Notch na base" (Desligado) e "Velocidade com navegação" (Ocultar) aparecem e funcionam |
+| Opções no app | "Luz", "Velocímetro" (Redondo), "Notch na base" (Desligado) e "Velocidade com navegação" (Ocultar) aparecem e funcionam |
 | Mapa sem rota | Velocidade no centro; mapa de borda a borda; se o mapa real traz botões nas laterais |
 | Mapa com rota | Seta, distância, rua, chegada e faixas certas no Android Auto; no CarPlay, só rua e distância, sem seta |
 | Alerta de radar | Velocidade continua visível à esquerda |

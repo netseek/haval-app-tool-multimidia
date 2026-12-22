@@ -6,7 +6,8 @@
     // The other options of the theme (theme.xml): each puts a class on the page while it has the value named here.
     var SWITCHES = [
         { name: "rrNotch", on: "ligado", off: "Desligado", css: "has-notch" },
-        { name: "rrRouteSpeed", on: "mostrar", off: "Ocultar", css: "keeps-speed" }
+        { name: "rrRouteSpeed", on: "mostrar", off: "Ocultar", css: "keeps-speed" },
+        { name: "rrDial", on: "hexágono", off: "Redondo", css: "is-hexagon" }
     ];
     var PALETTES = [
         { name: "Luar", primary: "#8097bd", light: "#e9eef7", deep: "#5b84cc" },

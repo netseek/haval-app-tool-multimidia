@@ -1,4 +1,4 @@
-# R&R (trial)
+# R&R
 
 A quiet night theme: the speed is a moon over the road, with a wing of light on each side: speed on the left, battery
 power on the right in percent (100 % = 140 kW used, or 50 kW recovered, as in G20). Used power has the colour of the
@@ -38,6 +38,9 @@ npm run check   # needs python + playwright + Chrome
 - **Card 0**: the right wing has a flatter floor (y 360 at the edge, not 446) so it does not cover the card; it stays whole and passes over the car's own card, which shows through a plain soft fade with no ring, dimmed where the two cross. The dark band around it covers the car's blue ring.
 - **Turn-by-turn**: no box; it stands on one soft shade that hangs from the top and melts away downwards (darker over a map). Distance, arrow, arrival and trip in one row, street and
   lanes below. Stars are faint behind the text. A street without a manoeuvre (CarPlay) gets no arrow.
+- **Pictures of the options** in Telas (`dial-*.webp`, `luz-*.webp`): `scripts/make-option-pictures.py` takes them from the theme.
+- **Dial** (option "Velocímetro" in the app: Redondo by default, or Hexágono): four hexagons, each turned a little more than the last, that slowly open and close
+  while the light crosses their lower faces (`turn()` in `src/rr-light.js`).
 - **Notches** (option "Notch na base" in the app, off by default): black shapes behind fuel, odometer and battery, and the
   map runs down to the edge between them. SPORT and HEV have only a shadow.
 - **Speed on a route**: the round speed leaves (it is on the head-up display and on the left wing). The option "Velocidade
@@ -49,7 +52,7 @@ npm run check   # needs python + playwright + Chrome
   takes the top of the middle.
 - **Warning**: the gauges take the shape of card 0 with their whole scales, and below the power line nothing of the theme is painted from x 1402 on, except the battery line at the foot (owner, 2026-12-22).
 
-Try it: open `index.html` in a browser (`?card=0`, `?map=1&route=Faixas`, `?lamps`, `?warning=1`, `?rrNotch=Ligado`, `?rrRouteSpeed=Mostrar`).
+Try it: open `index.html` in a browser (`?card=0`, `?map=1&route=Faixas`, `?lamps`, `?warning=1`, `?rrNotch=Ligado`, `?rrRouteSpeed=Mostrar`, `?rrDial=Hexágono`).
 
 A confirmar no carro: the pool of light against the car's real blue ground, the size of the opening on card 0, contrast
 in daylight, smoothness with the stars and the moving light (28 small canvases, about 14.5 MB), and that the car ahead and the lanes stay clear of the orb.

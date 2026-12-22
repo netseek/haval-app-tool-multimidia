@@ -12,7 +12,7 @@
         var list = root.classList;
         var docked = list.contains("has-route");
         if (list.contains("is-docked") !== docked) list.toggle("is-docked", docked);
-        var next = [docked, list.contains("card-native"), list.contains("is-warning"), root.style.getPropertyValue("--c-deep")].join();    // a new colour is painted too
+        var next = [docked, list.contains("card-native"), list.contains("is-warning"), list.contains("is-hexagon"), root.style.getPropertyValue("--c-deep")].join();    // a new colour or dial is painted too
         if (next === layout) return;
         layout = next;
         window.G20Gauges.current.layout();

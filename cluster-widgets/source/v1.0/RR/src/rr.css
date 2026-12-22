@@ -81,11 +81,13 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
  * clear of READY (x..329, y..362) and of the lane lamp (365..401 x 472..509). */
 .c-orb{position:absolute;z-index:3;left:800px;top:62px;width:320px;height:320px;text-align:center;transition:transform .55s cubic-bezier(.3,.7,.2,1),opacity .25s linear,visibility 0s}
 .is-docked .c-orb{transform:translate(-446px,212px) scale(.72)}
+.is-hexagon.is-docked .c-orb{transform:translate(-436px,212px) scale(.72)}      /* its corners reach further */
 /* The glass and its two rings of light (rr-light.js): four finished pictures, the disc's middle at 220 220. */
 .c-glass{position:absolute;left:-60px;top:-60px;width:440px;height:440px;opacity:0;transform:scale(.94)}
 .c-glass.is-lit{opacity:1;transform:none;transition:opacity 1.1s ease-out,transform 1.4s cubic-bezier(.2,.7,.2,1)}
 .c-glass canvas{position:absolute;left:0;top:0;will-change:transform,opacity}
 .c-orb-outer{transform-origin:220px 228px}
+#g20:not(.is-hexagon) .c-hex,.is-hexagon .c-orb-still,.is-hexagon .c-orb-smoke,.is-hexagon .c-orb-outer,.is-hexagon .c-orb-inner{display:none}
 .c-orb strong{position:absolute;left:40px;top:81px;width:240px;font-family:var(--c-slim);font-size:158px;line-height:134px;color:transparent;background:linear-gradient(#fff 42%,#d3dcec 74%,#93a4c0);-webkit-background-clip:text;background-clip:text}
 .speed-three .c-orb strong{font-size:142px}
 .c-orb>span{position:absolute;left:0;top:216px;width:320px;font-family:var(--c-wide);font-size:15px;line-height:24px;letter-spacing:1px;color:#aab4c2}

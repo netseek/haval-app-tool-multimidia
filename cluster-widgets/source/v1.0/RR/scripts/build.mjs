@@ -19,5 +19,7 @@ for (const directory of [path.join(root, 'dist'), published]) {
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(path.join(directory, 'app.html'), html);
 }
-for (const file of ['theme.xml', 'thumbnail.png', 'thumb-1.webp', 'thumb-2.webp', 'thumb-3.webp', 'car-bg.png']) fs.copyFileSync(path.join(root, file), path.join(published, file));
+// The pictures of the options travel beside theme.xml, which names them (scripts/make-option-pictures.py).
+const options = [...read('theme.xml').matchAll(/<optionImages>([^<]*)</g)].flatMap((match) => match[1].split(',').map((name) => name.trim()));
+for (const file of ['theme.xml', 'thumbnail.png', 'thumb-1.webp', 'thumb-2.webp', 'thumb-3.webp', 'car-bg.png', ...options]) fs.copyFileSync(path.join(root, file), path.join(published, file));
 console.log(`RR: ${Buffer.byteLength(html)} bytes, self-contained.`);
