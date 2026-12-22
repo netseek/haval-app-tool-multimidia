@@ -1407,3 +1407,17 @@
     background:#17283d;color:#b9d3eb;border:1px solid #b9d3eb65;border-radius:5px;font-size:29px
 }
 .media-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+/* A car warning shows through D3 on the right. Keep it inside the power gauge: everything outside its metal rim
+ * stays ours, painted with the same wallpaper as D1 (owner 2026-12-21). Outline = the C 2 px inside the rim,
+ * mirrored, then its lower tangent down to the sill. */
+.vector-outer-right{display:none}
+#g20.is-warning:not(.is-projecting):not(.card-native):not(.oem-view) .vector-outer-right{
+    display:block;position:absolute;right:0;top:0;width:400px;height:720px;z-index:1;pointer-events:none;
+    clip-path:path("M400 0H116V144L131.6 156.4L147.2 168.8L162.7 181.2L178.3 193.6L193.9 206L209.5 218.4L225.1 230.8L240.6 243.2L256.2 255.6L271.8 268L287.4 280.4L303 292.8L318.6 305.2L331.8 317.6L340.6 330L345.1 342.4L345.2 354.8L341 367.2L335.2 379.6L329.5 392L323.7 404.4L317.9 416.8L312.2 429.2L306.4 441.6L300.6 454L294.8 466.4L289.1 478.8L283.3 491.2L277.5 503.6L271.8 516L266 528.4L260.2 540.8L254.4 553.2L248.7 565.6L242.9 578L237.1 590.4L231.4 602.8L225.6 615.2L219.8 627.6L214 640L176.8 720H400Z");
+    background:#000
+}
+#g20.is-warning.has-background:not(.is-projecting):not(.card-native):not(.oem-view) .vector-outer-right{
+    background:var(--wall-base,#000) var(--wall-image) right top / 1920px 720px no-repeat;
+    background-blend-mode:var(--wall-blend,normal)
+}
