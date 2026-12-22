@@ -1,3 +1,11 @@
+## VectorGT 1.0.140 - Lateral com mapa: duas barras cruzadas, com animação de ida e volta
+
+- O "<" agora são duas barras retas: "\" na frente e "/" atrás, com sombra da frente sobre a de trás. O pé e o topo ficam por dentro das linhas douradas.
+- Ida: a barra "\" desliza da direita para a borda e a "/" sobe por trás dela. Volta: a ordem inversa. A posição inicial coincide com a barra de cada layout (card 0 no Normal: +78 px e inclinação própria).
+- A placa de velocidade projeta sombra na barra só enquanto está ativa (classe `haval-tsr-inactive`, já publicada pelo app). O "50" foi para o vidro, fora da placa.
+- WebView do carro é 91: três `mask-image` ganharam `-webkit-mask-image` e dois `:has()` do card 3 viraram a classe `bare` (`services.js`). Antes o carro ignorava essas regras.
+- Validação: build, check-ac-focus-themes e navegador (cards 0 e 1, três modos, mapa claro, faixas, aviso, chamada no card 3, ida e volta quadro a quadro, trocas rápidas). Pendente: fluidez, bordas e as regras da WebView 91 no carro.
+
 ## VectorGT 1.0.139 - Lateral com mapa: barras na borda esquerda em "<" (rascunho para teste no carro)
 
 - Com mapa, o card 0 (sempre) e o card 1 em Lateral usam as barras encostadas na borda esquerda: "\" sobe do rodapé até a borda e vira "/" até o topo. Antes o card 0 com mapa usava o desenho Normal e o card 1 em Lateral deixava a barra sobre o mapa.

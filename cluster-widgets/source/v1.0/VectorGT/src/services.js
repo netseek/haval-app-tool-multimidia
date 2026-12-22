@@ -105,6 +105,7 @@ window.VectorServices = (function () {
                 line(3, phone.state === "active" && phone.call_duration && isFinite(phone.call_duration) ?
                     clock(Number(phone.call_duration) * 1000) : "");
             }
+            detail.classList.toggle("bare", !detail.children[2].textContent && !detail.children[3].textContent);
         }
         function paint() {
             var overlay = callOverlay(), shown = visibleService();

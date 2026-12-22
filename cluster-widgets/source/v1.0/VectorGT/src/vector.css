@@ -244,6 +244,7 @@
     background:var(--wall-base,#000) var(--wall-image)
         calc(var(--wall-x,0px) - var(--wall-side-start)) var(--wall-y,0px) / var(--wall-size,1920px 720px) no-repeat;
     background-blend-mode:var(--wall-blend,normal);
+    -webkit-mask-image:linear-gradient(var(--wall-side-direction),#000 540px,#000a 625px,#0003 705px,transparent 760px);
     mask-image:linear-gradient(var(--wall-side-direction),#000 540px,#000a 625px,#0003 705px,transparent 760px)
 }
 .g20-fade-left{--wall-side-start:0px;--wall-side-direction:to right}
@@ -1318,15 +1319,35 @@
 #g20:is(.lateral,.card-native.layout-lateral) .single-rail{transform:none}
 #g20:is(.lateral,.card-native.layout-lateral) .single-rail .native-rail{display:none}
 #g20:is(.lateral,.card-native.layout-lateral) .lateral-pair{display:inline}
-/* Over the map both cards use the rails at the panel's edge. */
-.edge-rail,#g20.is-projecting .single-rail>:is(.native-rail,.lateral-pair){display:none}
-#g20.is-projecting:is(.lateral,.card-native) .edge-rail{display:inline}
-#g20.is-projecting.card-native .single-rail{transform:none}
-/* Black outside the bend, map inside it; a light shade keeps READY, ESP and the speed readable. */
+/* Over the map both cards cross two bars at the panel's left edge. The front bar slides in from the Lateral
+ * rail's place, then the other climbs from behind it; the way back runs in reverse. */
+.edge-rail{visibility:hidden;opacity:0}
+.edge-front{transform:translateX(344px) skewX(0deg);transform-origin:0 651px}
+#g20.card-native:not(.layout-lateral) .edge-front{transform:translateX(417px) skewX(10.65deg)}   /* card 0's own rail leans further */
+.edge-behind{-webkit-clip-path:inset(100% -6px -6px -6px);clip-path:inset(100% -6px -6px -6px)}
+.edge-sign{opacity:0}
+#g20.is-projecting:is(.lateral,.card-native) .edge-rail{visibility:visible;opacity:1}
+#g20.is-projecting:is(.lateral,.card-native) .edge-front{transform:translateX(0) skewX(0deg)}
+#g20.is-projecting:is(.lateral,.card-native) .edge-behind{-webkit-clip-path:inset(-6px);clip-path:inset(-6px)}
+:root:not(.haval-tsr-inactive) #g20.is-projecting:is(.lateral,.card-native) .edge-sign{opacity:1}
+#g20.is-projecting:is(.lateral,.card-native) .single-rail>*{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+    .edge-rail{transition:opacity .16s .4s,visibility 0s .56s}
+    .edge-front{transition:transform .4s cubic-bezier(.4,0,.2,1) .14s}
+    .edge-behind{transition:-webkit-clip-path .2s ease-in,clip-path .2s ease-in}
+    .edge-sign{transition:opacity .1s}
+    .single-rail>*{transition:opacity .16s .44s}
+    #g20.is-projecting:is(.lateral,.card-native) .edge-rail{transition:none}
+    #g20.is-projecting:is(.lateral,.card-native) .edge-front{transition:transform .46s cubic-bezier(.22,.7,.2,1)}
+    #g20.is-projecting:is(.lateral,.card-native) .edge-behind{transition:-webkit-clip-path .34s cubic-bezier(.3,.6,.3,1) .3s,clip-path .34s cubic-bezier(.3,.6,.3,1) .3s}
+    #g20.is-projecting:is(.lateral,.card-native) .edge-sign{transition:opacity .2s .4s}
+    #g20.is-projecting:is(.lateral,.card-native) .single-rail>*{transition:opacity .04s}
+}
+/* Black outside the bars, map inside them; a light shade keeps READY, ESP and the speed readable. */
 #g20.is-projecting:is(.lateral,.card-native) .g20-fade-left{
-    background:linear-gradient(135deg,#000 270px,#060f19bc 330px,#0b1d3138 430px,transparent 520px),
-        linear-gradient(45deg,#000 245px,#060f19bf 310px,#0b1d3138 400px,transparent 490px),
-        linear-gradient(90deg,#000 60px,#071525c4 130px,#071525a0 420px,#07152550 600px,transparent 760px)
+    background:linear-gradient(135deg,#000 225px,#060f19bc 290px,#0b1d3138 410px,transparent 510px),
+        linear-gradient(45deg,#000 216px,#060f19bf 285px,#0b1d3138 390px,transparent 490px),
+        linear-gradient(90deg,#000 20px,#071525c4 130px,#071525a0 420px,#07152550 600px,transparent 760px)
 }
 
 #g20.service-call-overlay #vector-services .service-list,
@@ -1398,8 +1419,8 @@
 #g20[data-card-id="3"]:not(.lateral) #vector-services .media-progress:not([hidden]){--y:162;--w:144px}
 #g20[data-card-id="3"]:not(.lateral) #vector-services .telephone.hangup::after{--y:168;--w:180px;font:16px/20px Vector,sans-serif;letter-spacing:0}
 /* Nothing playing, no call: two lines, halfway between the picture and the page name. */
-#g20[data-card-id="3"]:not(.lateral) #vector-services .service-detail:has(>span:empty):has(>em:empty)>small{--y:80}
-#g20[data-card-id="3"]:not(.lateral) #vector-services .service-detail:has(>span:empty):has(>em:empty)>strong{--y:114}
+#g20[data-card-id="3"]:not(.lateral) #vector-services .service-detail.bare>small{--y:80}
+#g20[data-card-id="3"]:not(.lateral) #vector-services .service-detail.bare>strong{--y:114}
 #g20[data-card-id="3"]:not(.lateral) #vector-services .service-detail:is(.media,.telephone)>:is(span,em):empty{display:none}
 /* While the list is open, two seconds at most, only the picture stays with it (owner 2026-12-22). */
 #g20[data-card-id="3"]:not(.lateral,.is-projecting) #vector-services .service-detail>:is(small,strong,span,em,.media-progress){transition:opacity .18s}
@@ -1423,6 +1444,7 @@
         repeating-linear-gradient(135deg,#c5def631 0 1px,transparent 1px 17px),
         #15283e;
     clip-path:path("M129.2 0L233.1 82.7Q258.2 102.7 246.6 127.7L212 202H0Z");
+    -webkit-mask-image:linear-gradient(#000 82%,transparent);
     mask-image:linear-gradient(#000 82%,transparent)
 }
 #g20[data-card-id="3"]:not(.lateral) #vector-services :is(.media-cover,.telephone .caller-avatar)::after{
@@ -1487,5 +1509,6 @@
 /* Our own wallpaper is near black there, a chosen one is not: keep it on the left while a car warning is up. */
 #g20[data-host-wall].has-background.is-warning:not(.is-projecting) .g20-fade-left{
     background:var(--wall-base) var(--wall-image) var(--wall-x,0px) var(--wall-y,0px) / var(--wall-size,1920px 720px) no-repeat;
+    -webkit-mask-image:linear-gradient(to right,#000 540px,#000a 625px,#0003 705px,transparent 760px);
     mask-image:linear-gradient(to right,#000 540px,#000a 625px,#0003 705px,transparent 760px)
 }

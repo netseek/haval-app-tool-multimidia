@@ -1,44 +1,39 @@
 (function () {
     "use strict";
 
-    // A scale contour is a horizontal offset of one bent line: up from the foot to a tip
-    // on the left, then back to the right. It runs bottom to top. A quadratic join
-    // replaces the tip without changing either slope.
-    function contour(foot, tip, top, base, height, fold, bend) {
-        var lower = (tip - foot) / fold, upper = (top - tip) / (1 - fold);
-        function x(t) {
-            var u = t - fold;
-            if (u <= -bend) return tip + lower * u;
-            if (u >= bend) return tip + upper * u;
-            return tip + lower * u + (upper - lower) * (u + bend) * (u + bend) / (4 * bend);
-        }
-        function y(t) { return base - height * t; }
-        function point(t, offset) { return (x(t) + offset).toFixed(1) + "," + y(t).toFixed(1); }
-
-        // Trace even a partial bend exactly, so a moving needle and fill never
-        // separate. The control point is the intersection of the two tangents.
-        function trace(a, b, offset) {
-            var lo = Math.max(Math.min(a, b), fold - bend);
-            var hi = Math.min(Math.max(a, b), fold + bend);
-            if (lo >= hi) return " L" + point(b, offset);
-            var start = a < b ? lo : hi, end = a < b ? hi : lo;
-            var slope = lower + (upper - lower) * (start - fold + bend) / (2 * bend);
-            var control = x(start) + offset + slope * (end - start) / 2;
-            return (a === start ? "" : " L" + point(start, offset))
-                + " Q" + control.toFixed(1) + "," + y((start + end) / 2).toFixed(1) + " " + point(end, offset)
-                + (end === b ? "" : " L" + point(b, offset));
-        }
-        function rail(a, b, offset) {
-            return "M" + point(a, offset) + trace(a, b, offset);
-        }
-        function ribbon(a, b, left, right) {
-            if (a === b) return "";
-            return rail(a, b, left) + " L" + point(b, right) + trace(b, a, right) + "Z";
-        }
-        return { x: x, y: y, point: point, trace: trace, rail: rail, ribbon: ribbon };
+    // The main scale contours are horizontal offsets of one C. The scale runs bottom
+    // to top. A quadratic join replaces the tip without changing either slope.
+    var fold = 275 / 466, bend = 0.065;
+    var lower = (42 - 170) / fold, upper = (282 - 42) / (1 - fold);
+    function x(t) {
+        var u = t - fold;
+        if (u <= -bend) return 42 + lower * u;
+        if (u >= bend) return 42 + upper * u;
+        return 42 + lower * u + (upper - lower) * (u + bend) * (u + bend) / (4 * bend);
     }
-    var dial = contour(170, 42, 282, 610, 466, 275 / 466, 0.065);
-    var x = dial.x, y = dial.y, point = dial.point, trace = dial.trace, rail = dial.rail, ribbon = dial.ribbon;
+    function y(t) { return 610 - 466 * t; }
+    function point(t, offset) { return (x(t) + offset).toFixed(1) + "," + y(t).toFixed(1); }
+
+    // Trace even a partial bend exactly, so a moving needle and fill never
+    // separate. The control point is the intersection of the two tangents.
+    function trace(a, b, offset) {
+        var lo = Math.max(Math.min(a, b), fold - bend);
+        var hi = Math.min(Math.max(a, b), fold + bend);
+        if (lo >= hi) return " L" + point(b, offset);
+        var start = a < b ? lo : hi, end = a < b ? hi : lo;
+        var slope = lower + (upper - lower) * (start - fold + bend) / (2 * bend);
+        var control = x(start) + offset + slope * (end - start) / 2;
+        return (a === start ? "" : " L" + point(start, offset))
+            + " Q" + control.toFixed(1) + "," + y((start + end) / 2).toFixed(1) + " " + point(end, offset)
+            + (end === b ? "" : " L" + point(b, offset));
+    }
+    function rail(a, b, offset) {
+        return "M" + point(a, offset) + trace(a, b, offset);
+    }
+    function ribbon(a, b, left, right) {
+        if (a === b) return "";
+        return rail(a, b, left) + " L" + point(b, right) + trace(b, a, right) + "Z";
+    }
 
     // Continue the lower tangent beyond the last tick. Both metal lips
     // turn into the sill at y=706, leaving the scale calibration untouched.
@@ -665,26 +660,74 @@
             + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="8" d="' + edge + '"/></g>';
     }
 
-    // Lateral over the map: the rails move to the panel's edge, where the "\" turns into a "/"
-    // and climbs to the top line. READY, ESP, the speed sign and the fuel gauge keep their places.
-    var edge = contour(201, 2, 163, 651, 507, .554, .05), edgeGlass = 72, edgeWidth = 125;
+    // Lateral over the map: two crossed bars between the ends of the gold lines. The front one
+    // leans like the Lateral rail, so it can slide between both places. The one behind climbs
+    // from its end to the top line. y runs down; offsets are horizontal.
+    var edge = { x: 24, y: 342, lean: 212 / 309, foot: 651, top: 144, glass: 72, width: 125 };
+    function front(offset, y) { return [edge.x + offset + edge.lean * (y - edge.y), y]; }
+    function behind(offset, y) { return [edge.x + offset + edge.lean * (edge.y - y), y]; }
+    // Where a line of the front bar crosses a line of the one behind.
+    function crossing(frontOffset, behindOffset) {
+        return front(frontOffset, edge.y - (frontOffset - behindOffset) / (2 * edge.lean));
+    }
+    function shape(points) {
+        return points.length ? "M" + points.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z" : "";
+    }
+    function frontPane(left, right, y) {
+        return shape([front(left, edge.foot), front(left, y), front(right, y), front(right, edge.foot)]);
+    }
+    // The part of the rear glass the front bar leaves in sight, filled up to y.
+    function rearFill(y) {
+        var pane = [crossing(edge.glass, 5), behind(5, edge.top), behind(edge.glass - 4, edge.top), crossing(edge.glass, edge.glass - 4)];
+        var kept = [];
+        pane.forEach(function (p, i) {
+            var q = pane[(i + 1) % pane.length], inside = p[1] >= y;
+            if (inside) kept.push(p);
+            if (inside !== (q[1] >= y)) kept.push([p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]), y]);
+        });
+        return shape(kept);
+    }
+    function edgeTicks(values, side) {
+        return '<g class="lateral-ticks">' + values.map(function (value) {
+            var p = side(edge.glass, edge.foot - (.02 + .96 * value / 200) * (edge.foot - edge.top));
+            return '<path d="M' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + 'h-10"/><text x="' + (p[0] + (value === 50 ? -13 : 43)).toFixed(1)   /* 50: clear of the speed sign */
+                + '" y="' + (p[1] + (value === 200 ? 12 : value ? 5 : -2)).toFixed(1) + '">' + value + '</text>';
+        }).join("") + '</g>';
+    }
     function edgeRail() {
-        var blue = edge.ribbon(0, 1, 0, edgeGlass), gold = edge.ribbon(0, 1, edgeGlass, edgeWidth);
-        var rim = "M" + (edge.x(0) + 50) + " 651H" + edge.x(0) + edge.trace(0, 1, 0) + "h88";
-        return '<g class="edge-rail">'
-            + '<g class="rail-pane"><path fill="url(#glass)" d="' + blue + '"/>'
-            + '<path id="edge-speed" fill="url(#signal)"/>'
-            + '<path fill="url(#facets)" d="' + blue + '"/></g>'
-            + '<g class="rail-light"><path fill="#050b13" fill-opacity=".55" d="' + gold + '"/>'
-            + '<path fill="url(#blade)" d="' + gold + '"/>'
-            + '<path d="' + edge.rail(1, 0, edgeGlass) + '" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/></g>'
-            + '<g class="rail-light lateral-ticks">' + [0, 50, 100, 150, 200].map(function (value) {
-                var t = .02 + .96 * value / 200, left = edge.x(t) + edgeGlass;
-                return '<path d="M' + left.toFixed(1) + ' ' + edge.y(t).toFixed(1) + 'h-10"/><text x="'
-                    + (left + 43).toFixed(1) + '" y="' + (edge.y(t) + (value === 200 ? 12 : value ? 5 : -2)).toFixed(1) + '">' + value + '</text>';
-            }).join("") + '</g>'
-            + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="6" d="' + rim + '"/>'
-            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="8" d="' + rim + '"/></g>';
+        var g = edge.glass, w = edge.width, tip = front(0, edge.y), top = behind(0, edge.top), foot = front(0, edge.foot);
+        var rearGlass = shape([crossing(g, 0), top, behind(g, edge.top), front(g, edge.y)]);
+        var rearGold = shape([crossing(w, g), behind(g, edge.top), behind(w, edge.top), front(w, edge.y)]);
+        var blue = frontPane(0, g, edge.top), gold = frontPane(g, w, edge.top);
+        // Everything to the right of a line of the bar behind.
+        function limit(id, offset) {
+            var low = behind(offset, edge.y + 40), high = behind(offset, edge.top);
+            return '<clipPath id="' + id + '"><path d="M' + low.join(" ") + 'L' + high.join(" ") + 'V0H1920V720H0V' + low[1] + 'Z"/></clipPath>';
+        }
+        function shade(id, offset) {   // square to the front bar, fading over 58 px
+            return '<linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="' + (edge.x + offset) + '" y1="' + edge.y
+                + '" x2="' + (edge.x + offset + 47.8) + '" y2="' + (edge.y - 32.8) + '"><stop stop-color="#000" stop-opacity=".85"/>'
+                + '<stop offset=".35" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>';
+        }
+        return '<defs>' + limit("edge-glass", 0) + limit("edge-gold", g) + shade("edge-shade-glass", g) + shade("edge-shade-gold", w)
+            + '<clipPath id="edge-front"><path d="' + frontPane(0, w, edge.y) + '"/></clipPath>'
+            + '<radialGradient id="edge-sign-shade" gradientUnits="userSpaceOnUse" cx="264" cy="528" r="50"><stop offset=".45" stop-color="#000" stop-opacity=".8"/>'
+            + '<stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>'
+            + '<g class="edge-rail"><g class="edge-behind">'
+            + '<path fill="#050b13" fill-opacity=".55" d="' + rearGold + '"/><path fill="url(#blade)" d="' + rearGold + '"/>'
+            + '<path fill="url(#edge-shade-gold)" d="' + rearGold + '"/>'
+            + '<path fill="url(#glass)" d="' + rearGlass + '"/><path id="edge-rear-speed" fill="url(#signal)"/>'
+            + '<path fill="url(#facets)" d="' + rearGlass + '"/><path fill="url(#edge-shade-glass)" d="' + rearGlass + '"/>'
+            + '<path d="M' + crossing(w, g).join(" ") + 'L' + behind(g, edge.top).join(" ") + '" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/>'
+            + '<path fill="none" stroke="#ecf5ff" stroke-width="6" d="M' + tip.join(" ") + 'L' + top.join(" ") + 'h88"/>'
+            + edgeTicks([150, 200], behind) + '</g>'
+            + '<g clip-path="url(#edge-gold)"><g class="edge-front"><path fill="#050b13" fill-opacity=".55" d="' + gold + '"/><path fill="url(#blade)" d="' + gold + '"/></g></g>'
+            + '<g clip-path="url(#edge-glass)"><g class="edge-front"><path fill="url(#glass)" d="' + blue + '"/><path id="edge-speed" fill="url(#signal)"/>'
+            + '<path fill="url(#facets)" d="' + blue + '"/>'
+            + '<path d="M' + front(g, edge.foot).join(" ") + 'L' + front(g, edge.top).join(" ") + '" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/>'
+            + '<path fill="none" stroke="#ecf5ff" stroke-width="6" d="M' + (foot[0] + 50) + ' ' + foot[1] + 'H' + foot[0] + 'L' + front(0, edge.top).join(" ") + '"/></g></g>'
+            + '<g class="edge-front">' + edgeTicks([0, 50, 100], front) + '</g>'
+            + '<circle class="edge-sign" clip-path="url(#edge-front)" cx="264" cy="528" r="50" fill="url(#edge-sign-shade)"/></g>';
     }
 
     function create(options) {
@@ -713,7 +756,7 @@
             + '<g class="rail-light"><path fill="url(#blade)" d="M207 144H301L745 651H650Z"/>'
             + '<path d="M207 144L650 651H745" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/></g>'
             + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="7" d="M625 651H575L132 144H220"/>'
-            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="9" d="M625 651H575L132 144H220"/></g>' + lateralPair() + edgeRail() + '</g>'
+            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="9" d="M625 651H575L132 144H220"/></g>' + lateralPair() + '</g>' + edgeRail()
             + face(false) + face(true) + '</svg>';
         function gauge(selector, position, minimum) {
             var group = mount.querySelector(selector);
@@ -743,7 +786,7 @@
         var primary = reading.querySelector(".power-value"), secondary = reading.querySelector("small");
         var single = mount.querySelector("#single-speed"), previousSpeed, previousPower;
         var lateralPower = mount.querySelector(".lateral-power-live");
-        var lateralSpeed = mount.querySelector("#lateral-speed"), edgeSpeed = mount.querySelector("#edge-speed");
+        var lateralSpeed = mount.querySelector("#lateral-speed"), edgeSpeed = mount.querySelector("#edge-speed"), rearSpeed = mount.querySelector("#edge-rear-speed");
         function fillRail(rail, share) {
             var length = Math.max(0, Math.min(100, share));
             rail.setAttribute("stroke-dasharray", length ? length + " 100" : "0 100");
@@ -761,7 +804,9 @@
                     single.setAttribute("d", fraction ? "M582 651l" + (-443 * fraction) + " " +
                         (-507 * fraction) + "h60L642 651Z" : "");
                     lateralSpeed.setAttribute("d", fraction ? panePath(0, fraction, 5, 61) : "");
-                    edgeSpeed.setAttribute("d", edge.ribbon(0, fraction, 5, edgeGlass - 4));
+                    var level = edge.foot - fraction * (edge.foot - edge.top);
+                    edgeSpeed.setAttribute("d", fraction ? frontPane(5, edge.glass - 4, level) : "");
+                    rearSpeed.setAttribute("d", rearFill(level));
                     previousSpeed = kmh;
                 }
                 var value = percent(kw);
