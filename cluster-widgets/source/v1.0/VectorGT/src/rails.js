@@ -271,77 +271,156 @@
         return html + '</g>';
     }
 
-    // Sample the ambient pulse once per mirrored pair. Clone only the
-    // finished geometry and timing, keeping telemetry state separate.
-    function facets(leftHost, rightHost) {
+    var SPREAD = [1, 1.2, 1.5, 1.8, 2.1, 2.45, 2.8], GAIN = [0, .15, .25, .36, .48, .68, .85];
+
+    // Place the facets once per mirrored pair, so both wings share the same geometry.
+    function facetCells() {
         var cells = [];
-        function add(kind, left, top, width, height, station) {
-            var el = document.createElement("span");
-            el.className = "facet " + kind;
-            // Traverse the blade from the foot. Side facets trail
-            // their row slightly. Both wings clone the same timing.
-            var offset = station * 45 + (kind === "side-cell" ? -22 : 0);
-            el.style.cssText = "--left:" + left + "px;--top:" + top + "px;--width:" + width
-                + "px;--height:" + height + "px;--offset:" + offset + "ms;--period:" + (3.8 + ((cells.length * 7) % 16) * .28 + Math.random() * .24).toFixed(2)
-                + "s;--phase:-" + (((cells.length * 11) % 16) * .55 + Math.random() * .48).toFixed(2)
-                + "s;--peak:" + (.40 + Math.random() * .28).toFixed(2);
-            leftHost.appendChild(el);
-            cells.push({ el: el, station: station, level: 0 });
-            return el;
+        function add(side, left, top, width, height) {
+            cells.push({ side: side, left: left, top: top, width: width, height: height, peak: .40 + Math.random() * .28 });
         }
         // Each row ends on the same sloping seam as the SVG glass.
         for (var i = 0; i < 10; i++) {
             var y = 639 - (i + 1) * 40;
             var outer = 323.5 + (y - 639) * 0.4655;
             var inner = 569 + (y + 47 - 639) * 0.6405;   // at the row's bottom, so the slanted edge is filled
-            add("main-cell", outer, y, inner - outer, 47, i);
+            add(false, outer, y, inner - outer, 47);
             if (i < 6) {
                 var rearY = 661 - (i + 1) * 85;
-                add("side-cell", 569 + (rearY - 639) * 0.6405, rearY, 232, 93, i + 1);   // 172 wide plus the slant over 93 px
+                add(true, 569 + (rearY - 639) * 0.6405, rearY, 232, 93);   // 172 wide plus the slant over 93 px
             }
         }
-        var mirror = cells.map(function (cell) {
-            var el = cell.el.cloneNode(false);
-            rightHost.appendChild(el);
-            return { el: el, station: cell.station, level: 0 };
-        });
-        return [cells, mirror];
+        return cells;
     }
 
-    function illuminate(cells, step) {
-        // Drive the light through the individual facets. Negative current
-        // reverses the sequence, while magnitude controls the halo size.
-        var peak = step < 0 ? 12 + step : step;
-        var strength = Math.abs(step);
-        cells.forEach(function (cell) {
-            var distance = Math.abs(cell.station - Math.min(9, peak));
-            var level = step ? Math.max(0, Math.round((strength + 2) * .44 - distance * .84)) : 0;
-            if (cell.level === level) return;
-            cell.level = level;
-            cell.el.setAttribute("data-light", level);
+    // A face's gradient times its soft top and bottom, baked once per colour.
+    function sprite(across, down) {
+        var canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
+        canvas.width = 96;
+        canvas.height = 48;
+        [[across, 96, 0], [down, 0, 48]].forEach(function (pass, index) {
+            var paint = pen.createLinearGradient(0, 0, pass[1], pass[2]);
+            pass[0].forEach(function (stop) { paint.addColorStop(stop[0], stop[1]); });
+            if (index) pen.globalCompositeOperation = "destination-in";
+            pen.fillStyle = paint;
+            pen.fillRect(0, 0, 96, 48);
         });
+        return canvas;
+    }
+    // "transparent" would fade a canvas gradient through grey, so fade the colour itself.
+    function clear(color) {
+        var parts = /^#(..)(..)(..)/.exec(color);
+        return parts ? "rgba(" + parts.slice(1).map(function (part) { return parseInt(part, 16); }).join() + ",0)" : "transparent";
+    }
+    function faces(tint, core, halo) {
+        var down = halo
+            ? [[0,"#0000"],[.22,"#0004"],[.46,"#000"],[.54,"#000"],[.78,"#0004"],[1,"#0000"]]
+            : [[0,"#0000"],[.26,"#0009"],[.5,"#000"],[.74,"#0009"],[1,"#0000"]];
+        return {
+            main: sprite([[0,clear(tint)],[.02,clear(tint)],[.34,tint],[.65,core],[.85,tint],[1,clear(tint)]], down),
+            side: sprite([[0,clear(tint)],[.12,tint],[.63,core],[.87,tint],[1,clear(tint)]], down)
+        };
     }
 
-    function highlight(host, cells, wing) {
-        var previous = 0;
+    // Draws the light once per colour and lets the compositor move it (2026-12-21). 64 masked DOM cells took 90
+    // render passes a frame (2-3 fps on the car with the speed moving), and redrawing a canvas stalls in this head
+    // unit's GPU driver. So nothing here repaints while driving: only transform and opacity change.
+    // Per wing: two still halves of the ambient facets that breathe out of step, and one glow that travels the sheets.
+    function flares(root, hosts) {
+        var cells = facetCells(), S = .5, REACH = 330, SEAM = 245, REAR = 172, disposed = false;
+        function canvas(host, kind, width, height) {
+            var el = document.createElement("canvas");
+            el.className = kind;
+            el.width = width * S;
+            el.height = height * S;
+            host.appendChild(el);
+            return el;
+        }
+        var wings = hosts.map(function (host) {
+            var slope = document.createElement("div");   // leans like the seam between the sheets, see .flare-slope
+            slope.className = "flare-slope";
+            var wing = { host: host, colors: "", ambient: [canvas(host, "flare-ambient", 566, 512),
+                canvas(host, "flare-ambient late", 566, 512)], glow: canvas(slope, "flare-glow", SEAM + REAR, REACH * 2) };
+            host.appendChild(slope);
+            return wing;
+        });
+        function ambient(el, half, face) {
+            var pen = el.getContext("2d");
+            pen.setTransform(1, 0, 0, 1, 0, 0);
+            pen.clearRect(0, 0, el.width, el.height);
+            cells.forEach(function (cell, index) {
+                if (index % 2 !== half) return;
+                pen.setTransform(S, 0, .619 * S, S, (cell.left - 190) * S, (cell.top - 150) * S);
+                pen.globalAlpha = cell.peak * (cell.side ? .9 : 1.47);
+                pen.drawImage(cell.side ? face.side : face.main, 0, 0, cell.width, cell.height);
+            });
+        }
+        // Full strength: rows of facets, brightest in the middle, over both sheets.
+        function glow(el, face) {
+            var pen = el.getContext("2d");
+            pen.setTransform(1, 0, 0, 1, 0, 0);
+            pen.clearRect(0, 0, el.width, el.height);
+            pen.setTransform(S, 0, 0, S, 0, REACH * S);
+            function rows(image, left, width, pitch, height, share) {
+                for (var y = -REACH + 40; y <= REACH - 40; y += pitch) {
+                    var level = Math.max(0, Math.min(6, Math.round(6.16 - Math.abs(y) * .021)));
+                    if (!level) continue;
+                    pen.globalAlpha = GAIN[level] / GAIN[6] * share;
+                    pen.drawImage(image, left, y - height * SPREAD[level] / 2, width, height * SPREAD[level]);
+                }
+            }
+            rows(face.main, 0, SEAM, 40, 47, 1);
+            rows(face.side, SEAM, REAR, 72.5, 70, .61);
+        }
+        function paint() {
+            if (disposed) return;
+            wings.forEach(function (wing) {
+                var style = getComputedStyle(wing.host);
+                var colors = ["--tint", "--core", "--halo-tint", "--halo-core"].map(function (name) { return style.getPropertyValue(name).trim(); });
+                if (colors.join() === wing.colors) return;
+                wing.colors = colors.join();
+                var face = faces(colors[0], colors[1], false);
+                ambient(wing.ambient[0], 0, face);
+                ambient(wing.ambient[1], 1, face);
+                glow(wing.glow, faces(colors[2], colors[3], true));
+            });
+        }
+        var watcher = new MutationObserver(paint);
+        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-drive", "data-color"] });
+        paint();
+        return {
+            paint: paint,
+            cleanup: function () { disposed = true; watcher.disconnect(); }
+        };
+    }
+
+    function highlight(light, host) {
+        var previous = 0, glow = host.querySelector(".flare-glow");
         return function (value) {
             var target = value * 12;
             if (target && Math.abs(target - previous) < .7) return;
             var step = Math.round(target);
             if (step === previous) return;
-            if ((step < 0) !== (previous < 0)) host.classList.toggle("returning", step < 0);
+            if ((step < 0) !== (previous < 0)) {
+                host.classList.toggle("returning", step < 0);
+                light.paint();
+            }
             previous = step;
-            illuminate(cells, step);
-            wing.style.setProperty("--foot-light", (.25 + Math.min(1, Math.abs(step) / 12) * .7).toFixed(2));
+            // The glow climbs from the foot with the load. Negative current reverses the direction,
+            // while magnitude controls its reach and strength.
+            var row = step < 0 ? 12 + step : Math.min(9, step), strength = Math.abs(step);
+            var level = step ? Math.min(6, Math.round((strength + 2) * .44)) : 0;
+            glow.style.transform = "translateY(" + (-40 * row) + "px) scaleY(" + ((strength + 2) / 14).toFixed(2) + ")";
+            glow.style.opacity = (GAIN[level] * .62).toFixed(2);
         };
     }
 
     function reflection(root) {
         var left = root.querySelector(".glass-flare.left");
         var right = root.querySelector(".glass-flare.right");
-        var paired = facets(left, right);
-        var acceleration = highlight(left, paired[0], root.querySelector(".velocity"));
-        var power = highlight(right, paired[1], root.querySelector(".power"));
+        var light = flares(root, [left, right]);
+        var acceleration = highlight(light, left);
+        var power = highlight(light, right);
         var observed = null, lastSpeed = null, lastTime = 0, release = null;
         var pulse = 0, sportLoad = 0, efficient = false, highDraw = false, extremeDraw = false, ecoStep = -1;
 
@@ -416,6 +495,7 @@
             cleanup: function () {
                 if (release !== null) window.clearTimeout(release);
                 release = null;
+                light.cleanup();
                 left.style.display = right.style.display = "none";
             }
         };

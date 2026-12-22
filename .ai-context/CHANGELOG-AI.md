@@ -1,3 +1,10 @@
+## VectorGT 1.0.122 - desempenho e seletor de layout
+
+- Medido no carro (WebView 91, DevTools, percurso simulado com o carro parado): o tema caía para 1 a 6 fps com a velocidade mudando e cerca de 18 fps parado. Causas: 64 camadas de reflexo com máscara (cerca de 90 passes de render por quadro) e as barras diagonais repintadas a cada mudança de velocidade.
+- src/rails.js pinta os reflexos uma vez por cor e só move e esmaece 3 camadas por instrumento. Redesenhar canvas durante a condução foi testado e descartado: trava no driver de GPU da central. As barras têm camada própria (will-change) e o brilho do pé ficou fixo.
+- O seletor Normal/Lateral foi para o vão inferior direito, entre o centro e o instrumento direito. No layout Normal o menu some enquanto o seletor está aberto.
+- Validação: build, check-ac-focus-themes e capturas no carro em Normal, Sport e Eco. O seletor foi conferido na prévia nos dois layouts, com e sem mapa. Pendente: condução real e mapa do Android Auto ou CarPlay ativo. check.py ainda consulta as células .facet antigas e precisa ser atualizado (Playwright não está instalado aqui).
+
 ## VectorGT 1.0.106 - faixas escuras espelhadas
 
 - Validação: `npm run build`, suítes npm e `git diff --check` passaram. No Chrome, ambos os instrumentos usam a mesma geometria e o tom #050b13 da referência. Uma comparação de pixels confirmou o fundo central idêntico com e sem as faixas e a ausência delas sobre o mapa. O APK compilou na iteração de Telefonia. A suíte Android completa daquela iteração registrou falhas de shell e quebra de linha no Windows.

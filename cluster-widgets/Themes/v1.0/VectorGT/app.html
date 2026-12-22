@@ -427,10 +427,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .is-warning .rail-trim>g{display:none}
 .is-warning.card-native .power .side-gauge,.is-warning.lateral .power .side-gauge,.is-warning.is-projecting .power .side-gauge{display:none}
 .is-warning .power .wing{pointer-events:none}
-@media(prefers-reduced-motion:no-preference){
-    .foot-glint{transition:opacity 360ms ease-out}
-}
-.foot-glint{opacity:var(--foot-light,.25)}
+.foot-glint{opacity:.45}   /* steady: changing it repainted the sheets on every speed step */
 /* Open the native aperture immediately. The mirrored panes then retract
  * beneath their fixed clips independently of map and page transitions. */
 #g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning .power{
@@ -661,8 +658,6 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #g20:not(.is-projecting) .g20-metric-kw{color:var(--g20-light)}
 #g20:not(.is-projecting) .is-regen .g20-metric-kw{color:var(--g20-regen)}
 .is-projecting .glass-flare{visibility:hidden;opacity:0}
-.is-projecting .facet{opacity:0}
-.is-projecting .facet::before{animation:none}
 .live{fill-opacity:.72}
 #g20:not(.is-projecting) [data-page="power"]::after{
     content:"";position:absolute;top:161px;left:0;width:280px;height:5px;transform:skewX(-34deg);
@@ -678,50 +673,28 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 
 .glass-flare{
     position:absolute;top:0;width:756px;height:661px;pointer-events:none;z-index:3;
-    mix-blend-mode:screen;
-    --tint:#ff792c;--core:#fff1ad;--pace:1;--travel-time:280ms;--fade-time:220ms
+    --tint:#ff792c;--core:#fff1ad;--halo-tint:var(--tint);--halo-core:var(--core);--pace:1;--travel-time:280ms;--fade-time:220ms
 }
 .glass-flare.left{left:0}
 .glass-flare.right{right:0;transform:scaleX(-1)}
-.facet{
-    position:absolute;left:var(--left);top:var(--top);width:var(--width);height:var(--height);transform-origin:0 0;transform:matrix(1,0,.619,1,0,0);
-    --spread:1;--gain:0
-}
-.facet::before,.facet::after{
-    content:"";position:absolute;inset:0;
-    background:linear-gradient(90deg,transparent,var(--tint) 12%,var(--core) 63%,var(--tint) 87%,transparent);
-    -webkit-mask-image:var(--edge);
-    mask-image:var(--edge)
-}
-.main-cell::before,.main-cell::after{
-    background:linear-gradient(90deg,transparent 2%,var(--tint) 34%,var(--core) 65%,var(--tint) 85%,transparent)
-}
-.facet::before{
-    --edge:linear-gradient(transparent,#0009 26%,#000 50%,#0009 74%,transparent);
-    animation:facet-pulse calc(var(--period) * var(--pace)) ease-in-out var(--phase) infinite
-}
-/* Resume both ambient layers on the same frame after an OEM takeover. */
-.card-native .facet::before,.is-warning .facet::before{animation:none;opacity:.12}
-@keyframes facet-pulse{
-    0%,100%{opacity:.035}
-    31%{opacity:calc(var(--peak) * .21)}
-    64%{opacity:.05}
-    81%{opacity:.065}
-}
-/* A soft, elongated halo expands beyond each face. The edge profile is
- * static, so transitions never have to rasterize a changing blur radius. */
-.facet::after{
-    --edge:linear-gradient(transparent,#0004 22%,#000 46%,#000 54%,#0004 78%,transparent);
-    transform:scale(1.08,var(--spread));opacity:calc(var(--gain) * .62);
+/* Painted by flares() in rails.js. Only opacity and transform change, so the compositor does all the work. */
+.glass-flare canvas{position:absolute;will-change:transform,opacity}
+.flare-ambient{left:190px;top:150px;width:566px;height:512px;opacity:.07;animation:flare-breathe calc(6.2s * var(--pace)) infinite}
+.flare-ambient.late{animation-duration:calc(7.7s * var(--pace));animation-delay:-3.4s}
+/* Leans with the seam between the two sheets, whose foot is at (569,639). */
+.flare-slope{position:absolute;left:0;top:639px;width:0;height:0;transform:matrix(1,0,.6405,1,0,0);transform-origin:0 0}
+.glass-flare .flare-glow{
+    left:324px;top:-346px;width:417px;height:660px;opacity:0;transform:scaleY(.14);
     transition:transform var(--travel-time) ease-out,opacity var(--fade-time) ease-out
 }
-.facet[data-light="1"]{--spread:1.2;--gain:.15}
-.facet[data-light="2"]{--spread:1.5;--gain:.25}
-.facet[data-light="3"]{--spread:1.8;--gain:.36}
-.facet[data-light="4"]{--spread:2.1;--gain:.48}
-.facet[data-light="5"]{--spread:2.45;--gain:.68}
-.facet[data-light="6"]{--spread:2.8;--gain:.85}
-.glass-flare.returning .facet::after{--tint:#00dafa;--core:#e8fcff}
+.card-native .flare-ambient,.is-warning .flare-ambient,.is-projecting .flare-ambient{animation:none}
+/* Small steps: the eye sees a fade, and the screen only has to be composed a few times a second at rest. */
+@keyframes flare-breathe{
+    0%,100%{opacity:.035;animation-timing-function:steps(16)}
+    40%{opacity:.14;animation-timing-function:steps(16)}
+    72%{opacity:.05;animation-timing-function:steps(6)}
+}
+.glass-flare.returning{--halo-tint:#00dafa;--halo-core:#e8fcff}
 [data-drive="SPORT"] .glass-flare{
     --pace:.73;--travel-time:165ms;--fade-time:135ms;
     --tint:#ff1006;--core:#ff6329
@@ -774,7 +747,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .tick.zero-mark{stroke:#fff;stroke-width:8}
 [data-drive="ECO"] .velocity .live{fill-opacity:.62}
 #g20[data-drive="ECO"] #g20-mode{color:#7df69e}
-[data-drive="ECO"] .glass-flare.returning .facet::after{--tint:#00e9aa;--core:#d2ffed}
+[data-drive="ECO"] .glass-flare.returning{--halo-tint:#00e9aa;--halo-core:#d2ffed}
 #g20[data-drive="SPORT"]:not(.is-projecting) [data-page="power"]::after{
     height:7px;background:repeating-linear-gradient(90deg,var(--g20-primary) 0,var(--g20-light) 13px,transparent 13px,transparent 17px)
 }
@@ -821,11 +794,6 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 
 /* Projection uses only existing layers. One sweep lasts 540 + 300 ms.
  * Keep the native centre covered as soon as the host removes the map. */
-@keyframes facet-pass{
-    from{opacity:.08}
-    40%{opacity:.82}
-    to{opacity:.1}
-}
 @keyframes map-reveal{from{opacity:1}to{opacity:0}}
 @keyframes relocate{0%,100%{opacity:1}43%{opacity:.24}}
 @keyframes page-in{from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:none}}
@@ -848,12 +816,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
     #g20[data-sweep]:not(.card-native):not(.is-warning) .glass-flare{
         visibility:visible;opacity:1
     }
-    #g20[data-sweep="open"] .facet{--pass:calc(540ms - var(--offset))}
-    #g20[data-sweep="close"] .facet{--pass:var(--offset)}
-    #g20[data-sweep] .facet{transition:opacity 300ms ease-in-out var(--pass)}
-    #g20[data-sweep]:not(.card-native):not(.is-warning) .facet::before{
-        animation:facet-pass 300ms ease-out var(--pass) both
-    }
+    #g20[data-sweep]:not(.card-native):not(.is-warning) .flare-glow{animation:flare-pass 840ms ease-in-out both}
+    #g20[data-sweep="open"]:not(.card-native):not(.is-warning) .flare-glow{animation-direction:reverse}
     #g20[data-sweep] #g20-menu{transition:var(--move,none)}
     #g20[data-sweep]:not(.card-native):not(.is-warning) #g20-menu{animation:relocate 620ms ease-out}
     #g20[data-sweep="open"] .g20-speed>span{animation:unit-down 400ms ease-out}
@@ -1219,7 +1183,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #g20[data-drive="SPORT"] #backing stop,#g20[data-drive="SPORT"] #prism stop{stop-color:#361009}
 #g20[data-drive="SPORT"] #backing stop:nth-child(3){stop-color:#150503}
 #g20[data-drive="SPORT"] #lens stop:nth-child(2){stop-color:#ffb18d}
-#g20[data-drive="SPORT"] .glass-flare.returning .facet::after{--tint:#ff2304;--core:#ffad67}
+#g20[data-drive="SPORT"] .glass-flare.returning{--halo-tint:#ff2304;--halo-core:#ffad67}
 
 /* Recessed warm glass behind the scale. Keep the map and factory windows clear. */
 /* The scale-side pane is common to every page. Only Speed unfolds the rear pane. */
@@ -1251,22 +1215,16 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #g20:not(.is-projecting):not(.lateral) #vector-services:not(.expanded) .service-list .selected{
     background:var(--menu-docked-shade)
 }
-.blade-stack{opacity:.66}
+.blade-stack{opacity:.66;will-change:transform}   /* own layer: a speed change must not repaint the sheets (28 -> 54 fps on the car) */
 .speed-view .blade-stack{opacity:1}
 
 .choosing .blade-stack{opacity:.64}
 /* Both mirrored wings use local left-hand coordinates. The pane's clip
  * stays fixed, so a translated sheet starts underneath its neighbour. */
 .second-glass{opacity:.59}
-#g20 .glass-flare{
-    clip-path:url(#near-window);-webkit-mask-image:none;mask-image:none;
-    --lead:590ms
-}
+#g20 .glass-flare{clip-path:url(#near-window)}
 #g20.speed-view:not(.speed-left):not(.choosing) .glass-flare,#g20.sweep-double .glass-flare{clip-path:url(#blade-window)}
-#g20 .glass-flare .side-cell{display:none}
-#g20.speed-view:not(.speed-left):not(.choosing) .glass-flare .side-cell,#g20.sweep-double .glass-flare .side-cell{
-    display:block;opacity:.61;--lead:960ms
-}
+@keyframes flare-pass{from{transform:translateY(0) scaleY(.4);opacity:.1}45%{opacity:.55}to{transform:translateY(-400px) scaleY(.4);opacity:0}}
 @keyframes pane-away{to{transform:translateX(-225px);opacity:0}}
 @keyframes pane-enter{
     from{transform:translateX(-225px);opacity:0}
@@ -1287,9 +1245,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
     #g20[data-sweep="open"] .first-glass .sliding-pane{animation-delay:160ms}
     #g20[data-sweep="close"] .first-glass{--pane-start:0ms}
     #g20[data-sweep="close"] .second-glass{--pane-start:280ms}
-    #g20.speed-view:not(.motion-off) .glass-flare .side-cell{
-        animation:light-enter 310ms ease-out calc(var(--lead,590ms) + var(--offset)) backwards
-    }
+}
 }
 #g20.speed-view:not(.lateral):not(.speed-left):not(.speed-clear) .g20-speed{
     transform:translate(385px,26px);flex-direction:column;align-items:center;height:206px
@@ -1315,28 +1271,25 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #g20.lateral:not(.is-projecting) #g20-menu.is-paging footer{visibility:hidden}
 #g20.lateral .vector-pager{left:0}
 #g20.lateral .vector-docked{transform:translate(30px,var(--last-y))}
+/* Bottom right, in the gap between the centre reading and the right dial (owner 2026-12-21: it covered the speed). */
 #vector-picker{
-    position:absolute;left:800px;top:208px;z-index:6;width:320px;padding:8px 0 16px;
-    display:grid;grid-template-rows:96px 123px auto;row-gap:9px;justify-items:center;align-items:center;
-    text-align:center;background:radial-gradient(ellipse at center,#03081064 12%,#03081029 56%,transparent 76%)
+    position:absolute;left:1128px;top:462px;z-index:6;width:214px;padding:10px 12px 9px;box-sizing:border-box;
+    display:grid;row-gap:6px;border-radius:12px;background:#040a14d9
 }
 #vector-picker[hidden]{display:none}
 #vector-picker strong{
-    grid-row:1;grid-column:1;width:166px;padding:9px 0;font-size:28px;color:#c5d3e2;
-    transform:scale(.73);opacity:.64
+    display:flex;align-items:center;gap:13px;height:50px;padding:0 10px;font-size:25px;font-weight:400;color:#c5d3e2;opacity:.6;
+    border-left:3px solid transparent
 }
 #vector-picker strong::before{
-    content:"";display:block;width:112px;height:57px;margin:0 auto 11px;
-    border:2px solid currentColor;border-radius:5px;
+    content:"";flex:none;width:62px;height:32px;border:2px solid currentColor;border-radius:4px;
     background:linear-gradient(55deg,#2f4c6f 23%,transparent 24%),
                linear-gradient(-55deg,#2f4c6f 23%,transparent 24%),
                radial-gradient(ellipse at bottom,#2974b0,transparent 76%)
 }
-#vector-picker .active{
-    grid-row:2;color:#fff;opacity:1;transform:none;
-    border-bottom:3px solid #ffce91;background:linear-gradient(transparent,#ffad472e)
-}
-#vector-picker small{grid-row:3;grid-column:1;display:block;color:#c2cede;font-size:20px;text-shadow:0 1px 3px #000}
+#vector-picker .active{color:#fff;opacity:1;border-left-color:#ffce91;background:linear-gradient(90deg,#ffad4738,transparent)}
+#vector-picker small{color:#c2cede;font-size:17px;text-align:center;white-space:nowrap}
+.choosing #vector-power,.choosing #drive-reading{visibility:hidden}
 .choosing #g20-menu .vector-pager{display:none}
 .choosing #g20-menu footer,.is-warning #vector-picker{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
@@ -1734,11 +1687,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #g20.lateral:not([data-card-id="3"]) .g20-ac-flags [data-g20="ac-recycle"]{position:absolute;left:114px;top:162px;width:32px;height:32px}
 #g20.lateral:not([data-card-id="3"]) #g20-menu[data-view="ac"] footer{top:227px}
 
-/* The picker occupies the centre only. Keep its alternatives clear of TBT lanes. */
-#g20.choosing:not(.lateral):not(.is-projecting) #g20-menu{display:none}
-#g20.has-route #vector-picker{top:232px;grid-template-rows:78px 112px auto}
-#g20.has-lanes #vector-picker{top:250px}
-#g20.has-route #vector-picker strong{padding:4px 0}
+#g20.choosing:not(.lateral) #g20-menu{display:none}   /* the selector sits where the pages reach */
 
 /* The disarmed card can be browsed with the same wheel arrows as Content. */
 
@@ -2006,7 +1955,7 @@ html.cluster-disabled body {
         <div id="speed-hint" hidden>Pressione OK para alternar os modos</div>
         <div id="vector-picker" hidden>
             <strong>Normal</strong><strong>Lateral</strong>
-            <small>↑ ↓ Prévia &nbsp; · &nbsp; OK confirma</small>
+            <small>↑ ↓ prévia · OK</small>
         </div>
     </main>
     <script>
@@ -3087,77 +3036,156 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         return html + '</g>';
     }
 
-    // Sample the ambient pulse once per mirrored pair. Clone only the
-    // finished geometry and timing, keeping telemetry state separate.
-    function facets(leftHost, rightHost) {
+    var SPREAD = [1, 1.2, 1.5, 1.8, 2.1, 2.45, 2.8], GAIN = [0, .15, .25, .36, .48, .68, .85];
+
+    // Place the facets once per mirrored pair, so both wings share the same geometry.
+    function facetCells() {
         var cells = [];
-        function add(kind, left, top, width, height, station) {
-            var el = document.createElement("span");
-            el.className = "facet " + kind;
-            // Traverse the blade from the foot. Side facets trail
-            // their row slightly. Both wings clone the same timing.
-            var offset = station * 45 + (kind === "side-cell" ? -22 : 0);
-            el.style.cssText = "--left:" + left + "px;--top:" + top + "px;--width:" + width
-                + "px;--height:" + height + "px;--offset:" + offset + "ms;--period:" + (3.8 + ((cells.length * 7) % 16) * .28 + Math.random() * .24).toFixed(2)
-                + "s;--phase:-" + (((cells.length * 11) % 16) * .55 + Math.random() * .48).toFixed(2)
-                + "s;--peak:" + (.40 + Math.random() * .28).toFixed(2);
-            leftHost.appendChild(el);
-            cells.push({ el: el, station: station, level: 0 });
-            return el;
+        function add(side, left, top, width, height) {
+            cells.push({ side: side, left: left, top: top, width: width, height: height, peak: .40 + Math.random() * .28 });
         }
         // Each row ends on the same sloping seam as the SVG glass.
         for (var i = 0; i < 10; i++) {
             var y = 639 - (i + 1) * 40;
             var outer = 323.5 + (y - 639) * 0.4655;
             var inner = 569 + (y + 47 - 639) * 0.6405;   // at the row's bottom, so the slanted edge is filled
-            add("main-cell", outer, y, inner - outer, 47, i);
+            add(false, outer, y, inner - outer, 47);
             if (i < 6) {
                 var rearY = 661 - (i + 1) * 85;
-                add("side-cell", 569 + (rearY - 639) * 0.6405, rearY, 232, 93, i + 1);   // 172 wide plus the slant over 93 px
+                add(true, 569 + (rearY - 639) * 0.6405, rearY, 232, 93);   // 172 wide plus the slant over 93 px
             }
         }
-        var mirror = cells.map(function (cell) {
-            var el = cell.el.cloneNode(false);
-            rightHost.appendChild(el);
-            return { el: el, station: cell.station, level: 0 };
-        });
-        return [cells, mirror];
+        return cells;
     }
 
-    function illuminate(cells, step) {
-        // Drive the light through the individual facets. Negative current
-        // reverses the sequence, while magnitude controls the halo size.
-        var peak = step < 0 ? 12 + step : step;
-        var strength = Math.abs(step);
-        cells.forEach(function (cell) {
-            var distance = Math.abs(cell.station - Math.min(9, peak));
-            var level = step ? Math.max(0, Math.round((strength + 2) * .44 - distance * .84)) : 0;
-            if (cell.level === level) return;
-            cell.level = level;
-            cell.el.setAttribute("data-light", level);
+    // A face's gradient times its soft top and bottom, baked once per colour.
+    function sprite(across, down) {
+        var canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
+        canvas.width = 96;
+        canvas.height = 48;
+        [[across, 96, 0], [down, 0, 48]].forEach(function (pass, index) {
+            var paint = pen.createLinearGradient(0, 0, pass[1], pass[2]);
+            pass[0].forEach(function (stop) { paint.addColorStop(stop[0], stop[1]); });
+            if (index) pen.globalCompositeOperation = "destination-in";
+            pen.fillStyle = paint;
+            pen.fillRect(0, 0, 96, 48);
         });
+        return canvas;
+    }
+    // "transparent" would fade a canvas gradient through grey, so fade the colour itself.
+    function clear(color) {
+        var parts = /^#(..)(..)(..)/.exec(color);
+        return parts ? "rgba(" + parts.slice(1).map(function (part) { return parseInt(part, 16); }).join() + ",0)" : "transparent";
+    }
+    function faces(tint, core, halo) {
+        var down = halo
+            ? [[0,"#0000"],[.22,"#0004"],[.46,"#000"],[.54,"#000"],[.78,"#0004"],[1,"#0000"]]
+            : [[0,"#0000"],[.26,"#0009"],[.5,"#000"],[.74,"#0009"],[1,"#0000"]];
+        return {
+            main: sprite([[0,clear(tint)],[.02,clear(tint)],[.34,tint],[.65,core],[.85,tint],[1,clear(tint)]], down),
+            side: sprite([[0,clear(tint)],[.12,tint],[.63,core],[.87,tint],[1,clear(tint)]], down)
+        };
     }
 
-    function highlight(host, cells, wing) {
-        var previous = 0;
+    // Draws the light once per colour and lets the compositor move it (2026-12-21). 64 masked DOM cells took 90
+    // render passes a frame (2-3 fps on the car with the speed moving), and redrawing a canvas stalls in this head
+    // unit's GPU driver. So nothing here repaints while driving: only transform and opacity change.
+    // Per wing: two still halves of the ambient facets that breathe out of step, and one glow that travels the sheets.
+    function flares(root, hosts) {
+        var cells = facetCells(), S = .5, REACH = 330, SEAM = 245, REAR = 172, disposed = false;
+        function canvas(host, kind, width, height) {
+            var el = document.createElement("canvas");
+            el.className = kind;
+            el.width = width * S;
+            el.height = height * S;
+            host.appendChild(el);
+            return el;
+        }
+        var wings = hosts.map(function (host) {
+            var slope = document.createElement("div");   // leans like the seam between the sheets, see .flare-slope
+            slope.className = "flare-slope";
+            var wing = { host: host, colors: "", ambient: [canvas(host, "flare-ambient", 566, 512),
+                canvas(host, "flare-ambient late", 566, 512)], glow: canvas(slope, "flare-glow", SEAM + REAR, REACH * 2) };
+            host.appendChild(slope);
+            return wing;
+        });
+        function ambient(el, half, face) {
+            var pen = el.getContext("2d");
+            pen.setTransform(1, 0, 0, 1, 0, 0);
+            pen.clearRect(0, 0, el.width, el.height);
+            cells.forEach(function (cell, index) {
+                if (index % 2 !== half) return;
+                pen.setTransform(S, 0, .619 * S, S, (cell.left - 190) * S, (cell.top - 150) * S);
+                pen.globalAlpha = cell.peak * (cell.side ? .9 : 1.47);
+                pen.drawImage(cell.side ? face.side : face.main, 0, 0, cell.width, cell.height);
+            });
+        }
+        // Full strength: rows of facets, brightest in the middle, over both sheets.
+        function glow(el, face) {
+            var pen = el.getContext("2d");
+            pen.setTransform(1, 0, 0, 1, 0, 0);
+            pen.clearRect(0, 0, el.width, el.height);
+            pen.setTransform(S, 0, 0, S, 0, REACH * S);
+            function rows(image, left, width, pitch, height, share) {
+                for (var y = -REACH + 40; y <= REACH - 40; y += pitch) {
+                    var level = Math.max(0, Math.min(6, Math.round(6.16 - Math.abs(y) * .021)));
+                    if (!level) continue;
+                    pen.globalAlpha = GAIN[level] / GAIN[6] * share;
+                    pen.drawImage(image, left, y - height * SPREAD[level] / 2, width, height * SPREAD[level]);
+                }
+            }
+            rows(face.main, 0, SEAM, 40, 47, 1);
+            rows(face.side, SEAM, REAR, 72.5, 70, .61);
+        }
+        function paint() {
+            if (disposed) return;
+            wings.forEach(function (wing) {
+                var style = getComputedStyle(wing.host);
+                var colors = ["--tint", "--core", "--halo-tint", "--halo-core"].map(function (name) { return style.getPropertyValue(name).trim(); });
+                if (colors.join() === wing.colors) return;
+                wing.colors = colors.join();
+                var face = faces(colors[0], colors[1], false);
+                ambient(wing.ambient[0], 0, face);
+                ambient(wing.ambient[1], 1, face);
+                glow(wing.glow, faces(colors[2], colors[3], true));
+            });
+        }
+        var watcher = new MutationObserver(paint);
+        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-drive", "data-color"] });
+        paint();
+        return {
+            paint: paint,
+            cleanup: function () { disposed = true; watcher.disconnect(); }
+        };
+    }
+
+    function highlight(light, host) {
+        var previous = 0, glow = host.querySelector(".flare-glow");
         return function (value) {
             var target = value * 12;
             if (target && Math.abs(target - previous) < .7) return;
             var step = Math.round(target);
             if (step === previous) return;
-            if ((step < 0) !== (previous < 0)) host.classList.toggle("returning", step < 0);
+            if ((step < 0) !== (previous < 0)) {
+                host.classList.toggle("returning", step < 0);
+                light.paint();
+            }
             previous = step;
-            illuminate(cells, step);
-            wing.style.setProperty("--foot-light", (.25 + Math.min(1, Math.abs(step) / 12) * .7).toFixed(2));
+            // The glow climbs from the foot with the load. Negative current reverses the direction,
+            // while magnitude controls its reach and strength.
+            var row = step < 0 ? 12 + step : Math.min(9, step), strength = Math.abs(step);
+            var level = step ? Math.min(6, Math.round((strength + 2) * .44)) : 0;
+            glow.style.transform = "translateY(" + (-40 * row) + "px) scaleY(" + ((strength + 2) / 14).toFixed(2) + ")";
+            glow.style.opacity = (GAIN[level] * .62).toFixed(2);
         };
     }
 
     function reflection(root) {
         var left = root.querySelector(".glass-flare.left");
         var right = root.querySelector(".glass-flare.right");
-        var paired = facets(left, right);
-        var acceleration = highlight(left, paired[0], root.querySelector(".velocity"));
-        var power = highlight(right, paired[1], root.querySelector(".power"));
+        var light = flares(root, [left, right]);
+        var acceleration = highlight(light, left);
+        var power = highlight(light, right);
         var observed = null, lastSpeed = null, lastTime = 0, release = null;
         var pulse = 0, sportLoad = 0, efficient = false, highDraw = false, extremeDraw = false, ecoStep = -1;
 
@@ -3232,6 +3260,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             cleanup: function () {
                 if (release !== null) window.clearTimeout(release);
                 release = null;
+                light.cleanup();
                 left.style.display = right.style.display = "none";
             }
         };
