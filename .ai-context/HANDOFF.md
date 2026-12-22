@@ -1,3 +1,8 @@
+# VectorGT 1.0.131 - aviso sobre o mapa com o mesmo desenho do aviso sem mapa
+
+- Com mapa e aviso, potência e bateria ficam no lugar, sem degrau preto no rodapé; acima do mostrador o mapa some aos poucos. Regras no fim de vector.css, vindas da sessão do mapa. Só layout padrão; Lateral e card 0 não mudam.
+- Validação: build, check-ac-focus-themes e navegador (aviso com e sem mapa, card 0 com mapa). Pendente: carro, junto com o APK do mapa e a correção da janela de ajustes.
+
 # VectorGT 1.0.130 - animações mais calmas, barras no menu do tema, janela de ajustes do app
 
 - Animações das barras mais lentas, mais fracas e com pausas: Reflexos 6,2 -> 11 s; Listras 3,4 -> 9 s; Brilho 6 -> 13 s; Pirâmides 3,8 -> 9 s. No Sport o ritmo passou de 0,73 para 0,85.
