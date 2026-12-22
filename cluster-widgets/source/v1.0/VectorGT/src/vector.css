@@ -243,8 +243,8 @@
 }
 .is-warning #g20-menu footer{visibility:hidden}
 #g20.is-warning .vector-pager{display:none}
-#g20[data-drive="ECO"]{--wall-base:#13554a;--wall-blend:luminosity}
-#g20[data-drive="SPORT"]{--wall-base:#820f04;--wall-blend:luminosity}
+#g20[data-drive="ECO"]{--wall-base:#17403a;--wall-blend:luminosity}     /* darker, less saturated: tone-walls.py */
+#g20[data-drive="SPORT"]{--wall-base:#5a1c16;--wall-blend:luminosity}
 #g20 .vector-wall{background-blend-mode:var(--wall-blend,normal)}
 
 /* The sides still conceal the native dial graphics. Match their covering

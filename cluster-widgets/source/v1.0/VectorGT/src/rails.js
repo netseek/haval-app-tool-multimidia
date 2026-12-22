@@ -188,13 +188,27 @@
     // 2026-12-21; each top corner slides along its own long edge, so the bottoms are unchanged.
     var nearGlass = "M203 344L326 246L560 624L570 639H362Z";
     var farGlass = "M325 235L429 152L755 661H591L575 639Z";
+    // Light on the glass (owner, 2026-12-21), all static: a bevel (a wide stroke the sheet's own clip halves into
+    // an inner glow), the lit leading edge fading down the sheet, the top cut catching the light, a sheen band across
+    // and a warm glint at the foot. No filters, so nothing is rasterized per frame.
+    var GLASS_EDGES = {
+        near: { lead: "M326 246L560 624", top: "M203 344L326 246", foot: [565, 636] },
+        far: { lead: "M429 152L755 661", top: "M325 235L429 152", foot: [591, 660] }
+    };
     function blade(shape, rear) {
+        var edges = GLASS_EDGES[rear ? "far" : "near"];
         return '<g class="' + (rear ? 'second-glass' : 'first-glass') + '" clip-path="url(#' + (rear ? 'far' : 'near') + '-window)">'
             + '<g class="retract"><g class="sliding-pane"><path fill="url(#blade)" d="' + shape + '"/>'
             + '<path fill="url(#' + (rear ? 'rear-depth' : 'blade-depth') + ')" d="' + shape + '"/>'
-            + '<path fill="url(#blade-sky)" stroke="#d6eaff" stroke-width="2" stroke-opacity=".38" d="' + shape + '"/>'
-            + (rear ? '<path fill="none" stroke="url(#seam-light)" stroke-width="2" d="M481 487L575 639L591 661"/>'
-                + '<ellipse class="foot-glint" cx="591" cy="660" rx="56" ry="25" fill="url(#foot-light)"/>' : '')
+            + '<path fill="url(#blade-sky)" d="' + shape + '"/>'
+            + '<path fill="url(#glass-sheen)" d="' + shape + '"/>'
+            + '<path fill="none" stroke="#cfe3ff" stroke-width="10" stroke-opacity=".07" stroke-linejoin="round" d="' + shape + '"/>'
+            + '<path fill="none" stroke="#d6eaff" stroke-width="1.5" stroke-opacity=".26" stroke-linejoin="round" d="' + shape + '"/>'
+            + '<path fill="none" stroke="url(#edge-light)" stroke-width="3" stroke-linecap="round" d="' + edges.lead + '"/>'
+            + '<path fill="none" stroke="#f2f8ff" stroke-width="2" stroke-opacity=".55" stroke-linecap="round" d="' + edges.top + '"/>'
+            + (rear ? '<path fill="none" stroke="url(#seam-light)" stroke-width="2" d="M481 487L575 639L591 661"/>' : '')
+            + '<ellipse class="foot-glint" cx="' + edges.foot[0] + '" cy="' + edges.foot[1] + '" rx="' + (rear ? 56 : 44)
+            + '" ry="' + (rear ? 25 : 18) + '" fill="url(#foot-light)"/>'
             + '</g></g></g>';
     }
 
@@ -204,13 +218,14 @@
         var html = '<g class="' + (right ? 'power' : 'velocity') + '"' + (right ? ' transform="translate(1920 0) scale(-1 1)"' : '') + '>';
         html += '<g class="wing"><g class="dial-body">'
             + '<path class="map-glass" fill="url(#projected-glass)" d="' + ribbon(zeroMark,1.16,60,350) + '"/>'
+            // The glass sheets sit behind the gauge (owner 2026-12-21): drawn first, so its dark panel covers them.
+            + '<g class="blade-stack detail">'
+            + blade(nearGlass, false) + blade(farGlass, true)
+            + '</g>'
             + '<path class="detail" fill="url(#backing)" d="' + ribbon(zeroMark,.99,60,350) + '"/>'
             + '<path class="scale-bed" fill="#050b13" fill-opacity=".86" d="' + ribbon(zeroMark,.988,75,151) + '"/>'
             + '<path class="gauge-status-bed" fill="url(#gauge-status-bed)" d="'
             + rail(zeroMark, (610 - 369) / 466, 75) + 'H217L362 639V640Z"/>'
-            + '<g class="blade-stack detail">'
-            + blade(nearGlass, false) + blade(farGlass, true)
-            + '</g>'
             + '</g><path class="detail gold-trim" fill="url(#champagne)" d="M381 231L429 182H545V186H435L392 231Z"/>'
 
             + '<g class="scale-track"><path class="track" fill="url(#glass)" d="' + ribbon(start,1,4,74) + '"/>'
@@ -457,6 +472,8 @@
             + '<mask id="alert-track" maskUnits="userSpaceOnUse" x="0" y="120" width="540" height="580">'
             + '<path d="M0 120H540V700H0Z" fill="url(#alert-depth)"/></mask>'
             + '<clipPath id="alert-window"><path d="M0 0H960V720H0V654H518V188H0Z" clip-rule="evenodd"/></clipPath>'
+            + '<linearGradient id="edge-light" x2="0" y2="1"><stop stop-color="#f6fbff" stop-opacity=".9"/><stop offset=".45" stop-color="#cfe2ff" stop-opacity=".32"/><stop offset=".8" stop-color="#ffe3c4" stop-opacity=".35"/><stop offset="1" stop-color="#fff4dc" stop-opacity=".85"/></linearGradient>'
+            + '<linearGradient id="glass-sheen" x1="0" y1=".62" x2="1" y2=".28"><stop offset=".38" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#e8f2ff" stop-opacity=".09"/><stop offset=".56" stop-color="#fff" stop-opacity=".02"/><stop offset=".62" stop-color="#fff" stop-opacity=".16"/><stop offset=".645" stop-color="#fff" stop-opacity="0"/></linearGradient>'
             + '<linearGradient id="seam-light" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff3cb" stop-opacity=".87"/></linearGradient>'
             + '<radialGradient id="foot-light"><stop stop-color="#fff4c4"/><stop offset="1" stop-color="#ff9a47" stop-opacity="0"/></radialGradient>'
             + '<clipPath id="near-window"><path d="' + nearGlass + '"/></clipPath>'
