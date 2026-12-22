@@ -60,6 +60,51 @@ object BottomBarGeometry {
                 displayHeightPx
             }
 
+    /** Size of an app's window on display 0, from the top left corner. */
+    data class Fit(val width: Int, val bottom: Int)
+
+    /**
+     * Factory screens that open as a sheet with a size of their own. In a resized window Android puts
+     * the sheet 64 px further right and 30 px lower than the window's edges, so the window is made
+     * that much smaller. Measured on the car, 2026-12-22: the sheet then ends at the display's right
+     * edge and at the bar.
+     */
+    private val FACTORY_SHEETS =
+            setOf("com.beantechs.settings", "com.beantechs.vehiclecenter", "com.beantechs.energyassistant")
+    private const val SHEET_RIGHT_PX = 64
+    private const val SHEET_BOTTOM_PX = 30
+
+    /**
+     * The factory app list drops the names under its icons in a window shorter than this (car,
+     * 2026-12-22). What it loses behind the bar is empty space and part of the page dots.
+     */
+    private const val APP_LIST_PACKAGE = "com.beantechs.applist"
+    private const val APP_LIST_MIN_BOTTOM_PX = 690
+
+    /**
+     * Window of [packageName] so that what it shows ends at the bar. [adjustPx] is the user's
+     * correction on top of what the app needs, so 0 is the recommended size for every app.
+     */
+    @JvmStatic
+    fun fitFor(
+            packageName: String,
+            displayWidthPx: Int,
+            displayHeightPx: Int,
+            barHeightPx: Int,
+            adjustPx: Int = 0
+    ): Fit {
+        val bottom = fittedBottomPx(displayHeightPx, barHeightPx, adjustPx)
+        return when {
+            packageName in FACTORY_SHEETS -> Fit(displayWidthPx - SHEET_RIGHT_PX, bottom - SHEET_BOTTOM_PX)
+            packageName == APP_LIST_PACKAGE && barHeightPx > 0 -> {
+                val standard = fittedBottomPx(displayHeightPx, barHeightPx)
+                val extra = (APP_LIST_MIN_BOTTOM_PX - standard).coerceAtLeast(0)
+                Fit(displayWidthPx, (bottom + extra).coerceAtMost(displayHeightPx))
+            }
+            else -> Fit(displayWidthPx, bottom)
+        }
+    }
+
     /** Corrections that still change something: from under the whole bar to the tallest strip. */
     @JvmStatic
     fun adjustRangePx(barHeightPx: Int): IntRange = -barHeightPx..(MAX_FITTED_STRIP_PX - barHeightPx)
@@ -92,30 +137,33 @@ object BottomBarGeometry {
             Regex("""Stack id=(\d+) bounds=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\] displayId=(\d+)""")
     private val TASK_LINE = Regex("""taskId=\d+:\s*([a-zA-Z0-9._]+)/""")
 
+    /** Full width, or the narrower width [fitFor] gives the factory sheets. */
+    private fun isAppWidth(v: List<Int>, displayWidth: Int) =
+            v[1] == 0 && v[2] == 0 && (v[3] == displayWidth || v[3] == displayWidth - SHEET_RIGHT_PX)
+
     /**
-     * Display 0 stacks from `am stack list` whose window is full width but does not end at
-     * their target, as stack id to target. Popups and windows the user sized (any other rectangle) are
-     * left alone, and so is a stack holding a package for which [bottomFor] gives null.
+     * Display 0 stacks from `am stack list` whose window is full width but does not have the size
+     * [fitFor] gives, as stack id to size. Popups and windows the user sized (any other rectangle) are
+     * left alone, and so is a stack holding a package for which [fitFor] gives null. Without the bar a
+     * window at the full display is right for every app, so one that was never resized stays so.
      */
     @JvmStatic
     fun stacksToFit(
             stackList: String,
             displayWidth: Int,
             displayHeight: Int,
-            bottomFor: (String) -> Int?
-    ): Map<Int, Int> {
+            fitFor: (String) -> Fit?
+    ): Map<Int, Fit> {
         val packages = linkedMapOf<Int, MutableSet<String>>()
-        val bottoms = mutableMapOf<Int, Int>()
+        val sizes = mutableMapOf<Int, Fit>()
         var current: Int? = null
         for (line in stackList.lineSequence()) {
             val stack = STACK_LINE.find(line)
             if (stack != null) {
                 val v = stack.groupValues.drop(1).map { it.toInt() }
-                val fullWidth = v[1] == 0 && v[2] == 0 && v[3] == displayWidth
-                val bottom = v[4]
-                val fitted = bottom in (displayHeight - MAX_FITTED_STRIP_PX)..displayHeight
-                bottoms[v[0]] = bottom
-                current = v[0].takeIf { v[5] == 0 && fullWidth && fitted }
+                val fitted = v[4] in (displayHeight - MAX_FITTED_STRIP_PX - SHEET_BOTTOM_PX)..displayHeight
+                sizes[v[0]] = Fit(v[3], v[4])
+                current = v[0].takeIf { v[5] == 0 && isAppWidth(v, displayWidth) && fitted }
                 continue
             }
             if (line.contains("Stack id=")) {
@@ -125,11 +173,15 @@ object BottomBarGeometry {
             val id = current ?: continue
             TASK_LINE.find(line)?.let { packages.getOrPut(id) { mutableSetOf() }.add(it.groupValues[1]) }
         }
-        val targets = linkedMapOf<Int, Int>()
+        val targets = linkedMapOf<Int, Fit>()
+        val fullDisplay = Fit(displayWidth, displayHeight)
         for ((id, names) in packages) {
-            val wanted = names.map(bottomFor)
+            val wanted = names.map(fitFor)
             val target = wanted.first() // the task in front
-            if (target != null && null !in wanted && target != bottoms[id]) targets[id] = target
+            if (target == null || null in wanted || target == sizes[id]) continue
+            val barHidden = target.bottom + (displayWidth - target.width).coerceAtMost(SHEET_BOTTOM_PX) == displayHeight
+            if (barHidden && sizes[id] == fullDisplay) continue
+            targets[id] = target
         }
         return targets
     }
@@ -154,8 +206,7 @@ object BottomBarGeometry {
             val v = stack?.takeIf { it[5] == 0 } ?: continue
             val task = TASK_LINE.find(line) ?: continue
             if (!line.contains("visible=true")) continue
-            val fullWidth = v[1] == 0 && v[2] == 0 && v[3] == displayWidth
-            if (!fullWidth) continue
+            if (!isAppWidth(v, displayWidth)) continue
             val packageName = task.groupValues[1]
             return FrontScreen(v[0], packageName, TOP_ACTIVITY.find(line)?.groupValues?.get(1) ?: packageName)
         }
