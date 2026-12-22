@@ -1,3 +1,7 @@
+## 2026-12-22 — Impulse Home A/C popup fan icons (change in the impulse-home repo)
+
+- `ClimateOverlay.java`: the small and large fan icons now lower/raise the fan level (ffb0f13). APK builds; 238/243 tests pass.
+
 ## Impulse - tempo no cluster sempre ativo, sem opção em Configurações
 
 - Decisão do dono (2026-12-22): sem opção para desligar. A consulta ao Open-Meteo roda sempre que o tema ativo assina `app.weather.current`; tema que não usa a chave não gera consulta nem envio de posição.

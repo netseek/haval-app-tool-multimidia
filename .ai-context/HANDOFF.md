@@ -1,3 +1,11 @@
+# Impulse Home A/C popup: small and large fan icons now step the level — 2026-12-22
+
+- The popup that replaces the factory A/C app is Impulse Home's `ClimateOverlay.java` (repo `netseek/impulse-home`, branch `feat/release-1.0.3`, commit ffb0f13), not this repo.
+- Cause: the two fan icons were only drawn; the touch handler covered the level bars alone.
+- Fix: small = one level down (stops at 1), large = one level up (climate off: only turns it on).
+- Tests: APK builds; 238/243 pass (4 Robolectric artifact download failures, 1 `TelemetryBatchTest`).
+- The in-page popup of Impulse Home's home screen already has click handlers for both icons (read in code, not tapped).
+
 # Impulse - tempo no cluster sempre ativo, sem opção em Configurações
 
 - Decisão do dono (2026-12-22): sem opção para desligar. A consulta ao Open-Meteo roda sempre que o tema ativo assina `app.weather.current`; tema que não usa a chave não gera consulta nem envio de posição.
