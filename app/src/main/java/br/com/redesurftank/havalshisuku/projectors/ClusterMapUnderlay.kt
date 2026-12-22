@@ -18,7 +18,7 @@ import java.lang.ref.WeakReference
  * The panel is three layers: display 1 (the wallpaper), the car's own cluster, display 3 (theme and map).
  * Android only owns the outer two. While the car shows its card the map on display 3 turns transparent there
  * ([ClusterMapRenderer.setCard]); this small surface on display 1, over the wallpaper, carries the same map on
- * behind the card, blurred, and toned down only where it is too bright for the car's white text.
+ * behind the card, just as sharp, and toned down only where it is too bright for the car's white text.
  *
  * It is a second output of the same renderer, not a second stream: no decoder, no encoder, nothing asked of
  * the phone. It is created when a map goes live, so no GPU memory is allocated while a warning is opening,
@@ -27,8 +27,6 @@ import java.lang.ref.WeakReference
 internal object ClusterMapUnderlay {
     /** The map window on display 3 from where it starts to fade: with no card up, it hides all of this. */
     private var rect = Rect()
-    /** The picture is a blur of a 1/8 frame, so half size loses nothing. */
-    private const val SCALE = 2
 
     private val main = Handler(Looper.getMainLooper())
     private var parentRef: WeakReference<RelativeLayout>? = null
@@ -77,7 +75,7 @@ internal object ClusterMapUnderlay {
         if (renderer == null || rect.isEmpty || view != null || !PerfSwitches.underlay()) return
         val created = SurfaceView(parent.context).apply {
             holder.setFormat(PixelFormat.OPAQUE)
-            holder.setFixedSize(rect.width() / SCALE, rect.height() / SCALE)
+            holder.setFixedSize(rect.width(), rect.height())
             holder.addCallback(Callback(this))
         }
         view = created

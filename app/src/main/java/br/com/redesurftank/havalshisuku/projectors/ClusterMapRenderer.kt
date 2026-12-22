@@ -43,14 +43,14 @@ import java.util.concurrent.TimeUnit
  *
  * The car's own card ([setCard]): the map turns transparent where the card is, in this shader, with the
  * surface unchanged. Resizing the window for it reallocated its buffers and cut in one frame. The same frame
- * also goes, small and blurred, to a second surface on display 1 behind the card ([setUnder]).
+ * also goes to a second surface on display 1 behind the card ([setUnder]).
  * [snapshotInto] still reads the small frame back, for callers that want the pixels.
  */
 internal class ClusterMapRenderer(
     /** Thread name and log tag. */
     private val name: String,
     private val supportsSideFrost: Boolean = false,
-    /** Panel x where the phone draws its own turn card into the map; display 1 mirrors the map from there. */
+    /** Panel x where the phone draws its own turn card into the map; display 1's map is black from there. */
     private val chromeLeft: Int = PANEL_W,
     private val onError: (String) -> Unit
 ) {
@@ -101,7 +101,6 @@ internal class ClusterMapRenderer(
     private var underWidth = 0
     private var underHeight = 0
     private var underProgram = 0
-    private var underDrawnMs = 0L
     private var alpha = 0f
     private var alphaFrom = 0f
     private var alphaTo = 0f
@@ -201,7 +200,7 @@ internal class ClusterMapRenderer(
             openMs = if (window == EGL14.EGL_NO_SURFACE || !hasFrame || alpha == 0f) 0 else CARD_FADE_MS
             openStartMs = SystemClock.uptimeMillis()
             // Behind first: what the opening uncovers is already there when it starts.
-            if (target > 0f) runCatching { drawUnder(force = true) }
+            if (target > 0f) runCatching { drawUnder() }
             gl.removeCallbacks(animate)
             gl.post(animate)
         }
@@ -423,7 +422,7 @@ internal class ClusterMapRenderer(
             return
         }
         if (frostRect != null || sideFrost) runCatching { renderSmall() }
-        if (openTo > 0f || open > 0f) runCatching { drawUnder(force = false) }
+        if (openTo > 0f || open > 0f) runCatching { drawUnder() }
         draw()
     }
 
@@ -450,20 +449,17 @@ internal class ClusterMapRenderer(
         underHeight = size[0]
         // Its display must never hold back the map's frames on display 3.
         if (EGL14.eglMakeCurrent(display, under, under, context)) EGL14.eglSwapInterval(display, 0)
-        drawUnder(force = true)
+        drawUnder()
     }
 
     /**
-     * The map behind the car's card: the 1/8 frame, blurred and dimmed. At most every UNDER_INTERVAL_MS unless
-     * [force]; it is out of focus, so it does not need every frame.
+     * The map behind the car's card: the same frame, as sharp as on display 3 (owner, 2026-12-22), and every
+     * frame, so the two never part while the map moves. The 1/8 frame only tells the shade how bright it is.
      */
-    private fun drawUnder(force: Boolean) {
+    private fun drawUnder() {
         if (under == EGL14.EGL_NO_SURFACE) return
-        val now = SystemClock.uptimeMillis()
-        if (!force && now - underDrawnMs < UNDER_INTERVAL_MS) return
         if (hasFrame && !smallFresh) renderSmall()
         if (!EGL14.eglMakeCurrent(display, under, under, context)) return
-        underDrawnMs = now
         GLES20.glViewport(0, 0, underWidth, underHeight)
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
@@ -485,12 +481,20 @@ internal class ClusterMapRenderer(
             quad.position(2)
             GLES20.glVertexAttribPointer(panel, 2, GLES20.GL_FLOAT, false, 16, quad)
             GLES20.glEnableVertexAttribArray(panel)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(underProgram, "uTex"), 1, false, matrix, 0)
+            GLES20.glUniform4f(GLES20.glGetUniformLocation(underProgram, "uSrc"), source.left, source.top, source.width(), source.height())
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, snapshotTex)
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(underProgram, "uSmall"), 0)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(underProgram, "uSmall"), 1)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(underProgram, "uSampler"), 0)
             GLES20.glDisable(GLES20.GL_BLEND)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            // Unit 1 must be free again: the small texture is the target of the next small pass.
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glDisableVertexAttribArray(position)
             GLES20.glDisableVertexAttribArray(panel)
         }
@@ -695,7 +699,10 @@ internal class ClusterMapRenderer(
                     vec2 d = vec2(spread / ${SNAPSHOT_W}.0, spread / ${SNAPSHOT_H}.0);
                     vec3 blur = small(uv + d) + small(uv - d)
                         + small(uv + vec2(d.x,-d.y)) + small(uv + vec2(-d.x,d.y));
-                    rgb = mix(rgb, blur * 0.25, max(notch, 0.87 * (1.0 - smoothstep(525.0, 690.0, side))));
+                    float glass = 0.87 * (1.0 - smoothstep(525.0, 690.0, side));
+                    // Sharp towards the car's card, like the map behind it on display 1.
+                    if (vX > ${PANEL_W / 2}.0) glass *= 1.0 - uOpen;
+                    rgb = mix(rgb, blur * 0.25, max(notch, glass));
                 }
             }
         """.trimIndent()
@@ -802,45 +809,41 @@ internal class ClusterMapRenderer(
         """
             attribute vec2 aPos;
             attribute vec2 aPanel;
-            varying vec2 vUv;
+            uniform mat4 uTex;
+            uniform vec4 uSrc;
+            varying vec2 vTex;
+            varying vec2 vPanel;
             void main() {
                 gl_Position = vec4(aPos, 0.0, 1.0);
-                vUv = aPanel / vec2(${PANEL_W}.0, ${PANEL_H}.0);
+                vTex = (uTex * vec4((aPanel.x - uSrc.x) / uSrc.z, 1.0 - (aPanel.y - uSrc.y) / uSrc.w, 0.0, 1.0)).xy;
+                vPanel = aPanel;
             }
         """.trimIndent(),
         """
+            #extension GL_OES_EGL_image_external : require
             #ifdef GL_FRAGMENT_PRECISION_HIGH
             precision highp float;
             #else
             precision mediump float;
             #endif
+            uniform samplerExternalOES uSampler;
             uniform sampler2D uSmall;
-            varying vec2 vUv;
-            const float CHROME = ${chromeLeft.toFloat() / PANEL_W};
-            // Mirrored at CHROME: the phone's own turn card there would show behind the car's card.
-            vec3 small(vec2 uv) { return texture2D(uSmall, vec2(uv.x > CHROME ? 2.0 * CHROME - uv.x : uv.x, uv.y)).rgb; }
+            varying vec2 vTex;
+            varying vec2 vPanel;
+            vec3 small(vec2 uv) { return texture2D(uSmall, uv).rgb; }
             void main() {
-                vec2 o = vec2(1.5 / ${SNAPSHOT_W}.0, 1.5 / ${SNAPSHOT_H}.0);
-                vec2 w = o * 2.0;
-                vec3 f = small(vUv) * 4.0
-                    + (small(vUv + vec2(o.x, 0.0)) + small(vUv - vec2(o.x, 0.0))
-                     + small(vUv + vec2(0.0, o.y)) + small(vUv - vec2(0.0, o.y))) * 2.0
-                    + small(vUv + o) + small(vUv - o) + small(vUv + vec2(o.x, -o.y)) + small(vUv + vec2(-o.x, o.y));
-                // A second, wider ring: one ring left fine stripes over dense streets (car, 2026-12-21).
-                f += (small(vUv + vec2(w.x, 0.0)) + small(vUv - vec2(w.x, 0.0))
-                    + small(vUv + vec2(0.0, w.y)) + small(vUv - vec2(0.0, w.y))) * 2.0
-                    + small(vUv + w) + small(vUv - w) + small(vUv + vec2(w.x, -w.y)) + small(vUv + vec2(-w.x, w.y));
-                f /= 28.0;
-                vec2 p = vUv * vec2(${PANEL_W}.0, ${PANEL_H}.0);
+                vec3 rgb = texture2D(uSampler, vTex).rgb;
+                // The light around this pixel, not its own: shading by its own would flatten roads and labels.
+                vec2 uv = vPanel / vec2(${PANEL_W}.0, ${PANEL_H}.0);
+                vec2 o = vec2(3.0 / ${SNAPSHOT_W}.0, 3.0 / ${SNAPSHOT_H}.0);
+                vec3 around = (small(uv + o) + small(uv - o) + small(uv + vec2(o.x, -o.y)) + small(uv + vec2(-o.x, o.y))) * 0.25;
+                float light = dot(around, vec3(0.299, 0.587, 0.114));
                 // A soft pool of shade around the card, gone before the opening's left and top edges.
-                float pool = 1.0 - smoothstep(0.28, 1.0, length((p - vec2(1633.0, 440.0)) / vec2(350.0, 390.0)));
-                // Lighter shade at the panel's side, under the theme's battery scale.
-                pool = max(pool, 0.7 * smoothstep(1700.0, 1880.0, p.x));
-                float light = dot(f, vec3(0.299, 0.587, 0.114));
-                f *= mix(1.0, $UNDER_SHADE, pool * smoothstep(0.2, 0.7, light));
-                // Down into the masks' bottom strip instead of stopping at it.
-                f *= 1.0 - smoothstep(540.0, 653.0, p.y);
-                gl_FragColor = vec4(f, 1.0);
+                float pool = 1.0 - smoothstep(0.28, 1.0, length((vPanel - vec2(1633.0, 440.0)) / vec2(350.0, 390.0)));
+                rgb *= mix(1.0, $UNDER_SHADE, pool * smoothstep(0.2, 0.7, light));
+                // Dark before the phone's own turn card, and under the theme's battery scale.
+                rgb *= 1.0 - smoothstep(${chromeLeft - UNDER_SIDE_FADE}.0, ${chromeLeft}.0, vPanel.x);
+                gl_FragColor = vec4(rgb, 1.0);
             }
         """.trimIndent()
     )
@@ -898,8 +901,8 @@ internal class ClusterMapRenderer(
         const val SNAPSHOT_H = 90
         /** The opening for the car's card, and its way back. */
         private const val CARD_FADE_MS = 300L
-        private const val UNDER_INTERVAL_MS = 60L
         private const val UNDER_SHADE = 0.50
+        private const val UNDER_SIDE_FADE = 235
         /** The car's middle panel ends at x 1274; starting here, the fade never shows it. */
         const val CARD_SOFT_LEFT = 1274
         /** To x 1498, where the map has always ended beside the car's card. */
