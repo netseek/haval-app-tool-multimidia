@@ -1,3 +1,8 @@
+## VectorGT 1.0.124 - padrão desencontrado entre as duas barras
+
+- Listras e Pirâmides: na barra externa o padrão fica meio passo acima e é cortado na emenda, para as duas barras não parecerem um bloco só (pedido do usuário). Só o desenho dos canvas mudou (rails.js); camadas e animações são as mesmas.
+- Validação: build, check-ac-focus-themes e capturas no carro em Normal, Sport e Eco nos três estilos novos; 43 a 53 fps em percurso simulado. Eco foi visto só com consumo alto simulado (barras vermelhas, regra extreme-draw já existente). Pendente: Eco em consumo normal, condução real, mapa ativo e troca pelo menu de Telas.
+
 ## VectorGT 1.0.123 - fundo Sport, animações das barras e sombra
 
 - Sport tem arte própria (tone-walls.py: rampa do preto ao vermelho saturado e malha de pirâmides). O tema embute os mesmos arquivos usados no D1, sem blend ao vivo no Sport.

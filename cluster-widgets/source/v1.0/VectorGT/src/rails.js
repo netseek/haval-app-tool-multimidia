@@ -367,12 +367,14 @@
             });
         }
         function bell(y, reach) { return Math.exp(-Math.pow(y / reach, 2)); }
+        // On the outer sheet every pattern sits half a period higher and is cut at the seam. Running straight across,
+        // it made the two sheets look like one flat block (owner 2026-12-21).
         var STRIPE = 26, FACE = 44;
         function stripes(pen, colors, from, to, strength) {
             sides(pen, colors, colors[0], function (left, width, share) {
                 for (var n = from; n <= to; n++) {
                     pen.globalAlpha = share * strength(n * STRIPE);
-                    pen.fillRect(left, n * STRIPE - 7, width, 14);
+                    pen.fillRect(left, n * STRIPE - 7 + (left ? STRIPE / 2 : 0), width, 14);
                 }
             });
         }
@@ -394,13 +396,21 @@
                 points.forEach(function (point) { pen.lineTo(point[0] * w, point[1] * FACE); });
                 pen.fill();
             }
-            for (var j = from; j <= to; j++) for (var i = -1; i < 9; i++) {
-                var power = strength(i, j) * (i * w >= SEAM ? .6 : 1);
-                if (power < .01) continue;
-                face([[i, j], [i + .5, j], [i + 1, j + 1]], colors[1], power);
-                face([[i + .5, j], [i + 1, j], [i + 1, j + 1]], colors[0], power * .55);
-                face([[i, j], [i, j + 1], [i + 1, j + 1]], colors[0], power * .2);
-            }
+            [[0, SEAM, 1, 0], [SEAM, REAR, .6, .5]].forEach(function (side) {
+                pen.save();
+                pen.beginPath();
+                pen.rect(side[0], -2000, side[1], 4000);
+                pen.clip();
+                pen.translate(side[0], side[3] * FACE);
+                for (var j = from - 1; j <= to; j++) for (var i = -1; i * w < side[1]; i++) {
+                    var power = strength(i + (side[0] ? 7 : 0), j) * side[2];
+                    if (power < .01) continue;
+                    face([[i, j], [i + .5, j], [i + 1, j + 1]], colors[1], power);
+                    face([[i + .5, j], [i + 1, j], [i + 1, j + 1]], colors[0], power * .55);
+                    face([[i, j], [i, j + 1], [i + 1, j + 1]], colors[0], power * .2);
+                }
+                pen.restore();
+            });
         }
         function half(i, j) { return (Math.abs(Math.sin(i * 12.99 + j * 78.23) * 43758.55) % 1) < .5 ? 0 : 1; }
         // [first still layer, second still layer, travelling glow]; how they move is in vector.css.
