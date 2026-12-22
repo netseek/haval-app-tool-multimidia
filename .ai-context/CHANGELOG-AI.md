@@ -1,3 +1,11 @@
+## VectorGT 1.0.135 - o fundo escolhido em Impulse > Telas aparece no cluster inteiro
+
+- Imagem, foto do usuário, URL de imagem e cor sólida agora valem também nas camadas do D3 que cobrem os mostradores do carro (`.g20-fade`, `.vector-wall`, `.vector-outer-right`), com o mesmo recorte do D1 (centro, 1920x720) e a mesma vinheta da cor. Antes só aparecia a faixa central.
+- `syncHostWall` em `profiles.js` lê `getClusterBackdropSource()` no batimento de 2 s que já existia (o app não avisa quando uma imagem troca por outra). Fundos do próprio VectorGT seguem como antes, com as cores de Sport e Eco. Fundo escolhido não recebe tom de Sport/Eco.
+- No aviso do carro, o fundo escolhido continua no lado esquerdo.
+- Limites: página web como fundo não tem imagem para copiar e continua como antes. G20 cobre os lados com preto e não foi mudado; R&R não foi verificado.
+- Validação: build, check-ac-focus-themes e navegador com grade de alinhamento 1600x1000 (cards 0, 1 e 3, Normal, Sport, Eco, aviso, mapa, Lateral, cor sólida, arquivo ausente, volta ao fundo do tema). Pendente: carro.
+
 ## VectorGT 1.0.134 - capa e foto descem atrás do estado; lista aberta sem textos por trás
 
 - Capa e foto do contato terminam 44 px mais abaixo, escurecem e somem na cor da barra; "Em chamada" e "Reproduzindo" ficam sobre elas.

@@ -168,6 +168,11 @@ window.VectorServices = (function () {
             }
             return true;
         };
+        var sample = menu.sample;
+        menu.sample = function () {
+            sample();
+            options.colors.syncHostWall();
+        };
         var cardChanged = menu.onCardChanged, keyEvent = menu.onKeyEvent, cleanup = menu.cleanup;
         menu.onCardChanged = function (id) {
             cardChanged(id);

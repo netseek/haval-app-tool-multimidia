@@ -79,6 +79,46 @@
             syncBackground(!initial);
             if (options.onChange) options.onChange();
         }
+        // Wallpaper picked in Telas (owner 2026-12-22). Display 1 shows it, but this page covers the car's dials with
+        // its own copy of the wallpaper, so that copy has to be the same picture. The host sends nothing when one
+        // picture replaces another: services.js asks again on the theme's 2 s heartbeat (the host caches the answer).
+        var hostWall = "";
+        function wallStyle(values) {
+            ["image", "base", "blend", "size", "x", "y"].forEach(function (name) {
+                if (values && values[name]) root.style.setProperty("--wall-" + name, values[name]);
+                else root.style.removeProperty("--wall-" + name);
+            });
+            root.toggleAttribute("data-host-wall", Boolean(values));
+        }
+        function syncHostWall() {
+            var answer = "";
+            if (disposed) return;
+            try {
+                if (window.Android && typeof window.Android.getClusterBackdropSource === "function") answer = String(window.Android.getClusterBackdropSource() || "");
+            } catch (error) {}
+            if (answer === hostWall) return;
+            hostWall = answer;
+            var source;
+            try { source = JSON.parse(answer); } catch (error) {}
+            if (source && source.kind === "COLOR" && /^#[0-9a-f]{6}$/i.test(source.color)) {
+                // Same vignette as buildSolidBackground in InstrumentProjector.kt.
+                var shade = Math.min(100, Math.max(0, Number(source.vignette) || 0)) / 100;
+                wallStyle({ base: source.color, blend: "normal",
+                    image: "radial-gradient(1190.4px 446.4px at 50% 50%,transparent 45%,rgba(0,0,0," + shade + "))" });
+            } else if (source && source.kind === "IMAGE" && typeof source.url === "string" && !/\/VectorGT\/[^/]+$/i.test(source.url)) {
+                var picture = new Image();
+                picture.onload = function () {
+                    if (disposed || answer !== hostWall) return;
+                    // Display 1 crops from the centre to fill 1920x720.
+                    var scale = Math.max(1920 / picture.naturalWidth, 720 / picture.naturalHeight);
+                    var width = picture.naturalWidth * scale, height = picture.naturalHeight * scale;
+                    wallStyle({ image: "url(" + JSON.stringify(picture.src) + ")", base: "#000", blend: "normal",
+                        size: width + "px " + height + "px", x: (1920 - width) / 2 + "px", y: (720 - height) / 2 + "px" });
+                };
+                picture.onerror = function () { if (!disposed && answer === hostWall) wallStyle(null); };
+                picture.src = source.url;
+            } else wallStyle(null);   // the theme's own files, a web page, or no wallpaper
+        }
         var saved = null, savedWall, savedSheets, savedBars;
         var sheets, bars;
         function setBars(name) {
@@ -125,11 +165,14 @@
         setSheets(SHEETS.indexOf(savedSheets) >= 0 ? savedSheets : SHEETS[0]);
         setBars(BARS.indexOf(savedBars) >= 0 ? savedBars : BARS[0]);
 
+        syncHostWall();
+
         var sheetChoice = choice(SHEETS, "data-sheets", SHEET_KEY, function () { return sheets; }, setSheets);
         // --glass-hot of each name in vector.css, for the line under it in the list.
         sheetChoice.swatches = ["#d4a656", "#69b2ea", "#c48558", "#3f8ff0", "#a2acb8", "#3fb6c8"];
         return {
             keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY],
+            syncHostWall: syncHostWall,
             sheets: sheetChoice,
             bars: choice(BARS, "data-bars", BAR_KEY, function () { return bars; }, setBars),
             wallpapers: {

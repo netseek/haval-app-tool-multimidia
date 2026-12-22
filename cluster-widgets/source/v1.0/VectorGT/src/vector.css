@@ -222,7 +222,8 @@
 #g20:not(.is-projecting):not(.card-native):not(.oem-view):not([data-card-id="3"]) .vector-wall{
     display:block;position:absolute;left:240px;top:64px;width:1440px;height:656px;z-index:1;
     -webkit-mask-image:var(--wall-fade);mask-image:var(--wall-fade);
-    background:var(--wall-base,#000) var(--wall-image) 50% -64px / 1920px 720px no-repeat
+    background:var(--wall-base,#000) var(--wall-image)
+        calc(var(--wall-x,0px) - 240px) calc(var(--wall-y,0px) - 64px) / var(--wall-size,1920px 720px) no-repeat
 }
 /* The host reserves x >= 1402. Fade out before that boundary, never over the alert. */
 #g20.is-warning .vector-wall{
@@ -244,12 +245,12 @@
  * artwork to D1 so opening the OEM aperture does not narrow the wallpaper. */
 #g20.has-background:not(.is-projecting):not(.is-warning) .g20-fade{
     background:var(--wall-base,#000) var(--wall-image)
-        var(--wall-side-position) top / 1920px 720px no-repeat;
+        calc(var(--wall-x,0px) - var(--wall-side-start)) var(--wall-y,0px) / var(--wall-size,1920px 720px) no-repeat;
     background-blend-mode:var(--wall-blend,normal);
     mask-image:linear-gradient(var(--wall-side-direction),#000 540px,#000a 625px,#0003 705px,transparent 760px)
 }
-.g20-fade-left{--wall-side-position:left;--wall-side-direction:to right}
-.g20-fade-right{--wall-side-position:right;--wall-side-direction:to left}
+.g20-fade-left{--wall-side-start:0px;--wall-side-direction:to right}
+.g20-fade-right{--wall-side-start:1100px;--wall-side-direction:to left}
 
 #g20:not(.is-projecting) [data-page="power"] .g20-metric{
     position:absolute;left:0;top:14px;width:280px;display:flex;align-items:center;justify-content:center;margin:0;height:auto
@@ -1437,7 +1438,8 @@
     background:#000
 }
 #g20.is-warning.has-background:not(.is-projecting):not(.card-native):not(.oem-view) .vector-outer-right{
-    background:var(--wall-base,#000) var(--wall-image) right top / 1920px 720px no-repeat;
+    background:var(--wall-base,#000) var(--wall-image)
+        calc(var(--wall-x,0px) - 1520px) var(--wall-y,0px) / var(--wall-size,1920px 720px) no-repeat;
     background-blend-mode:var(--wall-blend,normal)
 }
 
@@ -1460,3 +1462,11 @@
 #g20.is-projecting.is-warning:not(.lateral):not(.layout-lateral) .footer-standard,
 #g20.is-projecting.is-warning:is(.lateral,.layout-lateral) .footer-lateral{display:inline}
 #g20.is-projecting.is-warning .footer-backing path+path{clip-path:url(#warning-sill)}
+
+/* Wallpaper picked in Telas: --wall-* come from syncHostWall in profiles.js. The Sport glow belongs to our own artwork. */
+#g20[data-host-wall] .g20-fade::after{content:none!important}
+/* Our own wallpaper is near black there, a chosen one is not: keep it on the left while a car warning is up. */
+#g20[data-host-wall].has-background.is-warning:not(.is-projecting) .g20-fade-left{
+    background:var(--wall-base) var(--wall-image) var(--wall-x,0px) var(--wall-y,0px) / var(--wall-size,1920px 720px) no-repeat;
+    mask-image:linear-gradient(to right,#000 540px,#000a 625px,#0003 705px,transparent 760px)
+}
