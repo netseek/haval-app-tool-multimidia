@@ -1,3 +1,9 @@
+# VectorGT 1.0.129 - fundo Sport igual ao azul, em vermelho forte
+
+- sport-gradiente refeito (tone-walls.py): mesma luz suave e mesma grade fina de triângulos do car-bg (linhas a 76 e 38 px, medidas no original), subida longa do preto ao vermelho e linhas mais saturadas que a luz. Saíram os triângulos cheios claros e escuros.
+- Só o Gradiente mudou; Prisma, Fluxo e Matriz do Sport seguem iguais.
+- Validação: build, check-ac-focus-themes e capturas no carro em Normal e Sport, estacionado, com valores simulados. Pendente: condução real e mapa ativo.
+
 # VectorGT 1.0.128 - sem a coluna preta sobre o mapa
 
 - Com mapa, `.g20-lens` não pinta mais fundo preto em aviso e card 0 (saiu o `:not(.is-projecting)`). Para sair junto com o APK do mapa em D1+D3 (branch local claude/dual-map-d1-d3-ba5913), que abre o mapa com fade. O usuário aprovou remover a coluna naquela sessão.
