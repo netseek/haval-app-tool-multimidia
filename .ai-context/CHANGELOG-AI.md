@@ -138,6 +138,18 @@
 - Lateral não muda (não tem barra diagonal à direita).
 - Validação: build, check-ac-focus-themes e navegador (três menus, chamada com desligar, lista aberta, mapa e Lateral). Pendente: carro.
 
+
+## Chamadas e mídia reais no cluster (2026-12-22)
+
+- Chamadas: `CarPhoneCallMonitor` liga no serviço de viva-voz do próprio carro (`com.ts.car.bluetooth.service`), o mesmo que o app de telefone do carro usa. Traz estado, nome, número, início e desligar. A notificação fica como reserva. Só fica ligado enquanto o VectorGT assina `app.phone.state`; sem polling.
+- Discando ou chamando aparece como `active` sem duração; o tempo começa quando a chamada é atendida.
+- Android Auto: título, artista, capa, estado e posição vêm do LinkCallback que o monitor de navegação já recebe. Só para exibir: não controla reprodução nem muda a barra inferior.
+- Apps com MediaSession: a notificação de mídia não força mais "tocando" com posição zero, e um app pausado não toma o lugar de outro que está tocando. Isto também vale para a barra inferior.
+- Contrato v1.0 igual: nenhuma chave nova ou alterada. Nenhum tema alterado.
+- Não cobre: chamadas pelo CarPlay (não usam HFP), foto do contato (o carro não envia) e atender pelo volante (a propor).
+- Arquivos: `CarPhoneCallMonitor.kt`, `CarCallTracker.kt`, `PhoneCallSnapshot.kt`, `AndroidAutoMediaInfo.kt`, `AndroidAutoNavigationMonitor.kt`, `BottomBarNotificationListenerService.kt`, `InstrumentProjector2.kt`, dois testes, `docs/architecture/car-phone-calls.md`.
+- Validação: testes novos (rastreio de chamadas e mídia do Android Auto) passam; na suíte completa 11 falhas de CarPlay e volante, o mesmo número e grupos já registrados no v11; assembleDebug gera o APK.
+- Pendente no carro (nada disto foi testado lá): chamada normal, chamada com Android Auto, chamada de app, desligar, música pelo Android Auto, áudio Bluetooth e YouTube.
 ## Telas - prévias alternadas nos cards de tema (2026-12-22)
 
 - Cada card de tema em Telas alterna entre até 5 prévias, com fade. A cada 5 s começa uma rodada: um card muda, 300 ms depois o próximo, na ordem da tela. Só roda com a tela visível.

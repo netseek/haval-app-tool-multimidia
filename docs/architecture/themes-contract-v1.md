@@ -144,6 +144,9 @@ the host owns TBT. Its summary does not take over the map or change routing.
 The projector publishes changed values for the existing app.media.title,
 app.media.artist, app.media.album, app.media.state (playing or paused),
 app.media.duration and app.media.position (milliseconds) from BottomBarState.
+For Android Auto they come from its link callback, and the app.phone keys come from the
+car's hands-free service with call notifications as fallback; keys and values are unchanged.
+See car-phone-calls.md.
 This path requires VectorGT and a title subscription. It reuses the projector
 media callback at 1 Hz, resyncs on page load and stops on unsubscribe or teardown.
 No artwork or playback commands are required. Older APKs can show an empty
