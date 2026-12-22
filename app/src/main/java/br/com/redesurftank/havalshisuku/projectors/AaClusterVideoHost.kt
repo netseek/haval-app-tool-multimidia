@@ -65,6 +65,8 @@ object AaClusterVideoHost {
 
     /** Edge fades over the map (under the theme): hide Google's guidance card and logo. */
     internal const val RIGHT_FADE_LEFT = 1400
+    /** Left of Google Maps' own turn card in the CLUSTER stream (x 1745 on the car); display 3 fades to black there. */
+    private const val PHONE_CARD_LEFT = 1735
     /**
      * Google offsets its map focus left of its right-edge card: the vehicle sits at
      * x≈785 of the 1920 band, not 960. Shift the stream right so the vehicle is
@@ -375,7 +377,7 @@ object AaClusterVideoHost {
     private fun ensureRenderer(): ClusterMapRenderer? {
         renderer?.let { return it }
         if (rendererFailed) return null
-        val created = ClusterMapRenderer("AaClusterGl", supportsSideFrost = true) { error -> mapEvent("renderer_error", "error" to error.take(120)) }
+        val created = ClusterMapRenderer("AaClusterGl", supportsSideFrost = true, chromeLeft = PHONE_CARD_LEFT) { error -> mapEvent("renderer_error", "error" to error.take(120)) }
         val input = if (created.start()) created.inputTexture else null
         if (input == null) {
             rendererFailed = true

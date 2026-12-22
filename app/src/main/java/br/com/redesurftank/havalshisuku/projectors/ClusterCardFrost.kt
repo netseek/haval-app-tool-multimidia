@@ -47,8 +47,12 @@ internal class ClusterCardFrost(
         fun copyInto(bitmap: Bitmap): Boolean
         /** Panel pixels to this source's space, in place. */
         fun panelToSource(rect: RectF)
-        /** Draws the frost itself at [rect] (panel pixels), or stops when null; false when it cannot. */
-        fun drawFrost(rect: RectF?, radius: Float): Boolean = false
+        /**
+         * Draws the frost itself at [rect] (panel pixels), or stops when null; false when it cannot. [slant] is
+         * the card's leaning side, or null for a rectangle: inset x, y, inset x, y from the rectangle's nearest
+         * side and top, mirrored on the other side.
+         */
+        fun drawFrost(rect: RectF?, radius: Float, slant: FloatArray?): Boolean = false
     }
 
     /** A map drawn by a TextureView (Android Auto's): its buffer stretched to the view, under the view's transform. */
@@ -80,6 +84,7 @@ internal class ClusterCardFrost(
     private var output: Bitmap? = null
     private var card: RectF? = null
     private var radius = 22f
+    private var slant: FloatArray? = null
     private var running = false
     private var lastQueryMs = 0L
     private var failures = 0
@@ -124,7 +129,7 @@ internal class ClusterCardFrost(
         }
         val target = card ?: run { hide(); return }
         if (selfDrawing != null && selfDrawing !== map) stopSelfDrawing()
-        if (map.drawFrost(target, radius)) {
+        if (map.drawFrost(target, radius, slant)) {
             selfDrawing = map
             hideView()
             return
@@ -134,7 +139,7 @@ internal class ClusterCardFrost(
     }
 
     private fun stopSelfDrawing() {
-        selfDrawing?.drawFrost(null, 0f)
+        selfDrawing?.drawFrost(null, 0f, null)
         selfDrawing = null
     }
 
@@ -212,6 +217,7 @@ internal class ClusterCardFrost(
             ((a.getDouble(0) + a.getDouble(2)) * scale).toFloat(), ((a.getDouble(1) + a.getDouble(3)) * scale).toFloat()
         )
         radius = (a.getDouble(5) * scale).toFloat()
+        slant = a.optJSONArray(6)?.let { s -> FloatArray(4) { (s.getDouble(it) * scale).toFloat() } }
         rect.takeIf { it.width() >= 40 && it.height() >= 20 }
     }.getOrNull()
 
@@ -225,7 +231,9 @@ internal class ClusterCardFrost(
 
         /**
          * The visible card with a translucent surface (host glass styles, Default's own card):
-         * [left, top, width, height, page width, corner radius] in CSS pixels, or null.
+         * [left, top, width, height, page width, corner radius, slant] in CSS pixels, or null. The slant is the
+         * leaning right side of a surface cut with clip-path: path() (VectorGT's route card), see Source.drawFrost;
+         * a plain rectangle of frost left a lighter corner of map beside that card (car, 2026-12-21).
          */
         val CARD_QUERY = """
             (function(){
@@ -248,7 +256,16 @@ internal class ClusterCardFrost(
                 var m = bg.match(/rgba?\(([^)]+)\)/);
                 var alpha = m ? (m[1].split(',')[3] === undefined ? 1 : parseFloat(m[1].split(',')[3])) : 1;
                 if (alpha >= 0.95) continue;
-                return [r.left, r.top, r.width, r.height, window.innerWidth, parseFloat(s.borderTopLeftRadius) || 0];
+                var slant = null, faces = c.parentElement ? c.parentElement.children : [];
+                for (var j = 0; j < faces.length && !slant; j++) {
+                  var f = faces[j].getBoundingClientRect();
+                  if (Math.abs(f.left - r.left) > 1 || Math.abs(f.width - r.width) > 1 || Math.abs(f.height - r.height) > 1) continue;
+                  var side = (getComputedStyle(faces[j]).clipPath || '').match(/([\d.]+)[ ,]+([\d.]+) L ?([\d.]+)[ ,]+([\d.]+)/);
+                  if (side && side[1] !== side[3] && side[2] !== side[4]) {
+                    slant = [r.width - side[1], +side[2], r.width - side[3], +side[4]];
+                  }
+                }
+                return [r.left, r.top, r.width, r.height, window.innerWidth, parseFloat(s.borderTopLeftRadius) || 0, slant];
               }
               return null;
             })()

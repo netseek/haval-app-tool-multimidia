@@ -50,6 +50,8 @@ internal class ClusterMapRenderer(
     /** Thread name and log tag. */
     private val name: String,
     private val supportsSideFrost: Boolean = false,
+    /** Panel x where the phone draws its own turn card into the map; display 1 mirrors the map from there. */
+    private val chromeLeft: Int = PANEL_W,
     private val onError: (String) -> Unit
 ) {
     private val thread = HandlerThread(name).apply { start() }
@@ -119,6 +121,7 @@ internal class ClusterMapRenderer(
     // Card frost, panel pixels; null when off. GL thread.
     private var frostRect: RectF? = null
     private var frostRadius = 0f
+    private var frostSlant: FloatArray? = null
     private var sideFrost = false
     private var routeFrost = false
 
@@ -280,14 +283,15 @@ internal class ClusterMapRenderer(
         }
     }
 
-    /** Frosts the card at [rect] (panel pixels, corner [radius]) or stops when null. Any thread. */
-    fun setFrost(rect: RectF?, radius: Float) {
+    /** Frosts the card at [rect] (panel pixels, corner [radius], leaning sides [slant]) or stops when null. Any thread. */
+    fun setFrost(rect: RectF?, radius: Float, slant: FloatArray? = null) {
         val next = rect?.let { RectF(it) }
         gl.post {
-            if (next == frostRect && radius == frostRadius) return@post
+            if (next == frostRect && radius == frostRadius && slant.contentEquals(frostSlant)) return@post
             val wasOff = frostRect == null
             frostRect = next
             frostRadius = radius
+            frostSlant = slant
             if (next != null && wasOff && !smallFresh) runCatching { renderSmall() }
             draw()
         }
@@ -618,6 +622,8 @@ internal class ClusterMapRenderer(
         if (frost != null) {
             GLES20.glUniform4f(GLES20.glGetUniformLocation(program, "uFrostRect"), frost.left, frost.top, frost.right, frost.bottom)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrostRadius"), frostRadius)
+            val s = frostSlant
+            GLES20.glUniform4f(GLES20.glGetUniformLocation(program, "uFrostSlant"), s?.get(0) ?: 0f, s?.get(1) ?: 0f, s?.get(2) ?: 0f, s?.get(3) ?: 0f)
         }
         // Same rule as uSmall: uInset always on its own unit (2), bound or not.
         val inset = insetRect?.takeIf { !flip && edgeX >= 0 }
@@ -712,6 +718,7 @@ internal class ClusterMapRenderer(
             ${if (supportsSideFrost) "uniform float uSides;" else ""}
             uniform vec4 uFrostRect;
             uniform float uFrostRadius;
+            uniform vec4 uFrostSlant;
             uniform sampler2D uInset;
             uniform float uInsetOn;
             uniform vec4 uInsetRect;
@@ -742,7 +749,9 @@ internal class ClusterMapRenderer(
                 $sides
                 float black = 0.0;
                 if (uLeft > 0.5) black = max(black, clamp((${AaClusterVideoHost.LEFT_FADE_WIDTH}.0 - vX) / ${AaClusterVideoHost.LEFT_FADE_WIDTH / 2}.0, 0.0, 1.0));
-                if (uRight > 0.5) black = max(black, clamp((vX - ${AaClusterVideoHost.RIGHT_FADE_LEFT}.0) / ${(AaClusterVideoHost.PANEL_WIDTH - AaClusterVideoHost.RIGHT_FADE_LEFT) / 2}.0, 0.0, 1.0) * (1.0 - uOpen));
+                if (uRight > 0.5) black = max(black, clamp((vX - ${AaClusterVideoHost.RIGHT_FADE_LEFT}.0) / ${(AaClusterVideoHost.PANEL_WIDTH - AaClusterVideoHost.RIGHT_FADE_LEFT) / 2}.0, 0.0, 1.0)
+                    // Past the opening's edge it stays black while it goes, or the phone's own turn card flashes up.
+                    * (1.0 - uOpen * (1.0 - smoothstep(${CARD_SOFT_LEFT + CARD_SOFT_WIDTH}.0, 1660.0, vX))));
                 rgb = mix(rgb, vec3(0.0), black);
                 float a = uAlpha;
                 if (uEdge >= 0.0) a *= mix(1.0, smoothstep(0.0, ${CARD_SOFT_WIDTH}.0, uEdge - vX), uOpen);
@@ -751,6 +760,12 @@ internal class ClusterMapRenderer(
                     vec2 c = (uFrostRect.xy + uFrostRect.zw) * 0.5;
                     vec2 q = abs(p - c) - (uFrostRect.zw - uFrostRect.xy) * 0.5 + vec2(uFrostRadius);
                     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uFrostRadius;
+                    if (uFrostSlant.w > 0.0) {
+                        // Inset from the nearer side, and the leaning side's line; frost only on its inner side.
+                        vec2 i = vec2(min(vX - uFrostRect.x, uFrostRect.z - vX), vY - uFrostRect.y) - uFrostSlant.xy;
+                        vec2 side = normalize(uFrostSlant.zw - uFrostSlant.xy);
+                        d = max(d, i.y * side.x - i.x * side.y);
+                    }
                     float inside = clamp(0.5 - d, 0.0, 1.0);
                     if (inside > 0.0) {
                         vec2 uv = p / vec2(${PANEL_W}.0, ${PANEL_H}.0);
@@ -760,7 +775,6 @@ internal class ClusterMapRenderer(
                              + small(uv + vec2(0.0, o.y)) + small(uv - vec2(0.0, o.y))) * 2.0
                             + small(uv + o) + small(uv - o) + small(uv + vec2(o.x, -o.y)) + small(uv + vec2(-o.x, o.y));
                         rgb = mix(rgb, f / 16.0, inside);
-                        a = mix(a, uAlpha, inside);
                     }
                 }
                 vec4 outColor = vec4(rgb * a, a);
@@ -802,14 +816,21 @@ internal class ClusterMapRenderer(
             #endif
             uniform sampler2D uSmall;
             varying vec2 vUv;
-            vec3 small(vec2 uv) { return texture2D(uSmall, uv).rgb; }
+            const float CHROME = ${chromeLeft.toFloat() / PANEL_W};
+            // Mirrored at CHROME: the phone's own turn card there would show behind the car's card.
+            vec3 small(vec2 uv) { return texture2D(uSmall, vec2(uv.x > CHROME ? 2.0 * CHROME - uv.x : uv.x, uv.y)).rgb; }
             void main() {
                 vec2 o = vec2(1.5 / ${SNAPSHOT_W}.0, 1.5 / ${SNAPSHOT_H}.0);
+                vec2 w = o * 2.0;
                 vec3 f = small(vUv) * 4.0
                     + (small(vUv + vec2(o.x, 0.0)) + small(vUv - vec2(o.x, 0.0))
                      + small(vUv + vec2(0.0, o.y)) + small(vUv - vec2(0.0, o.y))) * 2.0
                     + small(vUv + o) + small(vUv - o) + small(vUv + vec2(o.x, -o.y)) + small(vUv + vec2(-o.x, o.y));
-                f /= 16.0;
+                // A second, wider ring: one ring left fine stripes over dense streets (car, 2026-12-21).
+                f += (small(vUv + vec2(w.x, 0.0)) + small(vUv - vec2(w.x, 0.0))
+                    + small(vUv + vec2(0.0, w.y)) + small(vUv - vec2(0.0, w.y))) * 2.0
+                    + small(vUv + w) + small(vUv - w) + small(vUv + vec2(w.x, -w.y)) + small(vUv + vec2(-w.x, w.y));
+                f /= 28.0;
                 vec2 p = vUv * vec2(${PANEL_W}.0, ${PANEL_H}.0);
                 // A soft pool of shade around the card, gone before the opening's left and top edges.
                 float pool = 1.0 - smoothstep(0.28, 1.0, length((p - vec2(1633.0, 440.0)) / vec2(350.0, 390.0)));
@@ -863,8 +884,8 @@ internal class ClusterMapRenderer(
         override val height = PANEL_H
         override fun copyInto(bitmap: Bitmap): Boolean = renderer.snapshotInto(bitmap)
         override fun panelToSource(rect: RectF) = Unit // the small frame is the panel, 1:1
-        override fun drawFrost(rect: RectF?, radius: Float): Boolean {
-            renderer.setFrost(rect, radius)
+        override fun drawFrost(rect: RectF?, radius: Float, slant: FloatArray?): Boolean {
+            renderer.setFrost(rect, radius, slant)
             return true
         }
     }
