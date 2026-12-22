@@ -1,3 +1,9 @@
+## VectorGT 1.0.144 - terceiro modo de Velocidade com o número no centro
+
+- Modos de Velocidade (OK alterna): 1 número no centro, centro transparente; 2 número à esquerda, centro transparente; 3 número no centro, com fundo do tema.
+- No layout Normal o modo 3 deixava o número à esquerda: uma chave `}` sobrando em `vector.css` fazia o navegador descartar a regra que o centraliza. No Lateral já estava certo.
+- Validação: build, check-ac-focus-themes e navegador (três modos no Normal e no Lateral; modo 3 com rota e faixas). Pendente: carro.
+
 ## VectorGT 1.0.143 - Velocidade mostra o carro no centro; papel de parede troca de uma vez
 
 - Velocidade com o número à esquerda: o tema não pinta mais o fundo no centro. O fundo vem só do display 1, e o carro, as faixas e os ícones aparecem. O modo com o número no lugar do carro continua com fundo próprio.

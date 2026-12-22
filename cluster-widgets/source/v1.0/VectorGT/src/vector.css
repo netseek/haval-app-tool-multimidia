@@ -896,7 +896,6 @@
     #g20[data-sweep="close"] .first-glass{--pane-start:0ms}
     #g20[data-sweep="close"] .second-glass{--pane-start:280ms}
 }
-}
 #g20.speed-view:not(.lateral):not(.speed-left):not(.speed-clear) .g20-speed{
     transform:translate(385px,26px);flex-direction:column;align-items:center;height:206px
 }
