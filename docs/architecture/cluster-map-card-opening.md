@@ -20,9 +20,10 @@ card's own background is to be confirmed on the car.
 - `ClusterMapRenderer.setCard(edge)`: the map fades out in the shader (300 ms), on an S-curve over 1274..1498 and
   transparent right of it. 1274 is where the car's middle panel ends. The SurfaceView keeps its size. Before, it was resized to 1498 px, which reallocated its buffers and
   cut in one frame.
-- `ClusterMapUnderlay`: a half-size surface on display 1 (323x360 for a full-panel map), over the map window from x 1274. The same renderer draws the
-  1/8 frame into it, blurred, at most about 16 times a second and only while the card is up. Light parts of a day map get a soft shade
-  around the card (`UNDER_SHADE`), never a flat ceiling (owner, 2026-12-21).
+- `ClusterMapUnderlay`: a surface on display 1 (646x720 for a full-panel map), over the map window from x 1274. The same renderer
+  draws the same frame into it, as sharp as on display 3 and every frame, only while the card is up (owner, 2026-12-22; it was a
+  blur at about 16 fps). It fades to black over the last 235 px before the phone's own turn card (x 1735 on Android Auto). Light
+  parts of a day map get a soft shade around the card (`UNDER_SHADE`), never a flat ceiling (owner, 2026-12-21).
 - `MapInsetFade` now copies the masks for the whole opening, not only the fade band, and again when they change.
 - One stream, one decoder. Android Auto and CarPlay keep their own renderer. The TextureView fallback is unchanged.
 - Debug builds: `setprop debug.impulse.underlay 0` turns the display 1 part off from the next time a map goes live.
@@ -67,8 +68,18 @@ the end of `src/vector.css`. Standard layout only; Lateral and card 0 keep their
 }
 ```
 
-App side, same round: the frost behind the route card follows its leaning sides (it was a rectangle), display 1 mirrors
-the map at x 1735 so Google Maps' own turn card (x 1745) does not show, and display 3 stays black there while it fades.
+App side, same round: the frost behind the route card follows its leaning sides (it was a rectangle), and display 3 stays
+black at the phone's own turn card while it fades.
+
+Third round (2026-12-22, mock-up only so far): no dark band above the odometer. Rules handed to the VectorGT session:
+
+```css
+/* The foot of a warning over the map is the normal one: the map runs down to the sill (owner, 2026-12-22). */
+#g20.is-projecting.is-warning::after{content:none}
+#g20.is-projecting.is-warning:not(.lateral):not(.layout-lateral) .footer-standard,
+#g20.is-projecting.is-warning:is(.lateral,.layout-lateral) .footer-lateral{display:inline}
+#g20.is-projecting.is-warning .footer-backing path+path{clip-path:url(#warning-sill)}
+```
 
 ## To check on the car
 
