@@ -13,7 +13,7 @@
     var LIMIT = 406;                    // beside a warning (x 1402 on)
     var SPEED = { max: 200, step: 20, docked: 40 }, POWER = { max: 100, step: 20, docked: 20 };
     var MAX_POWER = 140, MAX_REGEN = 50;    // kW at 100 %, as in ../G20/src/g20-geometry.js
-    var FRAME_MS = 33, IDLE_MS = 66, SPRING = 11;      // idle: the stars of a slow car only float
+    var FRAME_MS = 33, IDLE_MS = 66, SPRING = 11, GLIDE = 9;      // idle: the stars of a slow car only float
 
     function lerp(from, to, t) { return from + (to - from) * t; }
     function depth(distance) { return (distance - NEAR) / (FAR - NEAR); }
@@ -21,8 +21,9 @@
     function rail(distance) { return middle(distance) + lerp(20, 42, depth(distance)); }
     // Also drawn into assets/light.js by scripts/bake-light.py.
     function foot(distance) { return lerp(240, 446, depth(distance)); }
-    // Beside the car's own card the right wing keeps a flatter floor, or it would cover half of it (rr.css scales its light).
-    function shallow(distance) { return lerp(240, 360, depth(distance)); }
+    // Beside the car's own card both wings are lower: their floors rise to 240..360, or the right one would cover half of
+    // the card. Floor, light and needle all scale from y 240, so one number moves them (owner, 2026-12-22).
+    var LOW = (360 - 240) / (446 - 240);
     // Steps widen towards the edge.
     function place(ratio, from, to) {
         var t = Math.max(0, Math.min(1, ratio));
@@ -70,8 +71,7 @@
             var set = node("g", { "class": "c-scale is-" + kind }, group), end = to === LAST ? FAR + 70 : to;
             node("path", { "class": "c-line", d: line(rail, from, end) }, set);
             // The floor ends before the Auto Hold lamp (x 8..55, y 423..456).
-            node("path", { "class": "c-floor", d: line(foot, from, Math.min(end, FAR + 6)) }, set);
-            if (side > 0) node("path", { "class": "c-floor is-shallow", d: line(shallow, from, end) }, set);
+            floors.push(node("path", { "class": "c-floor", d: line(foot, from, Math.min(end, FAR + 6)) }, set));
             // The end of the scale, as the red line of a rev counter.
             if (to === LAST) node("path", { "class": "c-limit", d: line(rail, place(0.86, from, to), end) }, set);
             for (var value = 0; value <= scale.max; value += step) {
@@ -82,6 +82,7 @@
                 }, set).textContent = value;
             }
         }
+        var floors = [], height = null;
         labels("open", OPEN, LAST, scale.step);
         labels("docked", DOCKED, LAST, scale.docked);
         if (side > 0) labels("limited", OPEN, LIMIT, 50);
@@ -89,6 +90,13 @@
         return {
             group: group,
             light: light,
+            // 1: the whole height, LOW: beside the car's card. The light is moved by the compositor alone.
+            rise: function (next) {
+                if (next === height) return;
+                height = next;
+                light.style.transform = "scale(" + side + "," + next.toFixed(4) + ")";
+                floors.forEach(function (floor) { floor.setAttribute("transform", "translate(0 " + (240 * (1 - next)).toFixed(2) + ") scale(1 " + next.toFixed(4) + ")"); });
+            },
             draw: function (value, from, to) {
                 var at = value === null ? from : place(Math.abs(value) / scale.max, from, to);
                 light.classList.toggle("is-empty", at - from < 1.5);
@@ -120,6 +128,13 @@
         var levels = { fuel: document.getElementById("c-fuel-bar"), battery: document.getElementById("c-battery-bar") };
         var frame = null, last = 0, disposed = false, owed = 0;
         var pace = { speed: 0, power: 0 }, start = OPEN;     // px per second of each needle; where the scales begin now
+        var height = null, lift = 0;    // of both wings: 1 or LOW, and between the two while they change; its speed
+
+        // Low beside the car's card, and beside its warning when a route is up: there the whole scale stays too.
+        function wanted() {
+            var list = root.classList;
+            return (list.contains("is-warning") ? list.contains("is-docked") : list.contains("card-native")) ? LOW : 1;
+        }
 
         paint();
         orb.fly(0, 0, 0);
@@ -128,10 +143,12 @@
             var docked = root.classList.contains("is-docked");
             var limited = root.classList.contains("is-warning");
             var from = start, regen = now.power !== null && now.power < -0.5;
+            if (height === null) height = wanted();         // no movement when the theme loads
+            left.rise(height);
+            right.rise(height);
             left.draw(now.speed, from, LAST);
             right.light.classList.toggle("is-regen", regen);
-            // Beside a route there is no room for the short scale of a warning: the whole one stays, raised as on card 0
-            // (rr.css), so the power can still be read (owner, 2026-12-22).
+            // Beside a route there is no room for the short scale of a warning: the whole one stays, low as on card 0, so the power can still be read (owner, 2026-12-22).
             right.draw(now.power, from, limited && !docked ? LIMIT : LAST);
         }
 
@@ -171,6 +188,15 @@
             var edge = root.classList.contains("is-docked") ? DOCKED : OPEN;
             if (Math.abs(edge - start) < 0.5) start = edge;
             else { start += (edge - start) * (1 - Math.exp(-7 * seconds)); moving = true; }
+            // The floors glide to their new height on a softer spring than the needles'; the map's edge fades along (rr.css).
+            var goal = wanted();
+            if (height !== null && height !== goal) {
+                var off = height - goal, pull = (lift + GLIDE * off) * seconds, decay = Math.exp(-GLIDE * seconds);
+                height = goal + (off + pull) * decay;
+                lift = (lift - GLIDE * pull) * decay;
+                if (Math.abs(height - goal) < 0.002) { height = goal; lift = 0; }
+                else moving = true;
+            }
             draw();
             var drifting = drifts(), regen = now.power !== null && now.power < -0.5, power = 0;
             // How much of each scale is lit, and how fast it climbs: a fast climb rushes out like smoke.

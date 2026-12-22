@@ -26,6 +26,11 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 /* Over a map one picture takes the place of both panels: sky above the wings, the map below (scripts/bake-sky.py). */
 .c-horizon{display:none;position:absolute;z-index:1;left:0;top:0;width:1920px;height:720px;background:url("../assets/sky.webp");background-size:1920px 720px;-webkit-mask-size:1920px 720px;mask-size:1920px 720px;pointer-events:none}
 .is-projecting .c-horizon{display:block}
+/* One for each height of the wings. Each comes in before the other goes, or the map would flash through the sky. */
+.c-horizon.is-high{transition:opacity .3s ease-out}
+.c-horizon.is-low{opacity:0;transition:opacity .3s ease-in .25s}
+:is(.card-native:not(.is-warning),.is-warning.is-docked) .c-horizon.is-high{opacity:0;transition:opacity .45s ease-in-out .1s}
+:is(.card-native:not(.is-warning),.is-warning.is-docked) .c-horizon.is-low{opacity:1;transition:opacity .15s linear}
 #g20.is-projecting .c-sky{display:none}
 
 /* Card 0: the car's own card shows through a plain soft fade, with no ring (owner, 2026-12-22). The fade is closed at
@@ -41,9 +46,6 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .card-native:not(.is-warning,.is-projecting) .c-veil{display:block}
 .c-line,.c-floor,.c-limit{fill:none;stroke:#c9d3e2;stroke-opacity:.3;stroke-width:1.5}
 .c-floor{stroke-opacity:.17}
-/* Raised above the car's card, and above its warning when a route is up. */
-.c-floor.is-shallow,:is(.card-native:not(.is-warning),.is-warning.is-docked) .c-wing-power .c-floor{display:none}
-:is(.card-native:not(.is-warning),.is-warning.is-docked) .c-wing-power .c-floor.is-shallow{display:block}
 .c-limit{stroke:#f1f4f9;stroke-opacity:.9;stroke-width:2.5}     /* white, owner 2026-12-21 */
 .c-number{fill:#f1f4f9;font-family:var(--c-scale);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#010204;stroke-width:3px;stroke-opacity:.7;stroke-linejoin:round}
 /* The last number is only bolder: no red beside the car's warning lamps (owner, 2026-12-22). */
@@ -51,9 +53,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 
 /* Light of a wing: a window (.c-window) that opens with the value over finished pictures, 170..890 px from the middle.
  * rr-light.js paints them once and moves them. Everything stretches from the floor's vanishing point. */
-.c-light{position:absolute;left:1130px;top:120px;width:720px;height:380px;pointer-events:none}
-:is(.card-native:not(.is-warning),.is-warning.is-docked) .c-light-power{transform:scaleY(.583);transform-origin:0 120px}
-.c-light-speed{left:70px;transform:scaleX(-1)}
+.c-light{position:absolute;left:1130px;top:120px;width:720px;height:380px;transform-origin:50% 120px;pointer-events:none}
+.c-light-speed{left:70px}     /* mirrored, and both made lower on card 0, in rr-gauges.js */
 .c-window{position:absolute;inset:0;overflow:hidden;will-change:transform}
 .c-mist{position:absolute;inset:0;will-change:transform}
 .c-suit canvas{position:absolute;left:0;top:0}

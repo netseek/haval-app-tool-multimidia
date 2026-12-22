@@ -149,15 +149,15 @@ for lx, ly, rx, ry in ((380, 490, 74, 58),):
     borders = 1 - (1 - borders) * (1 - 0.10 * np.exp(-((hx - lx) / rx) ** 2 - ((hy - ly) / ry) ** 2))
 ground = 1 - (1 - sky_above) * (1 - borders)
 full = 1 - (1 - ground) * (1 - menu)
-# Card 0: the map runs on behind the car's card, with no hole and no dark band around it (owner, 2026-12-22). The right
-# wing is raised there (shallow() in src/rr-gauges.js), so the sky ends higher on that side.
+# Card 0: the map runs on behind the car's card, with no hole and no dark band around it (owner, 2026-12-22). Both wings
+# are lower there (LOW in src/rr-gauges.js), so the sky ends higher; on the right a little sooner, for the car's card.
 raised = 240 + 120 * np.maximum(aside - 170, 0) / 720
 right = smooth((hx - 1200) / 220)
-above = 1 - smooth((hy - (foot * (1 - right) + (raised - 34) * right) - 2) / (84 - 24 * right))
+above = 1 - smooth((hy - (raised - 34 * right) - 2) / (84 - 24 * right))
 native = 1 - (1 - above) * (1 - borders)
-css += mask(".c-horizon", full) + mask(".card-native .c-horizon", native)
-css += mask(".is-warning .c-horizon", ground * smooth((1402 - hx) / 60))
+css += mask(".c-horizon.is-high", full) + mask(".c-horizon.is-low", native)
+css += mask(".is-warning .c-horizon.is-high", ground * smooth((1402 - hx) / 60))
 # A warning beside a route: only a shade behind the raised wing, so nothing of the car's warning is ever covered.
 shade = 1 - 0.30 * smooth((hx - 1402) / 80) * smooth((hy - 120) / 80)
-css += mask(".is-warning.is-docked .c-horizon", native * shade)
+css += mask(".is-warning .c-horizon.is-low", native * shade)
 (root / "assets/mist.css").write_text(css, "utf8", newline="\n")

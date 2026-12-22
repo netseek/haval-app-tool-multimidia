@@ -1,3 +1,10 @@
+## R&R 0.10.7 - as duas barras mais baixas no card 0, com animação - 2026-12-22
+
+- Pedido do dono: no card 0 a barra esquerda fica com a mesma altura menor da direita, e a mudança é animada. Vale também para aviso com rota.
+- A linha de baixo, a luz e a agulha escalam juntas a partir de y 240 (`LOW`, `GLIDE` e `wanted()` em `rr-gauges.js`), com mola suave de cerca de 0,7 s. Números e linha de cima não mudam de lugar.
+- A borda do mapa troca entre duas imagens (`.c-horizon.is-low` e `.is-high`): uma entra antes de a outra sair, para o mapa não piscar através do céu. Em repouso só uma aparece.
+- `check.py` (854 leituras) e `check-ac-focus-themes.mjs` OK; vídeo gravado no PC. Copiada para o carro; o dono aprovou ("looks good"). Fluidez no carro não medida (duas máscaras por cerca de meio segundo).
+
 ## R&R 0.10.6 - card 0 sem círculo e potência durante avisos - 2026-12-22
 
 - Pedido do dono (por foto e pela sessão de testes de temas): no card 0 com mapa, sem o círculo preto; o mapa segue por trás do cartão do carro, com a mesma borda suave das barras (`bake-sky.py`). Sem mapa, a abertura redonda continua.
