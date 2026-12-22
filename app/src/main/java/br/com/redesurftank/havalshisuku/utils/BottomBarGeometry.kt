@@ -67,8 +67,13 @@ object BottomBarGeometry {
     private val FACTORY_SHEETS =
             setOf("com.beantechs.settings", "com.beantechs.vehiclecenter", "com.beantechs.energyassistant")
 
-    /** The factory app list drops the names under its icons when its window gets shorter. */
+    /**
+     * The factory app list drops the names under its icons when its window gets shorter. Ending it 15 px
+     * above the display's end (owner's pick, 2026-12-22) leaves names on two lines down to y=650, the top
+     * of the large bar, so the same window suits both bar sizes; only the page dots go behind the bar.
+     */
     private const val FACTORY_APP_LIST = "com.beantechs.applist"
+    private const val APP_LIST_STRIP_PX = 15
 
     /**
      * Apps that look right only in a window nobody resized: they keep the full display and run on
@@ -76,13 +81,13 @@ object BottomBarGeometry {
      */
     @JvmStatic
     fun keepsFullDisplay(packageName: String, adjustPx: Int = 0): Boolean =
-            adjustPx == 0 && (packageName in FACTORY_SHEETS || packageName == FACTORY_APP_LIST)
+            adjustPx == 0 && packageName in FACTORY_SHEETS
 
-    /** [fittedBottomPx] for one app; the app list counts its correction from the display's end. */
+    /** [fittedBottomPx] for one app; the app list has the same end for every bar height. */
     @JvmStatic
     fun bottomFor(packageName: String, displayHeightPx: Int, barHeightPx: Int, adjustPx: Int = 0): Int =
             if (packageName == FACTORY_APP_LIST && barHeightPx > 0) {
-                displayHeightPx - adjustPx.coerceIn(0, MAX_FITTED_STRIP_PX)
+                displayHeightPx - (APP_LIST_STRIP_PX + adjustPx).coerceIn(0, MAX_FITTED_STRIP_PX)
             } else {
                 fittedBottomPx(displayHeightPx, barHeightPx, adjustPx)
             }

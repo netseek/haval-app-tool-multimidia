@@ -146,15 +146,24 @@ class BottomBarGeometryTest {
 
     @Test
     fun factoryScreensKeepTheFullDisplayUntilTheUserCorrectsThem() {
-        for (pkg in listOf("settings", "vehiclecenter", "energyassistant", "applist")) {
+        for (pkg in listOf("settings", "vehiclecenter", "energyassistant")) {
             assertEquals(true, BottomBarGeometry.keepsFullDisplay("com.beantechs.$pkg"))
             assertEquals(false, BottomBarGeometry.keepsFullDisplay("com.beantechs.$pkg", 5))
         }
         assertEquals(false, BottomBarGeometry.keepsFullDisplay("com.waze"))
         assertEquals(655, BottomBarGeometry.bottomFor("com.beantechs.settings", 720, 60, 5))
-        assertEquals(715, BottomBarGeometry.bottomFor("com.beantechs.applist", 720, 60, 5))
-        assertEquals(720, BottomBarGeometry.bottomFor("com.beantechs.applist", 720, 60, -5))
         assertEquals(660, BottomBarGeometry.bottomFor("com.waze", 720, 60))
+    }
+
+    @Test
+    fun appListEndsAtTheSamePlaceForBothBarSizes() {
+        val appList = "com.beantechs.applist"
+        assertEquals(false, BottomBarGeometry.keepsFullDisplay(appList))
+        assertEquals(705, BottomBarGeometry.bottomFor(appList, 720, 60))
+        assertEquals(705, BottomBarGeometry.bottomFor(appList, 720, 70))
+        assertEquals(720, BottomBarGeometry.bottomFor(appList, 720, 0)) // bar hidden
+        assertEquals(700, BottomBarGeometry.bottomFor(appList, 720, 60, 5))
+        assertEquals(720, BottomBarGeometry.bottomFor(appList, 720, 60, -40))
     }
 
     @Test
