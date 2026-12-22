@@ -5,7 +5,7 @@
 - Visto no carro antes desta mudança (17:40, com a opção ligada): o VectorGT 1.0.138 trocou as montanhas pela nuvem em segundos.
 - Atenção: a posição aproximada (0,1°, cerca de 11 km) agora sai sem escolha do usuário; avisar nas notas da versão. O limite gratuito do Open-Meteo é de 10.000 consultas por dia, uso não comercial.
 - Validação: APK debug monta; `WeatherFeedTest` passa; suíte completa com as mesmas 11 falhas de CarPlay e volante já registradas; check-ac-focus-themes passa.
-- Pendente: instalar no carro a versão sem a opção.
+- Instalado no carro em 2026-12-22 18:31 (v11 012ac659, só o app). Impulse e cluster voltaram sem falhas, com o R&R ativo. Pendente: ver o ícone no VectorGT nesta versão e testar chamada, ícone do A/C e mapa do Android Auto depois da instalação.
 
 # Left bar A/C icon opens our A/C popup; factory A/C back at power-off — 2026-12-22
 
