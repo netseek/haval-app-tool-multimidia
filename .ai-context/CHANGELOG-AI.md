@@ -1,3 +1,8 @@
+## VectorGT 1.0.142 - posições do cartão de chamada aprovadas pelo dono
+
+- Cartão de 302x74. Com mapa, e no Normal sem mapa no card 1: esquerda 370, topo 544. Sem mapa no card 0 e no Lateral do card 1: esquerda 212, topo 562.
+- Validação: build, check-ac-focus-themes e navegador (aviso, radar, faixas, nome longo, duração e a passagem da barra quando o mapa entra e sai). Pendente: carro.
+
 ## VectorGT 1.0.141 - chamada junto com o aviso, card 0 completo durante avisos, seta de voltar
 
 - Teste real no carro (1.0.139): a chamada ficou escondida atrás do aviso do cinto. Agora o cartão de chamada aparece junto com o aviso nos cards 0 e 1.
