@@ -841,6 +841,8 @@ fun TelasTab() {
                                                                 // its app.html reads them, and the catalog
                                                                 // may be a different version.
                                                                 configurations = local.configurations,
+                                                                // A catalog package without them keeps the installed ones.
+                                                                thumbnails = remote.thumbnails.ifEmpty { local.thumbnails },
                                                                 isLocal = true,
                                                                 isDownloaded = true,
                                                                 hasUpdate = hasUpdate
