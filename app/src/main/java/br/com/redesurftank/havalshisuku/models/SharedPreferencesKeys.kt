@@ -470,6 +470,8 @@ enum class SharedPreferencesKeys(val key: String, val description: String) {
             "clusterAutoNavigation",
             "Mostrar mapa no cluster durante navegação"
     ),
+    /** Off by default: it sends the car's approximate position to Open-Meteo. See WeatherFeed. */
+    CLUSTER_WEATHER("clusterWeather", "Mostrar tempo (sol, nuvens, chuva) no cluster"),
     // Alerta de radar (Recursos). Read through RadarSettings.
     // The host's own turn-by-turn card (docs/architecture/tbt-host-card.md), on themes that
     // declare <TurnByTurn owner="host"/>. Read through TbtHostCardSettings.

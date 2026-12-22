@@ -5,7 +5,20 @@
     var preference = "vectorGTOdometer";
     var key = "app.preferences." + preference;
 
+    // Host words of app.weather.current. Anything else keeps the mountains from index.html.
+    var weatherKey = "app.weather.current";
+    var cloud = '<path d="M8 21A6 6 0 0 1 8 9A8 8 0 0 1 23 11A5 5 0 1 1 24 21Z"/>';
+    var skies = {
+        clear: '<circle cx="16" cy="16" r="7"/><path d="M16 2V5M16 27V30M2 16H5M27 16H30M6 6L8 8M24 24L26 26M6 26L8 24M24 8L26 6"/>',
+        clear_night: '<path d="M26 19A11 11 0 1 1 13 6A9 9 0 0 0 26 19Z"/>',
+        cloud: '<g transform="translate(0 3)">' + cloud + '</g>',
+        fog: '<path d="M4 9H22M10 15H28M4 21H22M10 27H28"/>',
+        rain: cloud + '<path d="M10 25L8 29M17 25L15 29M24 25L22 29"/>',
+        storm: cloud + '<path d="M17 21L13 26H18L15 31"/>'
+    };
+
     function footerPreferences(root, state) {
+        var ambient = root.querySelector("#vector-ambient"), mountains = ambient.innerHTML, sky = "";
         var clock = root.querySelector("#g20-clock");
         var cabin = root.querySelector("#vector-cabin");
         var inside = root.querySelector("#vector-inside");
@@ -28,6 +41,11 @@
         observer.observe(clock, { childList: true });
         window.addEventListener("g20-cleanup", function () { observer.disconnect(); }, { once: true });
         function update(name, value) {
+            if (name === weatherKey) {
+                var next = Object.prototype.hasOwnProperty.call(skies, value) ? value : "";
+                if (next !== sky) ambient.innerHTML = skies[sky = next] || mountains;
+                return true;
+            }
             name = name.replace(/^app[.]preferences[.]/, "");
             if (name === "vectorGTClock" || name === "vector_gt_clock") {
                 twelve = value === "12h";
@@ -163,7 +181,7 @@
             }
         } catch (error) {}
         return {
-            keys: [key, "app.preferences.vectorGTClock", "app.preferences.vectorGTTemperatures"].concat(window.VectorContent.keys, window.VectorServices.keys),
+            keys: [key, weatherKey, "app.preferences.vectorGTClock", "app.preferences.vectorGTTemperatures"].concat(window.VectorContent.keys, window.VectorServices.keys),
             route: window.VectorContent.route,
             update: function (name, value) {
                 if (footer.update(name, value) || window.VectorServices.update(name, value)) return true;

@@ -1,3 +1,12 @@
+# VectorGT 1.0.136 e Impulse - ícone do tempo ao lado da temperatura externa
+
+- Nova chave opcional `app.weather.current` (aditiva ao v1.0) com uma palavra: `clear`, `clear_night`, `cloud`, `fog`, `rain`, `storm` ou vazio. Qualquer tema pode usar e desenha o próprio ícone; hoje só o VectorGT usa, e volta às montanhas quando vem vazio.
+- `WeatherFeed.kt` lê a última posição do GPS (sem pedir novas leituras), arredonda para 0,1° (cerca de 11 km) e consulta o Open-Meteo a cada 30 min. Só trabalha com a opção ligada e se o tema ativo assina a chave. Dado com mais de 2 h some.
+- Opção "Mostrar tempo (sol, nuvens, chuva) no cluster" em Configurações > Recursos & integração, desligada por padrão porque envia a posição aproximada do carro. O serviço de tempo da GWM não é usado.
+- Validação: APK debug monta; `WeatherFeedTest` passa; suíte completa com 11 falhas de CarPlay e volante, o mesmo número já registrado no v11; check-ac-focus-themes e check-host-tbt-card passam; pacote conferido no navegador (seis ícones, valores desconhecidos, app antigo sem a chave). O `check.py` do VectorGT falha antes desta parte porque ainda espera o mapa em 1440 x 540 (o tema usa 1920 x 720 desde antes).
+- Riscos: API gratuita só para uso não comercial e até 10.000 consultas por dia; neve não tem ícone.
+- Pendente: instalar e ver no carro; publicar o VectorGT em bobaoapae/preview; Minimalist e Default ainda não usam a chave.
+
 # VectorGT 1.0.135 - o fundo escolhido em Impulse > Telas aparece no cluster inteiro
 
 - Imagem, foto do usuário, URL de imagem e cor sólida agora valem também nas camadas do D3 que cobrem os mostradores do carro (`.g20-fade`, `.vector-wall`, `.vector-outer-right`), com o mesmo recorte do D1 (centro, 1920x720) e a mesma vinheta da cor. Antes só aparecia a faixa central.

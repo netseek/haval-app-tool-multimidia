@@ -722,6 +722,7 @@ class ThemeBridgeImpl(private val context: IBridgeContext) {
             "app.carplay.session",
             "app.navigation.directions",
             "app.navigation.radar",
+            br.com.redesurftank.havalshisuku.managers.WeatherFeed.KEY,
             "app.media.state",
             "app.media.title",
             "app.media.artwork",

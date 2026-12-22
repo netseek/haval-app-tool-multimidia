@@ -95,6 +95,7 @@ object VirtualTelemetryManager {
             "app.carplay.session" -> br.com.redesurftank.havalshisuku.navigation.CarPlayNavigationMonitor.currentSessionValue()
             "app.navigation.directions" -> br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.snapshotDirectionsJson()
             "app.navigation.radar" -> br.com.redesurftank.havalshisuku.radar.RadarManager.snapshotJson()
+            br.com.redesurftank.havalshisuku.managers.WeatherFeed.KEY -> br.com.redesurftank.havalshisuku.managers.WeatherFeed.snapshot()
             else -> ""
         }
     }

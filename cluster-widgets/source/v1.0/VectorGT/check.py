@@ -123,6 +123,17 @@ with sync_playwright() as pw:
         assert clock.text_content() == display and clock.get_attribute("data-period") == period
     run("onDataChanged('app.preferences.vectorGTClock','24h')")
     assert clock.text_content() == "21:42" and clock.get_attribute("data-period") is None
+    assert "app.weather.current" in run("subscribed")
+    icon = "document.getElementById('vector-ambient').innerHTML"
+    mountains, drawn = run(icon), set()
+    for sky in ("clear", "clear_night", "cloud", "fog", "rain", "storm"):
+        run(f"onDataChanged('app.weather.current','{sky}')")
+        drawn.add(run(icon))
+    assert len(drawn) == 6 and mountains not in drawn
+    for sky in ("snow", "constructor", ""):
+        run("onDataChanged('app.weather.current','clear')")
+        run(f"onDataChanged('app.weather.current','{sky}')")
+        assert run(icon) == mountains
     run("control('vectorGTTemperatures','Interna e externa');onDataChanged('car.basic.inside_temp',22)")
     frame()
     assert page.locator("#vector-temperatures svg + span").count() == 2

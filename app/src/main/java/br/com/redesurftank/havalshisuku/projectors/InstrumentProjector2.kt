@@ -4779,6 +4779,8 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     }
 
     override fun onThemeSubscriptionsChanged() {
+        br.com.redesurftank.havalshisuku.managers.WeatherFeed.setWanted(
+                br.com.redesurftank.havalshisuku.managers.WeatherFeed.KEY in subscribedKeys)
         ensureUi {
             syncVectorMapGlass()
             if (isShowing && getActiveCustomThemeName().equals("VectorGT", ignoreCase = true)) {
