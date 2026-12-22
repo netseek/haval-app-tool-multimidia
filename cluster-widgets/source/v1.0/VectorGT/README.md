@@ -153,7 +153,8 @@ photo estimates for 1920 × 720. Verify these limits on the vehicle.
 
 The custom background spans the same 1440 px as the map. Its horizontal mask
 ends before the warning aperture. Warnings retain the active layout. The
-normal layout keeps the right rim, 100% label and gold footer fixed.
+normal layout keeps the whole right gauge (rim, scale, numbers and regen marks)
+and the gold footer; only its glass opens for the car's card.
 The live power track uses a static opacity mask down to 22% over OEM content.
 The right panes retract and the intermediate scale labels fade over 1 s.
 Both return over 2 s. The full-panel native wallpaper extends behind the

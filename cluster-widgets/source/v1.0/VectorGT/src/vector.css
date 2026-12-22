@@ -39,9 +39,7 @@
     clip-path:none;visibility:visible;opacity:1
 }
 #g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning .power .dial-body{clip-path:url(#alert-window)}
-.is-warning .power .scale-track{mask:url(#alert-track)}
-.is-warning .power .scale-track .number:not(.scale-cap),
-.is-warning .power .regen-setting{opacity:0}
+/* Card 1 keeps the whole scale beside a warning; only the glass opens for the car's card (owner, 2026-12-22). */
 .is-warning .power .dial-body{opacity:0}
 .is-warning .power .retract{transform:translateX(-226px)}
 @media(prefers-reduced-motion:no-preference){
@@ -49,7 +47,6 @@
         --warning-time:2s
     }
     #g20:not(.card-native):not(.lateral):not(.is-projecting).is-warning{--warning-time:1s}
-    .power .scale-track .number:not(.scale-cap),.power .regen-setting,
     .power .dial-body{transition:opacity var(--warning-time,0s) ease-in-out}
     #g20:not(.is-warning):not(.is-projecting):not(.lateral):not(.card-native):not([data-sweep]) .glass-flare.right{
         transition:opacity 1.35s ease-out .65s

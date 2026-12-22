@@ -1,3 +1,9 @@
+## 2026-12-22 — VectorGT 1.0.138: a warning on card 1 keeps the whole power gauge
+
+- Owner request: on card 1 the right scale no longer fades (numbers, track, regen marks) while the car shows a warning, with or without the map. The glass panes still open for the car's card. Card 0 and the lateral layout are unchanged.
+- `src/vector.css`, `src/rails.js` (`alert-track` mask removed), `check.py` updated to match. Themes only; no bridge or app change.
+- Validation: build, `check-ac-focus-themes` (46 scenarios), before/after renders in Chrome (card 1 with and without map, card 0, no warning). `check.py` did not run: no Playwright on this PC. Not on the car yet: check that the car's card does not reach the `0` and REGEN marks (from about x 1690).
+
 ## VectorGT 1.0.137 - "Chamando..." e cartão de chamada nos cards 0 e 1
 
 - Chamada feita e ainda não atendida (`app.phone.state = active` com `call_duration` vazio) mostra "Chamando..." em vez de "Em chamada". Sem chave nova e sem mudança de contrato.

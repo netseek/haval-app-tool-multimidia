@@ -260,7 +260,7 @@
             // The top cap is the last mark. A second horizontal tick cuts through the bend.
             if (!value) html += '<path class="detail tick zero-mark" d="M' + point(t, 5) + 'h69"/>';
             else if (t < .999) html += '<path class="detail tick" d="M' + point(t, 5) + 'h30"/>';
-            html += '<text class="detail number' + (t === 1 ? ' scale-cap' : '') + '" style="font-size:' + size + 'px" transform="translate(' + labelX + ' ' + baseline + ')' +
+            html += '<text class="detail number" style="font-size:' + size + 'px" transform="translate(' + labelX + ' ' + baseline + ')' +
                 (right ? ' scale(-.88 1)' : ' scale(.88 1)') + '" text-anchor="' + (right ? 'end' : 'start') + '">' + value + (right && value === 100 ? '%' : '') + '</text>';
         });
         html += '<path class="cursor" stroke="#011023" stroke-width="1" fill="#fff"/></g><g class="dial-frame">'
@@ -664,11 +664,6 @@
         var mount = options.mount;
         mount.innerHTML = '<svg viewBox="0 0 1920 720" width="1920" height="720" aria-hidden="true"><defs>'
             + '<clipPath id="lane-window"><path d="M0 0H780V720H0Z M1140 0H1920V720H1140Z"/></clipPath>'
-            + '<linearGradient id="alert-depth" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="144" y2="680">'
-            + '<stop offset=".06" stop-color="white"/><stop offset=".27" stop-color="white" stop-opacity=".22"/>'
-            + '<stop offset=".79" stop-color="white" stop-opacity=".22"/><stop offset=".94" stop-color="white"/></linearGradient>'
-            + '<mask id="alert-track" maskUnits="userSpaceOnUse" x="0" y="120" width="540" height="580">'
-            + '<path d="M0 120H540V700H0Z" fill="url(#alert-depth)"/></mask>'
             + '<clipPath id="alert-window"><path d="M0 0H960V720H0V654H518V188H0Z" clip-rule="evenodd"/></clipPath>'
             + '<linearGradient id="edge-light" x2="0" y2="1"><stop stop-color="var(--glass-gold)" stop-opacity=".55"/><stop offset=".45" stop-color="var(--glass-hot)" stop-opacity=".18"/><stop offset=".85" stop-color="var(--glass-hot)" stop-opacity=".35"/><stop offset="1" stop-color="var(--glass-gold)" stop-opacity=".75"/></linearGradient>'
             + '<linearGradient id="glass-sheen" x1="0" y1=".62" x2="1" y2=".28"><stop offset=".38" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#e8f2ff" stop-opacity=".09"/><stop offset=".56" stop-color="#fff" stop-opacity=".02"/><stop offset=".62" stop-color="#fff" stop-opacity=".16"/><stop offset=".645" stop-color="#fff" stop-opacity="0"/></linearGradient>'

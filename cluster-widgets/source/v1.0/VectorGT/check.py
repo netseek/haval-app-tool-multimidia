@@ -274,8 +274,9 @@ with sync_playwright() as pw:
     }""")
     assert page.locator(".velocity .wing").is_visible()
     assert page.locator(".power .dial-frame .gold-trim").is_visible()
-    assert page.locator(".power .scale-cap").is_visible()
-    assert page.locator(".power .scale-track").evaluate("e => getComputedStyle(e).maskImage.includes('alert-track')")
+    # The whole scale stays beside a warning on card 1.
+    assert page.locator(".power .scale-track .number").evaluate_all("e => e.length === 5 && e.every(n => getComputedStyle(n).opacity === '1')")
+    assert page.locator(".power .scale-track").evaluate("e => getComputedStyle(e).maskImage === 'none'")
     assert "champagne" in page.locator(".odo-notch").evaluate("e => getComputedStyle(e).fill")
     assert page.locator(".power .dial-body").evaluate("e => getComputedStyle(e).clipPath.includes('alert-window')")
     assert page.locator(".power .wing").evaluate("e => getComputedStyle(e).clipPath === 'none'")
@@ -1031,8 +1032,9 @@ with sync_playwright() as pw:
     frame()
     assert page.locator("#g20-menu").is_hidden()
     assert page.locator(".power .dial-frame .gold-trim").is_visible()
-    assert page.locator(".power .scale-cap").is_visible()
-    assert page.locator(".power .scale-track").evaluate("e => getComputedStyle(e).maskImage.includes('alert-track')")
+    # The whole scale stays beside a warning on card 1.
+    assert page.locator(".power .scale-track .number").evaluate_all("e => e.length === 5 && e.every(n => getComputedStyle(n).opacity === '1')")
+    assert page.locator(".power .scale-track").evaluate("e => getComputedStyle(e).maskImage === 'none'")
     assert page.locator(".power .dial-frame").is_visible()
     assert "champagne" in page.locator(".odo-notch").evaluate("e => getComputedStyle(e).fill")
     assert page.locator("#vector-temperatures").bounding_box()["y"] == 640
