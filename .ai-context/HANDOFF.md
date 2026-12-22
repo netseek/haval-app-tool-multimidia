@@ -1,3 +1,12 @@
+# VectorGT 1.0.141 - chamada junto com o aviso, card 0 completo durante avisos, seta de voltar
+
+- Teste real no carro (1.0.139): a chamada ficou escondida atrás do aviso do cinto. Agora o cartão de chamada aparece junto com o aviso nos cards 0 e 1.
+- Cartão de chamada no canto inferior esquerdo: x 360-670, y 552-620; no Lateral e no card 0 sem mapa, 170 px à esquerda, porque a barra ocupa o lugar. Fica visível também com a escolha de layout aberta.
+- Card 0 sem mapa: o aviso não esconde mais potência, linhas douradas da direita, medidor da bateria, rodapé e fundo da esquerda. Os 178 elementos visíveis são os mesmos com e sem aviso.
+- Seta de voltar como no botão do volante: fonte `vector-back.woff2` só com U+21A9, gerada por `back-icon.py`. Vale para a dica da chamada e as dicas do menu do VectorGT. G20 e o símbolo de retorno da navegação não mudaram.
+- Sem mudança: card 3 (com aviso, a chamada continua escondida ali), Lateral no card 1 e mapa com aviso (medidor e linhas da direita ainda somem).
+- Validação: build, check-ac-focus-themes e navegador (cards 0 e 1, Normal e Lateral, com e sem mapa, aviso, nome longo, sem nome, sem número, duração). Pendente: carro.
+
 # VectorGT 1.0.140 - Lateral com mapa: duas barras cruzadas, com animação de ida e volta
 
 - O "<" agora são duas barras retas: "\" na frente e "/" atrás, com sombra da frente sobre a de trás. O pé e o topo ficam por dentro das linhas douradas.

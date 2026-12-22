@@ -453,7 +453,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #vector-power.regen{color:var(--g20-regen)}
 #vector-power{position:absolute;z-index:3;right:303px;top:531px;width:132px;text-align:center;font-size:34px;line-height:38px;color:white;text-shadow:var(--g20-shadow)}
 #g20-menu[data-view="power"] ~ #vector-power{display:none}
-#g20.card-native:not(.is-warning) #vector-power{display:block;top:80px;right:390px;width:180px;text-align:center;font-size:27px;line-height:32px;white-space:nowrap}
+#g20.card-native:is(:not(.is-warning),:not(.is-projecting)) #vector-power{display:block;top:80px;right:390px;width:180px;text-align:center;font-size:27px;line-height:32px;white-space:nowrap}
 .is-warning #vector-power{visibility:hidden}
 
 /* One baseline across both dials. Start beyond the fixed READY rectangle. */
@@ -635,7 +635,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 
 /* The sides still conceal the native dial graphics. Match their covering
  * artwork to D1 so opening the OEM aperture does not narrow the wallpaper. */
-#g20.has-background:not(.is-projecting):not(.is-warning) .g20-fade{
+#g20.has-background:not(.is-projecting):is(:not(.is-warning),.card-native) .g20-fade{
     background:var(--wall-base,#000) var(--wall-image)
         calc(var(--wall-x,0px) - var(--wall-side-start)) var(--wall-y,0px) / var(--wall-size,1920px 720px) no-repeat;
     background-blend-mode:var(--wall-blend,normal);
@@ -871,7 +871,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .g20-row{height:51px;padding:0 4px}
 /* Card 3 keeps the OEM assistance icons and the vehicle clear. */
 #vector-services{position:absolute;inset:0;z-index:5;pointer-events:none;font:24px Vector,sans-serif;color:white;text-shadow:0 2px 5px #000}
-.is-warning #vector-services,#g20.service-info #g20-menu{display:none}
+.is-warning:not(.service-call-overlay) #vector-services,#g20.service-info #g20-menu{display:none}   /* a call stays beside a warning (owner, 2026-12-22) */
 .service-list{position:absolute;right:319px;top:519px;width:235px;font-size:22px;text-align:right}
 .service-list div{position:absolute;right:0;top:70px;opacity:0;padding-right:29px;line-height:34px;white-space:pre}
 .service-list div::after{content:"";position:absolute;right:6px;top:4px;height:28px;width:5px;background:currentColor;transform:skewX(-25deg)}
@@ -1745,15 +1745,18 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
         linear-gradient(90deg,#000 20px,#071525c4 130px,#071525a0 420px,#07152550 600px,transparent 760px)
 }
 
-#g20.service-call-overlay #vector-services .service-list,
-#g20.service-call-overlay.choosing #vector-services{display:none}
-/* Calls outside card 3: a small card in the strip no menu, native card or route instruction uses. */
+#g20.service-call-overlay #vector-services .service-list{display:none}
+/* Calls outside card 3: a small card at the bottom left, above the car's page marks and below ESP. It moves
+ * sideways only where the diagonal bar itself takes the space. */
 #g20.service-call-overlay #vector-services .telephone:not([hidden]){
     display:grid;grid-template:28px 24px/50px minmax(0,1fr) auto;column-gap:12px;align-items:center;
-    left:1118px;top:430px;width:302px;height:74px;box-sizing:border-box;padding:11px 12px;
+    left:360px;top:552px;width:310px;height:68px;box-sizing:border-box;padding:8px 12px;
     text-align:left;border-radius:14px;background:#0a121ce0;box-shadow:inset 0 0 0 1px #ffffff2e
 }
-#g20.service-call-overlay.is-projecting #vector-services .telephone:not([hidden]){top:496px}
+#g20.service-call-overlay:is(.lateral,.card-native):not(.is-projecting) #vector-services .telephone:not([hidden]){transform:translateX(-170px)}
+@media(prefers-reduced-motion:no-preference){
+    #g20.service-call-overlay #vector-services .telephone:not([hidden]){transition:transform .4s cubic-bezier(.4,0,.2,1)}
+}
 #g20.service-call-overlay #vector-services .telephone .caller-avatar{grid-area:1/1/3/2;order:0;width:50px;height:50px;margin:0}
 #g20.service-call-overlay #vector-services .telephone strong{grid-area:1/2/2/4;font-size:21px;line-height:28px;color:#fff}
 #g20.service-call-overlay #vector-services .telephone small{
@@ -1907,6 +1910,20 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
     -webkit-mask-image:linear-gradient(to right,#000 540px,#000a 625px,#0003 705px,transparent 760px);
     mask-image:linear-gradient(to right,#000 540px,#000a 625px,#0003 705px,transparent 760px)
 }
+
+/* Card 0 without a map loses nothing to a warning: all of this stands clear of the car's message, which card 1
+ * already shows beside the same gauge (owner, 2026-12-22). */
+#g20.card-native.is-warning:not(.is-projecting) .power{clip-path:none;visibility:visible;opacity:1}
+#g20.card-native.is-warning:not(.is-projecting) .rail-trim{clip-path:none}
+#g20.card-native.is-warning:not(.is-projecting) :is(.rail-trim>g,.power .side-gauge,.footer-lateral){display:inline}
+#g20.card-native.is-warning:not(.is-projecting) .g20-level-battery{top:603px;right:0}
+#g20.card-native.is-warning:not(.is-projecting) .g20-level-battery span{top:38px;right:96px}
+#g20.card-native.is-warning:not(.is-projecting) #vector-power{visibility:visible}
+#g20.card-native.is-warning:not(.is-projecting)::after{background:none}
+
+/* The Back arrow as the wheel button draws it, from a font with that one sign (back-icon.py). */
+@font-face{font-family:VectorBack;src:url("data:font/woff2;base64,d09GMgABAAAAAAF4AAoAAAAAAsAAAAExAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANApccgE2AiQDCAsGAAQgBWkHKxsbAiCuBmxjGPqpiIhK7THMmj4W22j5dLTnovHg/9jvbnuYSBYvjZbp4jX81OB0aDb/5/obt2jimjarpMqren6U7EeLBki1Ah4AjeBpfy9JsLwtd/q//fwlID9pHrQ0wBZpKC3goHmtSKKE0xvayuFbUR7llNtV/kLPoEsjYxVfR2AtT2r1X5SUddpnJAqTSmBSs4qmCdb6/8ehAwFI0JBYwB6gAXK2duhvlrqdhvqxGLlb13guSz9y08DU4euspUyLamUpkKKsyaRBSinPp6JEcJv0+kH9BYFg5usFrn5T9Qkf3nvWx1GdXFESBOO71t1AV0FA+PjCk0BakCBpVXMkQOhHgNSjX4nWJ0waK1tp2Na65n663nLZl1N/AJKuuZ+uWtXsgm547KsrDFkS2fYDAA==") format("woff2");unicode-range:U+21A9}
+#g20 #g20-menu footer,.service-detail.telephone.hangup::after{font-family:VectorBack,Vector,sans-serif}
 
 </style>
     <style>
