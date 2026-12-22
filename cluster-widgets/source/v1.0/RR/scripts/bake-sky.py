@@ -141,7 +141,10 @@ hy, hx = np.mgrid[0:360, 0:640].astype(float)
 hy, hx = hy * 2 + 1, hx * 3 + 1.5
 aside = np.abs(hx - CX)
 foot = 240 + (446 - 240) * np.maximum(aside - 170, 0) / 720
-sky_above = 1 - smooth((hy - foot - 2) / 84)
+# Below the turn-by-turn the sky lets go of the map slowly: the short fade of the wings was a black band there (owner,
+# 2026-12-22). It widens only between the wings, so nothing of the map gets into them.
+calm = 1 - smooth((aside - 200) / 330)
+sky_above = 1 - smooth((hy - foot - 2) / (84 + 76 * calm))
 borders = 0.15 * (1 - smooth(np.minimum(hx, W - hx) / 150))
 menu = 0.5 * np.exp(-(((hx - 1505) / 340) ** 2 + ((hy - 505) / 180) ** 2) ** 1.25)      # wide and weak: no patch to be seen
 # The car lights ESP there, in thin green.
@@ -150,14 +153,17 @@ for lx, ly, rx, ry in ((380, 490, 74, 58),):
 ground = 1 - (1 - sky_above) * (1 - borders)
 full = 1 - (1 - ground) * (1 - menu)
 # Card 0: the map runs on behind the car's card, with no hole and no dark band around it (owner, 2026-12-22). Both wings
-# are lower there (LOW in src/rr-gauges.js), so the sky ends higher; on the right a little sooner, for the car's card.
-raised = 240 + 120 * np.maximum(aside - 170, 0) / 720
+# are lower and almost horizontal there (foot() in src/rr-gauges.js), so the sky ends higher; on the right it ends sooner
+# below the line, for the car's card.
+raised = 240 + 62 * np.maximum(aside - 170, 0) / 720
 right = smooth((hx - 1200) / 220)
-above = 1 - smooth((hy - (raised - 34 * right) - 2) / (84 - 24 * right))
+above = 1 - smooth((hy - raised + 6 * right - 2) / (84 + 76 * calm - 46 * right))
 native = 1 - (1 - above) * (1 - borders)
+# Black towards both edges of the panel (owner, 2026-12-22); on the right only outside the car's card (x 1417..1849).
+edges = 0.94 * np.maximum(1 - smooth(hx / 330), 1 - smooth((W - hx) / 75))
+native = 1 - (1 - native) * (1 - edges)
 css += mask(".c-horizon.is-high", full) + mask(".c-horizon.is-low", native)
-css += mask(".is-warning .c-horizon.is-high", ground * smooth((1402 - hx) / 60))
-# A warning beside a route: only a shade behind the raised wing, so nothing of the car's warning is ever covered.
-shade = 1 - 0.30 * smooth((hx - 1402) / 80) * smooth((hy - 120) / 80)
-css += mask(".is-warning .c-horizon.is-low", native * shade)
+# A warning lies below the power line (owner, 2026-12-22): the sky above it is whole, and nothing is painted
+# below it from x 1402 on.
+css += mask(".is-warning .c-horizon.is-low", np.maximum(above, native * smooth((1402 - hx) / 60)))
 (root / "assets/mist.css").write_text(css, "utf8", newline="\n")

@@ -1,3 +1,13 @@
+# R&R 0.10.8 - barras quase horizontais no card 0, bordas pretas, estrelas vivas sobre o mapa - 2026-12-22
+
+- Pedido do dono: no card 0 (e em qualquer aviso) as duas barras ficam mais altas nas pontas e quase horizontais. Um número `low` 0..1 move linhas, números, luz e agulha (`middle/rail/foot/end` em `rr-gauges.js`). O último número vai um pouco para dentro (x ~1766): acima dele estão as luzes EV e assistência do carro.
+- Bordas da tela escurecem até o preto no card 0 (à direita só fora do card do carro). Aviso com rota: o céu acima da linha direita fica inteiro, sem transparência; nada é pintado abaixo dela a partir de x 1402. Vale para todo aviso, com ou sem rota: a escala curta da potência saiu.
+- As estrelas dentro das barras estavam paradas de propósito quando havia mapa; agora voam enquanto o carro anda. No carro, a 120 km/h simulados, voando ou paradas deu a mesma taxa (cerca de 39 e 36 fps, com o app H6 Viewer aberto e usando mais de um núcleo; sem ele a 80 km/h eram 58).
+- Instruções de rota sobre o mapa: sem a camada escura própria (ela escondia as estrelas e fazia uma faixa preta no mapa); as estrelas passam atrás, mais fracas perto do centro, e o céu some no mapa em 160 px em vez de 84, só entre as barras.
+- Papel de parede escolhido em Telas preenche tudo abaixo das barras (`src/rr-wall.js`, usa `getClusterBackdropSource`, que o VectorGT já usa; contrato igual). A imagem do próprio tema não muda nada. A troca chega pelo aviso do app (`app.preferences.customBackground…`), para o centro e as laterais mudarem juntos; antes o tema perguntava a cada 3 s. A confirmar no carro: se o fundo azul do painel do meio do carro aparece sobre a imagem.
+- Animação da troca de card: números e linhas são pintados uma vez e só movidos; pintados a cada quadro, o carro caiu de 59 para 30 fps.
+- `check.py` (872 leituras, agora com papel de parede) e `check-ac-focus-themes.mjs` OK. No carro (tema com a imagem própria, sem mapa): 60 fps parado, ~50 fps na troca de card. O dono viu a troca de papel de parede: quase junta, aprovada (2026-12-22).
+
 # Impulse Home A/C popup: small and large fan icons now step the level — 2026-12-22
 
 - The popup that replaces the factory A/C app is Impulse Home's `ClimateOverlay.java` (repo `netseek/impulse-home`, branch `feat/release-1.0.3`, commit ffb0f13), not this repo.

@@ -1,4 +1,4 @@
-# R&R 0.10.7: teste no carro
+# R&R 0.10.8: teste no carro
 
 Faça com o carro parado. Os itens marcados "rodando" são para um passageiro observar.
 
@@ -9,7 +9,7 @@ e do computador na mesma rede do carro. O script copia só a pasta do tema e rei
 
 1. Conectar: `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" connect <IP DO CARRO>:5555`
 2. Instalar, na raiz desta cópia do projeto: `.\scripts\Deploy-Theme-To-Car.ps1 -Theme RR`
-3. No Impulse, escolher o tema **R&R** e conferir a versão 0.10.7.
+3. No Impulse, escolher o tema **R&R** e conferir a versão 0.10.8.
 
 Voltar atrás: escolher outro tema no Impulse. Depois disso o R&R pode ser apagado na mesma tela.
 

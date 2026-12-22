@@ -20,6 +20,6 @@
 .is-open .r-line[data-place="0"] b{text-shadow:0 0 18px var(--c-primary),0 0 5px #000}
 .r-note{top:222px;height:32px;font-size:22px;color:#ffd58a}
 /* Over a map: the lines beside the chosen one need more light, and all of them a shadow. */
-.is-projecting #g20-menu{text-shadow:0 0 3px #000c,0 0 10px #000a,0 0 22px #0008}
-.is-projecting .r-line[data-place="1"],.is-projecting .r-line[data-place="-1"],.is-projecting .r-other{opacity:.66}
+:is(.is-projecting,.has-wall) #g20-menu{text-shadow:0 0 3px #000c,0 0 10px #000a,0 0 22px #0008}
+:is(.is-projecting,.has-wall) .r-line[data-place="1"],:is(.is-projecting,.has-wall) .r-line[data-place="-1"],:is(.is-projecting,.has-wall) .r-other{opacity:.66}
 #g20.is-projecting .is-open .r-line:not([data-place="0"]){opacity:0}

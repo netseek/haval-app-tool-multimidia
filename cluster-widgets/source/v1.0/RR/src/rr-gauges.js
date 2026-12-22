@@ -10,20 +10,22 @@
     // the last number stands below it, and the floor passes under READY (x 248..329, y 344..362). Owner, 2026-12-22.
     var LAST = 868;
     var OPEN = 200, DOCKED = 405;       // docked: the middle belongs to the turn-by-turn
-    var LIMIT = 406;                    // beside a warning (x 1402 on)
     var SPEED = { max: 200, step: 20, docked: 40 }, POWER = { max: 100, step: 20, docked: 20 };
     var MAX_POWER = 140, MAX_REGEN = 50;    // kW at 100 %, as in ../G20/src/g20-geometry.js
     var FRAME_MS = 33, IDLE_MS = 66, SPRING = 11, GLIDE = 9;      // idle: the stars of a slow car only float
 
     function lerp(from, to, t) { return from + (to - from) * t; }
     function depth(distance) { return (distance - NEAR) / (FAR - NEAR); }
-    function middle(distance) { return lerp(196, 290, depth(distance)); }
-    function rail(distance) { return middle(distance) + lerp(20, 42, depth(distance)); }
-    // Also drawn into assets/light.js by scripts/bake-light.py.
-    function foot(distance) { return lerp(240, 446, depth(distance)); }
-    // Beside the car's own card both wings are lower: their floors rise to 240..360, or the right one would cover half of
-    // the card. Floor, light and needle all scale from y 240, so one number moves them (owner, 2026-12-22).
-    var LOW = (360 - 240) / (446 - 240);
+    // `low`, 0..1: beside the car's own card or its warning both wings are lower and almost
+    // horizontal (owner, 2026-12-22), or the right one would cover half of the card. One number moves all of it.
+    function middle(distance, low) { var t = depth(distance); return lerp(lerp(196, 290, t), lerp(214, 250, t), low); }
+    function rail(distance, low) { var t = depth(distance); return middle(distance, low) + lerp(lerp(20, 42, t), lerp(20, 32, t), low); }
+    // Also drawn into assets/light.js by scripts/bake-light.py, and the edge of the map in scripts/bake-sky.py.
+    function foot(distance, low) { return lerp(240, lerp(446, FLAT, low), depth(distance)); }
+    var FLAT = 302, SQUAT = 120 / (446 - 240);      // where the low floor ends; how much of its height the light keeps
+    // So high up the last number would stand on the EV lamp (1813..1859 x 218..244): the low scale ends before it, and
+    // just below the driver assistance lamp (1762..1794 x 181..226).
+    function end(low) { return lerp(LAST, 806, low); }
     // Steps widen towards the edge.
     function place(ratio, from, to) {
         var t = Math.max(0, Math.min(1, ratio));
@@ -46,7 +48,7 @@
 
     function transform(element, value) { if (element.style.transform !== value) element.style.transform = value; }
 
-    function wing(mount, svg, side, scale, name) {
+    function wing(mount, side, scale, name) {
         // The light is a set of finished pictures behind a window that opens with the value (rr-light.js).
         // It is drawn for the right side; CSS mirrors the left one.
         var light = box("c-light c-light-" + name, mount);
@@ -55,9 +57,23 @@
         var glow = window.RRLight.wing(mist, blade, side > 0 ? 11 : 29, side > 0);
         var grownLast = -1;      // last opacity given to the needle and its light
 
-        var group = node("g", { "class": "c-wing c-wing-" + name }, svg);
+        // Two sheets, the numbers and the floor: each is painted once for a height, and only moved on the way there. Numbers
+        // painted anew in every frame took the car from 59 to 30 frames a second (2026-12-22).
+        var OVER = 100, LEFT = side > 0 ? CENTRE : -OVER, TOP = 180, sheets = [];
+        function sheet() {
+            var svg = node("svg", { "class": "c-wing c-wing-" + name, width: 960 + OVER, height: 290, viewBox: LEFT + " " + TOP + " " + (960 + OVER) + " 290", "aria-hidden": "true" });
+            svg.style.left = LEFT + "px";
+            svg.style.top = TOP + "px";
+            sheets.push(svg);
+            return svg;
+        }
+        // Moves a finished sheet, in the coordinates of the panel: x' = across * x + right, y' = lean * x + tall * y + down.
+        function move(svg, across, right, lean, tall, down) {
+            transform(svg, "matrix(" + [across, lean, 0, tall, across * LEFT + right - LEFT, lean * LEFT + tall * TOP + down - TOP].map(function (n) { return n.toFixed(5); }).join(",") + ")");
+        }
+        var floor = sheet(), group = sheet();
         function x(distance) { return (CENTRE + side * distance).toFixed(1); }
-        function line(height, from, to) { return "M" + x(from) + " " + height(from).toFixed(1) + "L" + x(to) + " " + height(to).toFixed(1); }
+        function line(height, from, to, low) { return "M" + x(from) + " " + height(from, low).toFixed(1) + "L" + x(to) + " " + height(to, low).toFixed(1); }
 
         if (side > 0) {
             // Card 0: dims the car's own card where the wing crosses its soft opening (rr.css, .c-sky-right).
@@ -67,35 +83,53 @@
             node("path", { "class": "c-veil", fill: "url(#c-veil-fade)", d: "M1400 160H1870V410H1400Z" }, group);
         }
 
+        var shapes = [], low = null, drawn = null;     // what each part of the scales looks like at a height
+        function put(element, name, value) { if (element.getAttribute(name) !== value) element.setAttribute(name, value); }
         function labels(kind, from, to, step) {
-            var set = node("g", { "class": "c-scale is-" + kind }, group), end = to === LAST ? FAR + 70 : to;
-            node("path", { "class": "c-line", d: line(rail, from, end) }, set);
+            var set = node("g", { "class": "c-scale is-" + kind }, group), ground = node("g", { "class": "c-scale is-" + kind }, floor), whole = to === LAST, tip = whole ? FAR + 70 + OVER : to;      // past the edge of the screen: the sheet is narrower on its way
+            function path(name, height, begin, until) {
+                var element = node("path", { "class": name }, name === "c-floor" ? ground : set);
+                shapes.push(function (low) { put(element, "d", line(height, begin(low), until, low)); });
+            }
+            path("c-line", rail, function () { return from; }, tip);
             // The floor ends before the Auto Hold lamp (x 8..55, y 423..456).
-            floors.push(node("path", { "class": "c-floor", d: line(foot, from, Math.min(end, FAR + 6)) }, set));
+            path("c-floor", foot, function () { return from; }, Math.min(tip, FAR + 6));
             // The end of the scale, as the red line of a rev counter.
-            if (to === LAST) node("path", { "class": "c-limit", d: line(rail, place(0.86, from, to), end) }, set);
-            for (var value = 0; value <= scale.max; value += step) {
-                var at = place(value / scale.max, from, to), t = depth(at);
-                node("text", {
-                    x: x(at), y: middle(at).toFixed(1), "font-size": lerp(22, 41, t).toFixed(1), "fill-opacity": Math.min(1, lerp(0.62, 1.15, t)).toFixed(2),
-                    "class": "c-number" + (value === scale.max ? " is-last" : "")
-                }, set).textContent = value;
+            if (whole) path("c-limit", rail, function (low) { return place(0.86, from, end(low)); }, tip);
+            for (var value = 0; value <= scale.max; value += step) number(value / scale.max, value);
+            function number(ratio, value) {
+                var element = node("text", { "class": "c-number" + (value === scale.max ? " is-last" : "") }, set);
+                element.textContent = value;
+                shapes.push(function (low) {
+                    var at = place(ratio, from, whole ? end(low) : to), t = depth(at);
+                    put(element, "x", x(at));
+                    put(element, "y", middle(at, low).toFixed(1));
+                    put(element, "font-size", lerp(22, 41, t).toFixed(1));
+                    put(element, "fill-opacity", Math.min(1, lerp(0.62, 1.15, t)).toFixed(2));
+                });
             }
         }
-        var floors = [], height = null;
         labels("open", OPEN, LAST, scale.step);
         labels("docked", DOCKED, LAST, scale.docked);
-        if (side > 0) labels("limited", OPEN, LIMIT, 50);
+        sheets.forEach(function (svg) { mount.appendChild(svg); });
 
         return {
-            group: group,
             light: light,
-            // 1: the whole height, LOW: beside the car's card. The light is moved by the compositor alone.
-            rise: function (next) {
-                if (next === height) return;
-                height = next;
-                light.style.transform = "scale(" + side + "," + next.toFixed(4) + ")";
-                floors.forEach(function (floor) { floor.setAttribute("transform", "translate(0 " + (240 * (1 - next)).toFixed(2) + ") scale(1 " + next.toFixed(4) + ")"); });
+            // 0: the whole height, 1: beside the car's card. The light is moved by the compositor alone: made lower, then
+            // sheared about its inner end until its floor lies on foot(), so upright things stay upright.
+            settle: function (next, goal, from) {
+                if (next === low && goal === drawn) return;
+                low = next;
+                if (goal !== drawn) { drawn = goal; shapes.forEach(function (shape) { shape(goal); }); }
+                var tall = lerp(1, SQUAT, low), up = 240 + 206 * tall - foot(FAR, low);
+                light.style.transform = "translateY(" + (-up / 2).toFixed(2) + "px) scaleX(" + side + ") matrix(1," + (-up / MIST).toFixed(5) + ",0,1,0,0) scaleY(" + tall.toFixed(4) + ")";
+                // The sheets are painted for the goal; this puts them where the wing is now.
+                var ground = (foot(FAR, low) - 240) / (foot(FAR, goal) - 240);
+                move(floor, 1, 0, 0, ground, 240 * (1 - ground));
+                var across = (end(low) - from) / (end(goal) - from), far = from + (FAR - from) * across, some = 700;
+                var thick = (rail(some, low) - middle(some, low)) / (rail(some, goal) - middle(some, goal));
+                var near = middle(from, low) - thick * middle(from, goal), lean = (middle(far, low) - thick * middle(FAR, goal) - near) / (FAR - from);
+                move(group, across, (CENTRE + side * from) * (1 - across), side * lean, thick, near - lean * (from + side * CENTRE));
             },
             draw: function (value, from, to) {
                 var at = value === null ? from : place(Math.abs(value) / scale.max, from, to);
@@ -108,7 +142,7 @@
                 // patch (owner, 2026-12-20). The light behind it comes up with it, or it would end in a hard edge. It leans a little outwards, as an upright post seen from the road does.
                 var grown = Math.max(0, Math.min(1, (at - from - 6) / 90)), t = depth(at);
                 if (grown !== grownLast) { grownLast = grown; view.style.opacity = blade.style.opacity = grown.toFixed(2); }
-                transform(blade, "translate3d(" + open.toFixed(1) + "px," + (foot(at) - 120).toFixed(1) + "px,0) skewX(" + lerp(-0.4, -1.4, t).toFixed(2) + "deg) scaleY(" + lerp(0.74, 1.40, t).toFixed(3) + ")");
+                transform(blade, "translate3d(" + open.toFixed(1) + "px," + (foot(at, 0) - 120).toFixed(1) + "px,0) skewX(" + lerp(-0.4, -1.4, t).toFixed(2) + "deg) scaleY(" + lerp(0.74, 1.40, t).toFixed(3) + ")");
             },
             paint: glow.paint,
             fly: glow.fly,
@@ -118,9 +152,7 @@
 
     function create(options) {
         var root = document.getElementById("g20"), page = document.documentElement;
-        var svg = node("svg", { width: 1920, height: 720, viewBox: "0 0 1920 720", "aria-hidden": "true" });
-        var left = wing(options.mount, svg, -1, SPEED, "speed"), right = wing(options.mount, svg, 1, POWER, "power");
-        options.mount.appendChild(svg);
+        var left = wing(options.mount, -1, SPEED, "speed"), right = wing(options.mount, 1, POWER, "power");
         var orb = window.RRLight.orb(document.getElementById("c-glass"));
         var stars = window.RRStars.create(document.getElementById("c-stars"), root);
         var surge = { speed: 0, power: 0 }, before = { speed: null, power: null };
@@ -128,28 +160,24 @@
         var levels = { fuel: document.getElementById("c-fuel-bar"), battery: document.getElementById("c-battery-bar") };
         var frame = null, last = 0, disposed = false, owed = 0;
         var pace = { speed: 0, power: 0 }, start = OPEN;     // px per second of each needle; where the scales begin now
-        var height = null, lift = 0;    // of both wings: 1 or LOW, and between the two while they change; its speed
+        var low = null, lift = 0;       // of both wings: 0 or 1, and between the two while they change; its speed
 
-        // Low beside the car's card, and beside its warning when a route is up: there the whole scale stays too.
-        function wanted() {
-            var list = root.classList;
-            return (list.contains("is-warning") ? list.contains("is-docked") : list.contains("card-native")) ? LOW : 1;
-        }
+        // Low beside the car's card, and beside its warning, which lies below the power line (owner, 2026-12-22).
+        function wanted() { return root.classList.contains("is-warning") || root.classList.contains("card-native") ? 1 : 0; }
 
         paint();
         orb.fly(0, 0, 0);
 
         function draw() {
             var docked = root.classList.contains("is-docked");
-            var limited = root.classList.contains("is-warning");
             var from = start, regen = now.power !== null && now.power < -0.5;
-            if (height === null) height = wanted();         // no movement when the theme loads
-            left.rise(height);
-            right.rise(height);
-            left.draw(now.speed, from, LAST);
+            if (low === null) low = wanted();               // no movement when the theme loads
+            left.settle(low, wanted(), docked ? DOCKED : OPEN);
+            right.settle(low, wanted(), docked ? DOCKED : OPEN);
+            left.draw(now.speed, from, end(low));
             right.light.classList.toggle("is-regen", regen);
-            // Beside a route there is no room for the short scale of a warning: the whole one stays, low as on card 0, so the power can still be read (owner, 2026-12-22).
-            right.draw(now.power, from, limited && !docked ? LIMIT : LAST);
+            // The whole scale stays beside a warning, so the power can still be read (owner, 2026-12-22).
+            right.draw(now.power, from, end(low));
         }
 
         // The sky is alive even when parked (the stars float and twinkle, owner 2026-12-20), but over a map it moves
@@ -190,11 +218,11 @@
             else { start += (edge - start) * (1 - Math.exp(-7 * seconds)); moving = true; }
             // The floors glide to their new height on a softer spring than the needles'; the map's edge fades along (rr.css).
             var goal = wanted();
-            if (height !== null && height !== goal) {
-                var off = height - goal, pull = (lift + GLIDE * off) * seconds, decay = Math.exp(-GLIDE * seconds);
-                height = goal + (off + pull) * decay;
+            if (low !== null && low !== goal) {
+                var off = low - goal, pull = (lift + GLIDE * off) * seconds, decay = Math.exp(-GLIDE * seconds);
+                low = goal + (off + pull) * decay;
                 lift = (lift - GLIDE * pull) * decay;
-                if (Math.abs(height - goal) < 0.002) { height = goal; lift = 0; }
+                if (Math.abs(low - goal) < 0.004) { low = goal; lift = 0; }
                 else moving = true;
             }
             draw();
@@ -206,7 +234,7 @@
                 before[name] = value;
                 surge[name] += (Math.min(1, climb / 0.5) - surge[name]) * (1 - Math.exp(-seconds * (climb > 0 ? 8 : 1.8)));
                 power = Math.min(1, value / item[2]);           // the last one, battery power, feeds the orb
-                if (!item[1].hidden()) item[1].fly(drifting && !projecting ? seconds : 0, power, surge[name], regen);    // at rest over a map
+                if (!item[1].hidden()) item[1].fly(drifting ? seconds : 0, power, surge[name], regen);     // over a map too, while the car moves (owner, 2026-12-22)
             });
             if (drifting) {
                 // The stars are the only thing still drawn anew: half as often while the car is slow.

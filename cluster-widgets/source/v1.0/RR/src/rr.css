@@ -22,26 +22,31 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .c-sky{position:absolute;z-index:1;top:0;height:720px;background-image:url("../assets/sky.webp");background-size:1920px 720px;pointer-events:none}
 .c-sky-left{left:0;width:1395px;-webkit-mask-image:var(--c-pool);mask-image:var(--c-pool);--c-pool:radial-gradient(ellipse 262px 290px at 960px 540px,transparent 48%,#0002 58%,#0006 69%,#000a 80%,#000d 90%,#000 100%)}
 .c-sky-right{left:1395px;width:525px;background-position:-1395px 0}
+/* A wallpaper picked in Telas (rr-wall.js): the panels carry it, and the dark sky above the gauges comes from .c-horizon. */
+.has-wall .c-sky{background-color:var(--wall-base);background-image:var(--wall-image);background-size:var(--wall-size);background-position:var(--wall-x) var(--wall-y);background-repeat:no-repeat}
+.has-wall .c-sky-right{background-position:calc(var(--wall-x) - 1395px) var(--wall-y)}
 #c-stars{position:absolute;z-index:1;left:0;top:0;pointer-events:none}
 /* Over a map one picture takes the place of both panels: sky above the wings, the map below (scripts/bake-sky.py). */
 .c-horizon{display:none;position:absolute;z-index:1;left:0;top:0;width:1920px;height:720px;background:url("../assets/sky.webp");background-size:1920px 720px;-webkit-mask-size:1920px 720px;mask-size:1920px 720px;pointer-events:none}
-.is-projecting .c-horizon{display:block}
+:is(.is-projecting,.has-wall) .c-horizon{display:block}
 /* One for each height of the wings. Each comes in before the other goes, or the map would flash through the sky. */
+.c-horizon{will-change:opacity}      /* both stay ready: the first frame of the change took 100 ms in the car */
 .c-horizon.is-high{transition:opacity .3s ease-out}
 .c-horizon.is-low{opacity:0;transition:opacity .3s ease-in .25s}
-:is(.card-native:not(.is-warning),.is-warning.is-docked) .c-horizon.is-high{opacity:0;transition:opacity .45s ease-in-out .1s}
-:is(.card-native:not(.is-warning),.is-warning.is-docked) .c-horizon.is-low{opacity:1;transition:opacity .15s linear}
+:is(.card-native,.is-warning) .c-horizon.is-high{opacity:0;transition:opacity .45s ease-in-out .1s}
+:is(.card-native,.is-warning) .c-horizon.is-low{opacity:1;transition:opacity .15s linear}
 #g20.is-projecting .c-sky{display:none}
 
 /* Card 0: the car's own card shows through a plain soft fade, with no ring (owner, 2026-12-22). The fade is closed at
  * 216 px, before the car's blue ring. Over a map there is no hole: the map runs on behind the card. During a warning the car may
  * use everything from x 1402 on, so nothing dark is painted there. */
 #g20.card-native .c-sky-right{-webkit-mask-image:radial-gradient(circle at 238px 421px,transparent 172px,#0003 183px,#0008 194px,#000d 205px,#000 216px);mask-image:radial-gradient(circle at 238px 421px,transparent 172px,#0003 183px,#0008 194px,#000d 205px,#000 216px)}
-.is-warning .c-sky-right{display:none}
+/* The warning lies below the power line: the sky above that line stays, with nothing see-through (owner, 2026-12-22). */
+#g20.is-warning .c-sky-right{-webkit-mask-image:linear-gradient(182deg,#000 284px,transparent 330px);mask-image:linear-gradient(182deg,#000 284px,transparent 330px)}
 
 /* ---- wings ---- */
 #g20-gauges{position:absolute;left:0;top:0;z-index:2}
-#g20-gauges svg{position:absolute;left:0;top:0;pointer-events:none}
+#g20-gauges svg{position:absolute;transform-origin:0 0;will-change:transform;pointer-events:none}      /* rr-gauges.js places them */
 .c-veil{display:none}
 .card-native:not(.is-warning,.is-projecting) .c-veil{display:block}
 .c-line,.c-floor,.c-limit{fill:none;stroke:#c9d3e2;stroke-opacity:.3;stroke-width:1.5}
@@ -68,10 +73,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .c-halo{display:none;position:absolute;left:0;top:-20px;width:720px;height:400px;transform-origin:0 50%;background:radial-gradient(ellipse 50% 50%,#2fe08a38,transparent)}
 .is-regen .c-halo{display:block}
 .is-projecting .c-halo{display:none}
-.c-scale.is-docked,.c-scale.is-limited,.is-docked .c-scale.is-open{display:none}
+.c-scale.is-docked,.is-docked .c-scale.is-open{display:none}
 .is-docked .c-scale.is-docked{display:block}
-.is-warning:not(.is-docked) .c-wing-power .c-scale{display:none}
-.is-warning:not(.is-docked) .c-wing-power .is-limited{display:block}
 
 /* ---- orb ----
  * One element that travels by transform: large in the middle, small under the left wing beside a map or route,
@@ -103,8 +106,8 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 /* Over a map the foot is barely darker (owner, 2026-12-22): the readings carry their own shadow. Or, with the notches switched on, only the shapes behind the readings are. */
 .c-shade,.c-notch{display:none;position:absolute;left:0;pointer-events:none}
 .c-shade{z-index:2;top:590px;width:1920px;height:130px;background:linear-gradient(transparent,#01020433 45%,#0102048c)}
-.is-projecting .c-level,.is-projecting .c-foot{text-shadow:0 0 3px #000,0 0 8px #000c,0 0 18px #000a}
-.is-projecting .c-shade,.has-notch .c-notch{display:block}
+:is(.is-projecting,.has-wall) .c-level,:is(.is-projecting,.has-wall) .c-foot{text-shadow:0 0 3px #000,0 0 8px #000c,0 0 18px #000a}
+:is(.is-projecting,.has-wall) .c-shade,.has-notch .c-notch{display:block}
 .has-notch .c-shade{display:none}
 .is-warning .c-shade{clip-path:polygon(0 0,1402px 0,1402px 65px,100% 65px,100% 100%,0 100%)}
 .c-notch{z-index:3;top:0;fill:#020305;stroke:var(--c-light);stroke-width:1.5;stroke-opacity:.34}

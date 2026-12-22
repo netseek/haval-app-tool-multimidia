@@ -42,10 +42,12 @@ npm run check   # needs python + playwright + Chrome
   map runs down to the edge between them. SPORT and HEV have only a shadow.
 - **Speed on a route**: the round speed leaves (it is on the head-up display and on the left wing). The option "Velocidade
   com navegação" (Ocultar by default, or Mostrar) keeps it on the left, under the wing. A speed camera alone keeps it.
+- **Wallpaper**: one picked in Telas fills everything below the gauges, with the same soft edge as the map (`src/rr-wall.js`); the theme's own picture keeps the plain night sky. A map takes its place while it is shown.
+- **Card 0 and warnings**: both gauges glide to a low, almost horizontal shape (`low` in `src/rr-gauges.js`); the car's card or warning lies below the power line, and the sky above that line stays whole.
 - **Map**: it lies below the wings like the ground, from side to side (on card 0 and in a warning the app ends it before the car's card), fading out slowly up to the numbers, a little darker behind the menu and barely at the foot; the sky and its stars stay above.
 - **Map without a route**: the orb and the wings stay in their usual places. **Route**: the orb travels to the left, under the wing, the wings start further out and the turn-by-turn card
   takes the top of the middle.
-- **Warning**: the right wing shortens and nothing of the theme is painted from x 1402 on, except the battery line at the foot. Beside a route there is no room for that: the whole wing stays, raised as on card 0, with only a see-through shade behind it over a map (owner, 2026-12-22).
+- **Warning**: the gauges take the shape of card 0 with their whole scales, and below the power line nothing of the theme is painted from x 1402 on, except the battery line at the foot (owner, 2026-12-22).
 
 Try it: open `index.html` in a browser (`?card=0`, `?map=1&route=Faixas`, `?lamps`, `?warning=1`, `?rrNotch=Ligado`, `?rrRouteSpeed=Mostrar`).
 

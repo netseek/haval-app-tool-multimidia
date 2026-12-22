@@ -142,7 +142,7 @@
                 time += seconds;
                 var rush = 1 + 1.1 * energy + 6 * surge;
                 cloud = (cloud + seconds * rush / 15) % 1;
-                dust = (dust + seconds * rush / 11) % 1;
+                dust = (dust + seconds * rush / 6) % 1;         // 11 s looked halted from the seat (owner, 2026-12-22)
                 var suit = suits[regen && recovers ? 1 : 0], bright = Math.min(1, 0.74 + 0.18 * energy + 0.35 * surge);
                 [0, 1].forEach(function (index) {
                     var p = (cloud + index / 2) % 1, q = (dust + index / 2) % 1, wave = Math.sin(Math.PI * p), beat = Math.sin(Math.PI * q);

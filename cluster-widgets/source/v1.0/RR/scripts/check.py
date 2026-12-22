@@ -100,8 +100,8 @@ with sync_playwright() as playwright:
                         side = min(x, 1920 - x - width)
                         assert side / 300 + (y + height * .2) / 150 >= 1, f"{state}: '{text}' behind the steering wheel"
                         if warning:
-                            # Beside a route the whole power scale stays, above y 310 (owner, 2026-12-22).
-                            assert x + width <= 1402 or y > 650 or route and text.isdigit() and y + height * .8 < 310, f"{state}: '{text}' over the warning"
+                            # The whole power scale stays, above y 310 (owner, 2026-12-22).
+                            assert x + width <= 1402 or y > 650 or text.isdigit() and y + height * .8 < 310, f"{state}: '{text}' over the warning"
                         checked += 1
 
     page.evaluate("""() => { window.control('aaClusterInDash', false); window.control('warningActive', false);
@@ -228,6 +228,18 @@ with sync_playwright() as playwright:
     for name in ("BACK", "DOWN", "ENTER", "DOWN"):
         key(name)
     assert line() == "AutomáticoLigado" and ["updateCarData", "car.hvac.auto_enable", "0"] in calls()
+
+    # A wallpaper picked in Telas fills the space below the gauges; the theme's own picture changes nothing.
+    wall = "(source) => { window.Android.getClusterBackdropSource = () => JSON.stringify(source); }"
+    seen = """() => { const sky = getComputedStyle(document.querySelector('.c-sky-left')), edge = getComputedStyle(document.querySelector('.c-horizon.is-high'));
+        return [sky.backgroundImage.includes('thumbnail.png'), sky.backgroundColor, edge.display]; }"""
+    for source, wanted in (({"kind": "IMAGE", "url": (root / "thumbnail.png").as_uri()}, [True, "rgb(0, 0, 0)", "block"]),
+                           ({"kind": "COLOR", "color": "#102030", "vignette": 40}, [False, "rgb(16, 32, 48)", "block"]),
+                           ({"kind": "IMAGE", "url": "file:///themes/RR/car-bg.png"}, [False, "rgba(0, 0, 0, 0)", "none"])):
+        page.evaluate(wall, source)
+        page.evaluate("window.onDataChanged('app.preferences.customBackgroundValueD1', 'x')")
+        page.wait_for_timeout(300)      # by the app's push, well before the slow question
+        assert page.evaluate(seen) == wanted, f"wallpaper {source}: {page.evaluate(seen)}"
 
     page.evaluate("window.control('clusterEnabled', false)")
     assert page.evaluate("getComputedStyle(document.documentElement).opacity") == "0"

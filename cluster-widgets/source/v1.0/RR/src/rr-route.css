@@ -6,10 +6,11 @@
 }
 .has-route #g20-tbt{opacity:1;visibility:visible;transform:none;transition:opacity .3s linear .18s,transform .5s cubic-bezier(.2,.8,.3,1) .18s,visibility 0s}
 /* One shade hangs from the top of the screen and melts away downwards: no box, no border, no lower edge (owner,
- * 2026-12-22). Blue-grey over the stars; darker over a map. Painted once: no backdrop blur, which the car's GPU pays
+ * 2026-12-22). Blue-grey and thin, so the stars show; none over a map, where the sky (.c-horizon) is dark already and a
+ * second shade hid the stars and made a black band on the map. Painted once: no backdrop blur, which the car's GPU pays
  * for in every frame. */
-#g20-tbt::before{content:"";position:absolute;z-index:-1;left:-110px;top:-64px;width:1000px;height:320px;background:radial-gradient(ellipse 500px 320px at 50% 0,#141a2ab8 46%,#121827a0 60%,#0e13205c 76%,#0a0e1822 90%,transparent)}
-.is-projecting #g20-tbt::before{background:radial-gradient(ellipse 500px 320px at 50% 0,#04060af2 56%,#04060ad6 68%,#04060a8c 80%,#04060a38 91%,transparent)}
+#g20-tbt::before{content:"";position:absolute;z-index:-1;left:-110px;top:-64px;width:1000px;height:320px;background:radial-gradient(ellipse 500px 320px at 50% 0,#141a2a66 46%,#12182758 60%,#0e132034 76%,#0a0e1814 90%,transparent)}
+:is(.is-projecting,.has-wall) #g20-tbt::before{display:none}
 .r-route{position:relative;display:block!important}
 .r-guide{height:100px;display:flex;align-items:center;justify-content:center}
 .r-distance,.r-trip{width:270px}

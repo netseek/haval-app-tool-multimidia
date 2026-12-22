@@ -60,16 +60,16 @@
         }
 
         function draw() {
-            var list = root.classList, warning = list.contains("is-warning");
-            var guided = list.contains("has-route"), native = list.contains("card-native") && !warning;
+            var list = root.classList, guided = list.contains("has-route");
+            // The car's warning lies below the wing, as its card does: the sky above stays whole.
+            var native = list.contains("card-native") || list.contains("is-warning");
             // How much of a star shows at a place: none behind the title line, the numbers of the wings (and so
             // none over a map, which starts below them), the car's own card or a warning.
             function shows(x, y) {
-                if (warning && x > 1395) return 0;
                 if (native && (x - 1633) * (x - 1633) + (y - 421) * (y - 421) < 49729) return 0;
-                var floor = 186 + 0.12 * Math.max(0, Math.abs(x - CX) - 170);
-                // Behind the turn-by-turn glass card the stars pass dimmed, fading in towards its edges.
-                var calm = guided ? 0.35 + 0.65 * clamp((Math.pow((x - CX) / 400, 2) + Math.pow((y - 135) / 95, 2) - 0.6) / 0.8) : 1;
+                var floor = 186 + (native ? 0.05 : 0.12) * Math.max(0, Math.abs(x - CX) - 170);
+                // Behind the turn-by-turn the stars go on, dimmer and dimmer towards its middle (owner, 2026-12-22).
+                var calm = guided ? 0.2 + 0.8 * Math.pow(clamp(Math.sqrt(Math.pow((x - CX) / 420, 2) + Math.pow((y - 135) / 115, 2))), 1.5) : 1;
                 return calm * clamp((y - 46) / 40) * clamp((floor - y) / 45);
             }
             var trail = 0.32 * Math.pow(pace, 1.3), dots = 1 - clamp(pace * 3);       // standing still, points need more light than lines
