@@ -151,7 +151,8 @@
 - Validação: testes novos (rastreio de chamadas e mídia do Android Auto) passam; na suíte completa 11 falhas de CarPlay e volante, o mesmo número e grupos já registrados no v11; assembleDebug gera o APK.
 - No carro (22/12, build conjunto com a sessão R&R): chamada de app mostra estado e tempo e some ao terminar; chamada normal feita e não atendida mostra nome e número e some ao terminar.
 - O carro passa para o card 3 quando a chamada fica ativa (caixa postal também conta), não ao discar, e volta ao card anterior no fim. Visto a partir dos cards 0 e 1.
-- Pendente no carro: chamada recebida (toque), tempo de chamada normal atendida, desligar com BACK longo, música pelo Android Auto, áudio Bluetooth e YouTube.
+- Chamada recebida no carro: toque com nome e número, card 3 ao atender, BACK longo desliga (fim 0,5 s depois). O aviso do carro escondia a chamada no card 0: correção pedida no VectorGT.
+- Pendente no carro: atender e recusar pelos botões do volante, música pelo Android Auto, áudio Bluetooth e YouTube.
 ## Telas - prévias alternadas nos cards de tema (2026-12-22)
 
 - Cada card de tema em Telas alterna entre até 5 prévias, com fade. A cada 5 s começa uma rodada: um card muda, 300 ms depois o próximo, na ordem da tela. Só roda com a tela visível.

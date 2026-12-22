@@ -16,8 +16,8 @@ It is bound only while VectorGT is subscribed to `app.phone.state`. Mapping (`Ca
 
 | Case | State, time, direction | Name, number | Hang up | On the car |
 |---|---|---|---|---|
-| Normal Bluetooth call | yes | number; name if in the synced contacts | yes | outgoing, unanswered: name, number and clearing at the end work; ringing, answered time and hang-up not tested |
-| Call with Android Auto connected | yes, same HFP link | same | yes | app calls worked with Android Auto connected; hang-up not tested |
+| Normal Bluetooth call | yes | number; name if in the synced contacts | yes | works: ringing, name, number, answered, hang-up by long BACK, clearing at the end; running time on card 3 not compared with the phone |
+| Call with Android Auto connected | yes, same HFP link | same | yes | works, including hang-up |
 | App call | yes | the car got neither in any call observed | yes | state, running time and clearing at the end work; hang-up not tested |
 | Call under CarPlay | no: it does not use HFP | no | no | not covered |
 
@@ -39,6 +39,8 @@ Names, numbers and addresses stay in memory. Durable events carry flags only: `c
 
 - The car moves the cluster to card 3 when a call becomes active (HFP 0) and back to the earlier card when it ends, within 0.1 s. Seen from card 0 (two calls) and from card 1 (one call). It does not move while dialing or alerting (HFP 2, 3). Voicemail also counts as active.
 - Impulse knows no command to choose the card.
-- Android Auto can come to the main screen when an outgoing call starts (seen once, 09:51:20, over the Impulse screen, with a video focus change in the same second). Likely Android Auto itself; the log does not name the caller.
+- Android Auto can come to the main screen when an outgoing call starts (seen once, 09:51:20, over the Impulse screen, with a video focus change in the same second). The car's phone app (`com.beantechs.btphone`, `SurfaceController`) calls `showMirrorHmi(MIRROR_PHONE)` when Android Auto is connected, for incoming calls too.
+- The car's input service can answer, reject and hang up from the wheel (`BeanBtPhoneManager`), not for app calls. Which buttons, and whether they also change the card, is not tested.
+- The car's cluster service follows the call state too (`phoneState`, `callingCardSts`). Its own incoming-call warning was not seen yet.
 - On card 1 VectorGT shows its small call display on purpose (`callOverlay()` in `services.js`). Hang-up by long BACK needs card 3; the car opens that card only once the call is active.
 - Android Auto media codes 4, 5 and 6: none logged so far, because no music was played with the new code.
