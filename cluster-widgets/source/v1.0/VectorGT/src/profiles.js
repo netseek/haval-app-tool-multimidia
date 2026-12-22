@@ -80,13 +80,36 @@
             if (options.onChange) options.onChange();
         }
         var saved = null, savedWall, savedSheets, savedBars;
+        var sheets, bars;
         function setBars(name) {
             if (disposed || BARS.indexOf(name) < 0) return;
+            bars = name;
             root.setAttribute("data-bars", name);
+            if (options.onChange) options.onChange();
         }
         function setSheets(name) {
             if (disposed || SHEETS.indexOf(name) < 0) return;
+            sheets = name;
             root.setAttribute("data-sheets", name);
+            if (options.onChange) options.onChange();
+        }
+        // One line of Configurações: moving previews the value on the sheets, only OK saves it.
+        function choice(names, attribute, preference, current, set) {
+            return {
+                names: names,
+                current: current,
+                preview: function (name) { if (!disposed && names.indexOf(name) >= 0) root.setAttribute(attribute, name); },
+                cancel: function () { if (!disposed) root.setAttribute(attribute, current()); },
+                select: function (name) {
+                    if (disposed || names.indexOf(name) < 0) return;
+                    var changed = name !== current();
+                    set(name);
+                    if (!changed) return;
+                    try {
+                        if (window.Android && typeof window.Android.savePreference === "function") window.Android.savePreference(preference, name);
+                    } catch (error) {}
+                }
+            };
         }
 
         try {
@@ -102,8 +125,13 @@
         setSheets(SHEETS.indexOf(savedSheets) >= 0 ? savedSheets : SHEETS[0]);
         setBars(BARS.indexOf(savedBars) >= 0 ? savedBars : BARS[0]);
 
+        var sheetChoice = choice(SHEETS, "data-sheets", SHEET_KEY, function () { return sheets; }, setSheets);
+        // --glass-hot of each name in vector.css, for the line under it in the list.
+        sheetChoice.swatches = ["#d4a656", "#69b2ea", "#c48558", "#3f8ff0", "#a2acb8", "#3fb6c8"];
         return {
             keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY],
+            sheets: sheetChoice,
+            bars: choice(BARS, "data-bars", BAR_KEY, function () { return bars; }, setBars),
             wallpapers: {
                 names: WALLPAPERS,
                 current: function () { return wallpaper; },

@@ -21,7 +21,7 @@ NEUTRAL = {"Gradiente": "car-bg.png", "Prisma": "prisma.webp", "Fluxo": "fluxo.w
 BASE_OLD = {"SPORT": (0x82, 0x0F, 0x04), "ECO": (0x13, 0x55, 0x4A)}
 BASE = {"SPORT": (0x4A, 0x26, 0x22), "ECO": (0x17, 0x40, 0x3A)}
 RED = [(0, (0, 0, 0)), (.12, (52, 3, 2)), (.28, (118, 10, 5)), (.5, (196, 30, 14)), (.75, (255, 92, 52)), (1, (255, 190, 150))]
-GLOW, LINES = (138, 5, 4), (255, 24, 12)                    # Sport gradient: the soft light, the triangle lines
+GLOW, LINES = (90, 3, 3), (235, 20, 11)                    # Sport gradient: the soft light, the triangle lines
 DARK, GREY = 0.62, 0.45          # overall level, share of each pixel's colour moved to grey
 
 
@@ -78,7 +78,7 @@ def sport_gradient():
     for x, y, pitch, phase in ((1, 0, 76, 0), (.5, .8660254, 38, 1), (-.5, .8660254, 38, 1)):
         away = np.abs((x * xx + y * yy - phase + pitch / 2) % pitch - pitch / 2)
         line = np.maximum(line, np.exp(-(away / 1.25) ** 2))
-    show = (glow ** .8 * .24 * line)[..., None]
+    show = (glow ** .8 * .115 * line)[..., None]
     rgb = glow[..., None] * np.array(GLOW, float) / 255
     rgb = rgb + (np.array(LINES, float) / 255 - rgb) * show
     noise = np.random.default_rng(7).uniform(-.5, .5, glow.shape)[..., None] / 255   # no banding in the dark end

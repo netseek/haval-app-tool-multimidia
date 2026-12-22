@@ -27,7 +27,7 @@
     ];
     var ONE_PEDAL_KEY = "car.ev.setting.pedal_control_enable";
     var RESERVE_KEY = "car.ev_setting.power_reserve_config";
-    var LIST_ROWS = 5;
+    var LIST_ROWS = 5, MAP_ROWS = 7;    // MAP_ROWS: the compact list VectorGT shows beside the map
     var MENU_LEFT = 1346, CONTENT_TOP = 258;    // #g20-menu and its sections in g20.css
     var ROW_HEIGHT = 58, ROW_STEP = 63;
     var HISTORY = 30;           // one sample per heartbeat (2 s): the last minute
@@ -60,6 +60,10 @@
                 { title: "Cor", field: "color", choices: colors },
                 { title: "Fundo", field: "wallpaper", choices: colors.wallpapers }
             ]);
+            // The glass sheets' own colour and animation; `group` opens a new part of the list.
+            if (colors.sheets) settings.push({ title: "Barras", field: "sheets", choices: colors.sheets });
+            if (colors.bars) settings.push({ title: "Animação", field: "bars", choices: colors.bars });
+            settings[SETTINGS.length].group = "Visual";
         }
         var previews = !colors.wallpapers && typeof colors.preview === "function";
         var disposed = false, frame = null;
@@ -76,6 +80,12 @@
         var acFocus = acPreference.restore();
         var acTouched = false;
 
+        // The same rows show the names of any choice, so there must be enough for the longest list.
+        var lookRows = colors.palettes.slice();
+        settings.forEach(function (item) {
+            while (item.choices && lookRows.length < item.choices.names.length) lookRows.push({ name: "", primary: "transparent" });
+        });
+
         mount.innerHTML = [
             '<header class="g20-menu-head"><h2 data-g20="title"></h2><div class="g20-dots" data-g20="dots">', pages.map(function () { return "<i></i>"; }).join(""), '</div></header>',
             '<section data-page="power"><div class="g20-metric g20-metric-rpm"><strong data-g20="rpm">--</strong><span>rpm<small>x1000</small></span></div>',
@@ -89,8 +99,8 @@
             '<section data-page="tires"><div class="g20-tires">',
             ["FL", "FR", "RL", "RR"].map(function (id) { return '<div class="g20-tire g20-tire-' + id + '"><strong data-g20="tire-' + id + '">--</strong></div>'; }).join(""),
             curve ? '<i class="g20-car-top"></i><svg class="g20-leads" width="268" height="272" viewBox="0 0 268 272" aria-hidden="true"><path d="M0 88H58L75 74M268 88H210L193 74M0 246H58L75 232M268 246H210L193 232"/></svg>' : '<svg class="g20-car" viewBox="0 0 80 150" aria-hidden="true"><path d="M22 8Q40 0 58 8Q68 14 69 32L70 112Q70 136 60 142Q40 149 20 142Q10 136 10 112L11 32Q12 14 22 8Z"/><path d="M19 46Q40 37 61 46L56 62Q40 57 24 62ZM24 112Q40 117 56 112L60 126Q40 133 20 126Z"/></svg>', '</div><p class="g20-unit">psi</p></section>',
-            '<section data-page="vehicle" class="g20-list">', settings.map(function (item) { return '<div class="g20-row g20-cut"><i class="g20-edge"></i><span>' + item.title + '</span><b data-g20="set-' + item.field + '">--</b></div>'; }).join(""), '</section>',
-            '<section data-page="look" class="g20-list">', colors.palettes.map(function (palette) { return '<div class="g20-row g20-cut"><i class="g20-edge"></i><i class="g20-swatch" style="background:' + palette.primary + '"></i><span>' + palette.name + '</span><b></b></div>'; }).join(""), '</section>',
+            '<section data-page="vehicle" class="g20-list">', settings.map(function (item) { return (item.group ? '<div class="g20-group">' + item.group + '</div>' : "") + '<div class="g20-row g20-cut"><i class="g20-edge"></i><span>' + item.title + '</span><b data-g20="set-' + item.field + '">--</b></div>'; }).join(""), '</section>',
+            '<section data-page="look" class="g20-list">', lookRows.map(function (palette) { return '<div class="g20-row g20-cut"><i class="g20-edge"></i><i class="g20-swatch" style="background:' + palette.primary + '"></i><span>' + palette.name + '</span><b></b></div>'; }).join(""), '</section>',
             '<section data-page="ac"><div class="g20-ac g20-cut" data-focus="temp"><i class="g20-edge"></i><span>Temperatura</span><strong data-g20="ac-temp">--</strong><div class="g20-rail"><i data-g20="ac-rail"></i></div></div>',
             '<div class="g20-ac g20-cut" data-focus="fan"><i class="g20-edge"></i><span>Ventilação</span><strong data-g20="ac-fan">--</strong><div class="g20-fan" data-g20="ac-bars">', new Array(8).join("<i></i>"), '</div></div>',
             '<div class="g20-ac-flags"><b data-g20="ac-auto">Auto</b><b data-g20="ac-recycle">Recircular</b></div></section>',
@@ -118,6 +128,7 @@
         var bars = Array.prototype.slice.call(el.graph.children);
         var fanBars = Array.prototype.slice.call(el["ac-bars"].children);
         function rowsOf(id) { return Array.prototype.slice.call(mount.querySelectorAll('[data-page="' + id + '"] .g20-row')); }
+        var groups = mount.querySelectorAll(".g20-group");
         var rows = { vehicle: rowsOf("vehicle"), look: rowsOf("look") };
 
         // Cuts an item to the curve of the dial. `top` is measured from the top of its page.
@@ -200,15 +211,24 @@
         function renderList(id, focus, label) {
             var list = rows[id];
             var visibleRows = signedGraph && id === "vehicle" && root.classList.contains("is-projecting")
-                ? list.length : LIST_ROWS;
-            var start = Math.max(0, Math.min(list.length - visibleRows, focus - 2));
+                ? MAP_ROWS : LIST_ROWS;
+            // The rows of a choice are shared: only as many as it has names count.
+            var count = id === "look" && choices ? choices.names.length : list.length;
+            var start = Math.max(0, Math.min(count - visibleRows, focus - 2));
             list.forEach(function (row, index) {
                 var slot = index - start;
-                row.hidden = slot < 0 || slot >= visibleRows;
+                row.hidden = slot < 0 || slot >= visibleRows || index >= count;
                 // Labels with a value beside them line up; the colours follow the curve themselves.
                 if (!row.hidden && row.slot !== slot) { row.slot = slot; follow(row, ROW_STEP * slot, ROW_HEIGHT, 12, id === "look" ? 0 : listStart); }
                 row.classList.toggle("is-focused", open && index === focus);
+                // Beside the map the values follow the descending edge of the gauge.
+                if (visibleRows === MAP_ROWS) row.style.setProperty("--settings-offset", 12 * Math.min(slot, MAP_ROWS - 1 - slot) + "px");
                 label(row, index);
+            });
+            // A part's name goes with its first row, unless that row already leads the list.
+            Array.prototype.forEach.call(id === "vehicle" ? groups : [], function (group) {
+                var first = list.indexOf(group.nextElementSibling);
+                group.hidden = first <= start || first >= start + visibleRows;
             });
         }
 
@@ -292,6 +312,7 @@
 
         function hint(current) {
             if (note) return note;
+            if (choices === colors.sheets && choices && state.driveMode !== 0) return "Vale no modo Normal";
             if (choices) return "OK: confirmar · ↩: cancelar";
             if (current === "ac") {
                 return signedGraph ? "Auto: Segurar OK\nRecircular: Segurar ↩" : "Segure OK: Auto · ↩: Recircular";
@@ -319,7 +340,7 @@
             if (picker) picker.render(current, options.warning());
             if (surroundings) root.classList.toggle("oem-view", current === "oem");
             mount.setAttribute("data-view", current);
-            if (colors.wallpapers) mount.classList.toggle("wall-options", choices === colors.wallpapers);
+            if (colors.wallpapers) mount.classList.toggle("wall-options", Boolean(choices) && choices !== colors && !choices.swatches);
             sections.forEach(function (section) { section.hidden = section.getAttribute("data-page") !== current; });
             text("title", current === "ac" ? "Clima" : current === "trip" ? tripTitle(trip) : current === "graph" ? (graph === "speed" ? "Velocidade" : graph === "consumption" ? "Consumo" : "Potência") : pages[pageIndex].title);
             if (selector) selector(choices ? "vehicle" : current, choices ? settings[settingIndex].title : el.title.textContent, root.classList.contains("is-projecting"));
@@ -351,10 +372,11 @@
                 var source = choices || colors;
                 renderList("look", curve && !open ? colors.names.indexOf(colors.current()) : colorIndex, function (row, index) {
                     if (choices) {
-                        row.hidden = index >= source.names.length;
                         var label = row.querySelector("span");
                         var name = source.names[index] || "";
                         if (label.textContent !== name) label.textContent = name;
+                        var tone = choices.swatches ? choices.swatches[index] : (colors.palettes[index] || {}).primary;
+                        row.querySelector(".g20-swatch").style.background = tone || "transparent";
                     }
                     row.classList.toggle("is-active", source.names[index] === source.current());
                 });

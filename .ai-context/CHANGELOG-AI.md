@@ -1,3 +1,12 @@
+## VectorGT 1.0.130 - animações mais calmas, barras no menu do tema, janela de ajustes do app
+
+- Animações das barras mais lentas, mais fracas e com pausas: Reflexos 6,2 -> 11 s; Listras 3,4 -> 9 s; Brilho 6 -> 13 s; Pirâmides 3,8 -> 9 s. No Sport o ritmo passou de 0,73 para 0,85.
+- Configurações no cluster: novas linhas Barras (cor) e Animação, com prévia ao navegar, OK grava e voltar cancela. Um traço fino com "Visual" separa condução de aparência. A lista ao lado do mapa mostra 7 linhas e rola.
+- g20-menu.js (compartilhado com o G20): a lista de escolhas conta só os nomes da opção aberta.
+- Fundo Sport mais escuro (138 -> 90) e triângulos mais discretos.
+- App, ThemeSettingsDialog: largura até 920 dp, altura até 80% da tela (a barra inferior cobria o rodapé), Fechar no topo, opções em mais de uma linha quando não cabem. Exige APK novo.
+- Validação: assembleDebug, check-ac-focus-themes, ThemeSettingsRenderTest no emulador 1920x720 e menu no navegador. Pendente: carro (tema e APK) e quadros por segundo.
+
 ## VectorGT 1.0.129 - fundo Sport igual ao azul, em vermelho forte
 
 - sport-gradiente refeito (tone-walls.py): mesma luz suave e mesma grade fina de triângulos do car-bg (linhas a 76 e 38 px, medidas no original), subida longa do preto ao vermelho e linhas mais saturadas que a luz. Saíram os triângulos cheios claros e escuros.

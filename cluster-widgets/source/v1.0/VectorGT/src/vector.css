@@ -284,8 +284,8 @@
 .glass-flare.right{right:0;transform:scaleX(-1)}
 /* Painted by flares() in rails.js. Only opacity and transform change, so the compositor does all the work. */
 .glass-flare canvas{position:absolute;will-change:transform,opacity}
-.flare-ambient{left:190px;top:150px;width:566px;height:512px;opacity:.07;animation:flare-breathe calc(6.2s * var(--pace)) infinite}
-.flare-ambient.late{animation-duration:calc(7.7s * var(--pace));animation-delay:-3.4s}
+.flare-ambient{left:190px;top:150px;width:566px;height:512px;opacity:.07;animation:flare-breathe calc(11s * var(--pace)) infinite}
+.flare-ambient.late{animation-duration:calc(14s * var(--pace));animation-delay:-6s}
 /* Leans with the seam between the two sheets, whose foot is at (569,639). */
 .flare-slope{position:absolute;left:0;top:639px;width:0;height:0;transform:matrix(1,0,.6405,1,0,0);transform-origin:0 0}
 .glass-flare .flare-glow{
@@ -295,13 +295,13 @@
 .card-native .flare-ambient,.is-warning .flare-ambient,.is-projecting .flare-ambient{animation:none}
 /* Small steps: the eye sees a fade, and the screen only has to be composed a few times a second at rest. */
 @keyframes flare-breathe{
-    0%,100%{opacity:.035;animation-timing-function:steps(16)}
-    40%{opacity:.14;animation-timing-function:steps(16)}
-    72%{opacity:.05;animation-timing-function:steps(6)}
+    0%,100%{opacity:.035;animation-timing-function:steps(24)}
+    40%{opacity:.12;animation-timing-function:steps(24)}
+    72%{opacity:.045;animation-timing-function:steps(6)}
 }
 .glass-flare.returning{--halo-tint:#00dafa;--halo-core:#e8fcff}
 [data-drive="SPORT"] .glass-flare{
-    --pace:.73;--travel-time:165ms;--fade-time:135ms;
+    --pace:.85;--travel-time:165ms;--fade-time:135ms;
     --tint:#ff1006;--core:#ff6329
 }
 [data-drive="ECO"] .glass-flare{
@@ -838,41 +838,43 @@
 #g20[data-drive="NORMAL"]:not([data-sheets="Dourado"]) .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
 /* Listras: still stripes, with a light that climbs them one by one. */
 [data-bars="Listras"] .flare-ambient{opacity:.2;animation:none}
-#g20[data-bars="Listras"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-climb calc(3.4s * var(--pace)) steps(32) infinite}
+#g20[data-bars="Listras"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-climb calc(9s * var(--pace)) infinite}
 [data-bars="Listras"] .flare-ambient.late{opacity:0}
 @keyframes bars-climb{
-    from{transform:none;opacity:.75}
-    to{transform:translate(-286.9px,-448px);opacity:0}      /* 32 stripes of 14 px, along the slope */
+    /* 32 stripes of 14 px, along the slope: four to fade in, the rest to fade out, then a pause */
+    0%{transform:none;opacity:0;animation-timing-function:steps(4)}
+    10%{transform:translate(-35.86px,-56px);opacity:.55;animation-timing-function:steps(28)}
+    72%,100%{transform:translate(-286.9px,-448px);opacity:0}
 }
 /* Brilho: a soft light that drifts up and down, and a beam that now and then crosses the near sheet, goes out at the seam, and
    half a second later crosses the far one (owner 2026-12-21). */
-#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-drift calc(4.6s * var(--pace)) ease-in-out infinite alternate}
-#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-beam calc(6s * var(--pace)) linear infinite}
+#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-drift calc(8.5s * var(--pace)) ease-in-out infinite alternate}
+#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient.late{animation:bars-beam calc(13s * var(--pace)) linear infinite}
 [data-bars="Brilho"] .flare-ambient{opacity:.3}
 [data-bars="Brilho"] .flare-ambient.late{opacity:0}
 @keyframes bars-drift{
     from{transform:none;opacity:.6}
-    to{transform:translate(-179px,-280px);opacity:.25}
+    to{transform:translate(-179px,-280px);opacity:.3}
 }
 @keyframes bars-beam{
-    0%,30%{transform:translateX(-260px);opacity:0}
-    36%{opacity:.5}
-    48.8%{opacity:.4}
-    51.5%{transform:translateX(20px);opacity:0}
-    59%{transform:translateX(40px);opacity:0}
-    62%{opacity:.55}
-    70%{opacity:.4}
-    73%,100%{transform:translateX(222px);opacity:0}
+    0%,40%{transform:translateX(-260px);opacity:0}
+    46%{opacity:.4}
+    54%{opacity:.32}
+    57.5%{transform:translateX(20px);opacity:0}
+    61.5%{transform:translateX(40px);opacity:0}
+    65.5%{opacity:.42}
+    71%{opacity:.32}
+    75%,100%{transform:translateX(222px);opacity:0}
 }
 /* Pirâmides: a light climbs behind the still triangle mesh, see STYLES in rails.js. */
-#g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-rise calc(3.8s * var(--pace)) linear infinite}
+#g20[data-bars="Pirâmides"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-rise calc(9s * var(--pace)) linear infinite}
 [data-bars="Pirâmides"] .flare-ambient{opacity:.2}
 #g20[data-bars="Pirâmides"] .flare-ambient.late{opacity:.16;animation:none}
 @keyframes bars-rise{
     0%{transform:none;opacity:0}
-    16%{opacity:.5}
-    60%{opacity:.36}
-    88%,100%{transform:translate(-269px,-420px);opacity:0}
+    20%{opacity:.42}
+    55%{opacity:.3}
+    78%,100%{transform:translate(-269px,-420px);opacity:0}
 }
 #g20 .glass-flare{clip-path:url(#near-window)}
 #g20.speed-view:not(.speed-left):not(.choosing) .glass-flare,#g20.sweep-double .glass-flare{clip-path:url(#blade-window)}
@@ -1053,7 +1055,15 @@
 #g20[data-drive="SPORT"][data-wall="Fluxo"]{--wall-image:url("../sport-fluxo.webp")}
 #g20[data-drive="SPORT"][data-wall="Matriz"]{--wall-image:url("../sport-matriz.webp")}
 #g20-menu.wall-options .g20-swatch{background:var(--g20-light)!important}
-#g20-menu[data-view="vehicle"] [data-g20="set-color"]{font-size:18px;white-space:nowrap}
+#g20-menu[data-view="vehicle"] :is([data-g20="set-color"],[data-g20="set-sheets"]){font-size:18px;white-space:nowrap}
+/* Driving settings above, looks below: a hairline and a small name between them (owner 2026-12-21). */
+.g20-group{
+    display:flex;align-items:center;gap:10px;height:20px;margin:0 6px 5px;
+    font-size:14px;letter-spacing:1px;color:#a4b9c9
+}
+.g20-group::before,.g20-group::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#c5def650)}
+.g20-group::after{transform:scaleX(-1)}
+.g20-group[hidden]{display:none}
 
 /* Compact readouts share the map-safe menu column. */
 .vector-content{text-align:center;padding-top:8px}
@@ -1215,7 +1225,7 @@
 /* Align projected settings with the descending edge of the right gauge. */
 #g20.is-projecting #g20-menu section[data-page="vehicle"],
 #g20.is-projecting #g20-menu section.nav-editing{
-    left:14px;top:78px;width:270px
+    left:14px;top:64px;width:270px
 }
 #g20.is-projecting #g20-menu section.nav-editing{top:160px}
 #g20.is-projecting [data-page="vehicle"] .g20-row b,
@@ -1223,11 +1233,7 @@
     transform:translateX(calc(var(--settings-offset,0px) - 36px))
 }
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row{height:37px}
-#g20.is-projecting [data-page="vehicle"]>div:nth-child(2),
-#g20.is-projecting [data-page="vehicle"]>div:nth-child(6){--settings-offset:12px}
-#g20.is-projecting [data-page="vehicle"]>div:nth-child(3),
-#g20.is-projecting [data-page="vehicle"]>div:nth-child(5){--settings-offset:24px}
-#g20.is-projecting [data-page="vehicle"]>div:nth-child(4){--settings-offset:36px}
+#g20.is-projecting .g20-group{height:16px;margin:4px 9px 0;font-size:12px}
 #g20.is-projecting .nav-options>div:nth-child(2){--settings-offset:18px}
 #g20.is-projecting .nav-options>div{
     display:flex;justify-content:space-between;align-items:center;gap:10px;
@@ -1257,7 +1263,7 @@
 #g20.lateral.map-speed #speed-hint{left:1465px}
 #g20.lateral #vector-services .service-list{right:285px}
 #g20.lateral.is-projecting #g20-menu [data-page="power"]{left:0}
-#g20.lateral.is-projecting #g20-menu [data-page="vehicle"]{top:60px}
+#g20.lateral.is-projecting #g20-menu [data-page="vehicle"]{top:46px}
 #g20.lateral.is-projecting #g20-menu section.vector-content:not(.nav-editing){top:62px}
 #g20.lateral.is-projecting #g20-menu section.nav-editing{top:123px}
 #g20.lateral.is-projecting #g20-menu .g20-graph{height:118px}
