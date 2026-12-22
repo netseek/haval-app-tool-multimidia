@@ -1,3 +1,10 @@
+## VectorGT 1.0.133 - menus do card 3 centrados na barra diagonal
+
+- A/C, Mídia e Telefone: cada linha fica no meio do vidro diagonal (x = 1606 - .553 * (y - 400)), com espaços iguais; capa e foto preenchem a face de cima; o nome da página segue a mesma linha. A lista aberta cobre as últimas linhas por até 2 s, sem sobrepor texto.
+- .service-detail precisa ter largura: services.js só oferece desligar a chamada quando offsetWidth > 0. Com largura 0 a função some.
+- Lateral não muda (não tem barra diagonal à direita).
+- Validação: build, check-ac-focus-themes e navegador (três menus, chamada com desligar, lista aberta, mapa e Lateral). Pendente: carro.
+
 ## Telas - prévias alternadas nos cards de tema (2026-12-22)
 
 - Cada card de tema em Telas alterna entre até 5 prévias, com fade. A cada 5 s começa uma rodada: um card muda, 300 ms depois o próximo, na ordem da tela. Só roda com a tela visível.
