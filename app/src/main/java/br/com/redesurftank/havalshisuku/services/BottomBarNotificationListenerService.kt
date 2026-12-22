@@ -5,8 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import br.com.redesurftank.havalshisuku.models.BottomBarState
@@ -24,7 +29,7 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
 
     // The same listener receives MMI call notifications when notification access
     // is enabled. Keep only live calls in memory and restore them on reconnect.
-    private val calls = linkedMapOf<String, CallSnapshot>()
+    private val calls = linkedMapOf<String, PhoneCallSnapshot>()
 
     private fun updateCall(sbn: StatusBarNotification) {
         val n = sbn.notification
@@ -34,7 +39,7 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
             val start = n.`when`.takeIf {
                 n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && it > 0 &&
                     it <= System.currentTimeMillis()
-            }
+            }?.let { SystemClock.elapsedRealtime() - (System.currentTimeMillis() - it) }
             val person = n.extras.get("android.callPerson") as? android.app.Person
             val title = (person?.name ?: n.extras.getCharSequence(Notification.EXTRA_TITLE))
                 ?.toString()?.trim()?.take(100).orEmpty()
@@ -55,8 +60,10 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
                         )
                 }?.actionIntent
             } else null
-            val call = CallSnapshot(if (incoming) "ringing" else "active",
-                title.takeUnless { it == number }.orEmpty(), number.take(32), start, hangup)
+            val call = PhoneCallSnapshot(
+                if (incoming) PhoneCallSnapshot.RINGING else PhoneCallSnapshot.ACTIVE,
+                title.takeUnless { it == number }.orEmpty(), number.take(32), start,
+                hangup?.let { action -> { action.send() } })
             calls[sbn.key] = call
             // Only embedded images. Never dereference notification URIs or read contacts.
             val icon = listOfNotNull(person?.icon, n.getLargeIcon()).firstOrNull {
@@ -89,13 +96,14 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
     }
 
     private fun publishCalls() {
-        currentCall = calls.values.lastOrNull { it.state == "ringing" } ?: calls.values.lastOrNull() ?: idleCall
+        currentCall = calls.values.lastOrNull { it.state == PhoneCallSnapshot.RINGING } ?: calls.values.lastOrNull()
+            ?: PhoneCallSnapshot.idle
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         calls.clear()
-        currentCall = idleCall
+        currentCall = PhoneCallSnapshot.idle
         activeNotifications?.forEach { if (it.notification.category == Notification.CATEGORY_CALL) updateCall(it) }
     }
 
@@ -125,9 +133,21 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
 
         workerScope.launch {
             val artwork = resolveNotificationArtwork(notification)
+            // The session behind the notification knows if it plays and where; the notification does not.
+            val session = runCatching {
+                extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
+                        ?.let { MediaController(this@BottomBarNotificationListenerService, it) }
+            }.getOrNull()
+            val playback = session?.playbackState
+            val isPlaying = playback == null || playback.state == PlaybackState.STATE_PLAYING
+            val durationMs = session?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)
+                    ?.coerceAtLeast(0L) ?: 0L
+            val elapsedMs = playback?.position?.coerceAtLeast(0L) ?: 0L
             if (title.isNullOrBlank() && text.isNullOrBlank() && artwork == null) return@launch
 
             mainHandler.post {
+                if (keepsCurrentMedia(BottomBarState.mediaPackageName, BottomBarState.mediaIsPlaying,
+                                sourcePackage, isPlaying)) return@post
                 val trackChanged =
                         BottomBarState.mediaPackageName != sourcePackage ||
                                 BottomBarState.mediaTitle != title?.takeIf { it.isNotBlank() } ||
@@ -141,11 +161,13 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
                     BottomBarState.mediaArtwork = artwork
                 }
                 BottomBarState.mediaPackageName = sourcePackage
-                BottomBarState.mediaIsPlaying = true
-                BottomBarState.mediaDurationMs = 0L
-                BottomBarState.mediaElapsedMs = 0L
-                BottomBarState.mediaProgressUpdatedAtMs = 0L
-                BottomBarState.mediaCanSeek = false
+                BottomBarState.mediaIsPlaying = isPlaying
+                BottomBarState.mediaDurationMs = durationMs
+                BottomBarState.mediaElapsedMs = elapsedMs
+                BottomBarState.mediaProgressUpdatedAtMs =
+                        playback?.lastPositionUpdateTime?.takeIf { it > 0L && (durationMs > 0L || elapsedMs > 0L) } ?: 0L
+                BottomBarState.mediaCanSeek = durationMs > 0L &&
+                        ((playback?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) != 0L
             }
         }
     }
@@ -229,15 +251,14 @@ class BottomBarNotificationListenerService : NotificationListenerService() {
                 packageName == "com.ts.androidauto.projectionservice"
     }
 
-    internal class CallSnapshot(val state: String, val name: String, val number: String, val start: Long?,
-                                val hangup: android.app.PendingIntent? = null) {
-        @Volatile var photo = ""
-    }
-
     companion object {
-        private val idleCall = CallSnapshot("idle", "", "", null)
-        @Volatile internal var currentCall: CallSnapshot? = null
+        @Volatile internal var currentCall: PhoneCallSnapshot? = null
             private set
+
+        /** A paused app that refreshes its notification must not replace another app that is playing. */
+        internal fun keepsCurrentMedia(
+                currentPackage: String?, currentPlaying: Boolean, candidate: String, candidatePlaying: Boolean
+        ) = currentPlaying && !candidatePlaying && currentPackage != null && currentPackage != candidate
 
         private val PROJECTION_MEDIA_FALLBACK_PACKAGES =
                 setOf(

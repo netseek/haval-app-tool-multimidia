@@ -44,6 +44,9 @@ import br.com.redesurftank.havalshisuku.models.screens.GraphicsScreen
 import br.com.redesurftank.havalshisuku.models.screens.MainMenu
 import br.com.redesurftank.havalshisuku.models.screens.RegenScreen
 import br.com.redesurftank.havalshisuku.models.screens.Screen
+import br.com.redesurftank.havalshisuku.services.AndroidAutoMediaInfo
+import br.com.redesurftank.havalshisuku.services.CarPhoneCallMonitor
+import br.com.redesurftank.havalshisuku.services.PhoneCallSnapshot
 import br.com.redesurftank.havalshisuku.bridge.IBridgeContext
 import br.com.redesurftank.havalshisuku.bridge.ThemeTelemetryKeys
 import java.io.File
@@ -1709,6 +1712,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         cancelPendingWarningClear()
         handler.removeCallbacks(lampLatchExpired)
         handler.removeCallbacks(mediaRunnable)
+        CarPhoneCallMonitor.release(this)
         clearPendingSportTelemetryBatch()
         tsrJob?.cancel()
         tsrJob = null
@@ -3439,8 +3443,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
 
     // Encode artwork once per bitmap, off the main thread. The media poll
     // publishes it alongside track data, with no extra timer or URI fetch.
-    private fun vectorMediaArtwork(): String {
-        val source = BottomBarState.mediaArtwork
+    private fun vectorMediaArtwork(source: Bitmap?): String {
         if (source == null) {
             vectorArtworkSource = null
             vectorArtwork = ""
@@ -3471,7 +3474,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     }
                 }.getOrDefault("")
             }
-            if (vectorArtworkSource?.get() === source && BottomBarState.mediaArtwork === source) {
+            if (vectorArtworkSource?.get() === source) {
                 vectorArtwork = encoded
             }
         }
@@ -3487,11 +3490,11 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 bridge.pushOnDataChanged(key, value)
             }
         }
-        val playing = BottomBarState.mediaIsPlaying
-        val duration = BottomBarState.mediaDurationMs.coerceAtLeast(0L)
         if ("app.phone.state" in subscribedKeys) {
-            val call = br.com.redesurftank.havalshisuku.services.BottomBarNotificationListenerService.currentCall
-            val seconds = call?.start?.let { (System.currentTimeMillis() - it).coerceAtLeast(0) / 1000 }
+            val call = PhoneCallSnapshot.current()
+            val seconds = call?.startElapsedMs?.let {
+                (android.os.SystemClock.elapsedRealtime() - it).coerceAtLeast(0) / 1000
+            }
             send("app.phone.caller_name", call?.name.orEmpty())
             send("app.phone.caller_number", call?.number.orEmpty())
             send("app.phone.call_duration", seconds?.toString().orEmpty())
@@ -3500,18 +3503,30 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             displayedCall = call?.takeIf { it.hangup != null }?.let { java.lang.ref.WeakReference(it) }
             send("app.phone.state", call?.state.orEmpty())
         }
-        send("app.media.title", BottomBarState.mediaTitle.orEmpty())
-        if ("app.media.artwork" in subscribedKeys) {
-            send("app.media.artwork", if (BottomBarState.mediaTitle.isNullOrBlank()) "" else vectorMediaArtwork())
+        // The bottom bar holds no title for Android Auto: its media monitor is off on purpose.
+        val aa = AndroidAutoMediaInfo.shared.track.takeIf {
+            AndroidAutoMediaInfo.shouldUse(it, BottomBarState.mediaPackageName,
+                BottomBarState.mediaTitle, BottomBarState.mediaIsPlaying)
         }
-        send("app.media.artist", BottomBarState.mediaArtist.orEmpty())
-        send("app.media.album", BottomBarState.mediaAlbum.orEmpty())
+        val title = aa?.title ?: BottomBarState.mediaTitle.orEmpty()
+        val playing = aa?.playing ?: BottomBarState.mediaIsPlaying
+        val duration = aa?.durationMs ?: BottomBarState.mediaDurationMs.coerceAtLeast(0L)
+        val position = if (aa == null) calculateCurrentMediaElapsedMs(duration, playing)
+            else AndroidAutoMediaInfo.elapsed(aa.elapsedMs, aa.updatedAtMs, duration, playing,
+                android.os.SystemClock.elapsedRealtime())
+        send("app.media.title", title)
+        if ("app.media.artwork" in subscribedKeys) {
+            send("app.media.artwork", if (title.isBlank()) "" else
+                vectorMediaArtwork(if (aa != null) aa.artwork else BottomBarState.mediaArtwork))
+        }
+        send("app.media.artist", aa?.artist ?: BottomBarState.mediaArtist.orEmpty())
+        send("app.media.album", aa?.album ?: BottomBarState.mediaAlbum.orEmpty())
         send("app.media.state", if (playing) "playing" else "paused")
         send("app.media.duration", duration.toString())
-        send("app.media.position", calculateCurrentMediaElapsedMs(duration, playing).toString())
+        send("app.media.position", position.toString())
     }
 
-    private var displayedCall: java.lang.ref.WeakReference<br.com.redesurftank.havalshisuku.services.BottomBarNotificationListenerService.CallSnapshot>? = null
+    private var displayedCall: java.lang.ref.WeakReference<PhoneCallSnapshot>? = null
 
     // Never queue a destructive command during reload or accept one from a JS bridge.
     private fun checkVectorHangup(key: br.com.redesurftank.havalshisuku.models.ClusterKey) {
@@ -3521,7 +3536,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         fun eligible() = currentCard == 3 && !isWarningActive && isShowing && view.isShown &&
             webView === view && webViewsLoaded[view] == true && "app.phone.can_hangup" in subscribedKeys &&
             getActiveCustomThemeName().equals("VectorGT", ignoreCase = true) &&
-            br.com.redesurftank.havalshisuku.services.BottomBarNotificationListenerService.currentCall === call
+            PhoneCallSnapshot.current() === call
         if (!eligible()) return
         val pressed = android.os.SystemClock.elapsedRealtime()
         // Older VectorGT packages use a long OK press.
@@ -3532,7 +3547,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             if (result == "true" && android.os.SystemClock.elapsedRealtime() - pressed < 750 &&
                     displayedCall?.get() === call && eligible()) {
                 displayedCall = null
-                runCatching { action.send() }
+                runCatching { action() }
             }
         })
     }
@@ -3551,6 +3566,9 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         syncVectorMapGlass()
         handler.removeCallbacks(mediaRunnable)
         vectorMedia.clear()
+        if (wantsVectorMedia() && "app.phone.state" in subscribedKeys) {
+            CarPhoneCallMonitor.acquire(this, App.getContext())
+        } else CarPhoneCallMonitor.release(this)
         if (isSportThemeActive() || wantsVectorMedia()) handler.post(mediaRunnable)
     }
 

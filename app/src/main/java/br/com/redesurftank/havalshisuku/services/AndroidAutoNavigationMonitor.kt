@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Binder
 import android.os.IBinder
 import android.os.IInterface
@@ -22,7 +24,8 @@ import br.com.redesurftank.havalshisuku.managers.AndroidAutoNavigationTelemetry
  * off by `ANDROID_AUTO_NOW_PLAYING_MONITOR_ENABLED = false` because AA media is
  * owned by the patched AA App's MediaSession bridge, and re-enabling it to get
  * nav would double-fire the media path. This monitor handles only the
- * navigation transactions and publishes no media state.
+ * navigation transactions, plus media for display on the cluster
+ * ([AndroidAutoMediaInfo]); it never controls playback.
  *
  * Transaction codes come from the vendor decompile,
  * `apks/AndroidAutoAdapter_decompiled/.../sdk/aidl/LinkCallback$Stub.smali`.
@@ -35,9 +38,13 @@ object AndroidAutoNavigationMonitor {
 
     private const val TRANSACTION_ADD_LINK_CALLBACK = 1
     private const val TRANSACTION_REMOVE_LINK_CALLBACK = 2
+    private const val TRANSACTION_GET_MUSIC_STATUS = 27
     private const val TRANSACTION_ON_STATUS_CHANGED = 1
     private const val TRANSACTION_ON_REQUEST_VIDEO_FOCUS = 2
     private const val TRANSACTION_ON_NAVIGATION_FOCUS_CHANGED = 3
+    private const val TRANSACTION_ON_MUSIC_STATUS_CHANGED = 4
+    private const val TRANSACTION_ON_MEDIA_METADATA_CHANGE = 5
+    private const val TRANSACTION_ON_MEDIA_PROGRESS_CHANGE = 6
     private const val TRANSACTION_NOTIFY_WIFI_CONNECT_ERROR = 14
     private const val TRANSACTION_ON_VIDEO_FOCUS_STATUS_CHANGED = 15
     private const val TRANSACTION_ON_NOTIFY_NAVIGATION_STATE = 7
@@ -51,6 +58,8 @@ object AndroidAutoNavigationMonitor {
     private const val TRANSACTION_ON_NAVIGATION_CURRENT_POSITION = 11
 
     private const val BIND_RETRY_INTERVAL_MS = 5_000L
+    private const val MAX_ARTWORK_BYTES = 1_000_000
+    private val MEDIA_GONE_STATUS = setOf("DEACTIVATED", "CONNECT_FAILED", "CONNECT_ERROR")
 
     // Guidance is meant to stream ~1 Hz (Maps does). Waze often goes quiet for
     // tens of seconds between manoeuvre ticks — measured 2026-09-24 on the car:
@@ -82,6 +91,7 @@ object AndroidAutoNavigationMonitor {
     private val deathRecipient =
         IBinder.DeathRecipient {
             Log.w(TAG, "Projection service binder died; will rebind")
+            AndroidAutoMediaInfo.shared.clear()
             AndroidAutoLinkTrace.binding("binder_died")
             synchronized(lock) {
                 serviceBinder = null
@@ -108,6 +118,7 @@ object AndroidAutoNavigationMonitor {
                     bound = false
                 }
                 AndroidAutoLinkTrace.binding("service_disconnected")
+                AndroidAutoMediaInfo.shared.clear()
                 clearNavigation("service disconnected")
                 scheduleRetry()
             }
@@ -161,6 +172,7 @@ object AndroidAutoNavigationMonitor {
             val ok = binder.transact(TRANSACTION_ADD_LINK_CALLBACK, data, reply, 0)
             Log.w(TAG, "Registered navigation LinkCallback ok=$ok")
             AndroidAutoLinkTrace.binding(if (ok) "registered" else "register_refused")
+            if (ok) readMusicStatus(binder)
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to register navigation LinkCallback", t)
             AndroidAutoLinkTrace.binding("register_failed")
@@ -170,6 +182,52 @@ object AndroidAutoNavigationMonitor {
             data.recycle()
         }
     }
+
+    /** The callback only reports changes, so ask once: music may already be playing. */
+    private fun readMusicStatus(binder: IBinder) {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            data.writeInterfaceToken("com.ts.androidauto.sdk.aidl.LinkCommand")
+            if (binder.transact(TRANSACTION_GET_MUSIC_STATUS, data, reply, 0)) {
+                reply.readException()
+                AndroidAutoMediaInfo.shared.onStatus(reply.readInt(), SystemClock.elapsedRealtime())
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Could not read the music status", t)
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    /** `IfMediaMetadata` up to the cover; the fields after it are not used. */
+    private fun readMediaMetadata(parcel: Parcel) {
+        val title = parcel.readString()
+        val album = parcel.readString()
+        val artist = parcel.readString()
+        val durationSeconds = parcel.readInt()
+        val artLength = parcel.readInt()
+        val art = if (artLength in 1..MAX_ARTWORK_BYTES) {
+            runCatching { ByteArray(artLength).also { parcel.readByteArray(it) } }.getOrNull()
+        } else null
+        AndroidAutoLinkTrace.value("aa_media", "received",
+            "title=${!title.isNullOrBlank()} artist=${!artist.isNullOrBlank()} " +
+                "duration=${durationSeconds > 0} art=${artLength > 0}")
+        AndroidAutoMediaInfo.shared.onMetadata(title, artist, album, durationSeconds,
+            art?.let(::decodeArtwork), SystemClock.elapsedRealtime())
+    }
+
+    /** Runs on a binder thread. The cluster shows the cover at 96 px. */
+    private fun decodeArtwork(bytes: ByteArray): Bitmap? = runCatching {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val size = minOf(options.outWidth, options.outHeight)
+        if (size <= 0) return null
+        options.inJustDecodeBounds = false
+        options.inSampleSize = Integer.highestOneBit((size / 96).coerceAtLeast(1))
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }.getOrNull()
 
     private fun clearNavigation(reason: String) {
         Log.w(TAG, "Clearing navigation: $reason")
@@ -389,6 +447,7 @@ object AndroidAutoNavigationMonitor {
                 "error=${AndroidAutoLinkTrace.errorName(error)} mode=$deviceMode device=$deviceStatus"
         )
         AndroidAutoLinkTrace.linkStatus(status, error, deviceMode, deviceStatus)
+        if (AndroidAutoLinkTrace.statusName(status) in MEDIA_GONE_STATUS) AndroidAutoMediaInfo.shared.clear()
     }
 
     private class LinkCallbackBinder : Binder() {
@@ -466,6 +525,23 @@ object AndroidAutoNavigationMonitor {
                     AndroidAutoLinkTrace.value("aa_nav_focus", "focused", focused)
                     true
                 }
+                TRANSACTION_ON_MUSIC_STATUS_CHANGED -> {
+                    data.enforceInterface(LINK_CALLBACK_DESCRIPTOR)
+                    val status = data.readInt()
+                    AndroidAutoLinkTrace.value("aa_media_status", "status", status)
+                    AndroidAutoMediaInfo.shared.onStatus(status, SystemClock.elapsedRealtime())
+                    true
+                }
+                TRANSACTION_ON_MEDIA_METADATA_CHANGE -> {
+                    data.enforceInterface(LINK_CALLBACK_DESCRIPTOR)
+                    if (data.readInt() != 0) readMediaMetadata(data) else AndroidAutoMediaInfo.shared.clear()
+                    true
+                }
+                TRANSACTION_ON_MEDIA_PROGRESS_CHANGE -> {
+                    data.enforceInterface(LINK_CALLBACK_DESCRIPTOR)
+                    AndroidAutoMediaInfo.shared.onProgress(data.readInt(), SystemClock.elapsedRealtime())
+                    true
+                }
                 TRANSACTION_ON_STATUS_CHANGED -> {
                     data.enforceInterface(LINK_CALLBACK_DESCRIPTOR)
                     readStatusChanged(data)
@@ -494,8 +570,6 @@ object AndroidAutoNavigationMonitor {
                     true
                 }
                 else -> {
-                    // Media codes 4/5/6 also land here; the AA App owns media, so
-                    // they are noted and dropped rather than republished.
                     Log.w(TAG, "Nav monitor ignoring LinkCallback code=$code")
                     super.onTransact(code, data, reply, flags)
                 }
