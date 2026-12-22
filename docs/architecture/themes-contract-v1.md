@@ -155,6 +155,17 @@ Optional comma-separated picture names in the package folder (up to 5). The them
 through them instead of the single `<thumbnail>`; hosts that do not know the tag ignore it, so keep both.
 The catalog uses only names present in the published folder; an installed theme, only files on disk.
 
+### Additive `<mapSides>` (v1.0)
+
+Optional. `<mapSides>soft</mapSides>` asks the host not to fade Android Auto's cluster map to black at the
+sides. The map then goes on, blurred, to both edges under a light shade (30 % at the edge, none from 420 px
+in). Missing or any other value: the black sides, as before. Hosts that do not know the tag ignore it, so a
+theme must stay legible with both. CarPlay's map and the TextureView fallback always keep the black sides.
+
+The ends are not real map: the stream starts at x 175 and Google's own turn card at about x 1745, so
+`ClusterMapRenderer.setSoftSides` shows the map beside them mirrored and blurred, and also covers Google's
+logo at the bottom left.
+
 ## On-disk layout
 
 ```text

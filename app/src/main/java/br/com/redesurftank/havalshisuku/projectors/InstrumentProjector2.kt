@@ -1914,8 +1914,12 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             // hidden or the main screen is "off", we still want the
             // WebView's internal state to stay current so it's correct
             // the moment visibility returns.
+            // The start-up snapshot can replay an old "stopped" after the live "active", and a theme then left the
+            // map off for good (car, 2026-12-22). So this key always carries the value of the moment it is delivered,
+            // and is never deduplicated by what arrived here.
+            val isAaSession = key == br.com.redesurftank.havalshisuku.managers.AndroidAutoTelemetryKeys.SESSION
             val previous = lastSentValues[key]
-            if (previous == value) return
+            if (previous == value && !isAaSession) return
             lastSentValues[key] = value
 
             // publishShownSpeed sends the gauge speed; the SDK's is only used before the first reading.
@@ -1940,10 +1944,11 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 val themeBridge = this.themeBridge
                 if (themeBridge != null) {
                     val themeKey = br.com.redesurftank.havalshisuku.bridge.BridgeContractTranslator.translateCanonicalToThemeKey(key)
+                    val current = if (isAaSession) br.com.redesurftank.havalshisuku.managers.AndroidAutoClusterController.currentSessionValue() else value
                     if (subscribedKeys.contains(themeKey)) {
-                        themeBridge.pushOnDataChanged(themeKey, value)
+                        themeBridge.pushOnDataChanged(themeKey, current)
                     } else if (subscribedKeys.contains(key)) {
-                        themeBridge.pushOnDataChanged(key, value)
+                        themeBridge.pushOnDataChanged(key, current)
                     }
                 }
                 // Directions and radar for the host turn-by-turn card, whatever the theme subscribed.
@@ -3533,6 +3538,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
     }
 
     private fun syncVectorMapGlass() {
+        AaClusterVideoHost.setSoftSides(isShowing && activeThemeMetadata?.softMapSides == true)
         AaClusterVideoHost.setSideFrost(
             isShowing && getActiveCustomThemeName().equals("VectorGT", ignoreCase = true) &&
                 br.com.redesurftank.havalshisuku.diagnostics.PerfSwitches.frost(),

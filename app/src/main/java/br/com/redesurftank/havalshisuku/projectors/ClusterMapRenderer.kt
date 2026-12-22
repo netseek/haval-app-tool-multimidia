@@ -123,6 +123,7 @@ internal class ClusterMapRenderer(
     private var frostSlant: FloatArray? = null
     private var sideFrost = false
     private var routeFrost = false
+    private var softSides = false
 
     // The theme's insets under the card-edge fade band (MapInsetFade), panel pixels. GL thread.
     private var insetTex = 0
@@ -282,6 +283,21 @@ internal class ClusterMapRenderer(
         }
     }
 
+    /**
+     * The map goes on, blurred, to both edges of the panel instead of fading to black. The stream itself has
+     * nothing left of [AaClusterVideoHost.VEHICLE_CENTER_SHIFT] and Google's turn card near the right edge, so
+     * both ends are the map beside them, mirrored and blurred. Android Auto only.
+     */
+    fun setSoftSides(enabled: Boolean) {
+        if (!supportsSideFrost) return
+        gl.post {
+            if (softSides == enabled) return@post
+            softSides = enabled
+            if (enabled && !smallFresh) runCatching { renderSmall() }
+            draw()
+        }
+    }
+
     /** Frosts the card at [rect] (panel pixels, corner [radius], leaning sides [slant]) or stops when null. Any thread. */
     fun setFrost(rect: RectF?, radius: Float, slant: FloatArray? = null) {
         val next = rect?.let { RectF(it) }
@@ -421,7 +437,7 @@ internal class ClusterMapRenderer(
             Log.w(name, "frame dropped", failure)
             return
         }
-        if (frostRect != null || sideFrost) runCatching { renderSmall() }
+        if (frostRect != null || sideFrost || softSides) runCatching { renderSmall() }
         if (openTo > 0f || open > 0f) runCatching { drawUnder() }
         draw()
     }
@@ -618,9 +634,9 @@ internal class ClusterMapRenderer(
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uFrost"), if (frost != null) 1f else 0f)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uDown"), if (flip) 1f else 0f)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-        val sides = !flip && sideFrost && smallFresh
+        val sides = !flip && (sideFrost || softSides) && smallFresh
         if (supportsSideFrost) {
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uSides"), if (!sides) 0f else if (routeFrost) 2f else 1f)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uSides"), if (!sides) 0f else if (softSides) 3f else if (routeFrost) 2f else 1f)
         }
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (frost != null || sides) snapshotTex else 0)
         if (frost != null) {
@@ -684,7 +700,27 @@ internal class ClusterMapRenderer(
         // Four bilinear taps of the existing 1/8 texture. The centre, card
         // cutout and inset alpha stay intact. CarPlay omits this shader block.
         val sides = if (!supportsSideFrost) "" else """
-            if (uSides > 0.5) {
+            float soft = step(2.5, uSides);
+            if (soft > 0.5) {
+                // setSoftSides: mirrored about SOFT_LEFT / SOFT_RIGHT, and Google's logo (bottom left) about SOFT_FOOT.
+                float m = max(1.0 - smoothstep(${SOFT_LEFT}.0, ${SOFT_LEFT + 140}.0, vX), smoothstep(${SOFT_RIGHT - 150}.0, ${SOFT_RIGHT}.0, vX));
+                float logo = 1.0 - smoothstep(340.0, 390.0, vX);
+                m = max(m, logo * smoothstep(${SOFT_FOOT - 4}.0, ${SOFT_FOOT + 16}.0, vY));
+                if (m > 0.0) {
+                    vec2 p = vec2(vX, vY);
+                    if (p.x < 390.0 && p.y > ${SOFT_FOOT}.0) p.y = ${2 * SOFT_FOOT}.0 - p.y;
+                    if (p.x < ${SOFT_LEFT}.0) p.x = ${2 * SOFT_LEFT}.0 - p.x;
+                    if (p.x > ${SOFT_RIGHT}.0) p.x = ${2 * SOFT_RIGHT}.0 - p.x;
+                    vec2 uv = p / vec2(${PANEL_W}.0, ${PANEL_H}.0);
+                    vec2 o = vec2(1.6 / ${SNAPSHOT_W}.0, 1.6 / ${SNAPSHOT_H}.0);
+                    vec2 w = o * 1.75;
+                    vec3 f = small(uv) * 2.0
+                        + small(uv + o) + small(uv - o) + small(uv + vec2(o.x, -o.y)) + small(uv + vec2(-o.x, o.y))
+                        + small(uv + vec2(w.x, 0.0)) + small(uv - vec2(w.x, 0.0))
+                        + small(uv + vec2(0.0, w.y)) + small(uv - vec2(0.0, w.y));
+                    rgb = mix(rgb, f * 0.1, m);
+                }
+            } else if (uSides > 0.5) {
                 float side = min(vX, ${PANEL_W}.0 - vX);
                 // Feather between the compact and full VectorGT notches. The
                 // native renderer does not track the local page selection.
@@ -706,6 +742,9 @@ internal class ClusterMapRenderer(
                 }
             }
         """.trimIndent()
+        // Soft sides keep only a light shade, so the theme's white readings stand out over a light map too.
+        val softBlack = if (!supportsSideFrost) "" else
+            "if (soft > 0.5) black = 0.3 * (1.0 - smoothstep(0.0, 420.0, min(vX, ${PANEL_W}.0 - vX)));"
         val fragment = """
             #extension GL_OES_EGL_image_external : require
             #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -759,6 +798,7 @@ internal class ClusterMapRenderer(
                 if (uRight > 0.5) black = max(black, clamp((vX - ${AaClusterVideoHost.RIGHT_FADE_LEFT}.0) / ${(AaClusterVideoHost.PANEL_WIDTH - AaClusterVideoHost.RIGHT_FADE_LEFT) / 2}.0, 0.0, 1.0)
                     // Past the opening's edge it stays black while it goes, or the phone's own turn card flashes up.
                     * (1.0 - uOpen * (1.0 - smoothstep(${CARD_SOFT_LEFT + CARD_SOFT_WIDTH}.0, 1660.0, vX))));
+                $softBlack
                 rgb = mix(rgb, vec3(0.0), black);
                 float a = uAlpha;
                 if (uEdge >= 0.0) a *= mix(1.0, smoothstep(0.0, ${CARD_SOFT_WIDTH}.0, uEdge - vX), uOpen);
@@ -896,6 +936,11 @@ internal class ClusterMapRenderer(
     companion object {
         const val PANEL_W = 1920
         const val PANEL_H = 720
+        /** [setSoftSides]: the stream starts at x 175 and Google's turn card at 1745; the blur reaches about 22 px. */
+        private const val SOFT_LEFT = AaClusterVideoHost.VEHICLE_CENTER_SHIFT + 27
+        private const val SOFT_RIGHT = 1712
+        /** Google's logo stands below this line: on the car it ends at x 324 and starts at y 685 (2026-12-22). */
+        private const val SOFT_FOOT = 660
         /** Same size as ClusterCardFrost's downscaled copy. */
         const val SNAPSHOT_W = 240
         const val SNAPSHOT_H = 90

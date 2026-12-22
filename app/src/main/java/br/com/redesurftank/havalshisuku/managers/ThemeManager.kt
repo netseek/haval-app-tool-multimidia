@@ -42,6 +42,9 @@ class ThemeManager private constructor(val context: Context) {
         const val CURRENT_CONTRACT_VERSION = "v1.0"
         private const val MAX_THEME_THUMBNAILS = 5
 
+        /** `<mapSides>`: only "soft" changes anything; any other value keeps the black sides. */
+        internal fun parseSoftMapSides(raw: String): Boolean = raw.trim().equals("soft", ignoreCase = true)
+
         /** File names in `<thumbnails>`: comma-separated, plain names in the theme's own folder only. */
         internal fun parseThumbnailNames(raw: String): List<String> =
             raw.split(",")
@@ -448,6 +451,7 @@ class ThemeManager private constructor(val context: Context) {
             var width: Int? = null
             var height: Int? = null
             var decentralized = false
+            var softMapSides = false
             var minBridgeVersion: String? = null
             var contractVersion = ""
             val configurations = mutableListOf<ThemeConfig>()
@@ -544,6 +548,7 @@ class ThemeManager private constructor(val context: Context) {
                         "width" -> if (inAppDefaultPosition) width = parser.nextText().toIntOrNull()
                         "height" -> if (inAppDefaultPosition) height = parser.nextText().toIntOrNull()
                         "decentralized" -> decentralized = parser.nextText().trim().lowercase() == "true"
+                        "mapSides" -> softMapSides = parseSoftMapSides(parser.nextText())
                         "minBridgeVersion" -> minBridgeVersion = parser.nextText().trim()
                         "contractVersion" -> contractVersion = parser.nextText().trim()
 
@@ -621,6 +626,7 @@ class ThemeManager private constructor(val context: Context) {
                 width = width,
                 height = height,
                 decentralized = decentralized,
+                softMapSides = softMapSides,
                 minBridgeVersion = minBridgeVersion,
                 contractVersion = resolvedContractVersion,
                 configurations = configurations,

@@ -84,6 +84,13 @@ class ThemeManagerCatalogTest {
     }
 
     @Test
+    fun `map sides stay black unless the theme asks for soft ones`() {
+        assertFalse(ThemeMetadata(name = "x", description = "", version = "1", thumbnailUrl = "").softMapSides)
+        assertTrue(ThemeManager.parseSoftMapSides(" Soft "))
+        listOf("", "black", "true", "softer").forEach { assertFalse(it, ThemeManager.parseSoftMapSides(it)) }
+    }
+
+    @Test
     fun `card falls back to the single thumbnail`() {
         val theme = ThemeMetadata("G20", "", "1.0.1", "thumbnail.png")
         assertEquals(listOf("thumbnail.png"), theme.previewImages)

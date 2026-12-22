@@ -136,6 +136,7 @@ The metadata file tells the launcher how to identify and validate your theme:
 * **`<minBridgeVersion>`**: Required. Specifies the minimum Android JavaScript Bridge API version required (`1.0.0` for the baseline standardized bridge, `1.0.1` for per-wheel pressure telemetry and accumulated-trip reset, `1.0.2` for global AC focus, `1.0.3` for the host turn-by-turn card, `1.0.4` for the car camera on the cluster, `1.0.5` for the camera's image options, `0.1.0` for the legacy bridge). Prefer feature detection over raising it for optional methods.
 * **`<contractVersion>`**: Required. Specifies the telemetry schema and layout contract (`v1.0`).
 * **`<thumbnails>`**: Optional. Comma-separated file names (up to 5, in the package folder) that the theme's card in Telas cycles through, for example `thumb-1.webp, thumb-2.webp, thumb-3.webp`. It replaces `<thumbnail>` on the card, so list the first screen too. Keep `<thumbnail>`: older apps ignore `<thumbnails>` and show that one. The bundled themes' pictures come from `cluster-widgets/dev/capture-thumbnails.py`.
+* **`<mapSides>`**: Optional. `soft` keeps Android Auto's map going, blurred and lightly shaded, to both edges of the cluster instead of fading to black there. Leave it out for the black sides. Older apps ignore it and CarPlay's map keeps the black sides, so check your readings over both.
 
 ### 2. User Settings (`<configurations>`)
 

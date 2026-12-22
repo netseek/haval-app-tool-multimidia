@@ -55,12 +55,20 @@ object AaClusterVideoHost {
     @Volatile private var nativeCardShown = false
     private var sideFrost = false
     private var routeFrost = false
+    private var softSides = false
 
     fun setSideFrost(enabled: Boolean, route: Boolean = false) {
         if (enabled == sideFrost && route == routeFrost) return
         routeFrost = route
         sideFrost = enabled
         renderer?.setSideFrost(enabled, route)
+    }
+
+    /** The active theme's `<mapSides>soft</mapSides>`: see [ClusterMapRenderer.setSoftSides]. Off: the black fades. */
+    fun setSoftSides(enabled: Boolean) {
+        if (enabled == softSides) return
+        softSides = enabled
+        renderer?.setSoftSides(enabled)
     }
 
     /** Edge fades over the map (under the theme): hide Google's guidance card and logo. */
@@ -73,7 +81,7 @@ object AaClusterVideoHost {
      * centred; the card moves mostly past the panel edge and the uncovered left
      * strip falls under the opaque part of the left fade.
      */
-    private const val VEHICLE_CENTER_SHIFT = 175
+    internal const val VEHICLE_CENTER_SHIFT = 175
     internal const val LEFT_FADE_WIDTH = 520
     private var rightFade: View? = null
     private var leftFade: View? = null
@@ -247,6 +255,7 @@ object AaClusterVideoHost {
 
     fun detachParent() {
         setSideFrost(false)
+        setSoftSides(false)
         AndroidAutoClusterController.onSurfaceDestroyed()
         val parent = parentRef?.get()
         // Keep the per-view listener/owner alive. Its destruction callback must
@@ -387,6 +396,7 @@ object AaClusterVideoHost {
         }
         created.setSource(streamRect())
         created.setSideFrost(sideFrost, routeFrost)
+        created.setSoftSides(softSides)
         renderer = created
         frostSource = ClusterMapRenderer.FrostSource(created)
         ImpulseStreams.fanout.addLocalMapOutput(input)

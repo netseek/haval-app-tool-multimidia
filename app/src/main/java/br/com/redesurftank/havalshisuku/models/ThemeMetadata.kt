@@ -32,7 +32,9 @@ data class ThemeMetadata(
     /** Optional `<TurnByTurn>`: who draws the turn-by-turn card. Null = the theme (as always). */
     val turnByTurn: ThemeTurnByTurn? = null,
     /** Optional `<thumbnails>`: preview pictures the Telas card cycles through, resolved like [thumbnailUrl]. */
-    val thumbnails: List<String> = emptyList()
+    val thumbnails: List<String> = emptyList(),
+    /** Optional `<mapSides>soft</mapSides>`: Android Auto's map goes on blurred to both edges instead of fading to black. */
+    val softMapSides: Boolean = false
 ) {
     /** What the Telas card shows: the slideshow when the theme has one, else its single thumbnail. */
     val previewImages: List<String>
