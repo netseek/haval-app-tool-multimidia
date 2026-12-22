@@ -187,14 +187,15 @@
     // The same edges constrain the live HTML reflections in the speed view.
     // Their top ends run parallel to the upper half of the C (1.256 px right per px up, see upper/fold), owner
     // 2026-12-21. The near sheet's outer side also follows the lower C (0.4655 px per px), with a rounded
-    // corner where the two meet, like the C's own bend; its bottom stays at x=362.
-    var nearGlass = "M230.4 356.4Q218.8 331.4 243.9 311.4L326 246L560 624L570 639H362Z";
+    // corner where the two meet, like the C's own bend. That side sits 140 px from the C, as close as the scale's
+    // numbers allow; the inner edge runs straight to the footer so it meets its reflection (owner 2026-12-21).
+    var nearGlass = "M202.3 378.6Q190.7 353.6 215.8 333.6L326 246L569.3 639H323.5Z";
     var farGlass = "M325 235L429 152L755 661H591L575 639Z";
     // Light on the glass (owner, 2026-12-21), all static: a bevel (a wide stroke the sheet's own clip halves into
     // an inner glow), the lit leading edge fading down the sheet, the top cut catching the light, a sheen band across
     // and a warm glint at the foot. No filters, so nothing is rasterized per frame.
     var GLASS_EDGES = {
-        near: { lead: "M326 246L560 624", top: "M243.9 311.4L326 246", foot: [565, 636] },
+        near: { lead: "M326 246L569.3 639", top: "M215.8 333.6L326 246", foot: [567, 637] },
         far: { lead: "M429 152L755 661", top: "M325 235L429 152", foot: [591, 660] }
     };
     function blade(shape, rear) {
@@ -224,7 +225,7 @@
             + '<path class="detail" fill="url(#backing)" d="' + ribbon(zeroMark,.99,60,350) + '"/>'
             + '<path class="scale-bed" fill="#050b13" fill-opacity=".86" d="' + ribbon(zeroMark,.988,75,151) + '"/>'
             + '<path class="gauge-status-bed" fill="url(#gauge-status-bed)" d="'
-            + rail(zeroMark, (610 - 369) / 466, 75) + 'H217L362 639V640Z"/>'
+            + rail(zeroMark, (610 - 369) / 466, 75) + 'H197.8L323.5 639V640Z"/>'
             + '</g><path class="detail gold-trim" fill="url(#champagne)" d="M381 231L429 182H545V186H435L392 231Z"/>'
 
             + '<g class="scale-track"><path class="track" fill="url(#glass)" d="' + ribbon(start,1,4,74) + '"/>'
@@ -284,7 +285,7 @@
         // Each row ends on the same sloping seam as the SVG glass.
         for (var i = 0; i < 10; i++) {
             var y = 639 - (i + 1) * 40;
-            var outer = 362 + (y - 639) * 0.4655;
+            var outer = 323.5 + (y - 639) * 0.4655;
             var inner = 326 + (y - 246) * 234 / 378;
             add("main-cell", outer, y, inner - outer, 47, i);
             if (i < 6) {
