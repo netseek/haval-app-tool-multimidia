@@ -1,3 +1,12 @@
+## VectorGT 1.0.139 - Lateral com mapa: barras na borda esquerda em "<" (rascunho para teste no carro)
+
+- Com mapa, o card 0 (sempre) e o card 1 em Lateral usam as barras encostadas na borda esquerda: "\" sobe do rodapé até a borda e vira "/" até o topo. Antes o card 0 com mapa usava o desenho Normal e o card 1 em Lateral deixava a barra sobre o mapa.
+- A escala de 0 a 200 acompanha a dobra. READY, ESP, placa de velocidade e combustível ficam nos lugares do carro.
+- Sombra mais leve à esquerda, só neste desenho: o mapa aparece até as barras. Card 0 com mapa usa o rodapé, relógio e temperatura do Lateral.
+- Sem mudança: Lateral sem mapa, Normal com e sem mapa.
+- `rails.js`: a curva do mostrador virou a função `contour`, usada também pelas barras novas.
+- Validação: build, check-ac-focus-themes e navegador (cards 0, 1 e 3, três modos, mapa claro, rota com faixas, aviso, escolha de layout). Pendente: carro, principalmente a sobra na borda física da tela.
+
 ## R&R 1.0.0 - segundo velocímetro (hexágono em espiral), opções com imagem, miniaturas novas - 2026-12-22
 
 - Pedido do dono (ideia 5 de seis): opção nova "Velocímetro" (`rrDial`: Redondo, padrão, ou Hexágono). Quatro hexágonos, cada um girado um pouco mais, abrem e fecham devagar (18 s) e um pouco mais com a potência; a luz passa de uma face de baixo para a outra. Figuras pintadas uma vez em `scripts/bake-light.py`, só giradas e apagadas (`turn()` em `src/rr-light.js`). As figuras do redondo não mudaram. Contrato igual (só uma opção de tema).

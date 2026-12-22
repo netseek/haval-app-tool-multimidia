@@ -1,39 +1,44 @@
 (function () {
     "use strict";
 
-    // The main scale contours are horizontal offsets of one C. The scale runs bottom
-    // to top. A quadratic join replaces the tip without changing either slope.
-    var fold = 275 / 466, bend = 0.065;
-    var lower = (42 - 170) / fold, upper = (282 - 42) / (1 - fold);
-    function x(t) {
-        var u = t - fold;
-        if (u <= -bend) return 42 + lower * u;
-        if (u >= bend) return 42 + upper * u;
-        return 42 + lower * u + (upper - lower) * (u + bend) * (u + bend) / (4 * bend);
-    }
-    function y(t) { return 610 - 466 * t; }
-    function point(t, offset) { return (x(t) + offset).toFixed(1) + "," + y(t).toFixed(1); }
+    // A scale contour is a horizontal offset of one bent line: up from the foot to a tip
+    // on the left, then back to the right. It runs bottom to top. A quadratic join
+    // replaces the tip without changing either slope.
+    function contour(foot, tip, top, base, height, fold, bend) {
+        var lower = (tip - foot) / fold, upper = (top - tip) / (1 - fold);
+        function x(t) {
+            var u = t - fold;
+            if (u <= -bend) return tip + lower * u;
+            if (u >= bend) return tip + upper * u;
+            return tip + lower * u + (upper - lower) * (u + bend) * (u + bend) / (4 * bend);
+        }
+        function y(t) { return base - height * t; }
+        function point(t, offset) { return (x(t) + offset).toFixed(1) + "," + y(t).toFixed(1); }
 
-    // Trace even a partial bend exactly, so a moving needle and fill never
-    // separate. The control point is the intersection of the two tangents.
-    function trace(a, b, offset) {
-        var lo = Math.max(Math.min(a, b), fold - bend);
-        var hi = Math.min(Math.max(a, b), fold + bend);
-        if (lo >= hi) return " L" + point(b, offset);
-        var start = a < b ? lo : hi, end = a < b ? hi : lo;
-        var slope = lower + (upper - lower) * (start - fold + bend) / (2 * bend);
-        var control = x(start) + offset + slope * (end - start) / 2;
-        return (a === start ? "" : " L" + point(start, offset))
-            + " Q" + control.toFixed(1) + "," + y((start + end) / 2).toFixed(1) + " " + point(end, offset)
-            + (end === b ? "" : " L" + point(b, offset));
+        // Trace even a partial bend exactly, so a moving needle and fill never
+        // separate. The control point is the intersection of the two tangents.
+        function trace(a, b, offset) {
+            var lo = Math.max(Math.min(a, b), fold - bend);
+            var hi = Math.min(Math.max(a, b), fold + bend);
+            if (lo >= hi) return " L" + point(b, offset);
+            var start = a < b ? lo : hi, end = a < b ? hi : lo;
+            var slope = lower + (upper - lower) * (start - fold + bend) / (2 * bend);
+            var control = x(start) + offset + slope * (end - start) / 2;
+            return (a === start ? "" : " L" + point(start, offset))
+                + " Q" + control.toFixed(1) + "," + y((start + end) / 2).toFixed(1) + " " + point(end, offset)
+                + (end === b ? "" : " L" + point(b, offset));
+        }
+        function rail(a, b, offset) {
+            return "M" + point(a, offset) + trace(a, b, offset);
+        }
+        function ribbon(a, b, left, right) {
+            if (a === b) return "";
+            return rail(a, b, left) + " L" + point(b, right) + trace(b, a, right) + "Z";
+        }
+        return { x: x, y: y, point: point, trace: trace, rail: rail, ribbon: ribbon };
     }
-    function rail(a, b, offset) {
-        return "M" + point(a, offset) + trace(a, b, offset);
-    }
-    function ribbon(a, b, left, right) {
-        if (a === b) return "";
-        return rail(a, b, left) + " L" + point(b, right) + trace(b, a, right) + "Z";
-    }
+    var dial = contour(170, 42, 282, 610, 466, 275 / 466, 0.065);
+    var x = dial.x, y = dial.y, point = dial.point, trace = dial.trace, rail = dial.rail, ribbon = dial.ribbon;
 
     // Continue the lower tangent beyond the last tick. Both metal lips
     // turn into the sill at y=706, leaving the scale calibration untouched.
@@ -660,6 +665,28 @@
             + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="8" d="' + edge + '"/></g>';
     }
 
+    // Lateral over the map: the rails move to the panel's edge, where the "\" turns into a "/"
+    // and climbs to the top line. READY, ESP, the speed sign and the fuel gauge keep their places.
+    var edge = contour(201, 2, 163, 651, 507, .554, .05), edgeGlass = 72, edgeWidth = 125;
+    function edgeRail() {
+        var blue = edge.ribbon(0, 1, 0, edgeGlass), gold = edge.ribbon(0, 1, edgeGlass, edgeWidth);
+        var rim = "M" + (edge.x(0) + 50) + " 651H" + edge.x(0) + edge.trace(0, 1, 0) + "h88";
+        return '<g class="edge-rail">'
+            + '<g class="rail-pane"><path fill="url(#glass)" d="' + blue + '"/>'
+            + '<path id="edge-speed" fill="url(#signal)"/>'
+            + '<path fill="url(#facets)" d="' + blue + '"/></g>'
+            + '<g class="rail-light"><path fill="#050b13" fill-opacity=".55" d="' + gold + '"/>'
+            + '<path fill="url(#blade)" d="' + gold + '"/>'
+            + '<path d="' + edge.rail(1, 0, edgeGlass) + '" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/></g>'
+            + '<g class="rail-light lateral-ticks">' + [0, 50, 100, 150, 200].map(function (value) {
+                var t = .02 + .96 * value / 200, left = edge.x(t) + edgeGlass;
+                return '<path d="M' + left.toFixed(1) + ' ' + edge.y(t).toFixed(1) + 'h-10"/><text x="'
+                    + (left + 43).toFixed(1) + '" y="' + (edge.y(t) + (value === 200 ? 12 : value ? 5 : -2)).toFixed(1) + '">' + value + '</text>';
+            }).join("") + '</g>'
+            + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="6" d="' + rim + '"/>'
+            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="8" d="' + rim + '"/></g>';
+    }
+
     function create(options) {
         var mount = options.mount;
         mount.innerHTML = '<svg viewBox="0 0 1920 720" width="1920" height="720" aria-hidden="true"><defs>'
@@ -686,7 +713,7 @@
             + '<g class="rail-light"><path fill="url(#blade)" d="M207 144H301L745 651H650Z"/>'
             + '<path d="M207 144L650 651H745" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/></g>'
             + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="7" d="M625 651H575L132 144H220"/>'
-            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="9" d="M625 651H575L132 144H220"/></g>' + lateralPair() + '</g>'
+            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="9" d="M625 651H575L132 144H220"/></g>' + lateralPair() + edgeRail() + '</g>'
             + face(false) + face(true) + '</svg>';
         function gauge(selector, position, minimum) {
             var group = mount.querySelector(selector);
@@ -716,7 +743,7 @@
         var primary = reading.querySelector(".power-value"), secondary = reading.querySelector("small");
         var single = mount.querySelector("#single-speed"), previousSpeed, previousPower;
         var lateralPower = mount.querySelector(".lateral-power-live");
-        var lateralSpeed = mount.querySelector("#lateral-speed");
+        var lateralSpeed = mount.querySelector("#lateral-speed"), edgeSpeed = mount.querySelector("#edge-speed");
         function fillRail(rail, share) {
             var length = Math.max(0, Math.min(100, share));
             rail.setAttribute("stroke-dasharray", length ? length + " 100" : "0 100");
@@ -734,6 +761,7 @@
                     single.setAttribute("d", fraction ? "M582 651l" + (-443 * fraction) + " " +
                         (-507 * fraction) + "h60L642 651Z" : "");
                     lateralSpeed.setAttribute("d", fraction ? panePath(0, fraction, 5, 61) : "");
+                    edgeSpeed.setAttribute("d", edge.ribbon(0, fraction, 5, edgeGlass - 4));
                     previousSpeed = kmh;
                 }
                 var value = percent(kw);

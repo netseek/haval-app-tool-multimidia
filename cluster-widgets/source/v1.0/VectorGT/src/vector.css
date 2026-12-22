@@ -909,8 +909,8 @@
 #g20.lateral .sill,#g20.lateral #vector-power{display:none}
 #g20.lateral #g20-menu{left:1410px;transform:none}
 #g20.lateral:not(.no-odometer) #g20-clock,#g20.lateral #vector-temperatures,
-#g20.card-native:not(.is-projecting):not(.no-odometer) #g20-clock,
-#g20.card-native:not(.is-projecting) #vector-temperatures{transform:translateY(30px)}
+#g20.card-native:not(.no-odometer) #g20-clock,
+#g20.card-native #vector-temperatures{transform:translateY(30px)}
 @media(prefers-reduced-motion:no-preference){
     #g20:not(.no-odometer) #g20-clock,#vector-temperatures{transition:transform 420ms ease-in-out}
 }
@@ -949,11 +949,11 @@
 #g20.card-native .power .wing,
 #g20.card-native .sill,
 #g20.card-native .glass-flare,
-#g20.card-native:not(.is-projecting) #vector-gt{display:none}
+#g20.card-native #vector-gt{display:none}
 /* Both shapes stay mounted so a quick reversal starts at the current frame.
  * Reveal each layer from the foot without stretching the live speed fill. */
 .rail-trim{opacity:0}
-.lateral .rail-trim,.card-native.layout-lateral .rail-trim,.card-native:not(.is-projecting) .rail-trim{opacity:1}
+.lateral .rail-trim,.card-native .rail-trim{opacity:1}
 .single-rail{
     visibility:hidden;transform:translate(78px,0);
     --rail-cut:100%;--rim-offset:820;--glint-offset:64
@@ -961,10 +961,10 @@
 .rail-pane,.rail-light{clip-path:inset(var(--rail-cut) 0 0 0)}
 .rail-rim{stroke-dasharray:820;stroke-dashoffset:var(--rim-offset)}
 .rail-glint{stroke-dasharray:62 840;stroke-dashoffset:var(--glint-offset)}
-.lateral .single-rail,.card-native:not(.is-projecting) .single-rail,.card-native.layout-lateral .single-rail{
+.lateral .single-rail,.card-native .single-rail{
     visibility:visible;--rail-cut:0%;--rim-offset:0;--glint-offset:-820;--light-delay:150ms;--pane-delay:65ms;--rail-duration:660ms
 }
-.lateral .velocity .wing,.card-native:not(.is-projecting) .velocity .wing,.card-native.layout-lateral .velocity .wing{
+.lateral .velocity .wing,.card-native .velocity .wing{
     visibility:hidden;opacity:0;transform:scaleX(.92)
 }
 #g20.choosing:not(.is-warning):not([data-sweep])::before{
@@ -1079,7 +1079,7 @@
     position:absolute;z-index:4;left:386px;top:627px;width:108px;height:4px;
     display:flex;gap:6px;pointer-events:none
 }
-#g20.lateral .card-position,#g20.card-native:not(.is-projecting) .card-position{transform:translateY(21px)}
+#g20.lateral .card-position,#g20.card-native .card-position{transform:translateY(21px)}
 @media(prefers-reduced-motion:no-preference){
     .card-position{transition:transform 420ms ease-in-out}
 }
@@ -1318,6 +1318,16 @@
 #g20:is(.lateral,.card-native.layout-lateral) .single-rail{transform:none}
 #g20:is(.lateral,.card-native.layout-lateral) .single-rail .native-rail{display:none}
 #g20:is(.lateral,.card-native.layout-lateral) .lateral-pair{display:inline}
+/* Over the map both cards use the rails at the panel's edge. */
+.edge-rail,#g20.is-projecting .single-rail>:is(.native-rail,.lateral-pair){display:none}
+#g20.is-projecting:is(.lateral,.card-native) .edge-rail{display:inline}
+#g20.is-projecting.card-native .single-rail{transform:none}
+/* Black outside the bend, map inside it; a light shade keeps READY, ESP and the speed readable. */
+#g20.is-projecting:is(.lateral,.card-native) .g20-fade-left{
+    background:linear-gradient(135deg,#000 270px,#060f19bc 330px,#0b1d3138 430px,transparent 520px),
+        linear-gradient(45deg,#000 245px,#060f19bf 310px,#0b1d3138 400px,transparent 490px),
+        linear-gradient(90deg,#000 60px,#071525c4 130px,#071525a0 420px,#07152550 600px,transparent 760px)
+}
 
 #g20.service-call-overlay #vector-services .service-list,
 #g20.service-call-overlay.choosing #vector-services{display:none}
@@ -1365,8 +1375,8 @@
 /* The wallpaper ends at the sill, independently of its mode tint. */
 #g20:not(.is-warning)::after{background:none}
 .footer-lateral,.is-warning .footer-backing{display:none}
-#g20:not(.is-warning):is(.lateral,.card-native.layout-lateral,.card-native:not(.is-projecting)) .footer-standard{display:none}
-#g20:not(.is-warning):is(.lateral,.card-native.layout-lateral,.card-native:not(.is-projecting)) .footer-lateral{display:inline}
+#g20:not(.is-warning):is(.lateral,.card-native) .footer-standard{display:none}
+#g20:not(.is-warning):is(.lateral,.card-native) .footer-lateral{display:inline}
 
 #g20[data-card-id="3"] #vector-services .service-detail.media{padding-left:82px;width:312px}
 /* Card 3 between the two edges of the near glass (nearGlass in rails.js, mirrored). Halfway between them runs the
@@ -1468,8 +1478,8 @@
 }
 /* The foot of a warning over the map is the normal one: the map runs down to the sill (owner, 2026-12-22). */
 #g20.is-projecting.is-warning::after{content:none}
-#g20.is-projecting.is-warning:not(.lateral):not(.layout-lateral) .footer-standard,
-#g20.is-projecting.is-warning:is(.lateral,.layout-lateral) .footer-lateral{display:inline}
+#g20.is-projecting.is-warning:not(.lateral):not(.layout-lateral):not(.card-native) .footer-standard,
+#g20.is-projecting.is-warning:is(.lateral,.layout-lateral,.card-native) .footer-lateral{display:inline}
 #g20.is-projecting.is-warning .footer-backing path+path{clip-path:url(#warning-sill)}
 
 /* Wallpaper picked in Telas: --wall-* come from syncHostWall in profiles.js. The Sport glow belongs to our own artwork. */
