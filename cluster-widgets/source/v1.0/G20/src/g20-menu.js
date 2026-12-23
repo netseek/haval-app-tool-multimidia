@@ -30,6 +30,7 @@
     var LIST_ROWS = 5, MAP_ROWS = 7;    // MAP_ROWS: the compact list VectorGT shows beside the map
     var MENU_LEFT = 1346, CONTENT_TOP = 258;    // #g20-menu and its sections in g20.css
     var ROW_HEIGHT = 58, ROW_STEP = 63;
+    var PARKED = 3;             // car.basic.gear_status
     var HISTORY = 30;           // one sample per heartbeat (2 s): the last minute
     var ANSWER_MS = 2600;
     var PAGER_MS = 2600, PAGER_STEP = 48;     // how long the page names stay, and their spacing in g20.css
@@ -76,6 +77,13 @@
         var signedGraph = options.root.dataset.theme === "VectorGT";
         var secondaryGraph = signedGraph ? "consumption" : "speed";
         var history = { power: [], speed: [], consumption: [] };
+        // VectorGT: lowest and highest power of each history step, from every reading and not only the sampled one.
+        var powerPeaks = [], stepPeak = null;
+        var speeds = [];                    // km/h beside each power sample: average consumption is energy over distance
+        // The same figures since the car started, kept as running totals.
+        var journey = null, journeyTime = null;
+        function newJourney() { journey = { power: null, consumption: null, energy: 0, distance: 0, count: 0 }; }
+        newJourney();
         var acPreference = window.G20Shared.createAcFocusPreference(function () { return window.Android; });
         var acFocus = acPreference.restore();
         var acTouched = false;
@@ -86,14 +94,39 @@
             while (item.choices && lookRows.length < item.choices.names.length) lookRows.push({ name: "", primary: "transparent" });
         });
 
+        // The line below the power reading: two still noise traces sliding against each other, as tall as the power.
+        // Drawn once; from then on only transforms change, so nothing is repainted while it moves.
+        function powerNoise() {
+            var seed = 7;
+            function trace() {
+                var steps = 140, heights = [], d = "";
+                for (var i = 0; i < steps; i++) {
+                    seed = seed * 16807 % 2147483647;
+                    heights.push((seed / 2147483647 * 2 - 1) * (i % 2 ? 1 : .45));
+                }
+                // The second half repeats the first, so the slide starts over unseen.
+                for (var x = 0; x <= steps * 2; x++) d += (x ? "L" : "M") + x * 4 + " " + (30 + heights[x % steps] * 27).toFixed(1);
+                return '<svg viewBox="0 0 1120 60" aria-hidden="true"><path d="' + d + '"/></svg>';
+            }
+            return '<div class="power-noise" aria-hidden="true"><div data-g20="noise">' + trace() + trace() + '</div></div>';
+        }
+
+        function statIcon(d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; }
+
         mount.innerHTML = [
             '<header class="g20-menu-head"><h2 data-g20="title"></h2><div class="g20-dots" data-g20="dots">', pages.map(function () { return "<i></i>"; }).join(""), '</div></header>',
             '<section data-page="power"><div class="g20-metric g20-metric-rpm"><strong data-g20="rpm">--</strong><span>rpm<small>x1000</small></span></div>',
-            '<div class="g20-metric g20-metric-kw">' + (curve ? '<strong data-g20="percent">--</strong><span>%</span>' : '<strong data-g20="kw">--</strong><span>kW</span>') + '</div></section>',
+            '<div class="g20-metric g20-metric-kw">' + (curve ? '<strong data-g20="percent">--</strong><span>%</span>' : '<strong data-g20="kw">--</strong><span>kW</span>') + '</div>' + (signedGraph ? powerNoise() : "") + '</section>',
             '<section data-page="graph"><div class="g20-metric g20-metric-graph"><strong data-g20="graph-value">--</strong><span data-g20="graph-unit">kW</span></div><div class="g20-graph" data-g20="graph">',
             (signedGraph
-                ? '<svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="vector-graph-signal" x2="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(1 120)"><stop offset=".5" stop-color="#f1f8ff"/><stop offset=".5" stop-color="#36ef77"/></linearGradient></defs><path class="graph-axis"/><path class="graph-trace"/></svg>'
-                : new Array(HISTORY + 1).join("<i></i>")), '</div><div class="g20-graph-foot"><span>60 s</span><span data-g20="graph-range"></span></div></section>',
+                ? '<svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="vector-graph-signal" x2="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(1 120)"><stop offset=".5" stop-color="#f1f8ff"/><stop offset=".5" stop-color="#36ef77"/></linearGradient></defs><path class="graph-axis"/><path class="graph-stem"/><path class="graph-trace"/><path class="graph-peak graph-peak-high"/><path class="graph-peak graph-peak-low"/></svg>'
+                : new Array(HISTORY + 1).join("<i></i>")), '</div><div class="g20-graph-foot"><span>60 s</span><span data-g20="graph-range"></span></div>' + (signedGraph
+                ? '<div class="g20-graph-foot graph-extremes"><span>Mín <b data-g20="graph-low">--</b></span><span>Máx <b data-g20="graph-high">--</b></span></div>' : '') + '</section>',
+            signedGraph ? '<div class="graph-stats">' + [["minute", "60 s", "M12 8V13L15 15M12 5A8.5 8.5 0 1 0 12.01 5M9 2H15"], ["journey", "Partida", "M7.5 19H15A4 4 0 0 0 15 11H9A4 4 0 0 1 9 5H12M5 16.5A2.5 2.5 0 1 0 5.01 16.5M18 11C15 7.5 14.5 6.5 14.5 5A3.5 3.5 0 0 1 21.5 5C21.5 6.5 21 7.5 18 11Z"]].map(function (group) {
+                return '<b>' + statIcon(group[2]) + group[1] + '</b>' + [["high", "Máximo", "M5 4H19M12 21V9M7 14L12 9L17 14"], ["low", "Mínimo", "M5 20H19M12 3V15M7 10L12 15L17 10"], ["mean", "Média", "M12 5A7 7 0 1 0 12.01 5M5 20L19 4"]].map(function (stat) {
+                    return '<span role="img" aria-label="' + stat[1] + '">' + statIcon(stat[2]) + '<i data-g20="' + group[0] + '-' + stat[0] + '">--</i></span>';
+                }).join("");
+            }).join("") + '</div>' : "",
             '<section data-page="trip"><div class="g20-metric g20-metric-trip"><strong data-g20="trip-distance">--</strong><span>km</span></div><dl>',
             '<div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Tempo</dt><dd data-g20="trip-time">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Média</dt><dd data-g20="trip-speed">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Consumo</dt><dd data-g20="trip-consumption">--</dd></div></dl></section>',
             '<section data-page="tires"><div class="g20-tires">',
@@ -233,8 +266,69 @@
         }
 
         function consumption() {
-            var speed = options.speed(), power = options.power();
+            // The measured speed, as in VectorGT's Eco reading: the shown one carries the dial's calibration.
+            var speed = state.speed, power = options.power();
             return speed >= 10 && Number.isFinite(power) ? Math.max(0, power) * 100 / speed : null;
+        }
+
+        function widen(peak, value) {
+            if (!Number.isFinite(value)) return peak;
+            return peak ? { low: Math.min(peak.low, value), high: Math.max(peak.high, value) } : { low: value, high: value };
+        }
+
+        // Extremes of the visible minute, each with the step it belongs to. Consumption keeps to its samples:
+        // a short spike at walking pace would flatten the whole curve.
+        function extremes(samples) {
+            var found = null;
+            samples.forEach(function (sample, i) {
+                var peak = graph === "power" ? powerPeaks[i] : widen(null, sample);
+                if (!peak) return;
+                if (!found) found = { low: peak.low, lowAt: i, high: peak.high, highAt: i };
+                if (peak.low <= found.low) { found.low = peak.low; found.lowAt = i; }
+                if (peak.high >= found.high) { found.high = peak.high; found.highAt = i; }
+            });
+            return found;
+        }
+
+        // kWh/100 km over a stretch, regeneration included. Too short a stretch says nothing.
+        function meanConsumption(energy, distance) {
+            var km = distance * 2 / 3600;
+            return km < .1 ? null : energy * 100 / distance;
+        }
+
+        function renderStats(peak) {
+            var power = graph === "power", decimals = power ? 0 : 1;
+            var energy = 0, distance = 0, count = 0;
+            history.power.forEach(function (sample, i) {
+                if (!Number.isFinite(sample) || !Number.isFinite(speeds[i])) return;
+                energy += sample; distance += speeds[i]; count++;
+            });
+            var total = power ? widen(journey.power, stepPeak && stepPeak.high) : journey.consumption;
+            if (power && stepPeak) total = widen(total, stepPeak.low);
+            [["minute", peak, energy, distance, count], ["journey", total, journey.energy, journey.distance, journey.count]].forEach(function (group) {
+                var mean = power ? (group[4] ? group[2] / group[4] : null) : meanConsumption(group[2], group[3]);
+                text(group[0] + "-high", group[1] ? number(group[1].high, decimals) : "--");
+                text(group[0] + "-low", group[1] ? number(group[1].low, decimals) : "--");
+                text(group[0] + "-mean", number(mean, decimals));
+            });
+        }
+
+        function sampleJourney(peak) {
+            // The car's own drive time starts over with each journey.
+            if (state.tripATime !== null) {
+                if (journeyTime !== null && state.tripATime < journeyTime) newJourney();
+                journeyTime = state.tripATime;
+            }
+            var power = options.power(), speed = state.speed;
+            speeds.push(speed);
+            if (speeds.length > HISTORY) speeds.shift();
+            // Parked, the readings may stand still with the car off: they are not part of the drive.
+            if (state.gear === PARKED || !Number.isFinite(power) || !Number.isFinite(speed)) return;
+            if (peak) journey.power = widen(widen(journey.power, peak.low), peak.high);
+            journey.consumption = widen(journey.consumption, consumption());
+            journey.energy += power;
+            journey.distance += speed;
+            journey.count++;
         }
 
         function renderVectorGraph() {
@@ -242,25 +336,41 @@
             var value = power ? options.power() : consumption();
             var samples = history[graph];
             var floor = power ? 100 : 30;
-            var scale = Math.ceil(Math.max(floor, Math.abs(value || 0),
+            var peak = extremes(samples);
+            renderStats(peak);
+            var scale = Math.ceil(Math.max(floor, Math.abs(value || 0), peak ? Math.abs(peak.low) : 0, peak ? Math.abs(peak.high) : 0,
                 ...samples.filter(Number.isFinite).map(Math.abs)) / 10) * 10;
             var baseline = power ? 60 : 116;
             text("graph-value", value === null ? "--" : number(value, power ? 0 : 1));
             text("graph-unit", power ? "kW" : "kWh/100 km");
             text("graph-range", power ? "±" + scale + " kW" : "0–" + scale + " kWh/100 km");
             el.graph.querySelector(".graph-axis").setAttribute("d", "M0 " + baseline + "H300");
+            // The legend fades on its own; a new value here starts it again.
+            if (mount.getAttribute("data-graph") !== graph) mount.setAttribute("data-graph", graph);
+            function xAt(i) { return ((HISTORY - samples.length + i) * 300 / (HISTORY - 1)).toFixed(1); }
+            function yAt(sample) { return (baseline - sample / scale * (power ? 55 : 110)).toFixed(1); }
             var previous = false;
             var path = samples.map(function (sample, i) {
                 if (!Number.isFinite(sample)) { previous = false; return ""; }
-                var x = (HISTORY - samples.length + i) * 300 / (HISTORY - 1);
-                var y = baseline - sample / scale * (power ? 55 : 110);
                 var command = previous ? "L" : "M";
                 previous = true;
-                return command + x.toFixed(1) + " " + y.toFixed(1);
+                return command + xAt(i) + " " + yAt(sample);
             }).join("");
             var trace = el.graph.querySelector(".graph-trace");
             trace.setAttribute("d", path);
             trace.classList.toggle("consumption-trace", !power);
+            // A steady minute has no peaks to point at.
+            var marked = peak && number(peak.low, power ? 0 : 1) !== number(peak.high, power ? 0 : 1);
+            var stems = "";
+            ["low", "high"].forEach(function (end) {
+                text("graph-" + end, peak ? number(peak[end], power ? 0 : 1) : "--");
+                var at = marked ? peak[end + "At"] : 0;
+                var spot = marked ? "M" + xAt(at) + " " + yAt(peak[end]) : "";
+                el.graph.querySelector(".graph-peak-" + end).setAttribute("d", spot && spot + "h.01");
+                // Between two samples the peak lies off the curve: tie it to its step.
+                if (spot && Number.isFinite(samples[at])) stems += spot + "V" + yAt(samples[at]);
+            });
+            el.graph.querySelector(".graph-stem").setAttribute("d", stems);
         }
 
         function renderGraph() {
@@ -364,6 +474,12 @@
                 var signed = curve ? options.powerPercent() : power;
                 mount.classList.toggle("is-regen", signed !== null && Math.round(signed) < 0);
                 mount.classList.toggle("is-engine-off", !(state.rpm > 0));
+                if (signedGraph) {
+                    // The dial's own ends: 140 kW out, 50 kW back. The curve keeps town driving visible.
+                    var load = Math.min(1, Math.abs(power || 0) / (power < 0 ? 50 : 140));
+                    var height = "scaleY(" + (.04 + .96 * Math.pow(load, .7)).toFixed(2) + ")";
+                    if (el.noise.style.transform !== height) el.noise.style.transform = height;
+                }
             }
             if (current === "graph") renderGraph();
             if (current === "trip") renderTrip();
@@ -505,7 +621,8 @@
                 open = false;
                 return;
             }
-            if (step && !open) { pageIndex = (pageIndex + step + pages.length) % pages.length; return; }
+            // VectorGT's list climbs from the first page at the foot, so up is the next one.
+            if (step && !open) { pageIndex = (pageIndex + (signedGraph ? -step : step) + pages.length) % pages.length; return; }
             if (page === "power") {
                 if (step) graph = graph === "power" ? secondaryGraph : "power";
                 else if (key === "ENTER") { open = !open; graph = "power"; }
@@ -575,7 +692,10 @@
         window.addEventListener("cluster-ac-focus-bridge-ready", restoreLateFocus);
 
         return {
-            render: schedule,
+            render: function () {
+                if (signedGraph) stepPeak = widen(stepPeak, options.power());
+                schedule();
+            },
             navigation: navigation,
             layoutKey: function (key) {
                 if (disposed || !picker || options.warning() || !picker.key(key)) return false;
@@ -625,6 +745,13 @@
                 if (!Object.keys(pending).length) { clearNote(); schedule(); }
             },
             sample: function () {
+                if (signedGraph) {
+                    var peak = widen(stepPeak, options.power());
+                    powerPeaks.push(peak);
+                    sampleJourney(peak);
+                    if (powerPeaks.length > HISTORY) powerPeaks.shift();
+                    stepPeak = null;
+                }
                 [["power", options.power()], [secondaryGraph, signedGraph ? consumption() : options.speed()]].forEach(function (entry) {
                     history[entry[0]].push(entry[1]);
                     if (history[entry[0]].length > HISTORY) history[entry[0]].shift();

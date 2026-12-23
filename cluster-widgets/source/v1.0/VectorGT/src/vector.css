@@ -14,8 +14,7 @@
 #g20{
     font-family:Vector,Arial,sans-serif;--wall-image:url("../car-bg.png");
     --menu-open-shade:radial-gradient(ellipse at 65% 52%,#060b1738 0%,#060b1724 39%,#060b170b 67%,transparent 86%);
-    --menu-docked-shade:radial-gradient(ellipse at 64% 52%,#080d1940 0%,#080d1926 40%,#080d190d 66%,transparent 88%)
-}
+    --menu-docked-shade:radial-gradient(closest-side at 64% 50%,#080d1940,#080d1930 45%,#080d1912 75%,transparent)}
 .edge{fill:none;stroke:var(--g20-light);stroke-width:1.5}
 .tick{stroke:#ecf6ff;stroke-width:3}
 .number,.regen-label{fill:#deebf3;font-size:33px;stroke:#020910;stroke-width:3px;paint-order:stroke}
@@ -262,10 +261,6 @@
 #g20:not(.is-projecting) .is-regen .g20-metric-kw{color:var(--g20-regen)}
 .is-projecting .glass-flare{visibility:hidden;opacity:0}
 .live{fill-opacity:.72}
-#g20:not(.is-projecting) [data-page="power"]::after{
-    content:"";position:absolute;top:161px;left:0;width:280px;height:5px;transform:skewX(-34deg);
-    background:linear-gradient(90deg,var(--g20-primary) 3%,transparent 3%,transparent 5%,#99cfff 5%,#ebefff 29%,var(--g20-light) 76%,#9ab6d6)
-}
 /* Separate the extra power reading from the projected menu footer. */
 .is-projecting:not(.card-native) #vector-power{
     right:390px;top:80px;width:180px;font-size:27px;line-height:32px;white-space:nowrap
@@ -354,12 +349,6 @@
 #g20[data-look="SPORT"] #g20-mode{color:#ff5d5d}
 #g20[data-look="ECO"] #g20-mode{color:#7df69e}
 [data-look="ECO"] .glass-flare.returning{--halo-tint:#00e9aa;--halo-core:#d2ffed}
-#g20[data-look="SPORT"]:not(.is-projecting) [data-page="power"]::after{
-    height:7px;background:repeating-linear-gradient(90deg,var(--g20-primary) 0,var(--g20-light) 13px,transparent 13px,transparent 17px)
-}
-#g20[data-look="ECO"]:not(.is-projecting) [data-page="power"]::after{
-    background:linear-gradient(90deg,transparent,var(--g20-primary),#edffe4,var(--g20-primary),transparent)
-}
 
 
 /* Centre each unit against its own reading, including the large Sport value. */
@@ -502,7 +491,7 @@
 #g20:not(.is-projecting) .expanded .service-list::before{opacity:1}
 
 .expanded .service-list div:not(.selected){opacity:.8}
-.expanded .service-list div:first-child{top:0;right:-33px}
+.expanded .service-list div:last-child{top:0;right:-33px}
 .expanded .service-list div:nth-child(2){top:35px;right:-16px}
 /* With projection, preview the candidate at the same anchor as the confirmed title. */
 .is-projecting .expanded .service-list div{top:70px;right:0}
@@ -511,11 +500,11 @@
 .is-projecting .service-list div::after{opacity:0;background:#c0cfda}
 .is-projecting .expanded .service-list div::after{opacity:1}
 .is-projecting .expanded .service-list .selected::after{background:var(--g20-light);width:7px}
-.is-projecting .expanded .service-list div:first-child::after{top:-66px;right:-27px}
+.is-projecting .expanded .service-list div:last-child::after{top:-66px;right:-27px}
 .is-projecting .expanded .service-list div:nth-child(2)::after{top:-31px;right:-10px}
 @media(prefers-reduced-motion:no-preference){
     .is-projecting .service-list div::after{transition:opacity .18s,top .24s,right .24s,background .16s}
-    .is-projecting .expanded .service-list div:first-child::after{transition-delay:90ms}
+    .is-projecting .expanded .service-list div:last-child::after{transition-delay:90ms}
 }
 .service-detail{position:absolute;left:790px;top:250px;width:340px;text-align:center}
 .service-detail>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -565,7 +554,7 @@
 .ac-off [data-g20="ac-fan"]{display:none}
 .ac-off .g20-ac>strong.fan-zero{display:block}
 .ac-off [data-focus="temp"]{visibility:hidden}
-.ac-off .g20-ac-flags b.is-on,.ac-off .vector-max-auto{color:#8499aa}
+.ac-off .vector-max-auto{color:#8499aa}
 .g20-ac>strong{font-size:46px;line-height:58px;width:max-content;margin:auto}
 .g20-ac.is-focused>strong::before,.g20-ac.is-focused>strong::after{
     margin:0;left:-20px;border-width:0 6px
@@ -579,11 +568,10 @@
 .g20-ac[data-focus="fan"].is-focused>strong::before,
 .g20-ac[data-focus="fan"].is-focused>strong::after{left:auto;right:-23px}
 .g20-ac .g20-fan{position:absolute;left:12px;top:10px;width:38px;height:38px;margin:0}
-.g20-ac .g20-fan i{
-    position:absolute;inset:0;height:100%;margin:0;background:none;color:#526673
-}
-.g20-ac .g20-fan i.is-on{color:var(--g20-light)}
-.g20-fan::after{content:"";position:absolute;inset:41%;border-radius:50%;background:#c8dbe5}
+.g20-ac .g20-fan i{display:none}
+.is-focused .g20-fan{color:var(--g20-light)}
+#g20:is(.service-browsing,.ac-unfocused) .g20-fan{color:inherit}
+.ac-off .g20-fan{opacity:.45}
 .g20-ac-flags{
     grid-area:1 / 1 / 2 / -1;position:relative;justify-content:space-between;
     padding:0 45px;height:46px;align-items:center
@@ -733,7 +721,6 @@
 }
 /* Keep the secondary power reading clear of the last menu position. */
 #g20:not(.is-projecting):not(.card-native) #vector-power{right:530px;top:526px}
-#g20-menu.is-paging ~ #drive-reading{opacity:0;animation:none}
 .vector-docked{
     transform:translate(var(--last-x),var(--last-y)) scale(1.1);transform-origin:right center
 }
@@ -907,8 +894,16 @@
     #g20:not(.no-odometer) #g20-clock,#vector-temperatures{transition:transform 420ms ease-in-out}
 }
 #g20.lateral #g20-menu section{transform:scale(1.12);transform-origin:50% 35%}
-#g20.lateral:not(.is-projecting) #g20-menu.is-paging section,
-#g20.lateral:not(.is-projecting) #g20-menu.is-paging footer{visibility:hidden}
+/* The open list takes the content's place here: preview the page beside it, then dock it on settling. */
+#g20.lateral:not(.is-projecting):not(.is-warning):not(.choosing) #g20-menu.is-paging:not([data-view="ac"]) section{
+    transform:translateX(-330px) scale(var(--page-scale,1.16))
+}
+#g20.lateral #g20-menu.is-paging section[data-page="vehicle"]{--page-scale:1.08}
+#g20.lateral:not(.is-projecting) #g20-menu.is-paging footer,
+#g20.lateral.is-warning:not(.is-projecting) #g20-menu.is-paging section{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+    #g20.lateral:not(.is-projecting) #g20-menu section{transition:transform 300ms ease-out}
+}
 #g20.lateral .vector-pager{left:0}
 #g20.lateral .vector-docked{transform:translate(30px,var(--last-y))}
 /* Bottom right, in the gap between the centre reading and the right dial (owner 2026-12-21: it covered the speed). */
@@ -1126,32 +1121,28 @@
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-ac{
     position:absolute;width:108px
 }
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="temp"]{left:61px;top:83px}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="fan"]{left:15px;top:168px;margin:0}
+/* One block: symbols, temperature and fan on the temperature's axis. */
+#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="temp"]{left:61px;top:77px}
+#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="fan"]{
+    left:61px;top:131px;margin:0;display:flex;justify-content:center;align-items:center
+}
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-ac-flags{
-    position:absolute;left:110px;top:-4px;width:104px;height:62px;align-items:center
+    position:absolute;left:35px;top:24px;width:160px;height:52px;align-items:center
 }
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .vector-max-auto{
     top:0;width:min-content;font-size:12px;line-height:13px;text-align:center;white-space:normal
 }
-#g20[data-card-id="3"] .g20-ac-flags b:not(.is-on){color:var(--g20-light);opacity:.48}
+/* Off reads as off: only an outline of the symbol is left. */
+#g20[data-card-id="3"] .g20-ac-flags b:not(.is-on),#g20[data-card-id="3"] .ac-off .g20-ac-flags b{color:#dbe6ee;opacity:.2}
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-g20="ac-auto"]{height:33px}
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-g20="ac-auto"] svg{height:20px}
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-ac-flags small{font-size:11px;line-height:12px}
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-g20="ac-recycle"]{width:31px;height:31px}
-.vector-fan-label{display:none}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-fan{display:none}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .vector-fan-label{
-    display:block;position:absolute;left:25px;top:31px;font:13px/16px Vector,sans-serif;letter-spacing:1px
-}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="fan"]>strong{margin-left:57px}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="fan"].is-focused>strong::before,
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="fan"].is-focused>strong::after{
-    left:-55px;right:auto
-}
-#g20[data-card-id="3"]:not(.ac-unfocused,.service-browsing) #g20-menu .g20-ac.is-focused .vector-fan-label{
-    color:var(--g20-light)
-}
+#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-fan{position:static;order:-1;flex:none;width:34px;height:34px;margin-right:9px}
+#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="fan"]>strong{margin:0}
+#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="temp"].is-focused>strong::before,
+#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="temp"].is-focused>strong::after{left:auto;right:-20px}
+.vector-temperature-unit{font-size:.5em;vertical-align:.62em;margin-left:2px;font-family:Vector,sans-serif}
 .vector-temperature-fraction{font-size:.68em}
 #g20[data-card-id="3"].ac-unfocused #g20-menu [data-page="ac"]{opacity:.42}
 @media(prefers-reduced-motion:no-preference){
@@ -1178,7 +1169,8 @@
 #g20[data-card-id="3"] #g20-menu[data-view="ac"] .g20-ac{
     border-radius:0;clip-path:none
 }
-#g20[data-card-id="3"] .g20-ac-flags{justify-content:space-between;padding-inline:4px}
+#g20[data-card-id="3"] .g20-ac-flags{justify-content:center;gap:16px;padding-inline:0}
+#g20[data-card-id="3"] .max-auto .g20-ac-flags{gap:62px}
 #g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-focus="fan"]{
     margin-top:15px
 }
@@ -1200,12 +1192,64 @@
 }
 .media-progress i{display:block;height:100%;background:var(--g20-light);transform-origin:left}
 
-#g20 .g20-graph:has(.graph-trace){border:0}
+#g20 .g20-graph{border:0}
 #g20 .g20-graph svg{width:100%;height:100%;overflow:visible}
 .graph-axis,.graph-trace{fill:none;vector-effect:non-scaling-stroke}
 .graph-axis{stroke:#c5def660;stroke-width:1;stroke-dasharray:4 5}
 .graph-trace{stroke:url(#vector-graph-signal);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
 .graph-trace.consumption-trace{stroke:var(--g20-light)}
+.graph-stem,.graph-peak{fill:none;vector-effect:non-scaling-stroke}
+.graph-stem{stroke:#e6f1fba6;stroke-width:1.5}
+.graph-peak{stroke:#fff;stroke-width:8;stroke-linecap:round}
+/* The dots count menu pages; here up and down only swap the two graphs, as the arrows by the title show. */
+#g20-menu[data-view="graph"] .g20-dots{display:none}
+/* Time span and scale for five seconds, then the extremes of that minute take their line. */
+.graph-extremes{margin-top:-34px;opacity:0}
+.graph-extremes b{font:inherit;color:#fff}
+[data-page="graph"] .g20-graph-foot:not(.graph-extremes){animation:graph-legend-out .3s 5s forwards}
+[data-page="graph"] .graph-extremes{animation:graph-extremes-in .3s 5.2s forwards}
+[data-graph="consumption"] .g20-graph-foot:not(.graph-extremes){animation-name:graph-legend-out-again}
+[data-graph="consumption"] .graph-extremes{animation-name:graph-extremes-in-again}
+@keyframes graph-legend-out{to{opacity:0}}
+@keyframes graph-legend-out-again{to{opacity:0}}
+@keyframes graph-extremes-in{to{opacity:1}}
+@keyframes graph-extremes-in-again{to{opacity:1}}
+@media(prefers-reduced-motion:reduce){[data-page="graph"] .g20-graph-foot{animation-duration:0s!important}}
+/* Noise as tall as the power: the wrapper scales, the traces only slide. Not beside the map. */
+.power-noise{position:absolute;top:135px;left:0;width:280px;height:60px;overflow:hidden}
+.is-projecting .power-noise{display:none}
+.power-noise>div{position:absolute;left:0;top:0;width:1120px;height:60px;transform:scaleY(.04);transition:transform .35s ease-out;will-change:transform}
+.power-noise svg{position:absolute;left:0;top:0;width:1120px;height:60px;will-change:transform}
+.power-noise path{fill:none;stroke:var(--g20-light);stroke-width:2;stroke-linejoin:round}
+.power-noise svg+svg{opacity:.45}
+.is-regen .power-noise path{stroke:var(--g20-regen)}
+@keyframes noise-slide{to{transform:translateX(-560px)}}
+@media(prefers-reduced-motion:no-preference){
+    #g20:not(.is-warning) .power-noise svg{animation:noise-slide 5s linear infinite}
+    #g20:not(.is-warning) .power-noise svg+svg{animation-duration:3.4s;animation-direction:reverse}
+}
+/* The graph already carries the kW in large figures. */
+#g20-menu[data-view="graph"][data-graph="power"] ~ #vector-power small{display:none}
+/* Minute and journey down the right pane, their ends following its right side. The pane is only there in the standard layout:
+ * beside the map and in Lateral the extremes stay below the graph. */
+.graph-stats{display:none}
+#g20:not(.is-projecting,.lateral,.card-native,.is-warning,.choosing) #g20-menu[data-view="graph"]:not(.is-paging) .graph-stats{
+    display:block;position:absolute;left:900px;top:118px;color:#fff;text-shadow:0 1px 3px #000,0 0 7px #000
+}
+#g20:not(.is-projecting,.lateral,.card-native,.is-warning,.choosing) #g20-menu .graph-extremes{display:none}
+.graph-stats>*{
+    position:absolute;left:calc(var(--y) * -.4655px);top:calc(var(--y) * 1px);transform:translate(-100%,-50%);
+    display:flex;align-items:center;justify-content:flex-end;white-space:nowrap
+}
+.graph-stats b{font-weight:400;font-size:18px;color:#d5e5f3}
+.graph-stats i{font:27px/30px VectorDigits,Vector,sans-serif;min-width:46px;text-align:right}
+.graph-stats svg{width:22px;height:22px;margin-right:9px;fill:none;stroke:var(--g20-light);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.graph-stats b svg{width:22px;height:22px;margin-right:7px;stroke:#d5e5f3}
+.graph-stats>:nth-child(1){--y:0;margin-left:-42px}.graph-stats>:nth-child(2){--y:35}.graph-stats>:nth-child(3){--y:67}.graph-stats>:nth-child(4){--y:99}
+.graph-stats>:nth-child(5){--y:156}.graph-stats>:nth-child(6){--y:191}.graph-stats>:nth-child(7){--y:223}.graph-stats>:nth-child(8){--y:255}
+/* The compact page name sits right below: lift the graph and its command clear of it. */
+#g20.lateral:not(.is-projecting) #g20-menu .g20-graph{height:100px}
+#g20.lateral:not(.is-projecting) #g20-menu[data-view="graph"] footer{bottom:42px}
 
 /* Align projected settings with the descending edge of the right gauge. */
 #g20.is-projecting #g20-menu section[data-page="vehicle"],
@@ -1425,7 +1469,7 @@
 #g20:not(.lateral) #vector-services .service-list{left:1392px;right:auto;width:200px}
 #g20:not(.lateral) #vector-services .service-list div{width:100%;padding:0;text-align:center}
 #g20:not(.lateral) #vector-services:not(.expanded) .service-list .selected{transform-origin:center}
-#g20:not(.lateral):not(.is-projecting) .expanded .service-list div:first-child{right:-39px}
+#g20:not(.lateral):not(.is-projecting) .expanded .service-list div:last-child{right:-39px}
 #g20:not(.lateral):not(.is-projecting) .expanded .service-list div:nth-child(2){right:-19px}
 /* Artwork, or its placeholder, fills the glass's upper face edge to edge and runs down behind the status line,
    darkening there before it fades into the bar (owner 2026-12-22). */
@@ -1519,3 +1563,33 @@
 /* The Back arrow as the wheel button draws it, from a font with that one sign (back-icon.py). */
 @font-face{font-family:VectorBack;src:url("./vector-back.woff2") format("woff2");unicode-range:U+21A9}
 #g20 #g20-menu footer,.service-detail.telephone.hangup::after{font-family:VectorBack,Vector,sans-serif}
+
+/* Beside the docked name: OK or Back on the left, up and down on the right, only while they do something there.
+ * The open lists, the graph's title and the climate values carry their own arrows. */
+.vector-docked b,.service-list b{position:relative}
+.vector-docked b::before,#vector-services:not(.expanded) .service-list .selected b::before{
+    content:"";position:absolute;right:100%;top:50%;width:29px;height:19px;margin:-10px 9px 0 0;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 29 19' fill='none' stroke='%23d5e5f3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1' y='1' width='27' height='17' rx='8.5' stroke-opacity='.6'/%3E%3Crect x='7.5' y='5.5' width='5.6' height='8' rx='2.6'/%3E%3Cpath d='M16.6 5.5v8M21.4 5.5l-4.6 4.2 4.8 3.8'/%3E%3C/svg%3E") center/contain no-repeat
+}
+#g20-menu.is-open .vector-docked b::before,.nav-editing ~ .vector-pager .vector-docked b::before,
+#vector-services.in-controls:not(.expanded) .service-list .selected b::before{
+    width:21px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21 19' fill='none' stroke='%23d5e5f3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2 2 6.5 7 11M2.5 6.5H13a5 5 0 0 1 0 10H8'/%3E%3C/svg%3E")
+}
+.vector-docked span,#vector-services .service-list .selected span{position:relative}
+.vector-docked span::after,#vector-services:not(.expanded):not(.in-controls) .service-list .selected span::after{
+    content:"";position:absolute;left:100%;top:50%;width:11px;height:18px;margin:-9px 0 0 8px;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 18' fill='%23d5e5f3'%3E%3Cpath d='M5.500 0 11 7H0ZM5.500 18 11 11H0Z'/%3E%3C/svg%3E") center/contain no-repeat
+}
+#g20-menu[data-view="graph"] .vector-docked span::after,
+.is-paging .vector-docked b::before,.is-paging .vector-docked span::after{display:none}
+.keys-idle .vector-docked b::before,.keys-idle .vector-docked span::after,
+.keys-idle #vector-services:not(.expanded) .service-list .selected b::before,
+.keys-idle #vector-services:not(.expanded) .service-list .selected span::after{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+    .vector-docked b::before,.vector-docked span::after,
+    .service-list .selected b::before,.service-list .selected span::after{transition:opacity .35s ease-out}
+}
+#g20:not(.is-projecting):not(.lateral) #vector-services:not(.expanded) .service-list .selected{
+    background:radial-gradient(closest-side,#080d1940,#080d1930 45%,#080d1912 75%,transparent)
+}

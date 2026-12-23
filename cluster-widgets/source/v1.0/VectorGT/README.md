@@ -259,4 +259,6 @@ Check incoming, connected, ended and private calls in a parked vehicle. OEM
 Bluetooth implementations that do not post Android notifications need another
 source. The theme never infers a call just from the card number.
 
+The lists of cards 1 and 3 climb from entry 01 at the foot: Up is the next entry, Down the previous one.
+
 Potência opens its 60-second chart with OK. Up or Down switches between signed power and estimated electric consumption. Consumption uses positive EV power divided by vehicle speed and is unavailable below 10 km/h.

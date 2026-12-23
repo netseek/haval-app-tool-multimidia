@@ -415,7 +415,7 @@
     if (query.get("media") === "demo" || query.get("track")) {
         publish();
         if (query.get("card") === "3" && !query.has("call")) {
-            ["HOME", "DOWN", "ENTER"].forEach(window.onKeyEvent);
+            ["HOME", "UP", "ENTER"].forEach(window.onKeyEvent);
         }
     }
     window.addEventListener("g20-cleanup", function () {

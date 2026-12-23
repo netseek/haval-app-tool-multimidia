@@ -1,3 +1,23 @@
+# VectorGT 1.0.146 - prévia completa ao percorrer o menu
+
+- Potência em Sport e Eco: a velocidade já ia para a esquerda com a lista aberta, mas a leitura grande da direita só aparecia ao confirmar. Agora aparece junto. Valia também para Navegação, Trip e Configurações.
+- Layout Lateral: com a lista aberta o conteúdo da página ficava escondido em todos os modos. Agora aparece ao lado da lista e desliza para o lugar dela ao confirmar; a dica do OK só aparece depois.
+- Sem mudança: Normal e mapa já mostravam a prévia; em Serviços (card 3, layout Normal) só a imagem fica com a lista aberta, por decisão do dono em 2026-12-22.
+- Gráfico: sem as barrinhas de página (só há dois gráficos; as setas junto ao título indicam cima/baixo). "60 s" e a escala somem após 5 s e dão lugar a Mín/Máx do último minuto, com um ponto em cada extremo. Trocar de gráfico recomeça a contagem.
+- Extremos de potência vêm de cada leitura; os de consumo, só das amostras de 2 s (um pico em baixa velocidade achataria a curva). Código em `G20/src/g20-menu.js`, condicionado ao VectorGT.
+- Faixa direita (layout Normal, sem mapa): máximo, mínimo e média dos últimos 60 s e desde a partida, com ícones. Em Lateral e com mapa ficam só Mín/Máx abaixo do gráfico. "Partida" zera quando `cur_journey_drivetime` volta para trás ou quando o tema recarrega; em P nada é contado. Consumo médio = energia / distância, com a regeneração descontada, a partir de 0,1 km.
+- Gráfico de potência: sem o kW pequeno repetido. Consumo do gráfico agora usa a velocidade medida, como a leitura grande do Eco (antes 48,1 x 51,4 para o mesmo instante).
+- Menus dos cards 1 e 3 de baixo para cima: 01 embaixo, "cima" vai para o próximo. Listas internas (Configurações, Navegação), seletor de layout e ajustes do A/C não mudaram. `check.py` ainda usa a direção antiga nos trechos após a linha 276, onde ele já parava: corrigir quando for atualizado.
+- Tela Potência: a barra fixa virou um traço de ruído com altura pela potência (140 kW / 50 kW na regeneração), verde ao regenerar; some com o mapa. Só `transform` anima (duas camadas de 1120x60). FPS não medido no carro.
+- WebView do carro é 91, sem `:has()`: o que esta versão tinha usado foi trocado por atributo.
+- Lateral: a dica do gráfico não cobre mais o nome da página.
+- kW = `power_battery_voltage` x `cur_charge_current` / 1000: potência líquida da bateria de alta tensão, sem o motor a combustão. Exatidão não aferida no carro.
+- A/C (layout Normal): ícones, temperatura com °C e ventilador num bloco só, no eixo da temperatura. O rótulo FAN virou a hélice da barra inferior v2 (mesmo desenho, sem o anel), que gira 3 s a cada mudança e para. Ícones desligados bem mais escuros.
+- Cards 1 e 3: ao lado do nome, OK ou voltar à esquerda e cima/baixo à direita, só quando a tecla faz algo ali; somem 5 s depois da última tecla (`keys-idle` em `services.js`) e voltam com qualquer tecla.
+- Sombra atrás do nome: o degradê era cortado na borda do retângulo; agora zera antes de todas as bordas.
+- Sem mudança de bridge ou contrato.
+- Validação: ver CHANGELOG-AI. Pendente: carro (inclusive FPS do ruído e da hélice).
+
 # VectorGT 1.0.145 - cores que obedecem à opção, opções com imagem, barras limpas e planas
 
 - Cor: antes só mudava alguns detalhes; fundo, barras, luz, mostradores e níveis seguiam sempre o modo de condução. Agora `data-look` (profiles.js) manda em todas as cores: Adaptativo segue Normal/Sport/Eco; Azul Polar, Vermelho Sport e Violeta ficam iguais em qualquer modo, inclusive no display 1 (novos `violeta-*.webp`). `data-drive` ficou só para o que o modo muda nas leituras.

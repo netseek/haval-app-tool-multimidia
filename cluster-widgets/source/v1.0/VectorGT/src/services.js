@@ -25,7 +25,10 @@ window.VectorServices = (function () {
             fraction.className = "vector-temperature-fraction";
             fraction.textContent = parts[1];
             node.textContent = parts[0] + ",";
-            node.append(fraction, "°");
+            var scale = document.createElement("span");
+            scale.className = "vector-temperature-unit";
+            scale.textContent = "°C";   // the set point is always 16-32 Celsius
+            node.append(fraction, scale);
         };
         var menu = createMenu(options), root = options.root;
         var panel = root.querySelector("#vector-services"), detail = panel.firstElementChild;
@@ -113,6 +116,8 @@ window.VectorServices = (function () {
             panel.classList.toggle("expanded", enabled && editing);
             root.classList.toggle("service-browsing", enabled && editing);
             root.classList.toggle("ac-unfocused", enabled && current === 0 && !controlsFocused);
+            // Inside the climate controls the arrows belong to the focused value and Back leaves them.
+            panel.classList.toggle("in-controls", enabled && current === 0 && controlsFocused);
             root.classList.toggle("service-info", shown !== 0 && !overlay);
             root.classList.toggle("service-call-overlay", overlay);
             detail.hidden = shown === 0;
@@ -205,7 +210,7 @@ window.VectorServices = (function () {
                 }
                 if (!controlsFocused) {
                     if (k === "UP" || k === "DOWN") {
-                        browse(k === "UP" ? -1 : 1);
+                        browse(k === "UP" ? 1 : -1);
                         return;
                     }
                     if (k === "ENTER") {
@@ -222,14 +227,31 @@ window.VectorServices = (function () {
             } else if (k === "BACK" || k === "HOME") {
                 if (editing) finish(current); else browse(0);
             } else if (editing || current !== 0) {
-                if (k === "UP" || k === "DOWN") browse(k === "UP" ? -1 : 1);
+                if (k === "UP" || k === "DOWN") browse(k === "UP" ? 1 : -1);
                 else if (k === "ENTER") {
                     if (editing) choose(); else browse(0);
                 }
             } else keyEvent(key);
         };
+        // The key symbols beside the page name leave five seconds after it settles; any key brings them back.
+        var hintTimer = null;
+        function showKeys() {
+            clearTimeout(hintTimer);
+            root.classList.remove("keys-idle");
+            var moving = editing || root.querySelector("#g20-menu.is-paging");
+            hintTimer = setTimeout(function () { root.classList.add("keys-idle"); }, moving ? 7000 : 5000);
+        }
+        ["onKeyEvent", "onCardChanged"].forEach(function (name) {
+            var handle = menu[name];
+            menu[name] = function (value) {
+                handle(value);
+                showKeys();
+            };
+        });
         menu.cleanup = function () {
             clearTimeout(timer);
+            clearTimeout(hintTimer);
+            root.classList.remove("keys-idle");
             enabled = false;
             root.classList.remove("service-browsing", "ac-unfocused", "service-info", "service-call-overlay");
             phone = {};

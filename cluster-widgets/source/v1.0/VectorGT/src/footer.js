@@ -140,14 +140,29 @@
         recycle.textContent = "";
         maxAuto.textContent = "MAX AUTO";
         // Keep the shared controller's seven level nodes and focus handling.
-        climate.querySelectorAll(".g20-fan i").forEach(function (blade, index) {
-            blade.style.transform = "rotate(" + (index * 360 / 7) + "deg)";
-            blade.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M22 18Q13 7 21 4Q26 2 31 4Q34 5 31 9L26 18Z"/></svg>';
-        });
-        var fanLabel = document.createElement("small");
-        fanLabel.className = "vector-fan-label";
-        fanLabel.textContent = "FAN";
-        climate.querySelector('[data-focus="fan"]').prepend(fanLabel);
+        // The bottom bar's v2 rotor (BottomBarV2Components.kt, FAN_BLADE), without its level ring.
+        var fan = climate.querySelector(".g20-fan");
+        fan.insertAdjacentHTML("beforeend", '<svg class="fan-rotor" viewBox="-30 -30 60 60" fill="currentColor" aria-hidden="true">' +
+            [0, 120, 240].map(function (angle) {
+                return '<path transform="rotate(' + angle + ')" d="M0 -4C-9 -8 -11 -20 -2 -26.5C7 -31 13 -22 9 -14.5C7 -10 4 -7 0 -4Z"/>';
+            }).join("") + '<circle r="5.4"/></svg>');
+        var rotor = fan.lastElementChild, blowing, spin = null;
+        // As in the bar: a change spins it for three seconds, faster with the level, and it glides to rest.
+        function turnFan(level) {
+            if (level === null || level === blowing) return;
+            var first = blowing === undefined;
+            blowing = level;
+            if (spin) spin.cancel();
+            spin = null;
+            if (first || !level || !rotor.animate || window.matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+            var turns = 3000 / Math.max(450, 2600 - Math.min(7, level) * 320);
+            var rest = Math.ceil(turns * 3 + .5) / 3;
+            spin = rotor.animate([
+                { transform: "rotate(0deg)", easing: "linear" },
+                { transform: "rotate(" + turns * 360 + "deg)", offset: .81, easing: "cubic-bezier(0,0,.2,1)" },
+                { transform: "rotate(" + rest * 360 + "deg)" }
+            ], 3700);
+        }
         var zero = document.createElement("strong");
         zero.className = "fan-zero";
         zero.textContent = "0";
@@ -199,6 +214,8 @@
             render: function () {
                 updateMotion();
                 footer.render();
+                climate.classList.toggle("max-auto", !maxAuto.hidden);
+                turnFan(options.state.acPower === 0 ? 0 : options.state.acFan);
                 climate.classList.toggle("ac-off", options.state.acPower === 0 || options.state.acFan === 0);
                 var level = options.state.onePedal === 1 ? "pedal" : [2, 3, 1][options.state.regen] || 0;
                 if (level !== lastLevel) {
@@ -231,7 +248,8 @@
         };
     }
     function createSelector(mount, pages) {
-        var items = pages.map(function (page) { return page.id; });
+        // Top to bottom: the first page sits at the foot, where the chosen name docks.
+        var items = pages.map(function (page) { return page.id; }).reverse();
         var labels = Object.create(null);
         pages.forEach(function (page) { labels[page.id] = page.id === "trip" ? "Trip" : page.title; });
         window.VectorContent.mount(mount);
@@ -258,7 +276,7 @@
             row.style.setProperty("--dx", (segment.x - 1550) + "px");
             row.style.setProperty("--dy", (segment.y - 201) + "px");
             var number = document.createElement("b");
-            number.textContent = ("0" + (i + 1)).slice(-2);
+            number.textContent = ("0" + (items.length - i)).slice(-2);
             var name = document.createElement("span");
             name.textContent = labels[id];
             row.appendChild(number);

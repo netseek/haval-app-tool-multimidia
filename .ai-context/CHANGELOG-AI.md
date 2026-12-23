@@ -1,3 +1,12 @@
+## VectorGT 1.0.146 - prévia completa ao percorrer o menu
+
+- `source/v1.0/VectorGT/src/vector.css`, versão em `theme.xml`, `package.json` e `check-ac-focus-themes.mjs`, pacote em `Themes/v1.0/VectorGT`.
+- Gráfico de potência e consumo: sem barrinhas de página, legenda some em 5 s, mín/máx do minuto (`G20/src/g20-menu.js`, só VectorGT, e `vector.css`). Capturas em Normal, Sport, Lateral, mapa e faixas; pico simulado de 87 kW entre amostras registrado.
+- Estatísticas de 60 s e desde a partida na faixa direita, com ícones; reinício por viagem e exclusão de P testados no navegador com dados simulados.
+- Menus dos cards 1 e 3 invertidos (`footer.js`, `services.js`, `g20-menu.js` só VectorGT), traço de ruído na Potência, estatísticas alinhadas à direita da faixa e ícone de trajeto. Teclas e listas conferidas no navegador em Normal, Lateral e mapa.
+- A/C em bloco com a hélice da barra v2, ícones de comando que somem em 5 s e sombra sem corte (`footer.js`, `services.js`, `vector.css`). Capturas em 6 layouts do A/C e 16 estados dos cards; giro e parada da hélice medidos no Chrome.
+- Validação: build; prévia comparada com o confirmado no Chrome nos 5 menus, em Normal, Sport e Eco, layouts Normal e Lateral, com mapa (Normal e Sport) e com rota e faixas; card 3 conferido. check-ac-focus-themes, check-catalog, check-cluster-visibility e check-host-tbt-card passaram. `VectorGT/check.py` já falhava na 1.0.145 e está desatualizado: mesmas 3 asserções (linhas 41, 95, 232) e mesma parada na linha 276 antes e depois; nada após essa linha foi exercitado. Não testado no carro.
+
 ## VectorGT 1.0.145 - cores que obedecem à opção, opções com imagem, barras limpas e planas
 
 - Cor: antes só mudava alguns detalhes; fundo, barras, luz, mostradores e níveis seguiam sempre o modo de condução. Agora `data-look` (profiles.js) manda em todas as cores: Adaptativo segue Normal/Sport/Eco; Azul Polar, Vermelho Sport e Violeta ficam iguais em qualquer modo, inclusive no display 1 (novos `violeta-*.webp`). `data-drive` ficou só para o que o modo muda nas leituras.
