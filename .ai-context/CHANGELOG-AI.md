@@ -1,3 +1,8 @@
+## VectorGT 1.0.160 - facetas da potência somem e voltam em lugares sorteados
+
+- Quatro das oito folhas de facetas somem uma por vez e voltam com facetas em outros lugares, sorteados entre os vazios. A folha só é redesenhada enquanto está invisível (animationiteration de facet-drift). As outras quatro ficam no lugar e levam a luz para fora.
+- Conferido no navegador e pelo dono na prévia local. Falta medir quadros no carro.
+
 ## VectorGT 1.0.159 - lembra o layout e o menu depois de reiniciar
 
 - Guarda o que o motorista escolhe pelas teclas: layout (vectorGTLayout), página do cartão 1 (vectorGTPage), viagem A/B (vectorGTTrip), modo da velocidade (vectorGTSpeedMode e vectorGTMapSpeed) e A/C, mídia ou telefone no cartão 3 (vectorGTService). VectorMemory em src/picker.js; grava uma vez, 0,8 s depois da última tecla.

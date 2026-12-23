@@ -1618,14 +1618,17 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 .is-regen .power-facets path{fill:var(--g20-regen)}
 .power-facets svg{opacity:.85}
 @keyframes facet-wave{0%,100%{opacity:.36}50%{opacity:1}}
-@keyframes facet-drift{0%,18%,100%{opacity:0}46%,72%{opacity:1}}   /* the gaps that come and go */
+/* Out of sight at both ends, where g20-menu.js moves the facets of that sheet. */
+@keyframes facet-drift{0%,10%,90%,100%{opacity:0}36%,64%{opacity:1}}
 @media (prefers-reduced-motion:no-preference){
     #g20:not(.is-warning) .power-facets svg{animation:facet-wave 2.4s ease-in-out infinite}
     #g20 .power-facets svg:nth-child(2){animation-delay:-1.8s}
     #g20 .power-facets svg:nth-child(3){animation-delay:-1.2s}
     #g20 .power-facets svg:nth-child(4){animation-delay:-.6s}
-    #g20:not(.is-warning) .power-facets svg:nth-child(5){animation:facet-drift 5.3s ease-in-out infinite}
-    #g20:not(.is-warning) .power-facets svg:nth-child(6){animation:facet-drift 7.9s ease-in-out -4.1s infinite}
+    #g20:not(.is-warning) .power-facets svg:nth-child(n+5){animation:facet-drift 4.3s ease-in-out -1.1s infinite}
+    #g20:not(.is-warning) .power-facets svg:nth-child(6){animation-duration:5.3s;animation-delay:-2.7s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(7){animation-duration:6.1s;animation-delay:-4.6s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(8){animation-duration:7.3s;animation-delay:-6.9s}
     #g20 .is-regen .power-facets svg{animation-direction:reverse}
 }
 /* The graph already carries the kW in large figures. */
@@ -4389,35 +4392,53 @@ window.VectorPicker = function (root) {
         });
 
         // The band below the power reading: small facets that light up from the centre as the power grows. Only lit
-        // facets are drawn, so a low power leaves the panel clean (owner 2026-12-23). Uneven tones, edge and gaps keep it
-        // from looking like a gauge; the seed is fixed, so it is always the same drawing. The facets are shared among six
-        // sheets that dim in turn: four pass the light outwards, two with facets from anywhere open and close gaps at
-        // their own pace. Only the opacity of the sheets moves, so nothing is repainted between two power levels.
-        var FACET_LEVELS = 28, FACET_WAVES = 4, FACET_SHEETS = 6;
+        // facets are drawn, so a low power leaves the panel clean (owner 2026-12-23). They are shared among eight sheets.
+        // Four stay where they are and dim in turn, which passes the light outwards. The other four fade away one at a
+        // time and come back with facets in other places, picked at random among the empty ones. A sheet is redrawn only
+        // while it is out of sight; otherwise just the opacity of the sheets moves.
+        var FACET_LEVELS = 28, FACET_WAVES = 4, FACET_SHEETS = 8, FACET_TONES = [.5, .74, 1];
+        var facetSpots = [], facetSheets = [];
+        function facetPaths(spots) {
+            var levels = [];
+            for (var n = 0; n < FACET_LEVELS; n++) levels.push(["", "", ""]);
+            spots.forEach(function (spot) { levels[spot.level][spot.tone] += spot.d; });
+            return levels;
+        }
+        // Takes this sheet's share of the empty places; what it held before is empty again.
+        function scatter(sheet, chance) {
+            (facetSheets[sheet] || []).forEach(function (spot) { spot.taken = false; });
+            return facetSheets[sheet] = facetSpots.filter(function (spot) {
+                return !spot.taken && chance() < .24 * spot.dense && (spot.taken = true);
+            });
+        }
         function powerFacets() {
-            var seed = 11, side = 9, tall = 7.8, half = 320, rows = 4, ends = 70, sheets = [];
+            var seed = 11, side = 9, tall = 7.8, half = 320, rows = 4, ends = 70;
             function chance() { seed = seed * 16807 % 2147483647; return seed / 2147483647; }
-            for (var s = 0; s < FACET_SHEETS; s++) {
-                sheets.push([]);
-                for (var n = 0; n < FACET_LEVELS; n++) sheets[s].push(["", "", ""]);
-            }
+            for (var sheet = 0; sheet < FACET_WAVES; sheet++) facetSheets.push([]);
             for (var row = 0; row < rows; row++) for (var i = -ends; i <= ends; i++) {
                 var x = half + i * side / 2, y = 14.4 + row * tall, up = (i + row) % 2 === 0, off = Math.abs(row - (rows - 1) / 2);
                 // Ragged towards the ends: the outer rows thin out by chance, so a high power breaks up instead of filling a bar.
                 var out = Math.abs(i) / ends, along = out + out * (off - .5) * (.04 + .2 * chance());
-                if (along > 1.02 || chance() < .13 + .36 * Math.pow(out, 1.4)) continue;   // gaps anywhere, more the wider it gets
+                if (along > 1.02) continue;
                 var top = y + (up ? 1 : .35), foot = y + tall - (up ? .35 : 1), reach = side / 2 - .65;
-                var d = up ? "M" + x + " " + top + "L" + (x + reach) + " " + foot + "H" + (x - reach) + "Z"
-                    : "M" + x + " " + foot + "L" + (x + reach) + " " + top + "H" + (x - reach) + "Z";
                 var level = Math.round(along * (FACET_LEVELS - 3) + (chance() - .5) * (3 + 8 * out));
-                var tone = Math.min(2, Math.floor(chance() * 2 + (up ? 1 : 0)));
-                var sheet = chance() < .34 ? FACET_WAVES + Math.floor(chance() * (FACET_SHEETS - FACET_WAVES))
-                    : Math.floor(Math.abs(i) / 5.6 + off * .5 + chance() * 1.4) % FACET_WAVES;
-                sheets[sheet][Math.max(0, Math.min(FACET_LEVELS - 1, level))][tone] += d;
+                var spot = {
+                    d: up ? "M" + x + " " + top + "L" + (x + reach) + " " + foot + "H" + (x - reach) + "Z"
+                        : "M" + x + " " + foot + "L" + (x + reach) + " " + top + "H" + (x - reach) + "Z",
+                    level: Math.max(0, Math.min(FACET_LEVELS - 1, level)),
+                    tone: Math.min(2, Math.floor(chance() * 2 + (up ? 1 : 0))),
+                    dense: 1 - .6 * Math.pow(out, 1.4),      // more gaps the wider it gets
+                    taken: false
+                };
+                facetSpots.push(spot);
+                if (chance() > .46 * spot.dense) continue;
+                spot.taken = true;
+                facetSheets[Math.floor(Math.abs(i) / 5.6 + off * .5 + chance() * 1.4) % FACET_WAVES].push(spot);
             }
-            return '<div class="power-facets" aria-hidden="true">' + sheets.map(function (levels) {
-                return '<svg viewBox="0 0 640 60" aria-hidden="true">' + levels.map(function (tones) {
-                    return "<g>" + tones.map(function (d, tone) { return d ? '<path fill-opacity="' + [.5, .74, 1][tone] + '" d="' + d + '"/>' : ""; }).join("") + "</g>";
+            for (sheet = FACET_WAVES; sheet < FACET_SHEETS; sheet++) scatter(sheet, chance);
+            return '<div class="power-facets" aria-hidden="true">' + facetSheets.map(function (spots) {
+                return '<svg viewBox="0 0 640 60" aria-hidden="true">' + facetPaths(spots).map(function (tones) {
+                    return "<g>" + tones.map(function (d, tone) { return '<path fill-opacity="' + FACET_TONES[tone] + '" d="' + d + '"/>'; }).join("") + "</g>";
                 }).join("") + '</svg>';
             }).join("") + '</div>';
         }
@@ -4765,6 +4786,16 @@ window.VectorPicker = function (root) {
             if (event.target !== facetBand.lastElementChild) return;
             facetWaves = facetBand.getAnimations({ subtree: true });
             facetWaves.forEach(function (wave) { wave.updatePlaybackRate(facetPace); });
+        });
+
+        // A turn of facet-drift ends out of sight: the moment to move those facets.
+        if (facetBand) facetBand.addEventListener("animationiteration", function (event) {
+            if (event.animationName !== "facet-drift") return;
+            var sheet = Array.prototype.indexOf.call(facetBand.children, event.target);
+            facetPaths(scatter(sheet, Math.random)).forEach(function (tones, level) {
+                var paths = facetGroups[sheet * FACET_LEVELS + level].children;
+                tones.forEach(function (d, tone) { if (paths[tone].getAttribute("d") !== d) paths[tone].setAttribute("d", d); });
+            });
         });
 
         function hint(current) {

@@ -1223,14 +1223,17 @@
 .is-regen .power-facets path{fill:var(--g20-regen)}
 .power-facets svg{opacity:.85}
 @keyframes facet-wave{0%,100%{opacity:.36}50%{opacity:1}}
-@keyframes facet-drift{0%,18%,100%{opacity:0}46%,72%{opacity:1}}   /* the gaps that come and go */
+/* Out of sight at both ends, where g20-menu.js moves the facets of that sheet. */
+@keyframes facet-drift{0%,10%,90%,100%{opacity:0}36%,64%{opacity:1}}
 @media (prefers-reduced-motion:no-preference){
     #g20:not(.is-warning) .power-facets svg{animation:facet-wave 2.4s ease-in-out infinite}
     #g20 .power-facets svg:nth-child(2){animation-delay:-1.8s}
     #g20 .power-facets svg:nth-child(3){animation-delay:-1.2s}
     #g20 .power-facets svg:nth-child(4){animation-delay:-.6s}
-    #g20:not(.is-warning) .power-facets svg:nth-child(5){animation:facet-drift 5.3s ease-in-out infinite}
-    #g20:not(.is-warning) .power-facets svg:nth-child(6){animation:facet-drift 7.9s ease-in-out -4.1s infinite}
+    #g20:not(.is-warning) .power-facets svg:nth-child(n+5){animation:facet-drift 4.3s ease-in-out -1.1s infinite}
+    #g20:not(.is-warning) .power-facets svg:nth-child(6){animation-duration:5.3s;animation-delay:-2.7s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(7){animation-duration:6.1s;animation-delay:-4.6s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(8){animation-duration:7.3s;animation-delay:-6.9s}
     #g20 .is-regen .power-facets svg{animation-direction:reverse}
 }
 /* The graph already carries the kW in large figures. */
