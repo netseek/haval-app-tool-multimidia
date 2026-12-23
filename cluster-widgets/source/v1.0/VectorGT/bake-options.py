@@ -55,6 +55,18 @@ with sync_playwright() as pw:
     page.goto(ORIGIN + "source/v1.0/VectorGT/index.html?noitems&mode=normal")
     page.wait_for_selector("#g20.speed-view", timeout=30000)
     page.wait_for_timeout(3000)
+    # The power page as it is, with and without its facets. Telas only: the theme's own menu does not offer it.
+    page.evaluate("window.onCardChanged(1)")
+    page.wait_for_timeout(500)
+    page.evaluate("window.onKeyEvent('UP'); window.onDataChanged('car.ev_info.cur_charge_current', 200)")
+    for value in ("Ligada", "Desligada"):
+        page.evaluate("value => window.control('vectorGTPowerAnimation', value)", value)
+        page.wait_for_timeout(2500)
+        image = Image.open(BytesIO(page.screenshot(clip={"x": 692, "y": 254, "width": 540, "height": 216}))).convert("RGB")
+        image.resize((360, 144), Image.LANCZOS).save(root / f"opcao-potencia-{slug(value)}.webp", quality=88)
+    page.reload()
+    page.wait_for_selector("#g20.speed-view", timeout=30000)
+    page.wait_for_timeout(3000)
     page.add_style_tag(content=HIDE)
     names = page.evaluate("({cor: G20Colors.PALETTES.map(p => p.name), fundo: G20Colors.WALLPAPERS, barras: G20Colors.SHEETS, animacao: G20Colors.BARS})")
 

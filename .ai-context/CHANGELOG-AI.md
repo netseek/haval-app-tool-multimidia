@@ -5,7 +5,7 @@
 - Card 3: `vector.css`, dica do A/C em `G20/src/g20-menu.js` (só VectorGT) e `check.py` atualizado para o novo desenho.
 - `check.py` acusa agora também a linha 46: o "40" do mostrador já encostava, parado, na área reservada da placa; antes o teste media durante a escala de 92% da entrada e não via. A posição não mudou.
 - Facetas da potência contra o ruído antigo, mesmo teste no PC (CPU 4x mais lenta, dirigindo simulado): 345 contra 369 ms/s na thread principal na versão final, 31 contra 29 camadas. Custo equivalente; sem trabalho entre leituras. Buscar as animações a cada mudança de ritmo custava 15 a 20% a mais; agora a lista fica guardada.
-- Opção de ligar/desligar conferida em Normal, Sport, Eco, Lateral, mapa e motor desligado, com troca ao vivo. Não testado no carro nem na tela Telas.
+- Opção de ligar/desligar conferida em Normal, Sport, Eco, Lateral, mapa e motor desligado, com troca ao vivo. Na 1.0.151 a opção ganhou imagens; vista e tocada em Telas no emulador (grava Ligada/Desligada). Não testado no carro.
 - Movimento comparado em seis instantes por troca e 24 telas paradas comparadas pixel a pixel com a 1.0.149: formas iguais, só a suavização de alguns textos muda. Resultado dos checks abaixo.
 
 ## VectorGT 1.0.149 - menos trabalho nas animações, sobretudo com mapa

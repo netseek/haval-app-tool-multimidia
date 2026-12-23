@@ -1,7 +1,7 @@
 <theme>
     <name>VectorGT</name>
     <description>Escalas diagonais de velocidade e potência, regeneração, cores por modo de condução e visual reduzido.</description>
-    <version>1.0.150</version>
+    <version>1.0.151</version>
     <thumbnail>thumbnail.png</thumbnail>
     <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
     <mainFile>app.html</mainFile>
@@ -73,8 +73,10 @@
         <configuration>
             <id>vector_gt_power_animation</id>
             <label>Animação da potência</label>
-            <type>boolean</type>
-            <default>true</default>
+            <type>combo</type>
+            <options>Ligada, Desligada</options>
+            <optionImages>opcao-potencia-ligada.webp, opcao-potencia-desligada.webp</optionImages>
+            <default>Ligada</default>
             <stateVariable>vectorGTPowerAnimation</stateVariable>
             <group>Aparência</group>
         </configuration>

@@ -188,7 +188,9 @@
             else hint.removeAttribute("data-hint");
         }
         function showFacets(value) {
-            options.root.classList.toggle("no-facets", !enabled(value, !options.root.classList.contains("no-facets")));
+            // A list in Telas, so that each choice has its picture; true and false still count.
+            var on = value === "Ligada" || (value !== "Desligada" && enabled(value, !options.root.classList.contains("no-facets")));
+            options.root.classList.toggle("no-facets", !on);
         }
         // Keep the shared menu's live kW field as the secondary line.
         var metric = options.root.querySelector(".g20-metric-kw");
@@ -197,7 +199,7 @@
         try {
             if (window.Android && typeof window.Android.getPreference === "function") {
                 visible = enabled(window.Android.getPreference(preference, "true"), true);
-                showFacets(window.Android.getPreference(facetPreference, "true"));
+                showFacets(window.Android.getPreference(facetPreference, "Ligada"));
             }
         } catch (error) {}
         return {

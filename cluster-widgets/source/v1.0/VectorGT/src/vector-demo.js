@@ -290,7 +290,7 @@
     facets.firstChild.checked = params.get("facets") !== "0";
     function showFacets(event) {
         if (event) event.stopPropagation();
-        window.control("vectorGTPowerAnimation", facets.firstChild.checked);
+        window.control("vectorGTPowerAnimation", facets.firstChild.checked ? "Ligada" : "Desligada");
     }
     select.parentNode.appendChild(facets);
     facets.firstChild.addEventListener("input", showFacets);

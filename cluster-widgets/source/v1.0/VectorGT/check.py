@@ -103,7 +103,7 @@ with sync_playwright() as pw:
         ".//configuration[stateVariable='vectorGTWallpaper']/options").split(", ")
     assert "app.preferences.vectorGTOdometer" in run("subscribed")
     assert "app.preferences.vectorGTPowerAnimation" in run("subscribed")
-    for value, off in (("false", True), ("unexpected", True), ("true", False)):
+    for value, off in (("Desligada", True), ("unexpected", True), ("Ligada", False), ("false", True), ("true", False)):
         run(f"onDataChanged('app.preferences.vectorGTPowerAnimation', '{value}')")
         assert run("document.querySelector('#g20').classList.contains('no-facets')") == off
     clock = page.locator("#g20-clock")
