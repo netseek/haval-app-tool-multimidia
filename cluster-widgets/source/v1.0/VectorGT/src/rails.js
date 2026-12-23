@@ -207,10 +207,12 @@
             + '<path fill="none" stroke="var(--glass-gold)" stroke-width="1.5" stroke-opacity=".4" stroke-linecap="round" d="' + edges.top + '"/>'
             + '<ellipse class="foot-glint" cx="' + edges.foot[0] + '" cy="' + edges.foot[1] + '" rx="' + (rear ? 56 : 44)
             + '" ry="' + (rear ? 25 : 18) + '" fill="url(#foot-light)"/>'
-            + '</g></g>'
-            // The sheet by the scale lies over the inner one: both stay flat, and only the inner one gets the shadow,
-            // along the seam (owner 2026-12-22). It stays put while the inner sheet slides out from under it.
-            + (rear ? '<path class="sheet-shadow" fill="url(#sheet-shadow)" d="' + shape + '"/>' : '') + '</g>';
+            + '</g></g></g>'
+            // The sheet by the scale lies over the inner one: both stay flat, and only what is under the outer one gets
+            // its shadow, along the seam (owner 2026-12-22). It is the outer sheet's, so it slides in with it and stays
+            // there without the inner sheet, which comes out already shaded (owner 2026-12-23).
+            + (rear ? '<g class="first-glass sheet-shadow" clip-path="url(#far-window)"><g class="retract"><g class="sliding-pane">'
+                + '<path fill="url(#sheet-shadow)" d="' + shape + '"/></g></g></g>' : '');
     }
 
     function face(right) {

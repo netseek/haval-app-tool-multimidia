@@ -787,12 +787,6 @@
 .speed-view #drive-reading,.speed-view #vector-power,#g20-menu[data-view="speed"] footer{display:none}
 .is-projecting:not([data-sweep="open"]) .blade-stack{display:none}
 .second-glass{visibility:hidden}
-/* Falls on the inner sheet, so it waits until that sheet is out. */
-.sheet-shadow{opacity:0}
-.speed-view:not(.speed-left):not(.choosing) .sheet-shadow{opacity:1}
-@media(prefers-reduced-motion:no-preference){
-    .speed-view:not(.speed-left):not(.choosing) .sheet-shadow{transition:opacity 420ms ease-out 1s}   /* as the outer sheet arrives */
-}
 .second-glass .sliding-pane{transform:translateX(-225px);opacity:0}
 .speed-view:not(.speed-left):not(.choosing) .second-glass,.sweep-double .second-glass{visibility:visible}
 .speed-view:not(.speed-left):not(.choosing) .second-glass .sliding-pane,.sweep-double .second-glass .sliding-pane{
@@ -823,7 +817,7 @@
 .choosing .blade-stack{opacity:.64}
 /* Both mirrored wings use local left-hand coordinates. The pane's clip
  * stays fixed, so a translated sheet starts underneath its neighbour. */
-.second-glass{opacity:.59}
+.second-glass,.sheet-shadow{opacity:.59}
 /* Bar animations (theme setting, owner 2026-12-22: clean, fine and smooth). Still drawings from rails.js; only opacity and
    transform move, never in steps. The light takes the sheets' own colour. */
 #g20 .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
@@ -861,6 +855,7 @@
     to{transform:translateX(0);opacity:1}
 }
 @keyframes light-enter{from{opacity:0}}
+@keyframes light-widen{from,99%{clip-path:url(#near-window)}}
 @media(prefers-reduced-motion:no-preference){
     .second-glass{transition:visibility 0s 380ms}
     .speed-view:not(.speed-left):not(.choosing) .second-glass{transition-delay:0s}
@@ -874,6 +869,9 @@
     #g20[data-sweep="open"] .first-glass .sliding-pane{animation-delay:160ms}
     #g20[data-sweep="close"] .first-glass{--pane-start:0ms}
     #g20[data-sweep="close"] .second-glass{--pane-start:280ms}
+    /* The reflections reach the inner sheet only once it is out, not on the empty background before it. */
+    #g20.speed-view:not(.speed-left):not(.choosing):not(.motion-off) .glass-flare{animation:light-widen 1180ms}
+    #g20[data-sweep="close"].speed-view:not(.speed-left):not(.choosing) .glass-flare{animation-duration:640ms}
 }
 #g20.speed-view:not(.lateral):not(.speed-left):not(.speed-clear) .g20-speed{
     transform:translate(385px,26px);flex-direction:column;align-items:center;height:206px

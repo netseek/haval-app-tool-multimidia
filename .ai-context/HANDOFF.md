@@ -1,3 +1,22 @@
+# VectorGT 1.0.152 - sombra das barras desde o início; animações medidas no carro
+
+- Sombra entre as barras: aparecia 1 s depois, com a barra de dentro já parada. Agora é da barra de fora: entra com ela e fica sempre lá, mesmo sem a de dentro, que já sai sombreada. O reflexo só chega à barra de dentro quando ela está no lugar.
+- MAX AUTO por cima dos ícones: visto no carro com 1.0.145; já resolvido em 1.0.151 (linha própria acima), conferido no navegador.
+- Medido no carro (1.0.145, parado, cartão 3, uma barra por lado, quadros reais do D3 por gfxinfo): Reflexos 57,1, Listras 56,2, Brilho 56,7, Pirâmides 56,8 fps; CPU 20-21% em todas. Falta medir com duas barras (Velocidade) e em movimento.
+- Opções com imagem conferidas em Telas no carro.
+- Partida de 2026-12-23 13:31: fundo visível 0,2 s após a tela ligar; o primeiro cartão do carro só aos 2,2 s. Por isso os 3 s de `CarStartHold` (entrada abaixo).
+- Testes unitários: 1367, 11 falhas iguais no código sem esta mudança (CarPlayBootstrapRootTest, CarPlaySafetyPublicationGateTest, SteeringWheelNativeConfigSourceContractTest, neste PC Windows).
+
+# Partida do carro - tema e fundo esperam 3 s pela animação do carro
+
+- Pedido do dono (2026-12-23): o tema aparecia uns 2 s antes de a animação de partida do carro terminar.
+- Causa: tema (D3) e fundo (D1) apareciam assim que `car.basic.engine_state` indicava tela ligada; só as máscaras esperavam (`ScreenOnMaskHold`).
+- `CarStartHold` (novo): espera única de 3 s para D1 e D3, contada da mudança desligado -> ligado. Todos os caminhos que mostram tema ou fundo passam por ela (`BaseProjector.isHeldByCarStart`), e o próprio projector é chamado no fim. O fundo carrega escondido nesse tempo.
+- Estados repetidos (11/12/13) não estendem a espera. Impulse iniciando com a tela já ligada: até 2 min após o boot da central conta da primeira leitura; depois disso (app reiniciado em viagem) não espera.
+- Eventos duráveis: `car_start_hold` e `car_start_hold_end`.
+- Máscaras: continuam com a regra própria (até o cartão sair de 0, no máximo 4 s).
+- Pendente no carro: conferir com a partida real se 3 s bastam (`CarStartHoldState.HOLD_MS`); a duração da animação é estimativa do dono, não medida.
+
 # VectorGT 1.0.150 - troca de card mais leve sem mapa
 
 - Entrar e sair do card 0 sem mapa era a troca mais cara: a linha clara e o brilho que corre nela eram um tracejado em movimento, que refazia o layout do desenho inteiro a cada quadro. Agora a linha é revelada por `clip-path` e o brilho é um traço curto que só muda de `transform` (`spark` em `rails.js`).
