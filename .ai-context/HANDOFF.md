@@ -1,3 +1,7 @@
+# VectorGT 1.0.156 - ícone de voltar no aviso da chamada
+
+- "Segurar voltar desliga" no cartão 3 do layout Normal usa agora o mesmo ícone do menu: uma regra trocava a fonte e perdia o ícone (VectorBack). No Lateral já estava certo. Conferido no navegador.
+
 # VectorGT 1.0.155 - opções das barras internas; cartão de navegação entre as luzes
 
 - Nova opção "Barras internas" (Coloridas, Cinza escuro, Sem barras), em todas as cores e modos, no Normal, no Lateral e sobre o mapa. "Sem barras" tira também o painel escuro que termina na borda delas.
