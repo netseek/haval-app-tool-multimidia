@@ -1,7 +1,7 @@
 <theme>
     <name>VectorGT</name>
     <description>Escalas diagonais de velocidade e potência, regeneração, cores por modo de condução e visual reduzido.</description>
-    <version>1.0.156</version>
+    <version>1.0.157</version>
     <thumbnail>thumbnail.png</thumbnail>
     <thumbnails>thumb-1.webp, thumb-2.webp, thumb-3.webp</thumbnails>
     <mainFile>app.html</mainFile>
@@ -47,17 +47,37 @@
             <stateVariable>vectorGTWallpaper</stateVariable>
             <group>Aparência</group>
         </configuration>
-        <!-- Names must match INNER and SPEED_BARS in src/profiles.js. The first works in every colour and driving mode. -->
+        <!-- Names must match SHEETS in src/profiles.js. Only with Adaptativo in Normal; Sport, Eco and the fixed colours have their own. -->
         <configuration>
-            <id>vector_gt_inner_bars</id>
-            <label>Barras internas</label>
+            <id>vector_gt_sheets</id>
+            <label>Cor das barras (Adaptativo, modo Normal)</label>
             <type>combo</type>
-            <options>Coloridas, Cinza escuro, Sem barras</options>
-            <optionImages>opcao-internas-coloridas.webp, opcao-internas-cinza-escuro.webp, opcao-internas-sem-barras.webp</optionImages>
-            <default>Coloridas</default>
-            <stateVariable>vectorGTInnerBars</stateVariable>
+            <options>Dourado, Azul gelo, Bronze, Azul M, Platina, Grafite e ciano, Cinza escuro, Personalizada</options>
+            <optionImages>opcao-barras-dourado.webp, opcao-barras-azul-gelo.webp, opcao-barras-bronze.webp, opcao-barras-azul-m.webp, opcao-barras-platina.webp, opcao-barras-grafite-e-ciano.webp, opcao-barras-cinza-escuro.webp, opcao-barras-personalizada.webp</optionImages>
+            <default>Dourado</default>
+            <stateVariable>vectorGTSheets</stateVariable>
             <group>Aparência</group>
         </configuration>
+        <!-- The colour of the option Personalizada above; <options> are only suggestions, the picker takes any colour. -->
+        <configuration>
+            <id>vector_gt_custom_sheet</id>
+            <label>Cor da opção Personalizada</label>
+            <type>color</type>
+            <options>#FF7A2F, #E5383B, #FF5CA8, #9B5CFF, #4A7DFF, #2EC4B6, #3DDC84, #FFD23F</options>
+            <default>#FF7A2F</default>
+            <stateVariable>vectorGTCustomSheet</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- Works in every colour and driving mode. -->
+        <configuration>
+            <id>vector_gt_hide_inner_bars</id>
+            <label>Ocultar barras internas</label>
+            <type>boolean</type>
+            <default>false</default>
+            <stateVariable>vectorGTHideInnerBars</stateVariable>
+            <group>Aparência</group>
+        </configuration>
+        <!-- Names must match SPEED_BARS in src/profiles.js. -->
         <configuration>
             <id>vector_gt_speed_bars</id>
             <label>Barras internas na tela Velocidade</label>
@@ -66,17 +86,6 @@
             <optionImages>opcao-velocidade-2-barras.webp, opcao-velocidade-1-barra.webp</optionImages>
             <default>2 barras</default>
             <stateVariable>vectorGTSpeedBars</stateVariable>
-            <group>Aparência</group>
-        </configuration>
-        <!-- Names must match SHEETS in src/profiles.js. Only with Adaptativo in Normal; Sport, Eco and the fixed colours have their own. -->
-        <configuration>
-            <id>vector_gt_sheets</id>
-            <label>Cor das barras (Adaptativo, modo Normal)</label>
-            <type>combo</type>
-            <options>Dourado, Azul gelo, Bronze, Azul M, Platina, Grafite e ciano</options>
-            <optionImages>opcao-barras-dourado.webp, opcao-barras-azul-gelo.webp, opcao-barras-bronze.webp, opcao-barras-azul-m.webp, opcao-barras-platina.webp, opcao-barras-grafite-e-ciano.webp</optionImages>
-            <default>Dourado</default>
-            <stateVariable>vectorGTSheets</stateVariable>
             <group>Aparência</group>
         </configuration>
         <!-- Names must match BARS in src/profiles.js. -->

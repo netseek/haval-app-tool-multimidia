@@ -314,6 +314,13 @@
 #g20[data-sheets="Azul M"]{--glass-shadow:#101a3c;--glass-mid:#1f4fae;--glass-hot:#3f8ff0;--glass-gold:#a9d6ff;--glass-foot:#3f8ff0}
 #g20[data-sheets="Platina"]{--glass-shadow:#1b1f24;--glass-mid:#56606b;--glass-hot:#a2acb8;--glass-gold:#eef2f6;--glass-foot:#a2acb8}
 #g20[data-sheets="Grafite e ciano"]{--glass-shadow:#0e1a20;--glass-mid:#1f5560;--glass-hot:#3fb6c8;--glass-gold:#c9f4fa;--glass-foot:#3fb6c8}
+#g20[data-sheets="Cinza escuro"]{--glass-shadow:#111418;--glass-mid:#262a30;--glass-hot:#444a53;--glass-gold:#727a85;--glass-foot:#4f5660}
+#g20[data-look="NORMAL"][data-sheets="Cinza escuro"] .foot-glint{opacity:0}   /* its light is warm */
+/* One colour picked in Telas; profiles.js makes the tones. */
+#g20[data-sheets="Personalizada"]{
+    --glass-shadow:var(--custom-shadow);--glass-mid:var(--custom-mid);--glass-hot:var(--custom-hot);
+    --glass-gold:var(--custom-gold);--glass-foot:var(--custom-foot)
+}
 #g20[data-look="SPORT"][data-look]{
     --glass-shadow:#3e1410;--glass-mid:#96301e;--glass-hot:#d0583a;
     --glass-gold:#f0a27c;--glass-foot:#c86a50
@@ -336,13 +343,8 @@
     --glass-shadow:#670e05;--glass-mid:#a8200a;--glass-hot:#ff3918;
     --glass-gold:#ff9870;--glass-foot:#ff563b
 }
-/* Barras internas, in every colour and mode: dark gray, or none at all, with the
-   dark panel that ends on their edge (owner 2026-12-23). */
-#g20[data-inner="Cinza escuro"][data-look][data-look]{
-    --glass-shadow:#111418;--glass-mid:#262a30;--glass-hot:#444a53;--glass-gold:#727a85;--glass-foot:#4f5660
-}
-#g20[data-inner="Cinza escuro"] .foot-glint{opacity:0}   /* its light is warm */
-#g20[data-inner="Sem barras"] :is(.blade-stack,.glass-flare,.rail-light,.lateral-power-scale,.inner-bar){display:none}
+/* Ocultar barras internas, in every colour and mode, with the dark panel that ends on their edge (owner 2026-12-23). */
+#g20[data-inner="Ocultas"] :is(.blade-stack,.glass-flare,.rail-light,.lateral-power-scale,.inner-bar){display:none}
 #g20[data-look="ECO"].high-draw .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
 #g20[data-look="ECO"] #blade stop:nth-child(4){stop-opacity:var(--eco-strength,.75)}
 #g20[data-look="ECO"] #blade stop:nth-child(5){stop-opacity:var(--eco-strength,.85)}
@@ -633,7 +635,7 @@
 [data-page="look"] .is-active span::after{
     content:"";display:inline-block;width:6px;height:12px;margin:0 0 3px 11px;border:solid var(--g20-light);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)
 }
-.g20-chip{width:50px;height:20px;border-radius:3px;background-size:300px 120px;box-shadow:0 0 0 1px #c5def640;margin-right:8px}
+.g20-chip{width:50px;height:20px;border-radius:3px;background-size:400px 120px;box-shadow:0 0 0 1px #c5def640;margin-right:8px}
 .g20-chip[hidden]{display:none}
 /* The group title takes 25 px: keep the fifth row clear of the hint. */
 #g20:not(.is-projecting):not(.has-lanes) #g20-menu [data-page="vehicle"] .g20-row{height:46px}

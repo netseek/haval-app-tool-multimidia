@@ -5072,9 +5072,11 @@ private fun ThemeImageOptionTiles(
     selected: String,
     onSelect: (String) -> Unit
 ) {
+    // Many options stay in one row on smaller tiles.
+    val compact = options.size > 6
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
     ) {
         options.forEachIndexed { index, option ->
             val isSelected = selected == option
@@ -5089,18 +5091,20 @@ private fun ThemeImageOptionTiles(
                         shape = RoundedCornerShape(12.dp)
                     )
                     .clickable { onSelect(option) }
-                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                    .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 6.dp else 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
             ) {
                 ThemePreviewImage(
                     file = images[index],
-                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                    modifier = Modifier.fillMaxWidth().height(if (compact) 38.dp else 56.dp)
                 )
                 Text(
                     text = option,
                     color = if (isSelected) Color.White else Color(0xFFB0B8C4),
-                    fontSize = 13.sp,
+                    fontSize = if (compact) 11.sp else 13.sp,
+                    maxLines = if (compact) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                 )
             }

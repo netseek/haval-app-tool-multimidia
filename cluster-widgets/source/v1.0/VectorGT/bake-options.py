@@ -72,7 +72,7 @@ with sync_playwright() as pw:
     names = page.evaluate("({cor: G20Colors.PALETTES.map(p => p.name), fundo: G20Colors.WALLPAPERS, barras: G20Colors.SHEETS, animacao: G20Colors.BARS, internas: G20Colors.INNER, velocidade: G20Colors.SPEED_BARS})")
 
     def shot(box, **values):
-        base = {"vectorGTProfile": "Adaptativo", "vectorGTWallpaper": "Gradiente", "vectorGTSheets": "Dourado", "vectorGTBars": "Brilho", "vectorGTInnerBars": "Coloridas", "vectorGTSpeedBars": "2 barras"}
+        base = {"vectorGTProfile": "Adaptativo", "vectorGTWallpaper": "Gradiente", "vectorGTSheets": "Dourado", "vectorGTBars": "Brilho", "vectorGTHideInnerBars": "false", "vectorGTSpeedBars": "2 barras"}
         page.evaluate("values => { for (const key in values) window.control(key, values[key]); }", {**base, **values})
         page.wait_for_timeout(700)
         x, y, width = box
@@ -102,8 +102,14 @@ with sync_playwright() as pw:
         file = page.evaluate("name => G20Colors.backgroundFile(name, 'NORMAL')", name)
         wall = Image.open(root / file).convert("RGB").crop((60, 0, 1860, 720))
         pictures["fundo"].append(wall.point(lambda v: round(255 * (v / 255) ** .62)))   # dark on purpose; a small still has to show the shape
-    pictures["barras"] = [shot(BARS, vectorGTSheets=name) for name in names["barras"]]
-    pictures["internas"] = [shot(BARS, vectorGTInnerBars=name) for name in names["internas"]]
+    pictures["barras"] = [shot(BARS, vectorGTSheets=name) for name in names["barras"][:-1]]
+    # Personalizada: the bars in a run of hues, for any colour.
+    hues = Image.new("RGB", (360, 144))
+    for part, color in enumerate(("#E5383B", "#FFD23F", "#3DDC84", "#4A7DFF", "#9B5CFF")):
+        image = shot(BARS, vectorGTSheets="Personalizada", vectorGTCustomSheet=color).resize((360, 144), Image.LANCZOS)
+        hues.paste(image.crop((72 * part, 0, 72 * part + 72, 144)), (72 * part, 0))
+    pictures["barras"].append(hues)
+    pictures["internas"] = [shot(BARS, vectorGTHideInnerBars=value) for value in ("false", "true")]
     pictures["velocidade"] = [shot(BARS, vectorGTSpeedBars=name) for name in names["velocidade"]]
     page.add_style_tag(content=STRONG)
     pictures["animacao"] = [shot(GLASS, vectorGTBars=name) for name in names["animacao"]]
@@ -112,7 +118,8 @@ with sync_playwright() as pw:
 chips = Image.new("RGB", (100 * max(map(len, pictures.values())), 40 * len(pictures)))
 for row, (group, images) in enumerate(pictures.items()):
     for column, image in enumerate(images):
-        image.resize((360, 144), Image.LANCZOS).save(root / f"opcao-{group}-{slug(names[group][column])}.webp", quality=88)
+        if group != "internas":   # an on/off switch in Telas
+            image.resize((360, 144), Image.LANCZOS).save(root / f"opcao-{group}-{slug(names[group][column])}.webp", quality=88)
         chips.paste(image.resize((100, 40), Image.LANCZOS), (100 * column, 40 * row))
 chips.save(root / "option-chips.webp", quality=90)
 print(chips.size, (root / "option-chips.webp").stat().st_size)

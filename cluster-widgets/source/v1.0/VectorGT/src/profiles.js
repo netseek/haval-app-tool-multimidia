@@ -11,14 +11,18 @@
     // Colour of the two glass sheets in Normal (owner 2026-12-21; Sport and Eco keep red and olive). Names must
     // match the <options> of vector_gt_sheets in theme.xml and the [data-sheets] rules in vector.css.
     var SHEET_KEY = "vectorGTSheets";
-    var SHEETS = ["Dourado", "Azul gelo", "Bronze", "Azul M", "Platina", "Grafite e ciano"];
+    var SHEETS = ["Dourado", "Azul gelo", "Bronze", "Azul M", "Platina", "Grafite e ciano", "Cinza escuro", "Personalizada"];
+    // The colour behind Personalizada, picked in Telas; its other tones are made from it.
+    var CUSTOM_KEY = "vectorGTCustomSheet";
+    var CUSTOM_DEFAULT = "#FF7A2F";
     // Animation on the sheets, see STYLES in rails.js and [data-bars] in vector.css. Same names as in theme.xml.
     var BAR_KEY = "vectorGTBars";
     var BARS = ["Reflexos", "Listras", "Brilho", "Pirâmides"];
-    // The bars beside the scales in every colour and mode, and how many of them the speed page shows (owner 2026-12-23).
-    // Same names as in theme.xml and the [data-inner] and [data-speed-bars] rules in vector.css.
-    var INNER_KEY = "vectorGTInnerBars";
-    var INNER = ["Coloridas", "Cinza escuro", "Sem barras"];
+    // Whether the bars beside the scales are hidden, in every colour and mode, and how many of them the speed page shows
+    // (owner 2026-12-23). The first is a true/false setting; INNER are its names on the theme's menu and in [data-inner].
+    // SPEED_BARS has the names in theme.xml and the [data-speed-bars] rules in vector.css.
+    var INNER_KEY = "vectorGTHideInnerBars";
+    var INNER = ["Visíveis", "Ocultas"];
     var SPEED_BARS_KEY = "vectorGTSpeedBars";
     var SPEED_BARS = ["2 barras", "1 barra"];
     var PALETTES = [
@@ -36,6 +40,25 @@
     function backgroundFile(name, look) {
         if (look === "SPORT" || look === "ECO" || look === "VIOLETA") return look.toLowerCase() + "-" + name.toLowerCase() + ".webp";
         return name === WALLPAPERS[0] ? "car-bg.png" : name.toLowerCase() + ".webp";
+    }
+
+    // The five tones of the glass from one colour, in the proportions of the ready-made ones. A very light colour is
+    // brought down to the brightness of Platina: white text sits on the bars.
+    function tonesOf(hex) {
+        var hot = [1, 3, 5].map(function (at) { return parseInt(hex.substr(at, 2), 16); });
+        var light = (.299 * hot[0] + .587 * hot[1] + .114 * hot[2]) / 255;
+        if (light > .67) hot = hot.map(function (part) { return part * .67 / light; });
+        function tone(change) {
+            return "#" + hot.map(function (part) { return ("0" + Math.round(change(part)).toString(16)).slice(-2); }).join("");
+        }
+        var full = tone(function (part) { return part; });
+        return {
+            shadow: tone(function (part) { return part * .25; }),
+            mid: tone(function (part) { return part * .6; }),
+            hot: full,
+            gold: tone(function (part) { return part + (255 - part) * .6; }),
+            foot: full
+        };
     }
 
     function find(name) {
@@ -143,8 +166,15 @@
                 picture.src = source.url;
             } else wallStyle(null);   // the theme's own files, a web page, or no wallpaper
         }
-        var saved = null, savedWall, savedSheets, savedBars, savedInner, savedSpeedBars;
+        var saved = null, savedWall, savedSheets, savedBars, savedInner, savedSpeedBars, savedCustom;
         var sheets, bars, inner, speedBars;
+        function setCustom(value) {
+            if (disposed || !/^#[0-9a-f]{6}$/i.test(value)) return;
+            var tones = tonesOf(value);
+            for (var name in tones) root.style.setProperty("--custom-" + name, tones[name]);
+            root.setAttribute("data-custom", value);   // rails.js redraws the light in the new colour
+        }
+        function setHidden(value) { setInner(INNER[String(value) === "true" ? 1 : 0]); }
         function setInner(name) {
             if (disposed || INNER.indexOf(name) < 0) return;
             inner = name;
@@ -170,7 +200,7 @@
             if (options.onChange) options.onChange();
         }
         // One line of Configurações: moving previews the value on the sheets, only OK saves it.
-        function choice(names, attribute, preference, current, set) {
+        function choice(names, attribute, preference, current, set, stored) {
             return {
                 names: names,
                 current: current,
@@ -182,7 +212,7 @@
                     set(name);
                     if (!changed) return;
                     try {
-                        if (window.Android && typeof window.Android.savePreference === "function") window.Android.savePreference(preference, name);
+                        if (window.Android && typeof window.Android.savePreference === "function") window.Android.savePreference(preference, stored ? stored(name) : name);
                     } catch (error) {}
                 }
             };
@@ -193,7 +223,8 @@
                 savedWall = window.Android.getPreference(WALL_KEY, WALLPAPERS[0]);
                 savedSheets = window.Android.getPreference(SHEET_KEY, SHEETS[0]);
                 savedBars = window.Android.getPreference(BAR_KEY, BARS[0]);
-                savedInner = window.Android.getPreference(INNER_KEY, INNER[0]);
+                savedInner = window.Android.getPreference(INNER_KEY, "false");
+                savedCustom = window.Android.getPreference(CUSTOM_KEY, CUSTOM_DEFAULT);
                 savedSpeedBars = window.Android.getPreference(SPEED_BARS_KEY, SPEED_BARS[0]);
                 saved = find(window.Android.getPreference(PREFERENCE, PALETTES[0].name));
             }
@@ -202,7 +233,9 @@
         setWallpaper(WALLPAPERS.indexOf(savedWall) >= 0 ? savedWall : WALLPAPERS[0]);
         setSheets(SHEETS.indexOf(savedSheets) >= 0 ? savedSheets : SHEETS[0]);
         setBars(BARS.indexOf(savedBars) >= 0 ? savedBars : BARS[0]);
-        setInner(INNER.indexOf(savedInner) >= 0 ? savedInner : INNER[0]);
+        setCustom(CUSTOM_DEFAULT);
+        setCustom(savedCustom);
+        setHidden(savedInner);
         setSpeedBars(SPEED_BARS.indexOf(savedSpeedBars) >= 0 ? savedSpeedBars : SPEED_BARS[0]);
 
         syncHostWall();
@@ -216,21 +249,22 @@
                 if (!disposed) syncLook(action === "preview" ? "NORMAL" : undefined);
             };
         });
-        sheetChoice.label = function () { return inner !== INNER[0] ? inner : current.look ? "Segue a cor" : sheets; };
+        sheetChoice.label = function () { return current.look ? "Segue a cor" : sheets; };
         sheetChoice.note = function () {
-            return inner !== INNER[0] ? "Vale com barras coloridas" : current.look ? "Vale na cor Adaptativo" : root.getAttribute("data-drive") === "NORMAL" ? "" : "Vale no modo Normal";
+            return inner !== INNER[0] ? "Barras internas ocultas" : current.look ? "Vale na cor Adaptativo" : root.getAttribute("data-drive") === "NORMAL" ? "" : "Vale no modo Normal";
         };
         var barChoice = choice(BARS, "data-bars", BAR_KEY, function () { return bars; }, setBars);
         // Row of each setting in option-chips.webp.
         sheetChoice.art = 2;
         barChoice.art = 3;
-        var innerChoice = choice(INNER, "data-inner", INNER_KEY, function () { return inner; }, setInner);
+        var innerChoice = choice(INNER, "data-inner", INNER_KEY, function () { return inner; }, setInner,
+            function (name) { return String(name === INNER[1]); });
         var speedBarChoice = choice(SPEED_BARS, "data-speed-bars", SPEED_BARS_KEY, function () { return speedBars; }, setSpeedBars);
         innerChoice.art = 4;
         speedBarChoice.art = 5;
         return {
             keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY,
-                "app.preferences." + INNER_KEY, "app.preferences." + SPEED_BARS_KEY].concat(HOST_WALL_KEYS),
+                "app.preferences." + INNER_KEY, "app.preferences." + CUSTOM_KEY, "app.preferences." + SPEED_BARS_KEY].concat(HOST_WALL_KEYS),
             syncHostWall: syncHostWall,
             sheets: sheetChoice,
             bars: barChoice,
@@ -265,8 +299,10 @@
                     (allowAliases && (key === SHEET_KEY || key === "vector_gt_sheets"))) return setSheets(value);
                 if (key === "app.preferences." + BAR_KEY || key === "app.preferences.vector_gt_bars" ||
                     (allowAliases && (key === BAR_KEY || key === "vector_gt_bars"))) return setBars(value);
-                if (key === "app.preferences." + INNER_KEY || key === "app.preferences.vector_gt_inner_bars" ||
-                    (allowAliases && (key === INNER_KEY || key === "vector_gt_inner_bars"))) return setInner(value);
+                if (key === "app.preferences." + INNER_KEY || key === "app.preferences.vector_gt_hide_inner_bars" ||
+                    (allowAliases && (key === INNER_KEY || key === "vector_gt_hide_inner_bars"))) return setHidden(value);
+                if (key === "app.preferences." + CUSTOM_KEY || key === "app.preferences.vector_gt_custom_sheet" ||
+                    (allowAliases && (key === CUSTOM_KEY || key === "vector_gt_custom_sheet"))) return setCustom(value);
                 if (key === "app.preferences." + SPEED_BARS_KEY || key === "app.preferences.vector_gt_speed_bars" ||
                     (allowAliases && (key === SPEED_BARS_KEY || key === "vector_gt_speed_bars"))) return setSpeedBars(value);
                 if (key === CANONICAL) canonicalSeen = true;

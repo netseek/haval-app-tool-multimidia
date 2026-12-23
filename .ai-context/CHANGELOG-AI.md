@@ -1,3 +1,11 @@
+## VectorGT 1.0.157 e app - ocultar barras internas, cinza e cor personalizada das barras
+
+- "Barras internas" (3 opções, 1.0.155) deu lugar a "Ocultar barras internas", liga/desliga, padrão desligado (vectorGTHideInnerBars, texto true/false). Vale em todas as cores e modos. No menu do painel: Internas, Visíveis ou Ocultas. A preferência antiga vectorGTInnerBars não é mais lida.
+- "Cor das barras" ganhou Cinza escuro e Personalizada. Como as outras, valem com Adaptativo no modo Normal.
+- "Cor da opção Personalizada" (vectorGTCustomSheet, #RRGGBB): escolhida em Telas; profiles.js cria os cinco tons e limita cores muito claras, porque há texto branco sobre as barras.
+- App, TelasScreen.kt: com mais de 6 opções com imagem, os cartões ficam menores e cabem em uma linha. Vale para qualquer tema.
+- Conferido no navegador; o app compila. Tela Telas não vista no carro.
+
 ## VectorGT 1.0.156 - ícone de voltar no aviso da chamada
 
 - "Segurar voltar desliga" no cartão 3 do layout Normal usa agora o mesmo ícone do menu: uma regra trocava a fonte e perdia o ícone (VectorBack). No Lateral já estava certo. Conferido no navegador.

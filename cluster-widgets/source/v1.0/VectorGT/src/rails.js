@@ -438,7 +438,7 @@
             });
         }
         var watcher = new MutationObserver(paint);
-        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-look", "data-sheets", "data-inner", "data-bars"] });
+        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-look", "data-sheets", "data-custom", "data-bars"] });
         paint();
         api = {
             paint: paint,
