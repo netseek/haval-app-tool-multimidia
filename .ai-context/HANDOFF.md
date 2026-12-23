@@ -1,3 +1,8 @@
+# VectorGT 1.0.153 - cartão 3 do Lateral alinhado com o cartão 1
+
+- Sem mapa, a lista (A/C, Mídia, Telefone) fica 65 px mais à direita, na mesma posição da do cartão 1; o conteúdo do A/C foi 65 px à direita e 50 px abaixo, mídia e telefone 40 px à direita e 45 px abaixo.
+- Com mapa nada muda. Conferido no navegador com título longo, chamada ativa e MAX AUTO; não testado no carro.
+
 # VectorGT 1.0.152 - sombra das barras desde o início; animações medidas no carro
 
 - Sombra entre as barras: aparecia 1 s depois, com a barra de dentro já parada. Agora é da barra de fora: entra com ela e fica sempre lá, mesmo sem a de dentro, que já sai sombreada. O reflexo só chega à barra de dentro quando ela está no lugar.
