@@ -136,11 +136,20 @@ public final class ClusterAvcDecoder implements ClusterFramePump.Decoder {
     @Override public void close() throws Exception {
         if (!closing.compareAndSet(false, true)) return;
         available.offer(-1);
-        Throwable stopProblem = null;
         Throwable problem = null;
         if (codec != null) {
+            // stop() routinely throws on a codec already in its error state (e.g. its output
+            // Surface died with the Impulse process during an update). release() is what frees
+            // the native codec: when it succeeds the slot is clean, so a failed stop() alone
+            // must not quarantine the slot until the Android Auto process restarts.
+            Throwable stopProblem = null;
             try { codec.stop(); } catch (Throwable stopped) { stopProblem = stopped; }
-            try { codec.release(); } catch (Throwable released) { problem = released; }
+            try { codec.release(); } catch (Throwable released) {
+                problem = released;
+                if (stopProblem != null && stopProblem != released) released.addSuppressed(stopProblem);
+            }
+            // Kept from v10 8cca7fb8: a stop failure with a clean release is worth a trace.
+            if (problem == null && stopProblem != null) Log.w(TAG, "CLUSTER codec stop failed; release completed", stopProblem);
         }
         callbacks.quitSafely();
         if (Thread.currentThread() != callbacks) {
@@ -148,15 +157,7 @@ public final class ClusterAvcDecoder implements ClusterFramePump.Decoder {
             if (callbacks.isAlive() && problem == null) problem = new IllegalStateException("Codec callback thread did not stop");
         }
         available.clear();
-        if (problem != null) {
-            if (stopProblem != null && stopProblem != problem) problem.addSuppressed(stopProblem);
-            if (problem instanceof Exception) throw (Exception) problem;
-            throw (Error) problem;
-        }
-        // stop() fails when the codec already errored because the host's Surface
-        // died (car 2026-12-04: queueBuffer -32, then stop threw). release()
-        // returned and the callback thread stopped, so no codec is left running:
-        // the close is settled and the CLUSTER slot may be reused.
-        if (stopProblem != null) Log.w(TAG, "CLUSTER codec stop failed; release completed", stopProblem);
+        if (problem instanceof Exception) throw (Exception) problem;
+        if (problem != null) throw (Error) problem;
     }
 }

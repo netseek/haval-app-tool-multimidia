@@ -15,7 +15,9 @@ import android.os.RemoteException;
 import android.util.Log;
 import br.com.redesurftank.havalshisuku.api.AaClusterProtocol;
 import br.com.redesurftank.havalshisuku.api.ClusterReleaseLedger;
+import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger;
 import java.security.MessageDigest;
+import java.util.LinkedHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -33,6 +35,8 @@ public final class AndroidAutoClusterClient {
     private final Object lock=new Object();
     private final Listener listener;
     private final ClusterReleaseLedger<RemoteOutput> ledger=new ClusterReleaseLedger<>();
+    /** Outputs abandoned after their Service process died; kept referenced, never closed or reused. */
+    private final java.util.List<RemoteOutput> abandonedAfterDeath=new java.util.ArrayList<>();
     private final AtomicBoolean queued=new AtomicBoolean();
     private final AtomicBoolean dirty=new AtomicBoolean();
     private Binding remote;
@@ -54,6 +58,15 @@ public final class AndroidAutoClusterClient {
     public AndroidAutoClusterClient(Context context,Listener listener) {
         this.context=context.getApplicationContext(); this.listener=listener;
     }
+    private static void logEvent(String event,Object... details) {
+        LinkedHashMap<String,Object> values=new LinkedHashMap<>();
+        for(int index=0;index+1<details.length;index+=2) {
+            values.put(String.valueOf(details[index]),details[index+1]);
+        }
+        ClusterPersistentEventLogger.log(event,values);
+    }
+    /** True while an output may still be owned by the Service (no terminal RELEASED yet). */
+    public boolean hasRemoteOutput() { return ledger.active()!=null; }
     public void setOutput(ClusterSurfaceOutput output) {
         ClusterSurfaceOutput.Borrow next=null;
         if(output!=null && output.isAvailable()) {
@@ -128,6 +141,19 @@ public final class AndroidAutoClusterClient {
             watchRetirement(entry);
             if(!owner.binder.isBinderAlive()) {
                 ledger.quarantine(entry);
+                // Field 2026-11-24: after an Android Auto restart this quarantine never ended (no
+                // RELEASED can come from a dead process) and the cluster map stayed blank until
+                // Impulse restarted. Once a NEW verified Service is bound, the old owner's process
+                // is gone: abandon the old entry without closing it and request a fresh output.
+                if(target!=null && target!=owner && target.binder.isBinderAlive()) {
+                    RemoteOutput dropped=ledger.abandonAfterOwnerDeath(entry);
+                    if(dropped!=null) {
+                        synchronized(lock) { abandonedAfterDeath.add(dropped); }
+                        logEvent("aa_cluster_output_abandoned_after_service_death","request",entry.request,"revision",version);
+                        dirty.set(true);
+                        return;
+                    }
+                }
                 notifyCurrent(version,AaClusterProtocol.FAILED,"old output quarantined after Service death");
                 return; // Out-of-process codec cleanup is NOT proven by Binder death.
             }
@@ -137,6 +163,7 @@ public final class AndroidAutoClusterClient {
                 ledger.quarantine(entry);
                 notifyCurrent(version,AaClusterProtocol.FAILED,"output retirement uncertain; consumer retained");
             }
+            logEvent("aa_cluster_output_retirement_requested","request",entry.request,"revision",version);
             return; // Only CALLBACK_RELEASED may make room for a new output.
         }
         if(closed) { finishClose(); return; }
@@ -157,6 +184,7 @@ public final class AndroidAutoClusterClient {
             notifyCurrent(version,AaClusterProtocol.WAITING_SESSION,"waiting for authenticated CLUSTER output");
             sendOutput(target,entry.request,true,inFlight.output);
             Log.w(TAG,"CLUSTER output accepted request="+entry.request);
+            logEvent("aa_cluster_output_accepted","request",entry.request,"revision",version);
         } catch(Throwable uncertain) {
             Log.w(TAG,"CLUSTER output transaction failed request="+entry.request,uncertain);
             ledger.quarantine(entry);
@@ -169,6 +197,7 @@ public final class AndroidAutoClusterClient {
         main.postDelayed(()->{
             if(ledger.active()!=entry || !ledger.isRetiring(entry)) return;
             ledger.quarantine(entry);
+            logEvent("aa_cluster_output_retirement_timeout","request",entry.request,"revision",currentRevision());
             notifyCurrent(currentRevision(),AaClusterProtocol.FAILED,"decoder retirement unconfirmed; consumer retained",entry);
         },5000);
         // This bounds waiting status only. It never frees a consumer, invents
@@ -298,6 +327,7 @@ public final class AndroidAutoClusterClient {
                             if(data.dataAvail()!=0) return false;
                             // Never filtered by current revision, closed or remote.
                             if(ledger.released(Binding.this,request)) {
+                                logEvent("aa_cluster_output_released","request",request,"revision",currentRevision());
                                 notifyNoRemoteOutput(currentRevision());
                                 retireBindingIfUnused(Binding.this); sync();
                             }
