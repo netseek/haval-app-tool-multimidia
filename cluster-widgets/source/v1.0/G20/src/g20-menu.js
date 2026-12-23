@@ -72,6 +72,13 @@
         var disposed = false, frame = null;
         var card = 0, pageIndex = 0, open = false;
         var settingIndex = 0, colorIndex = 0, graph = "power", trip = "A";
+        // VectorGT opens on the page the driver left (src/picker.js there).
+        var memory = window.VectorMemory;
+        if (memory) {
+            var pageIds = pages.map(function (page) { return page.id; });
+            pageIndex = pageIds.indexOf(memory.read("vectorGTPage", pageIds));
+            trip = memory.read("vectorGTTrip", ["A", "B"]);
+        }
         var pending = null, note = "", noteTimer = null, pagerTimer = null;
         var picker = speedView && window.VectorPicker(root);
         var lastKeyAt = -Infinity;
@@ -96,35 +103,38 @@
             while (item.choices && lookRows.length < item.choices.names.length) lookRows.push({ name: "", primary: "transparent" });
         });
 
-        // The band below the power reading: small facets that light up from the centre as the power grows.
-        // Uneven tones and edge keep it from looking like a gauge; the seed is fixed, so it is always the same drawing.
-        // Four dark sheets, each over a quarter of the facets, fade in turn: that is the light passing outwards.
-        // Only their opacity moves, so nothing is repainted between two power levels.
-        var FACET_LEVELS = 28;
+        // The band below the power reading: small facets that light up from the centre as the power grows. Only lit
+        // facets are drawn, so a low power leaves the panel clean (owner 2026-12-23). Uneven tones, edge and gaps keep it
+        // from looking like a gauge; the seed is fixed, so it is always the same drawing. The facets are shared among six
+        // sheets that dim in turn: four pass the light outwards, two with facets from anywhere open and close gaps at
+        // their own pace. Only the opacity of the sheets moves, so nothing is repainted between two power levels.
+        var FACET_LEVELS = 28, FACET_WAVES = 4, FACET_SHEETS = 6;
         function powerFacets() {
-            var seed = 11, side = 9, tall = 7.8, half = 320, rows = 4, ends = 70, levels = [], waves = ["", "", "", ""], unlit = "";
+            var seed = 11, side = 9, tall = 7.8, half = 320, rows = 4, ends = 70, sheets = [];
             function chance() { seed = seed * 16807 % 2147483647; return seed / 2147483647; }
-            for (var n = 0; n < FACET_LEVELS; n++) levels.push(["", "", ""]);
+            for (var s = 0; s < FACET_SHEETS; s++) {
+                sheets.push([]);
+                for (var n = 0; n < FACET_LEVELS; n++) sheets[s].push(["", "", ""]);
+            }
             for (var row = 0; row < rows; row++) for (var i = -ends; i <= ends; i++) {
                 var x = half + i * side / 2, y = 14.4 + row * tall, up = (i + row) % 2 === 0, off = Math.abs(row - (rows - 1) / 2);
-                // Even near the centre, ragged towards the ends: the outer rows thin out by chance, so a high
-                // power breaks up instead of filling a bar.
+                // Ragged towards the ends: the outer rows thin out by chance, so a high power breaks up instead of filling a bar.
                 var out = Math.abs(i) / ends, along = out + out * (off - .5) * (.04 + .2 * chance());
-                if (along > 1.02 || chance() < .42 * Math.pow(out, 1.4)) continue;   // more gaps the wider it gets
+                if (along > 1.02 || chance() < .13 + .36 * Math.pow(out, 1.4)) continue;   // gaps anywhere, more the wider it gets
                 var top = y + (up ? 1 : .35), foot = y + tall - (up ? .35 : 1), reach = side / 2 - .65;
                 var d = up ? "M" + x + " " + top + "L" + (x + reach) + " " + foot + "H" + (x - reach) + "Z"
                     : "M" + x + " " + foot + "L" + (x + reach) + " " + top + "H" + (x - reach) + "Z";
-                unlit += d;
-                var level = Math.round(along * (FACET_LEVELS - 3) + (chance() - .5) * (2 + 7 * out));
-                levels[Math.max(0, Math.min(FACET_LEVELS - 1, level))][Math.min(2, Math.floor(chance() * 2 + (up ? 1 : 0)))] += d;
-                waves[Math.floor(Math.abs(i) / 5.6 + off * .5 + chance() * 1.4) % 4] += d;
+                var level = Math.round(along * (FACET_LEVELS - 3) + (chance() - .5) * (3 + 8 * out));
+                var tone = Math.min(2, Math.floor(chance() * 2 + (up ? 1 : 0)));
+                var sheet = chance() < .34 ? FACET_WAVES + Math.floor(chance() * (FACET_SHEETS - FACET_WAVES))
+                    : Math.floor(Math.abs(i) / 5.6 + off * .5 + chance() * 1.4) % FACET_WAVES;
+                sheets[sheet][Math.max(0, Math.min(FACET_LEVELS - 1, level))][tone] += d;
             }
-            function sheet(body, name) { return '<svg class="' + name + '" viewBox="0 0 640 60" aria-hidden="true">' + body + '</svg>'; }
-            return '<div class="power-facets" aria-hidden="true">'
-                + sheet('<path class="unlit" d="' + unlit + '"/>' + levels.map(function (tones) {
+            return '<div class="power-facets" aria-hidden="true">' + sheets.map(function (levels) {
+                return '<svg viewBox="0 0 640 60" aria-hidden="true">' + levels.map(function (tones) {
                     return "<g>" + tones.map(function (d, tone) { return d ? '<path fill-opacity="' + [.5, .74, 1][tone] + '" d="' + d + '"/>' : ""; }).join("") + "</g>";
-                }).join(""), "facet-light")
-                + waves.map(function (d) { return sheet('<path d="' + d + '"/>', "facet-wave"); }).join("") + '</div>';
+                }).join("") + '</svg>';
+            }).join("") + '</div>';
         }
 
         function statIcon(d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; }
@@ -446,10 +456,15 @@
         }
 
         // Only the facets between the last level and this one change.
-        var facetGroups = signedGraph ? mount.querySelectorAll(".facet-light g") : [], facetLevel = 0;
+        var facetGroups = signedGraph ? mount.querySelectorAll(".power-facets g") : [], facetLevel = 0;
         function lightFacets(level) {
-            while (facetLevel < level) facetGroups[facetLevel++].setAttribute("class", "is-lit");
-            while (facetLevel > level) facetGroups[--facetLevel].removeAttribute("class");
+            function set(index, lit) {
+                for (var at = index; at < facetGroups.length; at += FACET_LEVELS) {
+                    if (lit) facetGroups[at].setAttribute("class", "is-lit"); else facetGroups[at].removeAttribute("class");
+                }
+            }
+            while (facetLevel < level) set(facetLevel++, true);
+            while (facetLevel > level) set(--facetLevel, false);
         }
 
         // The light passes faster with more power: 3.4 s a turn at rest, .75 s at full. Changing the rate keeps each
@@ -767,6 +782,10 @@
                 lastKeyAt = now;
                 var before = pageIndex;
                 if (card === 3) acKey(key); else mainKey(key);
+                if (memory && card === 1) {
+                    if (pageIndex !== before) memory.write("vectorGTPage", pages[pageIndex].id);
+                    memory.write("vectorGTTrip", trip);
+                }
                 if (pageIndex !== before) showPager(key === "UP" ? -1 : key === "DOWN" ? 1 : 0); else hidePager();
                 schedule();
             },
@@ -806,6 +825,7 @@
             cleanup: function () {
                 if (disposed) return;
                 finishChoices(false);
+                if (memory) memory.flush();
                 if (navigation) navigation.cleanup();
                 disposed = true;
                 if (picker) picker.close();

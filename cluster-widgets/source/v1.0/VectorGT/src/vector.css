@@ -1217,19 +1217,21 @@
 #g20.no-facets:not(.is-projecting) [data-page="power"] .g20-metric{top:54px}
 #g20.lateral .power-facets{transform:scale(.62)}
 .power-facets svg{position:absolute;left:0;top:0;width:640px;height:60px}
-.facet-light path{fill:var(--g20-light)}
-.facet-light .unlit{fill:#c5def6;fill-opacity:.055}
-.facet-light g{opacity:0}
-.facet-light g.is-lit{opacity:1}
-.is-regen .facet-light g path{fill:var(--g20-regen)}
-.facet-wave{opacity:.3;fill:#040a12}
-@keyframes facet-wave{0%,100%{opacity:.62}50%{opacity:0}}
-@media(prefers-reduced-motion:no-preference){
-    #g20:not(.is-warning) .facet-wave{animation:facet-wave 2.4s ease-in-out infinite}
-    #g20 .facet-wave:nth-child(3){animation-delay:-1.8s}
-    #g20 .facet-wave:nth-child(4){animation-delay:-1.2s}
-    #g20 .facet-wave:nth-child(5){animation-delay:-.6s}
-    #g20 .is-regen .facet-wave{animation-direction:reverse}
+.power-facets path{fill:var(--g20-light)}
+.power-facets g{opacity:0}
+.power-facets g.is-lit{opacity:1}
+.is-regen .power-facets path{fill:var(--g20-regen)}
+.power-facets svg{opacity:.85}
+@keyframes facet-wave{0%,100%{opacity:.36}50%{opacity:1}}
+@keyframes facet-drift{0%,18%,100%{opacity:0}46%,72%{opacity:1}}   /* the gaps that come and go */
+@media (prefers-reduced-motion:no-preference){
+    #g20:not(.is-warning) .power-facets svg{animation:facet-wave 2.4s ease-in-out infinite}
+    #g20 .power-facets svg:nth-child(2){animation-delay:-1.8s}
+    #g20 .power-facets svg:nth-child(3){animation-delay:-1.2s}
+    #g20 .power-facets svg:nth-child(4){animation-delay:-.6s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(5){animation:facet-drift 5.3s ease-in-out infinite}
+    #g20:not(.is-warning) .power-facets svg:nth-child(6){animation:facet-drift 7.9s ease-in-out -4.1s infinite}
+    #g20 .is-regen .power-facets svg{animation-direction:reverse}
 }
 /* The graph already carries the kW in large figures. */
 #g20-menu[data-view="graph"][data-graph="power"] ~ #vector-power small{display:none}

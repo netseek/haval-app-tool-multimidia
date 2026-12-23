@@ -61,7 +61,8 @@ window.VectorServices = (function () {
                 photo.src = "data:image/jpeg;base64," + next;
             } else photo.removeAttribute("src");
         }
-        var current = 0, enabled = false, editing = false, timer;
+        var memory = window.VectorMemory, names = ["ac", "media", "phone"];
+        var current = names.indexOf(memory.read("vectorGTService", names)), enabled = false, editing = false, timer;
         var resume = null;
         var controlsFocused = true;
         function choose() {
@@ -139,6 +140,7 @@ window.VectorServices = (function () {
             if (step) {
                 current = (current + step + rows.length) % rows.length;
                 resume = null;
+                memory.write("vectorGTService", names[current]);
             }
             editing = true;
             clearTimeout(timer);

@@ -1,3 +1,11 @@
+## VectorGT 1.0.159 - lembra o layout e o menu depois de reiniciar
+
+- Guarda o que o motorista escolhe pelas teclas: layout (vectorGTLayout), página do cartão 1 (vectorGTPage), viagem A/B (vectorGTTrip), modo da velocidade (vectorGTSpeedMode e vectorGTMapSpeed) e A/C, mídia ou telefone no cartão 3 (vectorGTService). VectorMemory em src/picker.js; grava uma vez, 0,8 s depois da última tecla.
+- Páginas que o tema abre sozinho (chamada, rota nova) não são guardadas. O cartão (0, 1 ou 3) é do carro e continua fora.
+- g20-menu.js é comum ao G20, que não tem VectorMemory e não muda.
+- Animação da potência: só as facetas acesas são desenhadas (potência baixa ou zero deixa o fundo limpo) e os vazios são sorteados e mudam com o tempo. A luz não usa mais formas escuras por cima, que apareciam como sujeira. Seis folhas animadas só por opacidade, no lugar de cinco. Falta medir quadros no carro.
+- Conferido no navegador, com reinícios simulados.
+
 ## VectorGT 1.0.158 - cartão 3 no Lateral igual com e sem o mapa
 
 - No Lateral, o mapa trazia de volta a posição antiga do cartão 3 (65 px à esquerda, 50 px acima). A/C, mídia, telefone e lista ficam agora no mesmo lugar com e sem o mapa. Visto no carro na 1.0.157; correção conferida no navegador.
