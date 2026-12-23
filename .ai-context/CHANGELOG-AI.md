@@ -1,3 +1,7 @@
+## VectorGT 1.0.147 - A/C alinhado à faixa diagonal
+
+- `VectorGT/src/vector.css`, versão e pacote. Capturas no Chrome: Normal, A/C desligado, mapa, Lateral, Lateral com mapa e MAX AUTO. check-ac-focus-themes, check-catalog, check-cluster-visibility e check-host-tbt-card passaram; `check.py` igual à 1.0.145. Não testado no carro.
+
 ## VectorGT 1.0.146 - prévia completa ao percorrer o menu
 
 - `source/v1.0/VectorGT/src/vector.css`, versão em `theme.xml`, `package.json` e `check-ac-focus-themes.mjs`, pacote em `Themes/v1.0/VectorGT`.

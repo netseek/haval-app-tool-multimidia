@@ -1,3 +1,8 @@
+# VectorGT 1.0.147 - A/C alinhado à faixa diagonal
+
+- Layout Normal (com e sem mapa): ícones, temperatura e ventilador descem em diagonal, pela linha central da faixa. Lateral não tem a faixa e não mudou.
+- Validação: ver CHANGELOG-AI. Pendente: carro.
+
 # VectorGT 1.0.146 - prévia completa ao percorrer o menu
 
 - Potência em Sport e Eco: a velocidade já ia para a esquerda com a lista aberta, mas a leitura grande da direita só aparecia ao confirmar. Agora aparece junto. Valia também para Navegação, Trip e Configurações.

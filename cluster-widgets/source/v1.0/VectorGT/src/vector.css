@@ -1121,13 +1121,13 @@
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-ac{
     position:absolute;width:108px
 }
-/* One block: symbols, temperature and fan on the temperature's axis. */
+/* One block: symbols, temperature and fan step along the diagonal bar's centre line (.54 px per px). */
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="temp"]{left:61px;top:77px}
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="fan"]{
-    left:61px;top:131px;margin:0;display:flex;justify-content:center;align-items:center
+    left:32px;top:131px;margin:0;display:flex;justify-content:center;align-items:center
 }
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-ac-flags{
-    position:absolute;left:35px;top:24px;width:160px;height:52px;align-items:center
+    position:absolute;left:65px;top:24px;width:160px;height:52px;align-items:center
 }
 #g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .vector-max-auto{
     top:0;width:min-content;font-size:12px;line-height:13px;text-align:center;white-space:normal
