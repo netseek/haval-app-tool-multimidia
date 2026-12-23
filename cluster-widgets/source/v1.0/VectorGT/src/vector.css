@@ -336,6 +336,13 @@
     --glass-shadow:#670e05;--glass-mid:#a8200a;--glass-hot:#ff3918;
     --glass-gold:#ff9870;--glass-foot:#ff563b
 }
+/* Barras internas, in every colour and mode: dark gray, or none at all, with the
+   dark panel that ends on their edge (owner 2026-12-23). */
+#g20[data-inner="Cinza escuro"][data-look][data-look]{
+    --glass-shadow:#111418;--glass-mid:#262a30;--glass-hot:#444a53;--glass-gold:#727a85;--glass-foot:#4f5660
+}
+#g20[data-inner="Cinza escuro"] .foot-glint{opacity:0}   /* its light is warm */
+#g20[data-inner="Sem barras"] :is(.blade-stack,.glass-flare,.rail-light,.lateral-power-scale,.inner-bar){display:none}
 #g20[data-look="ECO"].high-draw .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
 #g20[data-look="ECO"] #blade stop:nth-child(4){stop-opacity:var(--eco-strength,.75)}
 #g20[data-look="ECO"] #blade stop:nth-child(5){stop-opacity:var(--eco-strength,.85)}
@@ -626,11 +633,12 @@
 [data-page="look"] .is-active span::after{
     content:"";display:inline-block;width:6px;height:12px;margin:0 0 3px 11px;border:solid var(--g20-light);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)
 }
-.g20-chip{width:50px;height:20px;border-radius:3px;background-size:300px 80px;box-shadow:0 0 0 1px #c5def640;margin-right:8px}
+.g20-chip{width:50px;height:20px;border-radius:3px;background-size:300px 120px;box-shadow:0 0 0 1px #c5def640;margin-right:8px}
 .g20-chip[hidden]{display:none}
 /* The group title takes 25 px: keep the fifth row clear of the hint. */
 #g20:not(.is-projecting):not(.has-lanes) #g20-menu [data-page="vehicle"] .g20-row{height:46px}
 #g20.is-projecting .g20-chip{zoom:.8;transform:translateX(calc((var(--settings-offset,0px) - var(--chip-back,36px)) / .8))}
+#g20.is-projecting .g20-chip[data-g20="chip-speedBars"]{--chip-back:8px}   /* a longer name than the others */
 #g20.is-projecting .g20-row:last-child{--chip-back:6px}
 #g20.is-projecting .g20-row:last-child .g20-chip{width:38px}
 
@@ -847,6 +855,9 @@
 }
 #g20 .glass-flare{clip-path:url(#near-window)}
 #g20.speed-view:not(.speed-left):not(.choosing) .glass-flare,#g20.sweep-double .glass-flare{clip-path:url(#blade-window)}
+/* One bar on the speed page: the inner sheet never comes out, and the light stays on the outer one. */
+#g20[data-speed-bars="1 barra"] .second-glass{display:none}
+#g20[data-speed-bars="1 barra"][data-look][data-look] .glass-flare{clip-path:url(#near-window)}
 @keyframes flare-pass{from{transform:translateY(0) scaleY(.4);opacity:.1}45%{opacity:.55}to{transform:translateY(-400px) scaleY(.4);opacity:0}}
 @keyframes pane-away{to{transform:translateX(-225px);opacity:0}}
 @keyframes pane-enter{

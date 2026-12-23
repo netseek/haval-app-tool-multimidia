@@ -62,7 +62,9 @@
                 { title: "Fundo", field: "wallpaper", choices: colors.wallpapers }
             ]);
             // The glass sheets' own colour and animation; `group` opens a new part of the list.
+            if (colors.inner) settings.push({ title: "Internas", field: "inner", choices: colors.inner });
             if (colors.sheets) settings.push({ title: "Barras", field: "sheets", choices: colors.sheets });
+            if (colors.speedBars) settings.push({ title: "Velocidade", field: "speedBars", choices: colors.speedBars });
             if (colors.bars) settings.push({ title: "Animação", field: "bars", choices: colors.bars });
             settings[SETTINGS.length].group = "Visual";
         }

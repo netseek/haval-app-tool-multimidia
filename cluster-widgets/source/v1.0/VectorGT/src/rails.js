@@ -222,7 +222,7 @@
         html += '<g class="wing"><g class="dial-body">'
             + '<path class="map-glass" fill="url(#projected-glass)" d="' + ribbon(zeroMark,1.16,60,350) + '"/>'
             // The panel ends on the sheets' own edges (backing-cut), so its border never shows beside or through them.
-            + '<path class="detail" fill="url(#backing)" clip-path="url(#backing-cut)" d="' + ribbon(zeroMark,.99,60,400) + '"/>'
+            + '<path class="detail inner-bar" fill="url(#backing)" clip-path="url(#backing-cut)" d="' + ribbon(zeroMark,.99,60,400) + '"/>'
             + '<path class="scale-bed" fill="#050b13" fill-opacity=".86" d="' + ribbon(zeroMark,.988,75,151) + '"/>'
             + '<path class="gauge-status-bed" fill="url(#gauge-status-bed)" d="'
             + rail(zeroMark, (610 - 369) / 466, 75) + 'H197.8L323.5 639V640Z"/>'
@@ -438,7 +438,7 @@
             });
         }
         var watcher = new MutationObserver(paint);
-        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-look", "data-sheets", "data-bars"] });
+        watcher.observe(root, { attributes: true, attributeFilter: ["class", "data-look", "data-sheets", "data-inner", "data-bars"] });
         paint();
         api = {
             paint: paint,
@@ -671,14 +671,14 @@
             + '<radialGradient id="edge-sign-shade" gradientUnits="userSpaceOnUse" cx="264" cy="528" r="50"><stop offset=".45" stop-color="#000" stop-opacity=".8"/>'
             + '<stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>'
             + '<g class="edge-rail"><g class="edge-behind">'
-            + '<path fill="#050b13" fill-opacity=".55" d="' + rearGold + '"/><path fill="url(#blade)" d="' + rearGold + '"/>'
-            + '<path fill="url(#edge-shade-gold)" d="' + rearGold + '"/>'
+            + '<g class="inner-bar"><path fill="#050b13" fill-opacity=".55" d="' + rearGold + '"/><path fill="url(#blade)" d="' + rearGold + '"/>'
+            + '<path fill="url(#edge-shade-gold)" d="' + rearGold + '"/></g>'
             + '<path fill="url(#glass)" d="' + rearGlass + '"/><path id="edge-rear-speed" fill="url(#signal)"/>'
             + '<path fill="url(#facets)" d="' + rearGlass + '"/><path fill="url(#edge-shade-glass)" d="' + rearGlass + '"/>'
             + '<path d="M' + crossing(w, g).join(" ") + 'L' + behind(g, edge.top).join(" ") + '" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/>'
             + '<path fill="none" stroke="#ecf5ff" stroke-width="6" d="M' + tip.join(" ") + 'L' + top.join(" ") + 'h88"/>'
             + edgeTicks([150, 200], behind) + '</g>'
-            + '<g clip-path="url(#edge-gold)"><g class="edge-front"><path fill="#050b13" fill-opacity=".55" d="' + gold + '"/><path fill="url(#blade)" d="' + gold + '"/></g></g>'
+            + '<g class="inner-bar" clip-path="url(#edge-gold)"><g class="edge-front"><path fill="#050b13" fill-opacity=".55" d="' + gold + '"/><path fill="url(#blade)" d="' + gold + '"/></g></g>'
             + '<g clip-path="url(#edge-glass)"><g class="edge-front"><path fill="url(#glass)" d="' + blue + '"/><path id="edge-speed" fill="url(#signal)"/>'
             + '<path fill="url(#facets)" d="' + blue + '"/>'
             + '<path d="M' + front(g, edge.foot).join(" ") + 'L' + front(g, edge.top).join(" ") + '" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/>'

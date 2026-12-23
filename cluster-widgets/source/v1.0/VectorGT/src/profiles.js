@@ -15,6 +15,12 @@
     // Animation on the sheets, see STYLES in rails.js and [data-bars] in vector.css. Same names as in theme.xml.
     var BAR_KEY = "vectorGTBars";
     var BARS = ["Reflexos", "Listras", "Brilho", "Pirâmides"];
+    // The bars beside the scales in every colour and mode, and how many of them the speed page shows (owner 2026-12-23).
+    // Same names as in theme.xml and the [data-inner] and [data-speed-bars] rules in vector.css.
+    var INNER_KEY = "vectorGTInnerBars";
+    var INNER = ["Coloridas", "Cinza escuro", "Sem barras"];
+    var SPEED_BARS_KEY = "vectorGTSpeedBars";
+    var SPEED_BARS = ["2 barras", "1 barra"];
     var PALETTES = [
         { name: "Adaptativo", look: "", primary: "#298cff", light: "#7deaff", deep: "#123788" },
         { name: "Azul Polar", look: "AZUL", primary: "#008dff", light: "#83faff", deep: "#0038a6" },
@@ -137,8 +143,20 @@
                 picture.src = source.url;
             } else wallStyle(null);   // the theme's own files, a web page, or no wallpaper
         }
-        var saved = null, savedWall, savedSheets, savedBars;
-        var sheets, bars;
+        var saved = null, savedWall, savedSheets, savedBars, savedInner, savedSpeedBars;
+        var sheets, bars, inner, speedBars;
+        function setInner(name) {
+            if (disposed || INNER.indexOf(name) < 0) return;
+            inner = name;
+            root.setAttribute("data-inner", name);
+            if (options.onChange) options.onChange();
+        }
+        function setSpeedBars(name) {
+            if (disposed || SPEED_BARS.indexOf(name) < 0) return;
+            speedBars = name;
+            root.setAttribute("data-speed-bars", name);
+            if (options.onChange) options.onChange();
+        }
         function setBars(name) {
             if (disposed || BARS.indexOf(name) < 0) return;
             bars = name;
@@ -175,6 +193,8 @@
                 savedWall = window.Android.getPreference(WALL_KEY, WALLPAPERS[0]);
                 savedSheets = window.Android.getPreference(SHEET_KEY, SHEETS[0]);
                 savedBars = window.Android.getPreference(BAR_KEY, BARS[0]);
+                savedInner = window.Android.getPreference(INNER_KEY, INNER[0]);
+                savedSpeedBars = window.Android.getPreference(SPEED_BARS_KEY, SPEED_BARS[0]);
                 saved = find(window.Android.getPreference(PREFERENCE, PALETTES[0].name));
             }
         } catch (error) {}
@@ -182,6 +202,8 @@
         setWallpaper(WALLPAPERS.indexOf(savedWall) >= 0 ? savedWall : WALLPAPERS[0]);
         setSheets(SHEETS.indexOf(savedSheets) >= 0 ? savedSheets : SHEETS[0]);
         setBars(BARS.indexOf(savedBars) >= 0 ? savedBars : BARS[0]);
+        setInner(INNER.indexOf(savedInner) >= 0 ? savedInner : INNER[0]);
+        setSpeedBars(SPEED_BARS.indexOf(savedSpeedBars) >= 0 ? savedSpeedBars : SPEED_BARS[0]);
 
         syncHostWall();
 
@@ -194,19 +216,26 @@
                 if (!disposed) syncLook(action === "preview" ? "NORMAL" : undefined);
             };
         });
-        sheetChoice.label = function () { return current.look ? "Segue a cor" : sheets; };
+        sheetChoice.label = function () { return inner !== INNER[0] ? inner : current.look ? "Segue a cor" : sheets; };
         sheetChoice.note = function () {
-            return current.look ? "Vale na cor Adaptativo" : root.getAttribute("data-drive") === "NORMAL" ? "" : "Vale no modo Normal";
+            return inner !== INNER[0] ? "Vale com barras coloridas" : current.look ? "Vale na cor Adaptativo" : root.getAttribute("data-drive") === "NORMAL" ? "" : "Vale no modo Normal";
         };
         var barChoice = choice(BARS, "data-bars", BAR_KEY, function () { return bars; }, setBars);
         // Row of each setting in option-chips.webp.
         sheetChoice.art = 2;
         barChoice.art = 3;
+        var innerChoice = choice(INNER, "data-inner", INNER_KEY, function () { return inner; }, setInner);
+        var speedBarChoice = choice(SPEED_BARS, "data-speed-bars", SPEED_BARS_KEY, function () { return speedBars; }, setSpeedBars);
+        innerChoice.art = 4;
+        speedBarChoice.art = 5;
         return {
-            keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY].concat(HOST_WALL_KEYS),
+            keys: [CANONICAL, "app.preferences." + WALL_KEY, "app.preferences." + SHEET_KEY, "app.preferences." + BAR_KEY,
+                "app.preferences." + INNER_KEY, "app.preferences." + SPEED_BARS_KEY].concat(HOST_WALL_KEYS),
             syncHostWall: syncHostWall,
             sheets: sheetChoice,
             bars: barChoice,
+            inner: innerChoice,
+            speedBars: speedBarChoice,
             art: 0,
             wallpapers: {
                 art: 1,
@@ -236,6 +265,10 @@
                     (allowAliases && (key === SHEET_KEY || key === "vector_gt_sheets"))) return setSheets(value);
                 if (key === "app.preferences." + BAR_KEY || key === "app.preferences.vector_gt_bars" ||
                     (allowAliases && (key === BAR_KEY || key === "vector_gt_bars"))) return setBars(value);
+                if (key === "app.preferences." + INNER_KEY || key === "app.preferences.vector_gt_inner_bars" ||
+                    (allowAliases && (key === INNER_KEY || key === "vector_gt_inner_bars"))) return setInner(value);
+                if (key === "app.preferences." + SPEED_BARS_KEY || key === "app.preferences.vector_gt_speed_bars" ||
+                    (allowAliases && (key === SPEED_BARS_KEY || key === "vector_gt_speed_bars"))) return setSpeedBars(value);
                 if (key === CANONICAL) canonicalSeen = true;
                 else if (canonicalSeen || !(key === "app.preferences." + SNAKE || (allowAliases && (key === PREFERENCE || key === SNAKE)))) return;
                 apply(find(value));
@@ -252,5 +285,5 @@
         };
     }
 
-    window.G20Colors = { create: create, backgroundFile: backgroundFile, lookOf: lookOf, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS, SHEETS: SHEETS, BARS: BARS };
+    window.G20Colors = { create: create, backgroundFile: backgroundFile, lookOf: lookOf, PALETTES: PALETTES, WALLPAPERS: WALLPAPERS, SHEETS: SHEETS, BARS: BARS, INNER: INNER, SPEED_BARS: SPEED_BARS };
 })();

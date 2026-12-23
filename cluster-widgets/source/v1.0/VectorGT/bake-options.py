@@ -22,7 +22,8 @@ for ext, kind in ((".js", "text/javascript"), (".webp", "image/webp"), (".woff2"
     mimetypes.add_type(kind, ext)
 HIDE = """.g20-demo-panel,.g20-head,.g20-speed,#g20-menu,.g20-level,.g20-odometer,#speed-hint,.number,.regen-label,#vector-power,
 #drive-reading,.card-position,.g20-demo-ready,.g20-demo-esp,.g20-demo-limit,.g20-demo-wheel{visibility:hidden!important}
-*{animation-play-state:paused!important;transition:none!important}"""
+*{animation-play-state:paused!important;transition:none!important}
+#g20.speed-view .glass-flare{animation:none!important}"""
 # The effects are quiet on the panel; a small still needs them stronger.
 STRONG = """.flare-glow{opacity:0!important}
 [data-bars="Reflexos"] .flare-ambient{animation:none!important;opacity:.6!important}
@@ -68,10 +69,10 @@ with sync_playwright() as pw:
     page.wait_for_selector("#g20.speed-view", timeout=30000)
     page.wait_for_timeout(3000)
     page.add_style_tag(content=HIDE)
-    names = page.evaluate("({cor: G20Colors.PALETTES.map(p => p.name), fundo: G20Colors.WALLPAPERS, barras: G20Colors.SHEETS, animacao: G20Colors.BARS})")
+    names = page.evaluate("({cor: G20Colors.PALETTES.map(p => p.name), fundo: G20Colors.WALLPAPERS, barras: G20Colors.SHEETS, animacao: G20Colors.BARS, internas: G20Colors.INNER, velocidade: G20Colors.SPEED_BARS})")
 
     def shot(box, **values):
-        base = {"vectorGTProfile": "Adaptativo", "vectorGTWallpaper": "Gradiente", "vectorGTSheets": "Dourado", "vectorGTBars": "Brilho"}
+        base = {"vectorGTProfile": "Adaptativo", "vectorGTWallpaper": "Gradiente", "vectorGTSheets": "Dourado", "vectorGTBars": "Brilho", "vectorGTInnerBars": "Coloridas", "vectorGTSpeedBars": "2 barras"}
         page.evaluate("values => { for (const key in values) window.control(key, values[key]); }", {**base, **values})
         page.wait_for_timeout(700)
         x, y, width = box
@@ -81,7 +82,7 @@ with sync_playwright() as pw:
         page.evaluate("mode => window.onDataChanged('car.drive_setting.drive_mode', mode)", mode)
 
     WING, BARS, GLASS = (0, 128, 900), (225, 318, 500), (372, 420, 150)
-    pictures = {"cor": [], "fundo": [], "barras": [], "animacao": []}
+    pictures = {"cor": [], "fundo": [], "barras": [], "animacao": [], "internas": [], "velocidade": []}
     # Adaptativo: Normal, Sport and Eco side by side, cut along the slope of the bars.
     adaptive = Image.new("RGB", (360, 144))
     for part, mode in enumerate((0, 1, 2)):
@@ -102,6 +103,8 @@ with sync_playwright() as pw:
         wall = Image.open(root / file).convert("RGB").crop((60, 0, 1860, 720))
         pictures["fundo"].append(wall.point(lambda v: round(255 * (v / 255) ** .62)))   # dark on purpose; a small still has to show the shape
     pictures["barras"] = [shot(BARS, vectorGTSheets=name) for name in names["barras"]]
+    pictures["internas"] = [shot(BARS, vectorGTInnerBars=name) for name in names["internas"]]
+    pictures["velocidade"] = [shot(BARS, vectorGTSpeedBars=name) for name in names["velocidade"]]
     page.add_style_tag(content=STRONG)
     pictures["animacao"] = [shot(GLASS, vectorGTBars=name) for name in names["animacao"]]
     browser.close()

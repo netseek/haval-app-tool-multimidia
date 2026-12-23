@@ -1,3 +1,12 @@
+# VectorGT 1.0.155 - opções das barras internas; cartão de navegação entre as luzes
+
+- Nova opção "Barras internas" (Coloridas, Cinza escuro, Sem barras), em todas as cores e modos, no Normal, no Lateral e sobre o mapa. "Sem barras" tira também o painel escuro que termina na borda delas.
+- Nova opção "Barras internas na tela Velocidade" (2 barras, 1 barra). Padrão: 2, como era.
+- As duas estão em Telas (com imagem) e no menu Configurações do tema ("Internas" e "Velocidade"). Preferências: vectorGTInnerBars e vectorGTSpeedBars. O menu é o g20-menu.js, comum ao G20, que não muda porque não tem essas opções.
+- Cartão de navegação completo: 640 passa a 580 px, para ficar entre as luzes do carro (livre de x 665 a 1270). Forma e altura iguais; rua em 26 px.
+- bake-options.py: imagens das opções novas; o reflexo novo ficava parado e estragava as de Animação.
+- Conferido no navegador; não testado no carro.
+
 # VectorGT 1.0.154 - cartão de navegação mais estreito, em hexágono
 
 - Cartão completo: 760x128 passa a 640x148; compacto sobre o mapa: 548x100 passa a 480x118. A forma de baixo é a mesma; em cima entrou uma faixa de 20 px (18 no compacto) com os cantos inclinados. A borda de baixo não mudou, então faixas, velocidade e mapa ficam onde estavam.
