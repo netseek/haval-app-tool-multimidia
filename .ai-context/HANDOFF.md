@@ -1,3 +1,8 @@
+# VectorGT 1.0.148 - ventilador mais baixo na faixa
+
+- Layout Normal: linha do ventilador 20 px mais baixa e 11 px à esquerda, ainda na linha central da faixa.
+- Pendente: carro.
+
 # VectorGT 1.0.147 - A/C alinhado à faixa diagonal
 
 - Layout Normal (com e sem mapa): ícones, temperatura e ventilador descem em diagonal, pela linha central da faixa. Lateral não tem a faixa e não mudou.
