@@ -483,6 +483,10 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
             } else if (!isScreenOn) {
                 clearD1Ready("screen_off")
             }
+        } else if (isHeldByCarStart(isScreenOn)) {
+            // Loads now, hidden, so it is ready the moment the car's start animation ends.
+            setWallpaperShown(false, animate = false)
+            applyCustomBackground()
         } else {
             setWallpaperShown(true, animate = hiddenForApp)
             hiddenForApp = false
@@ -526,6 +530,8 @@ class InstrumentProjector(outerContext: Context, display: Display) : BaseProject
             clearD1Ready("car_main_screen_off")
         }
     }
+
+    override fun onCarStartHoldEnded() = updateBackgroundVisibility()
 
     override fun carMainScreenOn() {
         ensureUi {

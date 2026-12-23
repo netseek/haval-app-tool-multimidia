@@ -571,8 +571,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                             )
                         }
                         root.isVisible =
-                                shouldShowProjector() &&
-                                        ServiceManager.getInstance().isMainScreenOn
+                                shouldShowProjector() && isCarScreenReady()
                         updateVirtualClusterVisibility(reason = "PREFS_CHANGED")
                     }
                 } else if (key == SharedPreferencesKeys.INSTRUMENT_REVISION_KM.key) {
@@ -597,6 +596,24 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                     }
                 }
             }
+
+    /** The car's screen is on and its start animation is over (see [CarStartHold]). */
+    private fun isCarScreenReady(): Boolean {
+        val on = ServiceManager.getInstance().isMainScreenOn
+        return on && !isHeldByCarStart(on)
+    }
+
+    override fun onCarStartHoldEnded() {
+        if (!::root.isInitialized) return
+        applyProjectorViewVisibility(
+                shouldShowProjector() && isCarScreenReady(),
+                projectionOverlayBypassActive == true
+        )
+        ClusterPersistentEventLogger.log(
+                "car_start_hold_end",
+                mapOf("card" to currentCard, "rootVisible" to root.isVisible)
+        )
+    }
 
     private fun shouldShowProjector(): Boolean {
         return VirtualClusterPreferences.isEnabled(preferences) && preferences.getBoolean(
@@ -1313,7 +1330,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
         }
 
         applyProjectorViewVisibility(
-                shouldShowProjector() && ServiceManager.getInstance().isMainScreenOn,
+                shouldShowProjector() && isCarScreenReady(),
                 projectionOverlayBypassActive == true,
                 snapshot.active
         )
@@ -3868,7 +3885,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
             return
         }
         val projectorVisible =
-                shouldShowProjector() && ServiceManager.getInstance().isMainScreenOn
+                shouldShowProjector() && isCarScreenReady()
         var isLeftCovered = false
         var isRightCovered = false
 
@@ -4463,7 +4480,7 @@ class InstrumentProjector2(private val outerContext: Context, display: Display) 
                 )
             }
             applyProjectorViewVisibility(
-                    shouldShowProjector(),
+                    shouldShowProjector() && !isHeldByCarStart(true),
                     projectionOverlayBypassActive == true
             )
         }

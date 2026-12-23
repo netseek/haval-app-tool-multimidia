@@ -3,6 +3,7 @@ package br.com.redesurftank.havalshisuku.managers
 import br.com.redesurftank.havalshisuku.diagnostics.ClusterPersistentEventLogger
 import br.com.redesurftank.havalshisuku.models.EngineState
 import br.com.redesurftank.havalshisuku.navigation.CarPlayClusterController
+import br.com.redesurftank.havalshisuku.projectors.CarStartHold
 
 /**
  * The Android Auto and CarPlay maps on D3 follow the same signal as the rest of the cluster:
@@ -27,6 +28,8 @@ object MainScreenGate {
     fun onEngineState(value: String?) {
         val first = off == null
         val nowOff = !EngineState.isMainScreenOn(value)
+        // Before the projectors hear about it: they ask the hold when they show themselves.
+        CarStartHold.onScreen(!nowOff)
         val wasOff = isOff()
         off = nowOff
         if (!first && wasOff == nowOff) return
