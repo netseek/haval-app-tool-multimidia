@@ -102,6 +102,10 @@ with sync_playwright() as pw:
     assert run("G20Colors.WALLPAPERS") == ElementTree.parse(package / "theme.xml").findtext(
         ".//configuration[stateVariable='vectorGTWallpaper']/options").split(", ")
     assert "app.preferences.vectorGTOdometer" in run("subscribed")
+    assert "app.preferences.vectorGTPowerAnimation" in run("subscribed")
+    for value, off in (("false", True), ("unexpected", True), ("true", False)):
+        run(f"onDataChanged('app.preferences.vectorGTPowerAnimation', '{value}')")
+        assert run("document.querySelector('#g20').classList.contains('no-facets')") == off
     clock = page.locator("#g20-clock")
     odometer = page.locator(".g20-odometer")
 
@@ -865,15 +869,10 @@ with sync_playwright() as pw:
             const controls = [...document.querySelectorAll('.g20-ac')];
             const [temp, fan] = controls.map(e => e.getBoundingClientRect());
             const power = document.querySelector('#vector-power b');
-            const root = document.querySelector('#g20');
-            const projected = root.matches('.is-projecting');
             const flags = document.querySelector('.g20-ac-flags').getBoundingClientRect();
-            const hint = document.querySelector('#g20-menu footer').getBoundingClientRect();
             return flags.bottom < temp.top && temp.left > fan.left && temp.bottom < fan.top &&
-                fan.left > 1450 && fan.bottom < hint.top && hint.bottom < 605 &&
-                (projected ? power.offsetWidth === 0
-                    : root.matches('[data-drive="SPORT"]') ? document.querySelector('#drive-reading').offsetWidth > 0
-                    : power.offsetWidth > 0) &&
+                fan.left > 1440 && fan.bottom < 590 &&
+                power.offsetWidth === 0 && document.querySelector('#drive-reading').offsetWidth === 0 &&
                 controls.every(e => getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)');
         }""")
     page.wait_for_timeout(600)
@@ -908,10 +907,7 @@ with sync_playwright() as pw:
     assert max_auto.is_hidden()
     assert "app.phone.state" in run("subscribed")
     shortcut = page.locator("#g20-menu footer")
-    assert shortcut.is_visible()
-    assert shortcut.inner_text() == "Auto: Segurar OK\nRecircular: Segurar ↩"
-    shortcut.evaluate("e => e.getAnimations().find(a => a.animationName === 'climate-hint-out').finish()")
-    assert shortcut.is_hidden()
+    assert shortcut.text_content() == ""
     services = page.locator("#vector-services")
     def climate_cursor():
         return run("""getComputedStyle(document.querySelector('.g20-ac.is-focused>strong'), '::before').content""")

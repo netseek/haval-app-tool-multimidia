@@ -1,3 +1,14 @@
+# VectorGT 1.0.150 - troca de card mais leve sem mapa
+
+- Entrar e sair do card 0 sem mapa era a troca mais cara: a linha clara e o brilho que corre nela eram um tracejado em movimento, que refazia o layout do desenho inteiro a cada quadro. Agora a linha é revelada por `clip-path` e o brilho é um traço curto que só muda de `transform` (`spark` em `rails.js`).
+- O mostrador esquerdo some só por opacidade; a escala de 92% refazia o layout dos números a cada quadro.
+- As barras cruzadas do mapa só deslizam ao entrar e sair do mapa (`.edge-rail.is-live`, solto 700 ms depois); antes deslizavam invisíveis em toda troca de card.
+- As marcas da escala do Lateral não retêm mais a animação (`both` virou `backwards`) e soltam as camadas.
+- Regra para o futuro: não animar `stroke-dashoffset` nem escala de grupo com texto dentro do SVG dos mostradores.
+- Card 3 (pedido do dono, 2026-12-23): sem leitura de potência em nenhum modo, como na página de velocidade do card 1; A/C 20 px mais baixo, seguindo a barra diagonal; MAX AUTO em linha própria sobre os dois ícones, sem movê-los; o Lateral usa o mesmo arranjo, na área de mídia e telefone, livre da lista aberta; saiu a dica "Segurar OK / Segurar ↩" (os comandos continuam).
+- Potência: o ruído saiu (parecia dado real) e entrou uma faixa larga e fina de facetas de 9 px em quatro linhas, 640x31, com mais falhas para as pontas, que acende do centro para fora com a potência (`powerFacets`/`lightFacets` em `g20-menu.js`, só VectorGT). 28 níveis, curva 0,7, 140 kW para fora e 50 kW na regeneração; apagada em 0 kW. Tons e borda irregulares com semente fixa. A luz que passa são quatro folhas escuras que só mudam de opacidade. Ela acelera com a potência (volta de 3,4 s a 0,75 s) por `updatePlaybackRate`, sem saltos. Opção `vectorGTPowerAnimation` (Telas, "Animação da potência", ligada por padrão): desligada, a faixa some e rpm/potência descem 40 px. Só uma configuração `boolean` nova no `theme.xml`; contrato igual. Oculta com mapa; 62% no Lateral.
+- Sem mudança de bridge ou contrato. Falta medir FPS no carro.
+
 # VectorGT 1.0.149 - menos trabalho nas animações, sobretudo com mapa
 
 - Legenda do card (`card-caption`): a animação de 2 s ficava retida e mantinha uma camada própria para sempre, mais uma de 1920x720 para o que vinha depois, em todos os estados. Agora termina de verdade.

@@ -586,6 +586,13 @@
         return "M" + lateralPoint(low, offset) + "L" + lateralPoint(high, offset)
             + "L" + lateralPoint(high, offset + width) + "L" + lateralPoint(low, offset + width) + "Z";
     }
+    // A short spark that starts below the foot and leaves over the top; the window hides both ends.
+    function spark(width, foot, top) {
+        var length = Math.hypot(foot[0] - top[0], foot[1] - top[1]), k = 62 / length;
+        var dx = (foot[0] - top[0]) * k, dy = (foot[1] - top[1]) * k;
+        return '<g clip-path="url(#glint-window)"><path class="rail-glint" stroke="#ffd6a0" stroke-width="' + width
+            + '" d="M' + (foot[0] + dx).toFixed(1) + ' ' + (foot[1] + dy).toFixed(1) + 'L' + foot.join(" ") + '"/></g>';
+    }
     function lateralPair() {
         var r = lateralRail, gold = panePath(0, 1, r.rear, r.rearWidth);
         var blue = panePath(0, 1, 0, r.width);
@@ -605,7 +612,7 @@
             + lateralTicks(r.x + r.rear + r.rearWidth - 4, r.y, r.baseX + r.rear + r.rearWidth - 4,
                 r.baseY, [25, 50, 75], 100, false) + '</g>'
             + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="6" d="' + edge + '"/>'
-            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="8" d="' + edge + '"/></g>';
+            + spark(8, [r.baseX, r.baseY], [r.x, r.y]) + '</g>';
     }
 
     // Lateral over the map: two crossed bars between the ends of the gold lines. The front one
@@ -681,6 +688,7 @@
     function create(options) {
         var mount = options.mount;
         mount.innerHTML = '<svg viewBox="0 0 1920 720" width="1920" height="720" aria-hidden="true"><defs>'
+            + '<clipPath id="glint-window"><path d="M0 141H1920V654H0Z"/></clipPath>'
             + '<clipPath id="lane-window"><path d="M0 0H780V720H0Z M1140 0H1920V720H1140Z"/></clipPath>'
             + '<clipPath id="alert-window"><path d="M0 0H960V720H0V654H518V188H0Z" clip-rule="evenodd"/></clipPath>'
             + '<linearGradient id="edge-light" x2="0" y2="1"><stop stop-color="var(--glass-gold)" stop-opacity=".55"/><stop offset=".45" stop-color="var(--glass-hot)" stop-opacity=".18"/><stop offset=".85" stop-color="var(--glass-hot)" stop-opacity=".35"/><stop offset="1" stop-color="var(--glass-gold)" stop-opacity=".75"/></linearGradient>'
@@ -703,7 +711,7 @@
             + '<g class="rail-light"><path fill="url(#blade)" d="M207 144H301L745 651H650Z"/>'
             + '<path d="M207 144L650 651H745" fill="none" stroke="#bcd7eb" stroke-opacity=".55" stroke-width="2"/></g>'
             + '<path class="rail-rim" fill="none" stroke="#ecf5ff" stroke-width="7" d="M625 651H575L132 144H220"/>'
-            + '<path class="rail-glint" fill="none" stroke="#ffd6a0" stroke-width="9" d="M625 651H575L132 144H220"/></g>' + lateralPair() + '</g>' + edgeRail()
+            + spark(9, [575, 651], [132, 144]) + '</g>' + lateralPair() + '</g>' + edgeRail()
             + face(false) + face(true) + '</svg>';
         function gauge(selector, position, minimum) {
             var group = mount.querySelector(selector);
@@ -743,10 +751,18 @@
         var power = gauge(".power", powerPosition, zeroMark);
         // The Lateral and card 0 rails stay mounted out of sight. Draw only the one on show, and catch up
         // when the layout changes, before that frame is painted.
-        var root = mount.parentNode, pending = {};
+        var root = mount.parentNode, pending = {}, edgeRailNode = mount.querySelector(".edge-rail"), edgeTimer = null;
         function rails() {
             var shown = root.classList, native = shown.contains("card-native"), lateral = shown.contains("lateral");
             var crossed = shown.contains("is-projecting") && (native || lateral);
+            // The crossed bars slide only into and out of the map, not on a card change while they are out of sight.
+            if (crossed) {
+                clearTimeout(edgeTimer);
+                edgeTimer = null;
+                edgeRailNode.classList.add("is-live");
+            } else if (edgeTimer === null && edgeRailNode.classList.contains("is-live")) {
+                edgeTimer = setTimeout(function () { edgeTimer = null; edgeRailNode.classList.remove("is-live"); }, 700);
+            }
             var kmh = previousSpeed, fraction = Math.max(0, Math.min(1, (kmh || 0) / 200));
             // Horizontal ends stay flush with the rail at 0 and 200 km/h.
             if (native && pending.single) {
@@ -798,6 +814,7 @@
             cleanup: function () {
                 delete window.G20Gauges.renderLoad;
                 layout.disconnect();
+                clearTimeout(edgeTimer);
                 glint.cleanup();
             }
         };

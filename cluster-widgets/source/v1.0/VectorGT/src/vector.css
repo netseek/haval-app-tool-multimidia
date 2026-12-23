@@ -944,16 +944,18 @@
 .lateral .rail-trim,.card-native .rail-trim{opacity:1}
 .single-rail{
     visibility:hidden;transform:translate(78px,0);
-    --rail-cut:100%;--rim-offset:820;--glint-offset:64
+    --rail-cut:100%;--rim-cut:calc(100% + 8px)
 }
 .rail-pane,.rail-light{clip-path:inset(var(--rail-cut) 0 0 0)}
-.rail-rim{stroke-dasharray:820;stroke-dashoffset:var(--rim-offset)}
-.rail-glint{stroke-dasharray:62 840;stroke-dashoffset:var(--glint-offset)}
+/* Revealed and moved, never drawn as a dash: a moving dash made every frame lay the whole drawing out again. */
+.rail-rim{clip-path:inset(var(--rim-cut) -8px -8px -8px)}
+.lateral .rail-glint,.card-native .rail-glint{transform:translate(-388.1px,-565.4px)}
+.lateral .native-rail .rail-glint,.card-native .native-rail .rail-glint{transform:translate(-490.6px,-561.5px)}
 .lateral .single-rail,.card-native .single-rail{
-    visibility:visible;--rail-cut:0%;--rim-offset:0;--glint-offset:-820;--light-delay:150ms;--pane-delay:65ms;--rail-duration:660ms
+    visibility:visible;--rail-cut:0%;--rim-cut:calc(0% - 8px);--light-delay:150ms;--pane-delay:65ms;--rail-duration:660ms
 }
 .lateral .velocity .wing,.card-native .velocity .wing{
-    visibility:hidden;opacity:0;transform:scaleX(.92)
+    visibility:hidden;opacity:0   /* no scale: it laid out the dial's numbers again on every frame */
 }
 #g20.choosing:not(.is-warning):not([data-sweep])::before{
     content:"";position:absolute;left:290px;right:290px;top:126px;height:3px;
@@ -990,17 +992,17 @@
     #g20:not(.card-native) .power .wing{animation:dial-in 420ms ease-in-out 240ms backwards}
     #g20:not(.is-warning):not(.is-projecting){
         --rail-motion:visibility 0s 390ms;
-        --dial-motion:transform 410ms ease-in-out,opacity 390ms ease-in-out,visibility 0s 390ms;
+        --dial-motion:opacity 390ms ease-in-out,visibility 0s 390ms;
         --speed-motion:transform 485ms var(--card-ease)
     }
     .single-rail{transition:var(--rail-motion,none)}
     /* Resolve the duration on the rail itself so reversing uses the shorter exit. */
     #g20:not(.is-warning):not(.is-projecting) .single-rail{
-        --trace:stroke-dashoffset var(--rail-duration,380ms) cubic-bezier(.34,.03,.19,1);
+        --trace:transform var(--rail-duration,380ms) cubic-bezier(.34,.03,.19,1);
         --reveal:clip-path var(--rail-duration,360ms) cubic-bezier(.34,.03,.19,1)
     }
-    .rail-rim,.rail-glint{transition:var(--trace,none)}
-    .rail-pane,.rail-light,.lateral-speed-scale,.lateral-power-scale{transition:var(--reveal,none)}
+    .rail-glint{transition:var(--trace,none)}
+    .rail-rim,.rail-pane,.rail-light,.lateral-speed-scale,.lateral-power-scale{transition:var(--reveal,none)}
     .rail-pane,.lateral-speed-scale{transition-delay:var(--pane-delay,0s)}
     .lateral-power-scale{transition-delay:var(--light-delay,0s)}
     #g20:not(.is-warning):not(.is-projecting) .rail-trim{
@@ -1016,7 +1018,7 @@
     .rail-light{transition-delay:var(--light-delay,0s)}
     .velocity .wing{transition:var(--dial-motion,none)}
     .lateral .single-rail,.card-native .single-rail{transition-delay:0s}
-    #g20:not(.card-native):not(.lateral) .velocity .wing{transition-delay:240ms,240ms,0s}
+    #g20:not(.card-native):not(.lateral) .velocity .wing{transition-delay:240ms,0s}
     .g20-speed{transition:var(--speed-motion,none)}
     .choosing:not([data-sweep])::before{animation:climate-in 340ms ease-out}
     #g20-menu[data-view="ac"] .g20-menu-head,
@@ -1113,69 +1115,50 @@
 #g20.is-projecting #g20-menu [data-page="vehicle"] .g20-row.is-focused b{color:inherit}
 
 /* Services share the right-side anchor while the route occupies the centre. */
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"]{
+#g20[data-card-id="3"] #g20-menu[data-view="ac"]{
     left:1466px;top:325px;width:188px;height:270px;transform:none;--ac-width:188px
 }
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-page="ac"]{
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-page="ac"]{
     display:block;height:222px
 }
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-ac{
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] .g20-ac{
     position:absolute;width:108px
 }
 /* One block: symbols, temperature and fan step along the diagonal bar's centre line (.54 px per px). */
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="temp"]{left:61px;top:77px}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="fan"]{
-    left:21px;top:151px;margin:0;display:flex;justify-content:center;align-items:center
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-focus="temp"]{left:50px;top:97px}
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-focus="fan"]{
+    left:10px;top:171px;margin:0;display:flex;justify-content:center;align-items:center
 }
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-ac-flags{
-    position:absolute;left:65px;top:24px;width:160px;height:52px;align-items:center
-}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .vector-max-auto{
-    top:0;width:min-content;font-size:12px;line-height:13px;text-align:center;white-space:normal
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] .g20-ac-flags{
+    position:absolute;left:54px;top:44px;width:160px;height:52px;align-items:center
 }
 /* Off reads as off: only an outline of the symbol is left. */
 #g20[data-card-id="3"] .g20-ac-flags b:not(.is-on),#g20[data-card-id="3"] .ac-off .g20-ac-flags b{color:#dbe6ee;opacity:.2}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-g20="ac-auto"]{height:33px}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-g20="ac-auto"] svg{height:20px}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-ac-flags small{font-size:11px;line-height:12px}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-g20="ac-recycle"]{width:31px;height:31px}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] .g20-fan{position:static;order:-1;flex:none;width:34px;height:34px;margin-right:9px}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="fan"]>strong{margin:0}
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="temp"].is-focused>strong::before,
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] [data-focus="temp"].is-focused>strong::after{left:auto;right:-20px}
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-g20="ac-auto"]{height:33px}
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-g20="ac-auto"] svg{height:20px}
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] .g20-ac-flags small{font-size:11px;line-height:12px}
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-g20="ac-recycle"]{width:31px;height:31px}
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] .g20-fan{position:static;order:-1;flex:none;width:34px;height:34px;margin-right:9px}
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-focus="fan"]>strong{margin:0}
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-focus="temp"].is-focused>strong::before,
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-focus="temp"].is-focused>strong::after{left:auto;right:-20px}
 .vector-temperature-unit{font-size:.5em;vertical-align:.62em;margin-left:2px;font-family:Vector,sans-serif}
 .vector-temperature-fraction{font-size:.68em}
 #g20[data-card-id="3"].ac-unfocused #g20-menu [data-page="ac"]{opacity:.42}
 @media(prefers-reduced-motion:no-preference){
     #g20[data-card-id="3"] #g20-menu [data-page="ac"]{transition:opacity 240ms ease-out}
 }
-#g20[data-card-id="3"]:not(.lateral) #g20-menu[data-view="ac"] footer{
+#g20[data-card-id="3"] #g20-menu[data-view="ac"] footer{
     left:-46px;top:224px;width:188px;font-size:16px;line-height:18px
 }
-#g20[data-card-id="3"][data-drive="ECO"] #drive-reading,
-#g20[data-card-id="3"].is-projecting #vector-power{display:none}
-#g20[data-card-id="3"]:is(:not([data-drive="SPORT"]),.lateral):not(.is-projecting):not(.is-warning) #vector-power{
-    display:block;top:218px;left:1402px;right:auto;width:230px;font-size:92px;line-height:96px
-}
-#g20[data-card-id="3"]:is(:not([data-drive="SPORT"]),.lateral):not(.is-projecting):not(.is-warning) #vector-power b{display:inline}
-#g20[data-card-id="3"]:is(:not([data-drive="SPORT"]),.lateral):not(.is-projecting) #vector-power .power-unit{
-    margin-left:7px;font:30px/1 Vector,sans-serif;color:var(--g20-light)
-}
-#g20[data-card-id="3"]:is(:not([data-drive="SPORT"]),.lateral):not(.is-projecting) #vector-power.regen .power-unit{color:inherit}
-#g20[data-card-id="3"]:is(:not([data-drive="SPORT"]),.lateral):not(.is-projecting) #vector-power small{display:block;margin:0}
-#g20[data-card-id="3"].lateral:not(.is-projecting):not(.is-warning) #vector-power{left:1470px;top:135px}
-#g20[data-card-id="3"] #g20-menu[data-view="ac"] section[data-page="ac"]{
-    grid-template-columns:1fr 1fr;column-gap:20px
-}
+/* No power reading here, as on the speed page of card 1 (owner 2026-12-23). */
+#g20[data-card-id="3"] :is(#vector-power,#drive-reading){display:none!important}
 #g20[data-card-id="3"] #g20-menu[data-view="ac"] .g20-ac{
     border-radius:0;clip-path:none
 }
 #g20[data-card-id="3"] .g20-ac-flags{justify-content:center;gap:16px;padding-inline:0}
-#g20[data-card-id="3"] .max-auto .g20-ac-flags{gap:62px}
-#g20[data-card-id="3"] #g20-menu[data-view="ac"] [data-focus="fan"]{
-    margin-top:15px
-}
-#g20[data-card-id="3"] #g20-menu[data-view="ac"] .g20-fan{left:5px;width:29px;height:29px;top:15px}
+/* Its own line over the two symbols, one step up the bar, so nothing moves when it comes on. */
+#g20[data-card-id="3"] .g20-ac-flags .vector-max-auto{top:-19px;margin-left:17px;font-size:14px;line-height:18px}
 #g20[data-card-id="3"] .service-detail.media,#g20[data-card-id="3"] .service-detail.telephone:not([hidden]){
     left:1344px;top:263px;width:288px;text-align:left;background:none;
     padding:4px 0 4px 14px;border-left:2px solid #c5def65c
@@ -1216,18 +1199,26 @@
 @keyframes graph-extremes-in{to{opacity:1}}
 @keyframes graph-extremes-in-again{to{opacity:1}}
 @media(prefers-reduced-motion:reduce){[data-page="graph"] .g20-graph-foot{animation-duration:0s!important}}
-/* Noise as tall as the power: the wrapper scales, the traces only slide. Not beside the map. */
-.power-noise{position:absolute;top:135px;left:0;width:280px;height:60px;overflow:hidden}
-.is-projecting .power-noise{display:none}
-.power-noise>div{position:absolute;left:0;top:0;width:1120px;height:60px;transform:scaleY(.04);transition:transform .35s ease-out;will-change:transform}
-.power-noise svg{position:absolute;left:0;top:0;width:1120px;height:60px;will-change:transform}
-.power-noise path{fill:none;stroke:var(--g20-light);stroke-width:2;stroke-linejoin:round}
-.power-noise svg+svg{opacity:.45}
-.is-regen .power-noise path{stroke:var(--g20-regen)}
-@keyframes noise-slide{to{transform:translateX(-560px)}}
+/* Facets that light up from the centre with the power (owner 2026-12-23). Not beside the map. */
+.power-facets{position:absolute;top:128px;left:-180px;width:640px;height:60px}
+.is-projecting .power-facets,.no-facets .power-facets{display:none}
+/* Switched off in Telas: rpm and power take the middle of the space it leaves. */
+#g20.no-facets:not(.is-projecting) [data-page="power"] .g20-metric{top:54px}
+#g20.lateral .power-facets{transform:scale(.62)}
+.power-facets svg{position:absolute;left:0;top:0;width:640px;height:60px}
+.facet-light path{fill:var(--g20-light)}
+.facet-light .unlit{fill:#c5def6;fill-opacity:.055}
+.facet-light g{opacity:0}
+.facet-light g.is-lit{opacity:1}
+.is-regen .facet-light g path{fill:var(--g20-regen)}
+.facet-wave{opacity:.3;fill:#040a12}
+@keyframes facet-wave{0%,100%{opacity:.62}50%{opacity:0}}
 @media(prefers-reduced-motion:no-preference){
-    #g20:not(.is-warning) .power-noise svg{animation:noise-slide 5s linear infinite}
-    #g20:not(.is-warning) .power-noise svg+svg{animation-duration:3.4s;animation-direction:reverse}
+    #g20:not(.is-warning) .facet-wave{animation:facet-wave 2.4s ease-in-out infinite}
+    #g20 .facet-wave:nth-child(3){animation-delay:-1.8s}
+    #g20 .facet-wave:nth-child(4){animation-delay:-1.2s}
+    #g20 .facet-wave:nth-child(5){animation-delay:-.6s}
+    #g20 .is-regen .facet-wave{animation-direction:reverse}
 }
 /* The graph already carries the kW in large figures. */
 #g20-menu[data-view="graph"][data-graph="power"] ~ #vector-power small{display:none}
@@ -1297,11 +1288,9 @@
 #g20.lateral.is-projecting #g20-menu section.vector-content:not(.nav-editing){top:62px}
 #g20.lateral.is-projecting #g20-menu section.nav-editing{top:123px}
 #g20.lateral.is-projecting #g20-menu .g20-graph{height:118px}
-#g20.layout-lateral[data-card-id="3"] #g20-menu[data-view="ac"]{
-    left:1450px;top:265px;transform:none;--ac-width:250px
-}
-#g20.layout-lateral[data-card-id="3"] #g20-menu[data-view="ac"] section{transform:scale(1.12);transform-origin:0 0}
-#g20.layout-lateral[data-card-id="3"] #g20-menu[data-view="ac"] footer{top:126px}
+/* Same arrangement as the normal layout, up where media and telephone sit, clear of the open list (owner 2026-12-23). */
+#g20.layout-lateral[data-card-id="3"] #g20-menu[data-view="ac"]{left:1505px;top:215px}
+#g20.layout-lateral[data-card-id="3"] #g20-menu[data-view="ac"] section[data-page="ac"]{transform:none}
 #g20.layout-lateral[data-card-id="3"] #vector-services .service-detail:not([hidden]){
     left:1450px;top:265px;transform:scale(1.12);transform-origin:0 0
 }
@@ -1339,7 +1328,7 @@
 @media(prefers-reduced-motion:no-preference){
     .lateral-ticks .lateral-power-live{transition:stroke-dasharray .22s ease-out}
     @keyframes lateral-tick-in{from{opacity:0;transform:translate(5px,6px)}to{opacity:1;transform:none}}
-    #g20.lateral .lateral-ticks>g{animation:lateral-tick-in .26s ease-out calc(180ms + var(--tick-delay)) both}
+    #g20.lateral .lateral-ticks>g{animation:lateral-tick-in .26s ease-out calc(180ms + var(--tick-delay)) backwards}
     #g20.lateral .lateral-power-scale>g{animation-delay:calc(295ms + var(--tick-delay))}
     #g20.lateral .lateral-power-live{animation:light-enter .36s ease-out 210ms backwards}
 }
@@ -1368,7 +1357,7 @@
 #g20.is-projecting:is(.lateral,.card-native) .single-rail>*{opacity:0}
 @media(prefers-reduced-motion:no-preference){
     .edge-rail{transition:opacity .16s .4s,visibility 0s .56s}
-    .edge-front{transition:transform .4s cubic-bezier(.4,0,.2,1) .14s}
+    .edge-rail.is-live .edge-front{transition:transform .4s cubic-bezier(.4,0,.2,1) .14s}
     .edge-behind{transition:-webkit-clip-path .2s ease-in,clip-path .2s ease-in}
     .edge-sign{transition:opacity .1s}
     .single-rail>*{transition:opacity .16s .44s}

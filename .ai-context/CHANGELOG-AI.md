@@ -1,3 +1,13 @@
+## VectorGT 1.0.150 - troca de card mais leve sem mapa
+
+- `VectorGT/src/{rails.js,vector.css}`, versão e pacote.
+- Troca de card no Chrome do PC, CPU 4x mais lenta, versões intercaladas, mediana de 5 trocas, ms da thread principal: 1 para 0, 340 para 238; 0 para 1, 369 para 283; 0 para 3, 387 para 290; 3 para 0, 268 para 173. Rasterização de 48-62 ms para 15-24 ms. Entre 1 e 3 não mudou. Não é FPS.
+- Card 3: `vector.css`, dica do A/C em `G20/src/g20-menu.js` (só VectorGT) e `check.py` atualizado para o novo desenho.
+- `check.py` acusa agora também a linha 46: o "40" do mostrador já encostava, parado, na área reservada da placa; antes o teste media durante a escala de 92% da entrada e não via. A posição não mudou.
+- Facetas da potência contra o ruído antigo, mesmo teste no PC (CPU 4x mais lenta, dirigindo simulado): 345 contra 369 ms/s na thread principal na versão final, 31 contra 29 camadas. Custo equivalente; sem trabalho entre leituras. Buscar as animações a cada mudança de ritmo custava 15 a 20% a mais; agora a lista fica guardada.
+- Opção de ligar/desligar conferida em Normal, Sport, Eco, Lateral, mapa e motor desligado, com troca ao vivo. Não testado no carro nem na tela Telas.
+- Movimento comparado em seis instantes por troca e 24 telas paradas comparadas pixel a pixel com a 1.0.149: formas iguais, só a suavização de alguns textos muda. Resultado dos checks abaixo.
+
 ## VectorGT 1.0.149 - menos trabalho nas animações, sobretudo com mapa
 
 - `VectorGT/src/{rails,picker,content}.js`, `vector.css`, `G20/src/{g20,g20-menu}.js`, versão e pacote do VectorGT. Pacote do G20 não regerado.

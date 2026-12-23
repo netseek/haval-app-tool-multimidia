@@ -94,21 +94,35 @@
             while (item.choices && lookRows.length < item.choices.names.length) lookRows.push({ name: "", primary: "transparent" });
         });
 
-        // The line below the power reading: two still noise traces sliding against each other, as tall as the power.
-        // Drawn once; from then on only transforms change, so nothing is repainted while it moves.
-        function powerNoise() {
-            var seed = 7;
-            function trace() {
-                var steps = 140, heights = [], d = "";
-                for (var i = 0; i < steps; i++) {
-                    seed = seed * 16807 % 2147483647;
-                    heights.push((seed / 2147483647 * 2 - 1) * (i % 2 ? 1 : .45));
-                }
-                // The second half repeats the first, so the slide starts over unseen.
-                for (var x = 0; x <= steps * 2; x++) d += (x ? "L" : "M") + x * 4 + " " + (30 + heights[x % steps] * 27).toFixed(1);
-                return '<svg viewBox="0 0 1120 60" aria-hidden="true"><path d="' + d + '"/></svg>';
+        // The band below the power reading: small facets that light up from the centre as the power grows.
+        // Uneven tones and edge keep it from looking like a gauge; the seed is fixed, so it is always the same drawing.
+        // Four dark sheets, each over a quarter of the facets, fade in turn: that is the light passing outwards.
+        // Only their opacity moves, so nothing is repainted between two power levels.
+        var FACET_LEVELS = 28;
+        function powerFacets() {
+            var seed = 11, side = 9, tall = 7.8, half = 320, rows = 4, ends = 70, levels = [], waves = ["", "", "", ""], unlit = "";
+            function chance() { seed = seed * 16807 % 2147483647; return seed / 2147483647; }
+            for (var n = 0; n < FACET_LEVELS; n++) levels.push(["", "", ""]);
+            for (var row = 0; row < rows; row++) for (var i = -ends; i <= ends; i++) {
+                var x = half + i * side / 2, y = 14.4 + row * tall, up = (i + row) % 2 === 0, off = Math.abs(row - (rows - 1) / 2);
+                // Even near the centre, ragged towards the ends: the outer rows thin out by chance, so a high
+                // power breaks up instead of filling a bar.
+                var out = Math.abs(i) / ends, along = out + out * (off - .5) * (.04 + .2 * chance());
+                if (along > 1.02 || chance() < .42 * Math.pow(out, 1.4)) continue;   // more gaps the wider it gets
+                var top = y + (up ? 1 : .35), foot = y + tall - (up ? .35 : 1), reach = side / 2 - .65;
+                var d = up ? "M" + x + " " + top + "L" + (x + reach) + " " + foot + "H" + (x - reach) + "Z"
+                    : "M" + x + " " + foot + "L" + (x + reach) + " " + top + "H" + (x - reach) + "Z";
+                unlit += d;
+                var level = Math.round(along * (FACET_LEVELS - 3) + (chance() - .5) * (2 + 7 * out));
+                levels[Math.max(0, Math.min(FACET_LEVELS - 1, level))][Math.min(2, Math.floor(chance() * 2 + (up ? 1 : 0)))] += d;
+                waves[Math.floor(Math.abs(i) / 5.6 + off * .5 + chance() * 1.4) % 4] += d;
             }
-            return '<div class="power-noise" aria-hidden="true"><div data-g20="noise">' + trace() + trace() + '</div></div>';
+            function sheet(body, name) { return '<svg class="' + name + '" viewBox="0 0 640 60" aria-hidden="true">' + body + '</svg>'; }
+            return '<div class="power-facets" aria-hidden="true">'
+                + sheet('<path class="unlit" d="' + unlit + '"/>' + levels.map(function (tones) {
+                    return "<g>" + tones.map(function (d, tone) { return d ? '<path fill-opacity="' + [.5, .74, 1][tone] + '" d="' + d + '"/>' : ""; }).join("") + "</g>";
+                }).join(""), "facet-light")
+                + waves.map(function (d) { return sheet('<path d="' + d + '"/>', "facet-wave"); }).join("") + '</div>';
         }
 
         function statIcon(d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; }
@@ -116,7 +130,7 @@
         mount.innerHTML = [
             '<header class="g20-menu-head"><h2 data-g20="title"></h2><div class="g20-dots" data-g20="dots">', pages.map(function () { return "<i></i>"; }).join(""), '</div></header>',
             '<section data-page="power"><div class="g20-metric g20-metric-rpm"><strong data-g20="rpm">--</strong><span>rpm<small>x1000</small></span></div>',
-            '<div class="g20-metric g20-metric-kw">' + (curve ? '<strong data-g20="percent">--</strong><span>%</span>' : '<strong data-g20="kw">--</strong><span>kW</span>') + '</div>' + (signedGraph ? powerNoise() : "") + '</section>',
+            '<div class="g20-metric g20-metric-kw">' + (curve ? '<strong data-g20="percent">--</strong><span>%</span>' : '<strong data-g20="kw">--</strong><span>kW</span>') + '</div>' + (signedGraph ? powerFacets() : "") + '</section>',
             '<section data-page="graph"><div class="g20-metric g20-metric-graph"><strong data-g20="graph-value">--</strong><span data-g20="graph-unit">kW</span></div><div class="g20-graph" data-g20="graph">',
             (signedGraph
                 ? '<svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="vector-graph-signal" x2="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(1 120)"><stop offset=".5" stop-color="#f1f8ff"/><stop offset=".5" stop-color="#36ef77"/></linearGradient></defs><path class="graph-axis"/><path class="graph-stem"/><path class="graph-trace"/><path class="graph-peak graph-peak-high"/><path class="graph-peak graph-peak-low"/></svg>'
@@ -429,12 +443,34 @@
             node.style.backgroundPosition = place;
         }
 
+        // Only the facets between the last level and this one change.
+        var facetGroups = signedGraph ? mount.querySelectorAll(".facet-light g") : [], facetLevel = 0;
+        function lightFacets(level) {
+            while (facetLevel < level) facetGroups[facetLevel++].setAttribute("class", "is-lit");
+            while (facetLevel > level) facetGroups[--facetLevel].removeAttribute("class");
+        }
+
+        // The light passes faster with more power: 3.4 s a turn at rest, .75 s at full. Changing the rate keeps each
+        // sheet where it is; a new duration would make it jump. The page's animations start over each time it is shown.
+        // They are kept from that start, because asking for them again would force a style pass on every change.
+        var facetPace = 1, facetWaves = [], facetBand = signedGraph ? mount.querySelector(".power-facets") : null;
+        function paceFacets(pace) {
+            if (pace === facetPace) return;
+            facetPace = pace;
+            facetWaves.forEach(function (wave) { wave.updatePlaybackRate(pace); });
+        }
+        if (facetBand && facetBand.getAnimations) facetBand.addEventListener("animationstart", function (event) {
+            if (event.target !== facetBand.lastElementChild) return;
+            facetWaves = facetBand.getAnimations({ subtree: true });
+            facetWaves.forEach(function (wave) { wave.updatePlaybackRate(facetPace); });
+        });
+
         function hint(current) {
             if (note) return note;
             if (choices && choices.note && choices.note()) return choices.note();
             if (choices) return "OK: confirmar · ↩: cancelar";
             if (current === "ac") {
-                return signedGraph ? "Auto: Segurar OK\nRecircular: Segurar ↩" : "Segure OK: Auto · ↩: Recircular";
+                return signedGraph ? "" : "Segure OK: Auto · ↩: Recircular";
             }
             if (current === "power") return "OK: gráfico";
             if (current === "graph") return "↑↓: " + (graph === "power" ? (signedGraph ? "consumo" : "velocidade") : "potência") + " · ↩";
@@ -481,8 +517,8 @@
                 if (signedGraph) {
                     // The dial's own ends: 140 kW out, 50 kW back. The curve keeps town driving visible.
                     var load = Math.min(1, Math.abs(power || 0) / (power < 0 ? 50 : 140));
-                    var height = "scaleY(" + (.04 + .96 * Math.round(Math.pow(load, .7) * 20) / 20).toFixed(2) + ")";
-                    if (el.noise.style.transform !== height) el.noise.style.transform = height;
+                    lightFacets(Math.ceil(Math.pow(load < .005 ? 0 : load, .7) * FACET_LEVELS));
+                    paceFacets(.7 + Math.round(load * 10) * .25);
                 }
             }
             if (current === "graph") renderGraph();

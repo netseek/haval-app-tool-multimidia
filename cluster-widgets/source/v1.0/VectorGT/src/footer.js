@@ -4,6 +4,7 @@
     "use strict";
     var preference = "vectorGTOdometer";
     var key = "app.preferences." + preference;
+    var facetPreference = "vectorGTPowerAnimation", facetKey = "app.preferences." + facetPreference;
 
     // Host words of app.weather.current. Anything else keeps the mountains from index.html.
     var weatherKey = "app.weather.current";
@@ -186,6 +187,9 @@
             if (next) hint.setAttribute("data-hint", next);
             else hint.removeAttribute("data-hint");
         }
+        function showFacets(value) {
+            options.root.classList.toggle("no-facets", !enabled(value, !options.root.classList.contains("no-facets")));
+        }
         // Keep the shared menu's live kW field as the secondary line.
         var metric = options.root.querySelector(".g20-metric-kw");
         var percent = document.createElement("b");
@@ -193,10 +197,11 @@
         try {
             if (window.Android && typeof window.Android.getPreference === "function") {
                 visible = enabled(window.Android.getPreference(preference, "true"), true);
+                showFacets(window.Android.getPreference(facetPreference, "true"));
             }
         } catch (error) {}
         return {
-            keys: [key, weatherKey, "app.preferences.vectorGTClock", "app.preferences.vectorGTTemperatures"].concat(window.VectorContent.keys, window.VectorServices.keys),
+            keys: [key, facetKey, weatherKey, "app.preferences.vectorGTClock", "app.preferences.vectorGTTemperatures"].concat(window.VectorContent.keys, window.VectorServices.keys),
             route: window.VectorContent.route,
             update: function (name, value) {
                 if (footer.update(name, value) || window.VectorServices.update(name, value)) return true;
@@ -205,6 +210,7 @@
                     return true;
                 }
                 if (name === "maxauto") maxAuto.hidden = !enabled(value, !maxAuto.hidden);
+                else if (name === facetKey || name === facetPreference || name === "app.preferences.vector_gt_power_animation" || name === "vector_gt_power_animation") showFacets(value);
                 else if (name === "enableOdometer") hostEnabled = enabled(value, hostEnabled);
                 else if (name === key || name === preference || name === "app.preferences.vector_gt_odometer" || name === "vector_gt_odometer") {
                     visible = enabled(value, visible);

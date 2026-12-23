@@ -285,6 +285,16 @@
     select.parentNode.appendChild(odometer);
     toggle.addEventListener("input", showOdometer);
     showOdometer();
+    var facets = document.createElement("label");
+    facets.innerHTML = '<input type="checkbox"> Animação da potência';
+    facets.firstChild.checked = params.get("facets") !== "0";
+    function showFacets(event) {
+        if (event) event.stopPropagation();
+        window.control("vectorGTPowerAnimation", facets.firstChild.checked);
+    }
+    select.parentNode.appendChild(facets);
+    facets.firstChild.addEventListener("input", showFacets);
+    showFacets();
     var mode = params.get("mode");
     select.value = mode === "eco" ? "2" : mode === "normal" ? "0" : "1";
     window.onDataChanged("car.drive_setting.drive_mode", Number(select.value));
