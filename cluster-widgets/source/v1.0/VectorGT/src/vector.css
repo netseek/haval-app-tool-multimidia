@@ -1306,12 +1306,12 @@
     left:1450px;top:265px;transform:scale(1.12);transform-origin:0 0
 }
 #g20.layout-lateral[data-card-id="3"] #vector-services .service-detail.telephone:not([hidden]){width:308px}
-/* Without the map there is no scale on the right: the list stands where card 1's does (65 px further), and the
- * contents follow it, lower and further right (owner 2026-12-23). */
-#g20.lateral[data-card-id="3"]:not(.is-projecting) #vector-services .service-list{right:220px}
-#g20.lateral[data-card-id="3"]:not(.is-projecting) #g20-menu[data-view="ac"]{left:1570px;top:265px}
-#g20.lateral[data-card-id="3"]:not(.is-projecting) #g20-menu[data-view="ac"] footer{top:174px}
-#g20.lateral[data-card-id="3"]:not(.is-projecting) #vector-services .service-detail:not([hidden]){left:1490px;top:310px}
+/* There is no scale on the right: the list stands where card 1's does (65 px further), and the contents follow it,
+ * lower and further right, the same with and without the map (owner 2026-12-23). */
+#g20.lateral[data-card-id="3"] #vector-services .service-list{right:220px}
+#g20.lateral[data-card-id="3"] #g20-menu[data-view="ac"]{left:1570px;top:265px}
+#g20.lateral[data-card-id="3"] #g20-menu[data-view="ac"] footer{top:174px}
+#g20.lateral[data-card-id="3"] #vector-services .service-detail:not([hidden]){left:1490px;top:310px}
 
 /* Use the same three speed positions with either rail layout. */
 #g20.lateral.speed-view:not(.is-warning):not(.speed-left):not(.speed-clear) .g20-speed{

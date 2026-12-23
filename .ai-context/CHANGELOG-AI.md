@@ -1,3 +1,7 @@
+## VectorGT 1.0.158 - cartão 3 no Lateral igual com e sem o mapa
+
+- No Lateral, o mapa trazia de volta a posição antiga do cartão 3 (65 px à esquerda, 50 px acima). A/C, mídia, telefone e lista ficam agora no mesmo lugar com e sem o mapa. Visto no carro na 1.0.157; correção conferida no navegador.
+
 ## VectorGT 1.0.157 e app - ocultar barras internas, cinza e cor personalizada das barras
 
 - "Barras internas" (3 opções, 1.0.155) deu lugar a "Ocultar barras internas", liga/desliga, padrão desligado (vectorGTHideInnerBars, texto true/false). Vale em todas as cores e modos. No menu do painel: Internas, Visíveis ou Ocultas. A preferência antiga vectorGTInnerBars não é mais lida.
