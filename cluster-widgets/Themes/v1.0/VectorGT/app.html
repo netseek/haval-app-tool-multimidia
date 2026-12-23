@@ -655,6 +655,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 #g20:not(.is-projecting) .g20-metric-kw{color:var(--g20-light)}
 #g20:not(.is-projecting) .is-regen .g20-metric-kw{color:var(--g20-regen)}
 .is-projecting .glass-flare{visibility:hidden;opacity:0}
+#g20.is-projecting .flare-glow{transition:none}   /* unseen over the map: follow the load without animating */
 .live{fill-opacity:.72}
 /* Separate the extra power reading from the projected menu footer. */
 .is-projecting:not(.card-native) #vector-power{
@@ -1222,20 +1223,20 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
    transform move, never in steps. The light takes the sheets' own colour. */
 #g20 .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
 /* Reflexos: one wide, clean reflection across the glass that drifts a little. */
-[data-bars="Reflexos"] .flare-ambient:not(.late){opacity:.13}
-#g20[data-bars="Reflexos"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-sheen calc(9s * var(--pace)) ease-in-out infinite alternate}
+[data-bars="Reflexos"] .flare-ambient{opacity:.13}
+#g20[data-bars="Reflexos"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-sheen calc(9s * var(--pace)) ease-in-out infinite alternate}
 @keyframes bars-sheen{from{transform:translate(18px,28px);opacity:.08}to{transform:translate(-18px,-28px);opacity:.16}}
 /* Listras: very fine still lines and the light that climbs them. */
-[data-bars="Listras"] .flare-ambient:not(.late){opacity:.1}
+[data-bars="Listras"] .flare-ambient{opacity:.1}
 /* Brilho: a soft light that drifts up and down. */
-[data-bars="Brilho"] .flare-ambient:not(.late){opacity:.3}
-#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-drift calc(8.5s * var(--pace)) ease-in-out infinite alternate}
+[data-bars="Brilho"] .flare-ambient{opacity:.3}
+#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-drift calc(8.5s * var(--pace)) ease-in-out infinite alternate}
 @keyframes bars-drift{
     from{transform:none;opacity:.5}
     to{transform:translate(-179px,-280px);opacity:.26}
 }
 /* Pirâmides: a barely visible mesh whose lines light up as the light passes. */
-[data-bars="Pirâmides"] .flare-ambient:not(.late){opacity:.07}
+[data-bars="Pirâmides"] .flare-ambient{opacity:.07}
 #g20:is([data-bars="Listras"],[data-bars="Pirâmides"]):not(.is-warning):not(.card-native):not(.is-projecting) .flare-band{
     animation:bars-wave calc(10s * var(--pace)) calc((var(--i) * 1.4s - 10s) * var(--pace)) infinite
 }
@@ -1476,7 +1477,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent
 [data-card-id="0"] .card-position i:first-child b,
 [data-card-id="1"] .card-position i:nth-child(2) b,
 [data-card-id="3"] .card-position i:last-child b{
-    display:block;left:50%;width:144px;margin-left:-72px;animation:card-caption 2s both
+    display:block;left:50%;width:144px;margin-left:-72px;opacity:0;animation:card-caption 2s   /* no fill: a held animation keeps its layer, and a full-screen one for all that follows */
 }
 @keyframes card-caption{0%,100%{opacity:0}12%,76%{opacity:1}}
 @media(prefers-reduced-motion:reduce){
@@ -3279,8 +3280,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         var wings = hosts.map(function (host) {
             var slope = document.createElement("div");   // leans like the seam between the sheets, see .flare-slope
             slope.className = "flare-slope";
-            var wing = { host: host, colors: "", halo: "", ambient: [canvas(host, "flare-ambient", 566, 512),
-                canvas(host, "flare-ambient late", 566, 512)], bands: [], glow: canvas(slope, "flare-glow", SEAM + REAR, REACH * 2) };
+            var wing = { host: host, colors: "", halo: "", ambient: [canvas(host, "flare-ambient", 566, 512)], bands: [], glow: canvas(slope, "flare-glow", SEAM + REAR, REACH * 2) };
             for (var i = 0; i < BANDS; i++) {
                 var band = canvas(host, "flare-band", 1, 1);   // sized when a style draws in it
                 band.style.top = bandTop(i) + "px";
@@ -3724,27 +3724,51 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
         }
         var speed = gauge(".velocity", speedPosition, zeroMark);
         var power = gauge(".power", powerPosition, zeroMark);
+        // The Lateral and card 0 rails stay mounted out of sight. Draw only the one on show, and catch up
+        // when the layout changes, before that frame is painted.
+        var root = mount.parentNode, pending = {};
+        function rails() {
+            var shown = root.classList, native = shown.contains("card-native"), lateral = shown.contains("lateral");
+            var crossed = shown.contains("is-projecting") && (native || lateral);
+            var kmh = previousSpeed, fraction = Math.max(0, Math.min(1, (kmh || 0) / 200));
+            // Horizontal ends stay flush with the rail at 0 and 200 km/h.
+            if (native && pending.single) {
+                pending.single = false;
+                single.setAttribute("d", fraction ? "M582 651l" + (-443 * fraction) + " " +
+                    (-507 * fraction) + "h60L642 651Z" : "");
+            }
+            if ((lateral || native) && pending.lateral) {
+                pending.lateral = false;
+                lateralSpeed.setAttribute("d", fraction ? panePath(0, fraction, 5, 61) : "");
+            }
+            if (crossed && pending.edge) {
+                pending.edge = false;
+                var level = edge.foot - fraction * (edge.foot - edge.top);
+                edgeSpeed.setAttribute("d", fraction ? frontPane(5, edge.glass - 4, level) : "");
+                rearSpeed.setAttribute("d", rearFill(level));
+            }
+            if ((lateral || native) && pending.power) {
+                pending.power = false;
+                fillRail(lateralPower, previousPower || 0);
+            }
+        }
+        var layout = new MutationObserver(rails);
+        layout.observe(root, { attributes: true, attributeFilter: ["class"] });
         // The host already coalesces telemetry into one render per frame.
         return {
             set: function (kmh, kw) {
                 speed.draw(kmh);
                 if (previousSpeed !== kmh) {
-                    // Horizontal ends stay flush with the rail at 0 and 200 km/h.
-                    var fraction = Math.max(0, Math.min(1, (kmh || 0) / 200));
-                    single.setAttribute("d", fraction ? "M582 651l" + (-443 * fraction) + " " +
-                        (-507 * fraction) + "h60L642 651Z" : "");
-                    lateralSpeed.setAttribute("d", fraction ? panePath(0, fraction, 5, 61) : "");
-                    var level = edge.foot - fraction * (edge.foot - edge.top);
-                    edgeSpeed.setAttribute("d", fraction ? frontPane(5, edge.glass - 4, level) : "");
-                    rearSpeed.setAttribute("d", rearFill(level));
                     previousSpeed = kmh;
+                    pending.single = pending.lateral = pending.edge = true;
                 }
                 var value = percent(kw);
                 power.draw(value);
                 if (previousPower !== value) {
-                    fillRail(lateralPower, value || 0);
                     previousPower = value;
+                    pending.power = true;
                 }
+                rails();
                 var percentLabel = value === null ? "--" : String(Math.round(value));
                 if (primary.textContent !== percentLabel) primary.textContent = percentLabel;
                 var label = (kw === null ? "--" : Math.round(kw)) + " kW";
@@ -3756,6 +3780,7 @@ window.G20Shared = { createAcFocusPreference: createAcFocusPreference, getAdjust
             setLevels: function (fuel, battery) { speed.level(fuel); power.level(battery); },
             cleanup: function () {
                 delete window.G20Gauges.renderLoad;
+                layout.disconnect();
                 glint.cleanup();
             }
         };
@@ -4040,7 +4065,7 @@ window.VectorPicker = function (root) {
     var speedMode = 1, hint = root.querySelector("#speed-hint"), hintTimer;
     function hideHint() {
         clearTimeout(hintTimer);
-        hint.hidden = true;
+        if (!hint.hidden) hint.hidden = true;
     }
     function close() {
         choosing = false;
@@ -4582,11 +4607,15 @@ window.VectorPicker = function (root) {
             if (navigation) navigation.focus(card === 1 && current === "navigation", options.warning());
             if (picker) picker.render(current, options.warning());
             if (surroundings) root.classList.toggle("oem-view", current === "oem");
-            mount.setAttribute("data-view", current);
-            sections.forEach(function (section) { section.hidden = section.getAttribute("data-page") !== current; });
+            // Writing the same value again still makes the browser recompute the element's styles.
+            if (mount.getAttribute("data-view") !== current) mount.setAttribute("data-view", current);
+            sections.forEach(function (section) {
+                var away = section.getAttribute("data-page") !== current;
+                if (section.hidden !== away) section.hidden = away;
+            });
             text("title", current === "ac" ? "Clima" : current === "trip" ? tripTitle(trip) : current === "graph" ? (graph === "speed" ? "Velocidade" : graph === "consumption" ? "Consumo" : "Potência") : pages[pageIndex].title);
             if (selector) selector(choices ? "vehicle" : current, choices ? settings[settingIndex].title : el.title.textContent, root.classList.contains("is-projecting"));
-            el.dots.hidden = card === 3;
+            if (el.dots.hidden !== (card === 3)) el.dots.hidden = card === 3;
             dots.forEach(function (dot, index) { dot.classList.toggle("is-on", index === pageIndex); });
             mount.classList.toggle("is-open", open);
             mount.classList.toggle("has-pages", card === 1 && !open);
@@ -4601,7 +4630,7 @@ window.VectorPicker = function (root) {
                 if (signedGraph) {
                     // The dial's own ends: 140 kW out, 50 kW back. The curve keeps town driving visible.
                     var load = Math.min(1, Math.abs(power || 0) / (power < 0 ? 50 : 140));
-                    var height = "scaleY(" + (.04 + .96 * Math.pow(load, .7)).toFixed(2) + ")";
+                    var height = "scaleY(" + (.04 + .96 * Math.round(Math.pow(load, .7) * 20) / 20).toFixed(2) + ")";
                     if (el.noise.style.transform !== height) el.noise.style.transform = height;
                 }
             }
@@ -4816,9 +4845,12 @@ window.VectorPicker = function (root) {
         window.addEventListener("cluster-ac-focus-bridge-ready", restoreLateFocus);
 
         return {
-            render: function () {
+            // Called with true from inside the dials' own frame: VectorGT draws both together, not one frame apart.
+            render: function (inFrame) {
                 if (signedGraph) stepPeak = widen(stepPeak, options.power());
-                schedule();
+                if (!signedGraph || inFrame !== true || disposed) { schedule(); return; }
+                if (frame !== null) window.cancelAnimationFrame(frame);
+                render();
             },
             navigation: navigation,
             layoutKey: function (key) {
@@ -4943,7 +4975,7 @@ window.VectorContent = (function () {
         call(method, connected && allowed());
     }
     function paint() {
-        settings.hidden = !editing;
+        if (settings.hidden !== !editing) settings.hidden = !editing;
         settings.parentNode.classList.toggle("nav-editing", editing);
         root.classList.toggle("nav-summary", focused && active && !editing);
         Array.prototype.forEach.call(settings.children, function (row, i) {
@@ -5855,7 +5887,7 @@ window.VectorServices = (function () {
         root.classList.toggle("has-background", Boolean(flags.clusterBackground));
         root.classList.toggle("is-warning", warningVisible());
         if (status) status.render();
-        menu.render();
+        menu.render(true);
     }
 
     function schedule() {

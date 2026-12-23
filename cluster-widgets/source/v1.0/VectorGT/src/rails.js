@@ -297,8 +297,7 @@
         var wings = hosts.map(function (host) {
             var slope = document.createElement("div");   // leans like the seam between the sheets, see .flare-slope
             slope.className = "flare-slope";
-            var wing = { host: host, colors: "", halo: "", ambient: [canvas(host, "flare-ambient", 566, 512),
-                canvas(host, "flare-ambient late", 566, 512)], bands: [], glow: canvas(slope, "flare-glow", SEAM + REAR, REACH * 2) };
+            var wing = { host: host, colors: "", halo: "", ambient: [canvas(host, "flare-ambient", 566, 512)], bands: [], glow: canvas(slope, "flare-glow", SEAM + REAR, REACH * 2) };
             for (var i = 0; i < BANDS; i++) {
                 var band = canvas(host, "flare-band", 1, 1);   // sized when a style draws in it
                 band.style.top = bandTop(i) + "px";
@@ -742,27 +741,51 @@
         }
         var speed = gauge(".velocity", speedPosition, zeroMark);
         var power = gauge(".power", powerPosition, zeroMark);
+        // The Lateral and card 0 rails stay mounted out of sight. Draw only the one on show, and catch up
+        // when the layout changes, before that frame is painted.
+        var root = mount.parentNode, pending = {};
+        function rails() {
+            var shown = root.classList, native = shown.contains("card-native"), lateral = shown.contains("lateral");
+            var crossed = shown.contains("is-projecting") && (native || lateral);
+            var kmh = previousSpeed, fraction = Math.max(0, Math.min(1, (kmh || 0) / 200));
+            // Horizontal ends stay flush with the rail at 0 and 200 km/h.
+            if (native && pending.single) {
+                pending.single = false;
+                single.setAttribute("d", fraction ? "M582 651l" + (-443 * fraction) + " " +
+                    (-507 * fraction) + "h60L642 651Z" : "");
+            }
+            if ((lateral || native) && pending.lateral) {
+                pending.lateral = false;
+                lateralSpeed.setAttribute("d", fraction ? panePath(0, fraction, 5, 61) : "");
+            }
+            if (crossed && pending.edge) {
+                pending.edge = false;
+                var level = edge.foot - fraction * (edge.foot - edge.top);
+                edgeSpeed.setAttribute("d", fraction ? frontPane(5, edge.glass - 4, level) : "");
+                rearSpeed.setAttribute("d", rearFill(level));
+            }
+            if ((lateral || native) && pending.power) {
+                pending.power = false;
+                fillRail(lateralPower, previousPower || 0);
+            }
+        }
+        var layout = new MutationObserver(rails);
+        layout.observe(root, { attributes: true, attributeFilter: ["class"] });
         // The host already coalesces telemetry into one render per frame.
         return {
             set: function (kmh, kw) {
                 speed.draw(kmh);
                 if (previousSpeed !== kmh) {
-                    // Horizontal ends stay flush with the rail at 0 and 200 km/h.
-                    var fraction = Math.max(0, Math.min(1, (kmh || 0) / 200));
-                    single.setAttribute("d", fraction ? "M582 651l" + (-443 * fraction) + " " +
-                        (-507 * fraction) + "h60L642 651Z" : "");
-                    lateralSpeed.setAttribute("d", fraction ? panePath(0, fraction, 5, 61) : "");
-                    var level = edge.foot - fraction * (edge.foot - edge.top);
-                    edgeSpeed.setAttribute("d", fraction ? frontPane(5, edge.glass - 4, level) : "");
-                    rearSpeed.setAttribute("d", rearFill(level));
                     previousSpeed = kmh;
+                    pending.single = pending.lateral = pending.edge = true;
                 }
                 var value = percent(kw);
                 power.draw(value);
                 if (previousPower !== value) {
-                    fillRail(lateralPower, value || 0);
                     previousPower = value;
+                    pending.power = true;
                 }
+                rails();
                 var percentLabel = value === null ? "--" : String(Math.round(value));
                 if (primary.textContent !== percentLabel) primary.textContent = percentLabel;
                 var label = (kw === null ? "--" : Math.round(kw)) + " kW";
@@ -774,6 +797,7 @@
             setLevels: function (fuel, battery) { speed.level(fuel); power.level(battery); },
             cleanup: function () {
                 delete window.G20Gauges.renderLoad;
+                layout.disconnect();
                 glint.cleanup();
             }
         };

@@ -458,11 +458,15 @@
             if (navigation) navigation.focus(card === 1 && current === "navigation", options.warning());
             if (picker) picker.render(current, options.warning());
             if (surroundings) root.classList.toggle("oem-view", current === "oem");
-            mount.setAttribute("data-view", current);
-            sections.forEach(function (section) { section.hidden = section.getAttribute("data-page") !== current; });
+            // Writing the same value again still makes the browser recompute the element's styles.
+            if (mount.getAttribute("data-view") !== current) mount.setAttribute("data-view", current);
+            sections.forEach(function (section) {
+                var away = section.getAttribute("data-page") !== current;
+                if (section.hidden !== away) section.hidden = away;
+            });
             text("title", current === "ac" ? "Clima" : current === "trip" ? tripTitle(trip) : current === "graph" ? (graph === "speed" ? "Velocidade" : graph === "consumption" ? "Consumo" : "Potência") : pages[pageIndex].title);
             if (selector) selector(choices ? "vehicle" : current, choices ? settings[settingIndex].title : el.title.textContent, root.classList.contains("is-projecting"));
-            el.dots.hidden = card === 3;
+            if (el.dots.hidden !== (card === 3)) el.dots.hidden = card === 3;
             dots.forEach(function (dot, index) { dot.classList.toggle("is-on", index === pageIndex); });
             mount.classList.toggle("is-open", open);
             mount.classList.toggle("has-pages", card === 1 && !open);
@@ -477,7 +481,7 @@
                 if (signedGraph) {
                     // The dial's own ends: 140 kW out, 50 kW back. The curve keeps town driving visible.
                     var load = Math.min(1, Math.abs(power || 0) / (power < 0 ? 50 : 140));
-                    var height = "scaleY(" + (.04 + .96 * Math.pow(load, .7)).toFixed(2) + ")";
+                    var height = "scaleY(" + (.04 + .96 * Math.round(Math.pow(load, .7) * 20) / 20).toFixed(2) + ")";
                     if (el.noise.style.transform !== height) el.noise.style.transform = height;
                 }
             }
@@ -692,9 +696,12 @@
         window.addEventListener("cluster-ac-focus-bridge-ready", restoreLateFocus);
 
         return {
-            render: function () {
+            // Called with true from inside the dials' own frame: VectorGT draws both together, not one frame apart.
+            render: function (inFrame) {
                 if (signedGraph) stepPeak = widen(stepPeak, options.power());
-                schedule();
+                if (!signedGraph || inFrame !== true || disposed) { schedule(); return; }
+                if (frame !== null) window.cancelAnimationFrame(frame);
+                render();
             },
             navigation: navigation,
             layoutKey: function (key) {

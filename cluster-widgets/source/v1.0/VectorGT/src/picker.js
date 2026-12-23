@@ -7,7 +7,7 @@ window.VectorPicker = function (root) {
     var speedMode = 1, hint = root.querySelector("#speed-hint"), hintTimer;
     function hideHint() {
         clearTimeout(hintTimer);
-        hint.hidden = true;
+        if (!hint.hidden) hint.hidden = true;
     }
     function close() {
         choosing = false;

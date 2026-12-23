@@ -1,3 +1,10 @@
+## VectorGT 1.0.149 - menos trabalho nas animações, sobretudo com mapa
+
+- `VectorGT/src/{rails,picker,content}.js`, `vector.css`, `G20/src/{g20,g20-menu}.js`, versão e pacote do VectorGT. Pacote do G20 não regerado.
+- Trabalho da thread principal (Chrome, CPU 4x mais lenta, dirigindo simulado, sem as regras `:has()` e sem o mapa da demo), ms por segundo, antes e depois: com mapa, Potência 139 para 52, gráfico 201 para 99, A/C 99 para 45, Lateral 118 para 49; sem mapa, Potência 218 para 145, gráfico 208 para 122; abrir/fechar o mapa 500 para 265; troca de cards 346 para 309 sem mapa e 328 para 197 com mapa. Uma rodada por estado; não é FPS.
+- 24 telas comparadas pixel a pixel com a 1.0.148 (Normal e Sport): só mudou a altura do ruído, suavização de texto do simulador e o instante em que os ícones de comando somem.
+- check-ac-focus-themes, check-catalog, check-cluster-visibility e check-host-tbt-card passaram; `check.py` igual à 1.0.145. Não testado no carro.
+
 ## VectorGT 1.0.148 - ventilador mais baixo na faixa
 
 - `VectorGT/src/vector.css`, versão e pacote. Mesmas capturas e verificações da 1.0.147. Não testado no carro.

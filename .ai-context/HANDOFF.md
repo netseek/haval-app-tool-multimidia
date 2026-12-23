@@ -1,3 +1,13 @@
+# VectorGT 1.0.149 - menos trabalho nas animações, sobretudo com mapa
+
+- Legenda do card (`card-caption`): a animação de 2 s ficava retida e mantinha uma camada própria para sempre, mais uma de 1920x720 para o que vinha depois, em todos os estados. Agora termina de verdade.
+- Brilho das barras: sobre o mapa ele é invisível, mas seguia animando; agora só acompanha o valor. Saíram os dois canvas de reflexo sem uso (`late`).
+- Menu e mostradores são desenhados no mesmo quadro (`menu.render(true)` em `g20.js`, só o VectorGT usa); antes o menu saía um quadro depois, dobrando os quadros por leitura.
+- Barras do Lateral e do card 0 só são redesenhadas quando estão à vista; um MutationObserver na classe da raiz as atualiza na troca de layout, antes da pintura (`rails.js`).
+- `data-view`, `hidden` e semelhantes só são escritos quando mudam. Ruído da potência em passos de 3 px, suavizados pela transição.
+- Regra para o futuro: não usar `both`/`forwards` em animação de opacity/transform que fica na tela, porque a camada nunca é solta.
+- Sem mudança de bridge ou contrato. Medição só no Chrome do PC; falta medir FPS no carro, com mapa real.
+
 # VectorGT 1.0.148 - ventilador mais baixo na faixa
 
 - Layout Normal: linha do ventilador 20 px mais baixa e 11 px à esquerda, ainda na linha central da faixa.

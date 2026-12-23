@@ -260,6 +260,7 @@
 #g20:not(.is-projecting) .g20-metric-kw{color:var(--g20-light)}
 #g20:not(.is-projecting) .is-regen .g20-metric-kw{color:var(--g20-regen)}
 .is-projecting .glass-flare{visibility:hidden;opacity:0}
+#g20.is-projecting .flare-glow{transition:none}   /* unseen over the map: follow the load without animating */
 .live{fill-opacity:.72}
 /* Separate the extra power reading from the projected menu footer. */
 .is-projecting:not(.card-native) #vector-power{
@@ -827,20 +828,20 @@
    transform move, never in steps. The light takes the sheets' own colour. */
 #g20 .glass-flare{--tint:var(--glass-hot);--core:var(--glass-gold)}
 /* Reflexos: one wide, clean reflection across the glass that drifts a little. */
-[data-bars="Reflexos"] .flare-ambient:not(.late){opacity:.13}
-#g20[data-bars="Reflexos"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-sheen calc(9s * var(--pace)) ease-in-out infinite alternate}
+[data-bars="Reflexos"] .flare-ambient{opacity:.13}
+#g20[data-bars="Reflexos"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-sheen calc(9s * var(--pace)) ease-in-out infinite alternate}
 @keyframes bars-sheen{from{transform:translate(18px,28px);opacity:.08}to{transform:translate(-18px,-28px);opacity:.16}}
 /* Listras: very fine still lines and the light that climbs them. */
-[data-bars="Listras"] .flare-ambient:not(.late){opacity:.1}
+[data-bars="Listras"] .flare-ambient{opacity:.1}
 /* Brilho: a soft light that drifts up and down. */
-[data-bars="Brilho"] .flare-ambient:not(.late){opacity:.3}
-#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient:not(.late){animation:bars-drift calc(8.5s * var(--pace)) ease-in-out infinite alternate}
+[data-bars="Brilho"] .flare-ambient{opacity:.3}
+#g20[data-bars="Brilho"]:not(.is-warning):not(.card-native):not(.is-projecting) .flare-ambient{animation:bars-drift calc(8.5s * var(--pace)) ease-in-out infinite alternate}
 @keyframes bars-drift{
     from{transform:none;opacity:.5}
     to{transform:translate(-179px,-280px);opacity:.26}
 }
 /* Pirâmides: a barely visible mesh whose lines light up as the light passes. */
-[data-bars="Pirâmides"] .flare-ambient:not(.late){opacity:.07}
+[data-bars="Pirâmides"] .flare-ambient{opacity:.07}
 #g20:is([data-bars="Listras"],[data-bars="Pirâmides"]):not(.is-warning):not(.card-native):not(.is-projecting) .flare-band{
     animation:bars-wave calc(10s * var(--pace)) calc((var(--i) * 1.4s - 10s) * var(--pace)) infinite
 }
@@ -1081,7 +1082,7 @@
 [data-card-id="0"] .card-position i:first-child b,
 [data-card-id="1"] .card-position i:nth-child(2) b,
 [data-card-id="3"] .card-position i:last-child b{
-    display:block;left:50%;width:144px;margin-left:-72px;animation:card-caption 2s both
+    display:block;left:50%;width:144px;margin-left:-72px;opacity:0;animation:card-caption 2s   /* no fill: a held animation keeps its layer, and a full-screen one for all that follows */
 }
 @keyframes card-caption{0%,100%{opacity:0}12%,76%{opacity:1}}
 @media(prefers-reduced-motion:reduce){

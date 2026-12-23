@@ -38,7 +38,7 @@ window.VectorContent = (function () {
         call(method, connected && allowed());
     }
     function paint() {
-        settings.hidden = !editing;
+        if (settings.hidden !== !editing) settings.hidden = !editing;
         settings.parentNode.classList.toggle("nav-editing", editing);
         root.classList.toggle("nav-summary", focused && active && !editing);
         Array.prototype.forEach.call(settings.children, function (row, i) {

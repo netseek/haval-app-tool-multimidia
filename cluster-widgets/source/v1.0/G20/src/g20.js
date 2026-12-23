@@ -235,7 +235,7 @@
         root.classList.toggle("has-background", Boolean(flags.clusterBackground));
         root.classList.toggle("is-warning", warningVisible());
         if (status) status.render();
-        menu.render();
+        menu.render(true);
     }
 
     function schedule() {
