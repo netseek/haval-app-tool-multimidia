@@ -1,3 +1,9 @@
+# VectorGT 1.0.154 - cartão de navegação mais estreito, em hexágono
+
+- Cartão completo: 760x128 passa a 640x148; compacto sobre o mapa: 548x100 passa a 480x118. A forma de baixo é a mesma; em cima entrou uma faixa de 20 px (18 no compacto) com os cantos inclinados. A borda de baixo não mudou, então faixas, velocidade e mapa ficam onde estavam.
+- Nome da rua um pouco menor (32 para 28 px; 25 para 23 no compacto) para caber no cartão estreito; nomes muito longos continuam cortados com "...".
+- Conferido no navegador: curva, faixas, rotatória, só texto, radar e nome longo, com e sem mapa. Não testado no carro.
+
 # VectorGT 1.0.153 - cartão 3 do Lateral alinhado com o cartão 1
 
 - Sem mapa, a lista (A/C, Mídia, Telefone) fica 65 px mais à direita, na mesma posição da do cartão 1; o conteúdo do A/C foi 65 px à direita e 50 px abaixo, mídia e telefone 40 px à direita e 45 px abaixo.
