@@ -105,10 +105,10 @@
 
         // The band below the power reading: small facets that light up from the centre as the power grows. Only lit
         // facets are drawn, so a low power leaves the panel clean (owner 2026-12-23). They are shared among eight sheets.
-        // Four stay where they are and dim in turn, which passes the light outwards. The other four fade away one at a
+        // Three stay where they are and dim in turn, which passes the light outwards. The other five fade away one at a
         // time and come back with facets in other places, picked at random among the empty ones. A sheet is redrawn only
         // while it is out of sight; otherwise just the opacity of the sheets moves.
-        var FACET_LEVELS = 28, FACET_WAVES = 4, FACET_SHEETS = 8, FACET_TONES = [.5, .74, 1];
+        var FACET_LEVELS = 28, FACET_WAVES = 3, FACET_SHEETS = 8, FACET_TONES = [.5, .74, 1];
         var facetSpots = [], facetSheets = [];
         function facetPaths(spots) {
             var levels = [];
@@ -143,7 +143,7 @@
                     taken: false
                 };
                 facetSpots.push(spot);
-                if (chance() > .46 * spot.dense) continue;
+                if (chance() > .36 * spot.dense) continue;
                 spot.taken = true;
                 facetSheets[Math.floor(Math.abs(i) / 5.6 + off * .5 + chance() * 1.4) % FACET_WAVES].push(spot);
             }
@@ -155,8 +155,6 @@
             }).join("") + '</div>';
         }
 
-        function statIcon(d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; }
-
         mount.innerHTML = [
             '<header class="g20-menu-head"><h2 data-g20="title"></h2><div class="g20-dots" data-g20="dots">', pages.map(function () { return "<i></i>"; }).join(""), '</div></header>',
             '<section data-page="power"><div class="g20-metric g20-metric-rpm"><strong data-g20="rpm">--</strong><span>rpm<small>x1000</small></span></div>',
@@ -166,11 +164,12 @@
                 ? '<svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="vector-graph-signal" x2="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="scale(1 120)"><stop offset=".5" stop-color="#f1f8ff"/><stop offset=".5" stop-color="#36ef77"/></linearGradient></defs><path class="graph-axis"/><path class="graph-stem"/><path class="graph-trace"/><path class="graph-peak graph-peak-high"/><path class="graph-peak graph-peak-low"/></svg>'
                 : new Array(HISTORY + 1).join("<i></i>")), '</div><div class="g20-graph-foot"><span>60 s</span><span data-g20="graph-range"></span></div>' + (signedGraph
                 ? '<div class="g20-graph-foot graph-extremes"><span>Mín <b data-g20="graph-low">--</b></span><span>Máx <b data-g20="graph-high">--</b></span></div>' : '') + '</section>',
-            signedGraph ? '<div class="graph-stats">' + [["minute", "60 s", "M12 8V13L15 15M12 5A8.5 8.5 0 1 0 12.01 5M9 2H15"], ["journey", "Partida", "M7.5 19H15A4 4 0 0 0 15 11H9A4 4 0 0 1 9 5H12M5 16.5A2.5 2.5 0 1 0 5.01 16.5M18 11C15 7.5 14.5 6.5 14.5 5A3.5 3.5 0 0 1 21.5 5C21.5 6.5 21 7.5 18 11Z"]].map(function (group) {
-                return '<b>' + statIcon(group[2]) + group[1] + '</b>' + [["high", "Máximo", "M5 4H19M12 21V9M7 14L12 9L17 14"], ["low", "Mínimo", "M5 20H19M12 3V15M7 10L12 15L17 10"], ["mean", "Média", "M12 5A7 7 0 1 0 12.01 5M5 20L19 4"]].map(function (stat) {
-                    return '<span role="img" aria-label="' + stat[1] + '">' + statIcon(stat[2]) + '<i data-g20="' + group[0] + '-' + stat[0] + '">--</i></span>';
-                }).join("");
-            }).join("") + '</div>' : "",
+            signedGraph ? '<div class="graph-stats"><b><svg viewBox="0 0 32 32" aria-hidden="true">'
+                + '<path class="route" d="M7 27H20.5A4.6 4.6 0 0 0 20.5 17.8H12A4.6 4.6 0 0 1 12 8.6H12.5"/><circle cx="6" cy="27" r="4"/>'
+                + '<path class="pin" fill-rule="evenodd" d="M23 1.5A7 7 0 0 0 16 8.5C16 13 20 16.4 23 21C26 16.4 30 13 30 8.5A7 7 0 0 0 23 1.5ZM23 5.7A2.8 2.8 0 1 1 22.99 5.7Z"/></svg>Trip</b>'
+                + [["high", "MAX"], ["low", "MIN"], ["mean", "AVG"]].map(function (stat) {
+                    return '<span>' + stat[1] + '<i data-g20="journey-' + stat[0] + '">--</i></span>';
+                }).join("") + '</div>' : "",
             '<section data-page="trip"><div class="g20-metric g20-metric-trip"><strong data-g20="trip-distance">--</strong><span>km</span></div><dl>',
             '<div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Tempo</dt><dd data-g20="trip-time">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Média</dt><dd data-g20="trip-speed">--</dd></div><div class="g20-trip-row g20-cut"><i class="g20-edge"></i><dt>Consumo</dt><dd data-g20="trip-consumption">--</dd></div></dl></section>',
             '<section data-page="tires"><div class="g20-tires">',
@@ -309,9 +308,9 @@
             });
         }
 
-        function consumption() {
+        function consumption(power) {
             // The measured speed, as in VectorGT's Eco reading: the shown one carries the dial's calibration.
-            var speed = state.speed, power = options.power();
+            var speed = state.speed;
             return speed >= 10 && Number.isFinite(power) ? Math.max(0, power) * 100 / speed : null;
         }
 
@@ -340,20 +339,14 @@
             return km < .1 ? null : energy * 100 / distance;
         }
 
-        function renderStats(peak) {
+        // Beside the graph: the drive since the car started.
+        function renderStats() {
             var power = graph === "power", decimals = power ? 0 : 1;
-            var energy = 0, distance = 0, count = 0;
-            history.power.forEach(function (sample, i) {
-                if (!Number.isFinite(sample) || !Number.isFinite(speeds[i])) return;
-                energy += sample; distance += speeds[i]; count++;
-            });
             var total = power ? widen(journey.power, stepPeak && stepPeak.high) : journey.consumption;
             if (power && stepPeak) total = widen(total, stepPeak.low);
-            [["minute", peak, energy, distance, count], ["journey", total, journey.energy, journey.distance, journey.count]].forEach(function (group) {
-                var mean = power ? (group[4] ? group[2] / group[4] : null) : meanConsumption(group[2], group[3]);
-                text(group[0] + "-high", group[1] ? number(group[1].high, decimals) : "--");
-                text(group[0] + "-low", group[1] ? number(group[1].low, decimals) : "--");
-                text(group[0] + "-mean", number(mean, decimals));
+            var mean = power ? (journey.count ? journey.energy / journey.count : null) : meanConsumption(journey.energy, journey.distance);
+            [["high", total && total.high], ["low", total && total.low], ["mean", mean]].forEach(function (stat) {
+                text("journey-" + stat[0], Number.isFinite(stat[1]) ? number(stat[1], Math.abs(stat[1]) < 100 ? decimals : 0) : "--");
             });
         }
 
@@ -363,13 +356,13 @@
                 if (journeyTime !== null && state.tripATime < journeyTime) newJourney();
                 journeyTime = state.tripATime;
             }
-            var power = options.power(), speed = state.speed;
+            var power = options.measuredPower(), speed = state.speed;
             speeds.push(speed);
             if (speeds.length > HISTORY) speeds.shift();
             // Parked, the readings may stand still with the car off: they are not part of the drive.
             if (state.gear === PARKED || !Number.isFinite(power) || !Number.isFinite(speed)) return;
             if (peak) journey.power = widen(widen(journey.power, peak.low), peak.high);
-            journey.consumption = widen(journey.consumption, consumption());
+            journey.consumption = widen(journey.consumption, consumption(power));
             journey.energy += power;
             journey.distance += speed;
             journey.count++;
@@ -377,11 +370,11 @@
 
         function renderVectorGraph() {
             var power = graph === "power";
-            var value = power ? options.power() : consumption();
+            var value = power ? options.power() : consumption(options.power());
             var samples = history[graph];
             var floor = power ? 100 : 30;
             var peak = extremes(samples);
-            renderStats(peak);
+            renderStats();
             var scale = Math.ceil(Math.max(floor, Math.abs(value || 0), peak ? Math.abs(peak.low) : 0, peak ? Math.abs(peak.high) : 0,
                 ...samples.filter(Number.isFinite).map(Math.abs)) / 10) * 10;
             var baseline = power ? 60 : 116;
@@ -485,7 +478,7 @@
             while (facetLevel > level) set(--facetLevel, false);
         }
 
-        // The light passes faster with more power: 3.4 s a turn at rest, .75 s at full. Changing the rate keeps each
+        // The light passes faster with more power: 2.4 s a turn at rest, 1.1 s at full. Changing the rate keeps each
         // sheet where it is; a new duration would make it jump. The page's animations start over each time it is shown.
         // They are kept from that start, because asking for them again would force a style pass on every change.
         var facetPace = 1, facetWaves = [], facetBand = signedGraph ? mount.querySelector(".power-facets") : null;
@@ -560,10 +553,10 @@
                 mount.classList.toggle("is-regen", signed !== null && Math.round(signed) < 0);
                 mount.classList.toggle("is-engine-off", !(state.rpm > 0));
                 if (signedGraph) {
-                    // The dial's own ends: 140 kW out, 50 kW back. The curve keeps town driving visible.
-                    var load = Math.min(1, Math.abs(power || 0) / (power < 0 ? 50 : 140));
+                    // The same share as the dial. The curve keeps town driving visible.
+                    var load = Math.min(1, Math.abs(options.powerPercent() || 0) / 100);
                     lightFacets(Math.ceil(Math.pow(load < .005 ? 0 : load, .7) * FACET_LEVELS));
-                    paceFacets(.7 + Math.round(load * 10) * .25);
+                    paceFacets(1 + Math.round(load * 10) * .12);
                 }
             }
             if (current === "graph") renderGraph();
@@ -779,7 +772,7 @@
         return {
             // Called with true from inside the dials' own frame: VectorGT draws both together, not one frame apart.
             render: function (inFrame) {
-                if (signedGraph) stepPeak = widen(stepPeak, options.power());
+                if (signedGraph) stepPeak = widen(stepPeak, options.measuredPower());
                 if (!signedGraph || inFrame !== true || disposed) { schedule(); return; }
                 if (frame !== null) window.cancelAnimationFrame(frame);
                 render();
@@ -838,13 +831,13 @@
             },
             sample: function () {
                 if (signedGraph) {
-                    var peak = widen(stepPeak, options.power());
+                    var peak = widen(stepPeak, options.measuredPower());
                     powerPeaks.push(peak);
                     sampleJourney(peak);
                     if (powerPeaks.length > HISTORY) powerPeaks.shift();
                     stepPeak = null;
                 }
-                [["power", options.power()], [secondaryGraph, signedGraph ? consumption() : options.speed()]].forEach(function (entry) {
+                [["power", options.measuredPower()], [secondaryGraph, signedGraph ? consumption(options.measuredPower()) : options.speed()]].forEach(function (entry) {
                     history[entry[0]].push(entry[1]);
                     if (history[entry[0]].length > HISTORY) history[entry[0]].shift();
                 });

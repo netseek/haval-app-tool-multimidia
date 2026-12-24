@@ -171,6 +171,15 @@
 - Animação da troca de card: números e linhas são pintados uma vez e só movidos; pintados a cada quadro, o carro caiu de 59 para 30 fps.
 - `check.py` (872 leituras, agora com papel de parede) e `check-ac-focus-themes.mjs` OK. No carro (tema com a imagem própria, sem mapa): 60 fps parado, ~50 fps na troca de card. O dono viu a troca de papel de parede: quase junta, aprovada (2026-12-22).
 
+## 2026-12-23 — VectorGT 1.0.161: potência mais viva, espaço para o aviso, Trip maior
+
+- Causa da potência a 1 Hz: o carro envia `cur_charge_current` uma vez por segundo (medido: 1,05 s, carro parado) e o tema calculava tudo por V x I. O Impulse não segura nada. Agora %, ponteiro e facetas seguem `energy_output_percentage` (escala do próprio carro, já usada no HUD); o kW parte de cada valor medido e acompanha essa % até o próximo, em passos de 100 ms, sem nada rodando em repouso. Médias, extremos e histórico usam só valores medidos.
+- A taxa real de `energy_output_percentage` andando ainda não foi medida: só há duas leituras antigas a 0,22 s uma da outra. A escala 140/50 kW entre leituras é aproximação, corrigida a cada leitura.
+- Facetas: cinco folhas mudam de lugar (eram quatro), ciclos de 2,3 a 4,2 s (eram 4,3 a 7,3 s).
+- Aviso do carro no layout Normal (com ou sem mapa, cartões 0, 1 e 3): escala, números, ponteiro e detalhe dourado do medidor direito somem suavemente; ficam a linha branca externa e um brilho que se apaga para dentro.
+- Trip: fontes maiores. Ao lado do gráfico: só dados desde a partida, MAX/MIN/AVG, fontes maiores alinhadas às bordas do painel, novo ícone, "Partida" virou "Trip".
+- Validação: build, 46 cenários, navegador (Normal, Lateral, mapa, avisos), facetas sem sobreposição. Não testado no carro.
+
 ## 2026-12-22 — Impulse Home A/C popup fan icons (change in the impulse-home repo)
 
 - `ClimateOverlay.java`: the small and large fan icons now lower/raise the fan level (ffb0f13). APK builds; 238/243 tests pass.

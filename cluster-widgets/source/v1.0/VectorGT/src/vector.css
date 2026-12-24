@@ -153,7 +153,7 @@
 #g20-menu[data-view="graph"] h2::after{top:20px;border-top:9px solid}
 .g20-dots i{transform:skewX(-32deg);width:22px}
 .g20-metric strong{font-size:76px}
-.g20-metric-trip strong{font-size:50px}
+.g20-metric-trip strong{font-size:72px}
 .g20-metric span{font-size:22px}
 #g20-menu dt,#g20-menu dd,.g20-row{font-size:20px}
 #g20-menu footer{font-size:19px}
@@ -474,7 +474,11 @@
 /* Keep the lower labels clear of the sill. */
 #g20-menu:not([data-view="power"]):not([data-view="graph"]) footer{bottom:37px;font-size:18px}
 .g20-metric-trip{height:96px}
-#g20-menu dl div{height:48px}
+#g20-menu dl{margin-top:4px}
+#g20-menu dl div{height:56px}
+#g20-menu [data-page="trip"] dt{flex:none;font-size:26px}
+#g20-menu [data-page="trip"] dd{font-size:32px;text-align:right;white-space:nowrap}
+.g20-metric-trip span{font-size:28px}
 #g20-menu dt,#g20-menu dd,[data-page="vehicle"] .g20-row b,[data-page="vehicle"] .g20-row span{
     flex:1;text-align:center
 }
@@ -1227,34 +1231,35 @@
 @keyframes facet-drift{0%,10%,90%,100%{opacity:0}36%,64%{opacity:1}}
 @media (prefers-reduced-motion:no-preference){
     #g20:not(.is-warning) .power-facets svg{animation:facet-wave 2.4s ease-in-out infinite}
-    #g20 .power-facets svg:nth-child(2){animation-delay:-1.8s}
-    #g20 .power-facets svg:nth-child(3){animation-delay:-1.2s}
-    #g20 .power-facets svg:nth-child(4){animation-delay:-.6s}
-    #g20:not(.is-warning) .power-facets svg:nth-child(n+5){animation:facet-drift 4.3s ease-in-out -1.1s infinite}
-    #g20:not(.is-warning) .power-facets svg:nth-child(6){animation-duration:5.3s;animation-delay:-2.7s}
-    #g20:not(.is-warning) .power-facets svg:nth-child(7){animation-duration:6.1s;animation-delay:-4.6s}
-    #g20:not(.is-warning) .power-facets svg:nth-child(8){animation-duration:7.3s;animation-delay:-6.9s}
+    #g20 .power-facets svg:nth-child(2){animation-delay:-1.6s}
+    #g20 .power-facets svg:nth-child(3){animation-delay:-.8s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(n+4){animation:facet-drift 2.3s ease-in-out -.6s infinite}
+    #g20:not(.is-warning) .power-facets svg:nth-child(5){animation-duration:2.7s;animation-delay:-1.5s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(6){animation-duration:3.1s;animation-delay:-2.6s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(7){animation-duration:3.6s;animation-delay:-.9s}
+    #g20:not(.is-warning) .power-facets svg:nth-child(8){animation-duration:4.2s;animation-delay:-3.1s}
     #g20 .is-regen .power-facets svg{animation-direction:reverse}
 }
 /* The graph already carries the kW in large figures. */
 #g20-menu[data-view="graph"][data-graph="power"] ~ #vector-power small{display:none}
-/* Minute and journey down the right pane, their ends following its right side. The pane is only there in the standard layout:
- * beside the map and in Lateral the extremes stay below the graph. */
+/* The drive so far on the right pane. It is only there in the standard layout: beside the map and in Lateral the
+ * extremes of the minute stay below the graph. */
 .graph-stats{display:none}
 #g20:not(.is-projecting,.lateral,.card-native,.is-warning,.choosing) #g20-menu[data-view="graph"]:not(.is-paging) .graph-stats{
-    display:block;position:absolute;left:900px;top:118px;color:#fff;text-shadow:0 1px 3px #000,0 0 7px #000
+    display:block;position:absolute;left:660px;top:132px;color:#fff;text-shadow:0 1px 3px #000,0 0 7px #000
 }
 #g20:not(.is-projecting,.lateral,.card-native,.is-warning,.choosing) #g20-menu .graph-extremes{display:none}
-.graph-stats>*{
-    position:absolute;left:calc(var(--y) * -.4655px);top:calc(var(--y) * 1px);transform:translate(-100%,-50%);
-    display:flex;align-items:center;justify-content:flex-end;white-space:nowrap
-}
-.graph-stats b{font-weight:400;font-size:18px;color:#d5e5f3}
-.graph-stats i{font:27px/30px VectorDigits,Vector,sans-serif;min-width:46px;text-align:right}
-.graph-stats svg{width:22px;height:22px;margin-right:9px;fill:none;stroke:var(--g20-light);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.graph-stats b svg{width:22px;height:22px;margin-right:7px;stroke:#d5e5f3}
-.graph-stats>:nth-child(1){--y:0;margin-left:-42px}.graph-stats>:nth-child(2){--y:35}.graph-stats>:nth-child(3){--y:67}.graph-stats>:nth-child(4){--y:99}
-.graph-stats>:nth-child(5){--y:156}.graph-stats>:nth-child(6){--y:191}.graph-stats>:nth-child(7){--y:223}.graph-stats>:nth-child(8){--y:255}
+/* One line each. Labels keep the same distance to the pane's inner side and figures to its outer one (rails.js: nearGlass). */
+.graph-stats>*{position:absolute;display:flex;align-items:center;justify-content:space-between;height:44px;margin-top:-22px;white-space:nowrap}
+.graph-stats b{justify-content:center;font-weight:400;font-size:27px}
+.graph-stats b svg{width:36px;height:36px;margin-right:9px;fill:var(--g20-light)}
+.graph-stats .route{fill:none;stroke:#d5e5f3;stroke-width:3;stroke-linecap:round}
+.graph-stats span{font-size:22px;letter-spacing:.5px;color:#d5e5f3}
+.graph-stats i{font:40px/44px VectorDigits,Vector,sans-serif;letter-spacing:0;color:#fff}
+.graph-stats>:nth-child(1){top:0;left:84px;width:128px}
+.graph-stats>:nth-child(2){top:62px;left:52px;width:154px}
+.graph-stats>:nth-child(3){top:117px;left:17px;width:164px}
+.graph-stats>:nth-child(4){top:172px;left:-18px;width:173px}
 /* The compact page name sits right below: lift the graph and its command clear of it. */
 #g20.lateral:not(.is-projecting) #g20-menu .g20-graph{height:100px}
 #g20.lateral:not(.is-projecting) #g20-menu[data-view="graph"] footer{bottom:42px}
@@ -1552,6 +1557,16 @@
 #g20.is-projecting.is-warning:not(.lateral):not(.layout-lateral):not(.card-native) .footer-standard,
 #g20.is-projecting.is-warning:is(.lateral,.layout-lateral,.card-native) .footer-lateral{display:inline}
 #g20.is-projecting.is-warning .footer-backing path+path{clip-path:url(#warning-sill)}
+
+/* In the standard layout a car warning gets the whole inside of the power gauge: scale, needle and gold accent fade out
+ * and only the metal line stays, with a light that dies away inwards (owner, 2026-12-23). */
+.alert-glow{opacity:0}
+.alert-glow path{fill:var(--g20-primary);fill-opacity:.036}
+#g20.is-warning:not(.lateral):not(.layout-lateral) .power :is(.scale-track,.gold-accent){opacity:0}
+#g20.is-warning:not(.lateral):not(.layout-lateral) .power .alert-glow{opacity:1}
+@media(prefers-reduced-motion:no-preference){
+    .power :is(.scale-track,.gold-accent,.alert-glow){transition:opacity .6s ease-in-out}
+}
 
 /* Wallpaper picked in Telas: --wall-* come from syncHostWall in profiles.js. The Sport glow belongs to our own artwork. */
 #g20[data-host-wall] .g20-fade::after{content:none!important}

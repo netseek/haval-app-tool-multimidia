@@ -263,10 +263,14 @@
                 (right ? ' scale(-.88 1)' : ' scale(.88 1)') + '" text-anchor="' + (right ? 'end' : 'start') + '">' + value + (right && value === 100 ? '%' : '') + '</text>';
         });
         html += '<path class="cursor" stroke="#011023" stroke-width="1" fill="#fff"/></g><g class="dial-frame">'
+            // Beside a car warning the scale leaves only this light along the inside of the metal.
+            + (right ? '<g class="alert-glow">' + [8, 11, 15, 19, 23, 27, 32, 37, 42, 47, 53, 59, 66, 74].map(function (width) {
+                return '<path d="' + ribbon(start,1,4,width) + '"/>';
+            }).join('') + '</g>' : '')
             + '<path class="rim" fill="url(#metal)" d="' + rim() + '"/>'
             + '<path class="edge" d="' + rail(-.15,.966,10) + " Q296 144 306 144 H518" + '"/>'
             // The gold accent sits in front of the scale's blue sheen (owner 2026-12-21).
-            + '<path class="detail gold-trim" fill="url(#champagne)" d="M367.5 231L429 182H545V186H435L378.5 231Z"/>'
+            + '<path class="detail gold-trim gold-accent" fill="url(#champagne)" d="M367.5 231L429 182H545V186H435L378.5 231Z"/>'
             + '<path class="detail gold-trim" fill="none" stroke="url(#rail-gold)" stroke-width="3" stroke-linecap="round" d="M812 682H780Q776 682 773 679L759 665Q756 662 752 662H588Q584 662 581 658L571 644Q568 640 564 640H258"/></g></g>';
         html += sideGauge(right);
         return html + '</g>';
@@ -791,13 +795,14 @@
         layout.observe(root, { attributes: true, attributeFilter: ["class"] });
         // The host already coalesces telemetry into one render per frame.
         return {
-            set: function (kmh, kw) {
+            set: function (kmh, kw, share) {
                 speed.draw(kmh);
                 if (previousSpeed !== kmh) {
                     previousSpeed = kmh;
                     pending.single = pending.lateral = pending.edge = true;
                 }
-                var value = percent(kw);
+                // The car's own share of its scale; volts x amps against fixed ends until that arrives.
+                var value = share === null || share === undefined ? percent(kw) : share;
                 power.draw(value);
                 if (previousPower !== value) {
                     previousPower = value;

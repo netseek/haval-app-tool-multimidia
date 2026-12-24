@@ -155,6 +155,40 @@
         return percent * (percent < 0 ? G.MAX_REGEN : G.MAX_POWER) / 100;
     }
 
+    // VectorGT: the car sends the battery current once a second, but its own share of the power scale several times
+    // a second. The dial and the percentage follow that share. The kW starts from each measured value and moves with
+    // the share until the next one. Both glide there in steps of 100 ms, and nothing runs once they have arrived.
+    // Averages, extremes and the graph's history keep to what was measured.
+    var GLIDE_MS = 100, STALE_MS = 1500;
+    var live = window.G20Geometry ? null : { kw: null, share: null, anchor: null, waitFrom: 0, timer: null };
+    function shareToKw(share) { return share * (share < 0 ? .5 : 1.4); }
+    function livePower() { return live ? live.kw : power(); }
+    function liveShare() { return live ? live.share : powerPercent(); }
+    function measured(field) {
+        if (!live) return;
+        if (field !== "current" && field !== "share" && field !== "voltage") return;
+        if (field === "current") live.anchor = state.share;
+        // The wait for the next current starts with it, or with the first change after a steady stretch.
+        if (field === "current" || live.timer === null) live.waitFrom = Date.now();
+        if (live.anchor === null) live.anchor = state.share;
+        if (live.timer === null) glide();
+    }
+    function approach(now, target) {
+        if (now === null || target === null) return target;
+        return Math.abs(target - now) < .5 ? target : now + (target - now) * .6;
+    }
+    function glide() {
+        live.timer = null;
+        if (disposed) return;
+        // A current that stopped changing is still the current: let go of the share it started from.
+        if (Date.now() - live.waitFrom > STALE_MS) live.anchor = state.share;
+        var kw = power(), share = powerPercent();
+        if (kw !== null && state.share !== null) kw += shareToKw(state.share) - shareToKw(live.anchor);
+        var nextKw = approach(live.kw, kw), nextShare = approach(live.share, share);
+        if (nextKw !== live.kw || nextShare !== live.share) { live.kw = nextKw; live.share = nextShare; schedule(); }
+        if (nextKw !== kw || nextShare !== share || live.anchor !== state.share) live.timer = window.setTimeout(glide, GLIDE_MS);
+    }
+
     function warningVisible() { return Boolean(flags.warningActive && !flags.warningDismissed); }
 
     var elements = Object.create(null);
@@ -164,11 +198,11 @@
     var colors = window.G20Colors.create({ root: root, onChange: function () { if (menu) menu.render(); } });
     menu = window.G20Menu.create({
         root: root, mount: elements["g20-menu"], state: state, colors: colors,
-        speed: shownSpeed, power: power, powerPercent: powerPercent, warning: warningVisible
+        speed: shownSpeed, power: livePower, measuredPower: power, powerPercent: liveShare, warning: warningVisible
     });
 
     // Optional readings with their own settings. VectorGT runs this file without them.
-    var status = window.G20Status ? window.G20Status.create({ root: root, state: state, power: power }) : null;
+    var status = window.G20Status ? window.G20Status.create({ root: root, state: state, power: livePower, powerPercent: liveShare }) : null;
 
     // Turn-by-turn. G20 draws its own (<TurnByTurn owner="theme"/>): the shared card's logic inside
     // #g20-tbt, with the look in g20.css. VectorGT leaves it to Impulse and mounts the shared card
@@ -203,7 +237,7 @@
         var drive = state.driveMode === null ? "" : ENUMS.driveMode[state.driveMode];
         text("g20-speed", whole(speed));
         root.classList.toggle("speed-three", speed !== null && Math.round(speed) >= 100);
-        gauges.set(speed, dialPower());
+        gauges.set(speed, live ? live.kw : dialPower(), live ? live.share : undefined);
         if (gauges.setRpm) gauges.setRpm(state.rpm);
         gauges.setLevels(state.fuel, state.battery);
         text("g20-fuel", state.fuel === null ? "--" : whole(state.fuel) + "%");
@@ -216,7 +250,7 @@
         text("g20-propulsion", state.propulsion === null ? "--" : ENUMS.propulsion[state.propulsion]);
         text("g20-outside", state.outsideTemp === null ? "--" : whole(state.outsideTemp) + (state.tempUnit === 1 ? "°F" : "°C"));
         text("g20-odometer", whole(state.odometer));
-        var kilowatts = power(), recovering = kilowatts !== null && Math.round(kilowatts) < 0;
+        var kilowatts = livePower(), recovering = kilowatts !== null && Math.round(kilowatts) < 0;
         if (elements["g20-kw"]) {
             text("g20-kw", whole(kilowatts) + " kW");
             elements["g20-kw"].classList.toggle("is-regen", recovering);
@@ -284,6 +318,7 @@
         menu.confirm(field, next);
         if (state[field] === next) return;
         state[field] = next;
+        measured(field);
         schedule();
     }
 
@@ -325,6 +360,7 @@
         colors.cleanup();
         if (renderFrame !== null) window.cancelAnimationFrame(renderFrame);
         window.clearTimeout(clockTimer);
+        if (live) window.clearTimeout(live.timer);
         window.clearInterval(beatTimer);
         window.removeEventListener("pagehide", window.cleanup);
         if (subscribed.length) call("unsubscribe", JSON.stringify(subscribed));

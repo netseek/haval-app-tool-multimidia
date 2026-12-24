@@ -230,7 +230,7 @@
                     recovery.setAttribute("data-level", level);
                     lastLevel = level;
                 }
-                var kw = options.power(), value = window.G20Gauges.percent(kw);
+                var kw = options.power(), value = options.powerPercent();
                 var label = (value === null ? "--" : Math.round(value)) + "%";
                 text(percent, label);
                 var mode = options.root.getAttribute("data-drive");
