@@ -76,6 +76,8 @@ Só alerta radar **na via em que o carro está e do qual está se aproximando** 
 
 Os filtros **HUD só acima do limite** e **Painel só acima do limite** são independentes e começam desligados. Cada filtro usa o indicador de excesso do motor de alertas. A opção **Som só acima do limite** controla apenas o áudio.
 
+A opção **Margem de tolerância CONTRAN** começa desligada. Quando ligada, o motor usa a parte inteira da velocidade fornecida pelo carro e aplica a referência do Anexo III da Resolução CONTRAN nº 798/2020 ao indicador de excesso. Desconta 7 km/h até 100 km/h e arredonda 93% da leitura acima desse valor. Em um radar de 60 km/h, 67 gera velocidade considerada de 60 e 68 gera 61. A opção afeta os filtros de HUD, painel e som que usam excesso. O limite da placa e os avisos de aproximação continuam disponíveis conforme a configuração de cada saída. [Resolução CONTRAN nº 798/2020, art. 8º e Anexo III](https://www.gov.br/transportes/pt-br/assuntos/transito/conteudo-contran/resolucoes/resolucao798-2020.pdf)
+
 ## Teste e diagnóstico
 
 - Configurar → **Simular a 50/72 km/h**: passa por um radar de 60 km/h a 700 m em cerca de 50 s. Mesmo com o recurso desligado, a simulação habilita a saída para o HUD e o painel e aplica seus filtros de excesso, a prioridade de navegação e as opções de som.
