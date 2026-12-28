@@ -27,6 +27,10 @@ object AndroidAutoClusterController {
     private const val STALL_CHECK_MS = 1_000L
     /** Same gap idea as Rafael's manual stop/start of navigation, just shorter. */
     private const val STALL_RESTART_GAP_MS = 1_500L
+    /** A route this long with no yes or no from the theme: Impulse asks for the map itself. */
+    private const val ROUTE_UNANSWERED_REQUEST_MS = 10_000L
+    private const val ROUTE_WITHOUT_MAP_LOG_MS = 60_000L
+    private const val SELF_UPDATE_HOLD_MS = 180_000L
 
     private val sessionDebouncer = AndroidAutoSessionTelemetry.Debouncer()
     private val started = AtomicBoolean(false)
@@ -135,6 +139,7 @@ object AndroidAutoClusterController {
             if (next != null) {
                 onLinkStatus(next)
             }
+            requestForActiveRouteIfUnanswered(SystemClock.elapsedRealtime())
             mainHandler.postDelayed(this, 1_500L)
         }
     }
@@ -214,7 +219,92 @@ object AndroidAutoClusterController {
             secondaryAppActive = secondaryAppActive.get(),
             mainScreenOff = MainScreenGate.isOff()
         )
-    ) && NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO)
+    ) && NavigationOwnership.mayShowMap(NavigationSource.ANDROID_AUTO) && !selfUpdateHold.get()
+
+    /** The theme (or an API client) said yes or no to the map in this AA session. */
+    private val clusterAnswered = AtomicBoolean(false)
+    private var routeUnrequestedSinceMs = 0L // main thread
+    private var lastBlockedLogAtMs = 0L // main thread
+
+    /**
+     * A guided route with the map on the cluster enabled means the map on the cluster. "Enabled" is
+     * the AA cluster Service being mounted ([AndroidAutoPatchManager.isClusterServiceEnabled]) and
+     * the switch in Telas ([navigationShownOnTheme]). Drop recovery only acts on a map somebody
+     * asked for: on a drive where the theme never did, the map stayed off the whole trip. When the
+     * theme has not answered at all in this session and a route has been active for
+     * [ROUTE_UNANSWERED_REQUEST_MS], Impulse asks itself; an explicit "no" is respected. Also logs,
+     * once a minute, what keeps the map off while a route is active. Main thread.
+     */
+    private fun requestForActiveRouteIfUnanswered(nowMs: Long) {
+        if (!navigationActive.get() || surfaceAttached.get()) {
+            routeUnrequestedSinceMs = 0L
+            return
+        }
+        if (nowMs - lastBlockedLogAtMs >= ROUTE_WITHOUT_MAP_LOG_MS) {
+            lastBlockedLogAtMs = nowMs
+            ClusterPersistentEventLogger.log("aa_cluster_route_without_map", mapOf(
+                "requested" to clusterRequested.get(),
+                "answered" to clusterAnswered.get(),
+                "session" to isSessionActive(),
+                "secondaryApp" to secondaryAppActive.get(),
+                "mainScreenOff" to MainScreenGate.isOff(),
+                "updateHold" to selfUpdateHold.get(),
+                "mapEnabled" to AndroidAutoPatchManager.isClusterServiceEnabled(),
+                "settingOn" to navigationShownOnTheme(),
+                "owner" to NavigationOwnership.owner()?.name
+            ))
+        }
+        if (clusterRequested.get() || clusterAnswered.get() || !isSessionActive() ||
+            !AndroidAutoPatchManager.isClusterServiceEnabled() || !navigationShownOnTheme()) {
+            routeUnrequestedSinceMs = 0L
+            return
+        }
+        if (routeUnrequestedSinceMs <= 0L) routeUnrequestedSinceMs = nowMs
+        if (nowMs - routeUnrequestedSinceMs < ROUTE_UNANSWERED_REQUEST_MS) return
+        routeUnrequestedSinceMs = 0L
+        ClusterPersistentEventLogger.log("aa_cluster_route_request", emptyMap<String, Any?>())
+        setClusterMapEnabled(true, "route_watchdog")
+    }
+
+    private val selfUpdateHold = AtomicBoolean(false)
+    private val selfUpdateHoldExpired = Runnable {
+        if (selfUpdateHold.getAndSet(false)) {
+            ClusterPersistentEventLogger.log("aa_cluster_self_update_hold_expired", emptyMap<String, Any?>())
+            demandEpoch.incrementAndGet()
+            reconcileOutput("self_update_hold_expired")
+        }
+    }
+
+    /**
+     * Before Impulse installs its own update: hand the cluster map back and wait for the Service to
+     * confirm the codec released. When the update kills Impulse with the map live, the AA codec
+     * errors with its Surface and its slot stays stuck until AA restarts (field 2026-11-24). If the
+     * install does not happen, the map comes back after [SELF_UPDATE_HOLD_MS]. Call off the main
+     * thread. True when nothing is left owned by the Service.
+     */
+    fun holdForSelfUpdate(maxWaitMs: Long = 4_000L): Boolean {
+        selfUpdateHold.set(true)
+        demandEpoch.incrementAndGet()
+        mainHandler.post { reconcileOutput("self_update_hold") }
+        mainHandler.removeCallbacks(selfUpdateHoldExpired)
+        mainHandler.postDelayed(selfUpdateHoldExpired, SELF_UPDATE_HOLD_MS)
+        val startedAtMs = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - startedAtMs < maxWaitMs) {
+            if (!client.hasRemoteOutput()) {
+                ClusterPersistentEventLogger.log("aa_cluster_self_update_released",
+                    mapOf("waitMs" to (SystemClock.elapsedRealtime() - startedAtMs)))
+                return true
+            }
+            try {
+                Thread.sleep(100L)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
+            }
+        }
+        ClusterPersistentEventLogger.log("aa_cluster_self_update_release_timeout", mapOf("waitMs" to maxWaitMs))
+        return false
+    }
 
     fun isSurfaceAttached(): Boolean = surfaceAttached.get()
 
@@ -256,6 +346,7 @@ object AndroidAutoClusterController {
      */
     fun setClusterMapEnabled(enabled: Boolean, source: String) {
         Log.w(TAG, "setClusterMapEnabled enabled=$enabled source=$source session=$lastSessionValue")
+        if (source == "theme" || source.startsWith("receiver")) clusterAnswered.set(true)
         if (clusterRequested.getAndSet(enabled) != enabled) demandEpoch.incrementAndGet()
         if (!enabled) {
             detachSurface("disabled_by_$source")
@@ -362,6 +453,7 @@ object AndroidAutoClusterController {
 
     private fun onSessionStopped() {
         if (clusterRequested.getAndSet(false)) demandEpoch.incrementAndGet()
+        clusterAnswered.set(false)
         mainHandler.removeCallbacks(navigationEndedRunnable)
         navigationActive.set(false)
         ClusterServiceStartLatch.release(ClusterServiceStartLatch.ANDROID_AUTO)
