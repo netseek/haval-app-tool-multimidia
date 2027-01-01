@@ -52,7 +52,7 @@ import br.com.redesurftank.havalshisuku.utils.HomeManifest
 import br.com.redesurftank.havalshisuku.utils.HomeVerifyResult
 import br.com.redesurftank.havalshisuku.utils.ImpulseHomeUpdater
 import br.com.redesurftank.havalshisuku.utils.SessionApkCache
-import br.com.redesurftank.havalshisuku.utils.SilentApkInstall
+import br.com.redesurftank.havalshisuku.utils.LauncherUidInstall
 import br.com.redesurftank.havalshisuku.utils.ViewerFirstRun
 import br.com.redesurftank.havalshisuku.utils.ReleaseUpdateChecker
 import coil.compose.AsyncImage
@@ -73,7 +73,7 @@ import org.json.JSONArray
 import rikka.shizuku.Shizuku
 
 /** O viewer 3D, distribuido pelo catalogo como qualquer outro app. */
-const val IMPULSE_HOME_PACKAGE = "com.havalh6.viewer"
+const val IMPULSE_HOME_PACKAGE = LauncherUidInstall.PACKAGE
 
 @Composable
 fun InstallAppsTab() {
@@ -123,6 +123,8 @@ fun InstallAppsTab() {
     var homeManifest by remember { mutableStateOf<HomeManifest?>(null) }
     var showHomeSignatureDialog by remember { mutableStateOf(false) }
     var homeVerifyError by remember { mutableStateOf<String?>(null) }
+    var pendingHomeInstall by remember { mutableStateOf<HomeManifest?>(null) }
+    var homeInstalling by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var diagnosticsText by remember { mutableStateOf("") }
     var appToUninstall by remember { mutableStateOf<String?>(null) }
@@ -163,16 +165,23 @@ fun InstallAppsTab() {
             isMounted = states[1]
             isCarPlayPatchInstalled = states[2]
             isCarPlayMounted = states[3]
-            val homeNow = runCatching { pm.getPackageInfo(IMPULSE_HOME_PACKAGE, 0) }.isSuccess
-            if (homeNow && !homeWasInstalled) {
+            val homeUid = runCatching { LauncherUidInstall.installedUid(pm) }.getOrNull()
+            val homeNow = homeUid != null
+            val homeCompatible = LauncherUidInstall.isCompatible(homeUid)
+            if (!homeNow && homeWasInstalled) {
+                homeGrantedVersion = null
+                homeVerifyError = null
+            }
+            // Never auto-open or grant a newly seen high-UID Launcher, or race a controlled install.
+            if (homeCompatible && !homeWasInstalled && downloadingApp != IMPULSE_HOME_PACKAGE &&
+                homeVerifyError == null) {
                 homeSetupCanOpen = true
                 showHomeSetup = true
             }
             homeWasInstalled = homeNow
-            // Cobre tambem o instalador do sistema (fallback) e atualizacoes feitas fora do app.
-            // Se o Shizuku falhar, o launcher ainda pede as permissoes sozinho ao abrir.
             val homeVersion = ImpulseHomeUpdater.installedVersionCode(pm, IMPULSE_HOME_PACKAGE)
-            if (homeVersion != null && homeVersion != homeGrantedVersion) {
+            if (homeCompatible && homeVersion != null && homeVersion != homeGrantedVersion &&
+                downloadingApp != IMPULSE_HOME_PACKAGE && homeVerifyError == null) {
                 homeGrantedVersion = homeVersion
                 withContext(Dispatchers.IO) { ViewerFirstRun.prepare(context, IMPULSE_HOME_PACKAGE) }
             }
@@ -262,6 +271,10 @@ fun InstallAppsTab() {
     }
 
     fun startDownload(app: AppInfo) {
+        if (app.packageName == IMPULSE_HOME_PACKAGE) {
+            homeVerifyError = "Manifesto oficial indisponível; tente novamente."
+            return
+        }
         downloadingApp = app.packageName
         downloadProgress = downloadProgress.toMutableMap().apply { put(app.packageName, 0f) }
         scope.launch(Dispatchers.IO) {
@@ -337,22 +350,29 @@ fun InstallAppsTab() {
                     downloadProgress =
                             downloadProgress.toMutableMap().apply { put(IMPULSE_HOME_PACKAGE, 1f) }
                 }
-                val wasInstalled = homeWasInstalled
-                if (SilentApkInstall.install(file, IMPULSE_HOME_PACKAGE)) {
-                    // install() so retorna depois do pm install terminar: ja da para conceder.
-                    homeGrantedVersion = ImpulseHomeUpdater.installedVersionCode(pm, IMPULSE_HOME_PACKAGE)
-                    ViewerFirstRun.prepare(context, IMPULSE_HOME_PACKAGE)
+                val wasInstalled = runCatching { LauncherUidInstall.installedUid(pm) != null }.getOrDefault(true)
+                withContext(Dispatchers.Main) { homeInstalling = true }
+                val result = LauncherUidInstall.installVerified(context, file, manifest)
+                if (!result.ok) {
                     withContext(Dispatchers.Main) {
-                        if (!wasInstalled) {
-                            homeSetupCanOpen = true
-                            showHomeSetup = true
-                        }
+                        homeVerifyError = result.message
+                        homeSetupCanOpen = false
+                        showHomeSetup = false
                         refreshTrigger++
                     }
                     return@launch
                 }
-                withContext(Dispatchers.Main) { openPackageInstaller(file, IMPULSE_HOME_PACKAGE) }
+                homeGrantedVersion = ImpulseHomeUpdater.installedVersionCode(pm, IMPULSE_HOME_PACKAGE)
+                ViewerFirstRun.prepare(context, IMPULSE_HOME_PACKAGE)
+                withContext(Dispatchers.Main) {
+                    if (!wasInstalled) {
+                        homeSetupCanOpen = true
+                        showHomeSetup = true
+                    }
+                    refreshTrigger++
+                }
             } finally {
+                homeInstalling = false
                 downloadProgress = downloadProgress.toMutableMap().apply { remove(IMPULSE_HOME_PACKAGE) }
                 downloadingApp = null
             }
@@ -766,6 +786,8 @@ fun InstallAppsTab() {
                                         !ImpulseHomeUpdater.signerMatches(it, manifest.signerSha256)
                             }
             val homeProgress = downloadProgress[IMPULSE_HOME_PACKAGE]
+            val homeUid = runCatching { LauncherUidInstall.installedUid(pm) }.getOrNull()
+            val homeBadUid = homeUid != null && !LauncherUidInstall.isCompatible(homeUid)
             FeatureCard(
                     icon = Icons.Default.DirectionsCar,
                     iconTint = if (homeInstalled != null) ImpTokens.Accent else Color.White,
@@ -775,26 +797,43 @@ fun InstallAppsTab() {
                     previewRes = R.drawable.impulse_home_preview,
                     status =
                             when {
+                                homeInstalling -> "Instalando e verificando UID..."
                                 homeProgress != null ->
                                         "Baixando " + (homeProgress * 100).toInt() + "%"
+                                homeBadUid -> "UID $homeUid fora da faixa OEM"
                                 homeVerifyError != null -> homeVerifyError!!
                                 homeBadSigner -> "Assinatura invalida"
                                 homeUpdate -> "Atualizacao disponivel"
-                                homeInstalled != null -> "v" + homeInstalled
+                                homeInstalled != null -> "v" + homeInstalled + (homeUid?.let { " · UID $it" } ?: "")
                                 homeAvailable -> "Nao instalado"
                                 else -> "Indisponivel no catalogo"
                             },
                     statusTint =
-                            if (homeInstalled != null) ImpTokens.Accent else ImpTokens.TextSecondary
+                            if (homeBadUid) Color(0xFFEF5350)
+                            else if (homeInstalled != null) ImpTokens.Accent else ImpTokens.TextSecondary
             ) {
-                if (homeAvailable && (homeInstalled == null || homeUpdate || homeBadSigner)) {
+                if (homeInstalling) {
+                    Text("Aguarde a conclusão da instalação.", color = ImpTokens.TextSecondary)
+                } else if (homeBadUid) {
+                    CardButton("Desinstalar", ImpTokens.TrackOff, enabled = homeProgress == null) {
+                        appToUninstall = IMPULSE_HOME_PACKAGE
+                        appNameToUninstall = "Impulse Launcher"
+                    }
+                } else if (homeAvailable && (homeInstalled == null || homeUpdate || homeBadSigner)) {
                     CardButton(
                             if (homeUpdate || homeBadSigner) "Atualizar" else "Instalar",
                             ImpTokens.Accent,
                             enabled = homeProgress == null
                     ) {
-                        if (manifest != null) startHomeDownload(manifest)
-                        else if (homeCatalog != null) startDownload(homeCatalog)
+                        if (manifest == null) {
+                            homeVerifyError = "Manifesto oficial indisponível; buscando novamente."
+                            scope.launch {
+                                homeManifest = withContext(Dispatchers.IO) { ImpulseHomeUpdater.fetchManifest() }
+                                homeVerifyError = if (homeManifest == null) "Manifesto oficial indisponível; tente novamente." else null
+                            }
+                        } else if (homeInstalled == null) {
+                            pendingHomeInstall = manifest
+                        } else startHomeDownload(manifest)
                     }
                 } else if (homeInstalled != null) {
                     Row(
@@ -1097,6 +1136,23 @@ fun InstallAppsTab() {
         StartupAppsDialog(onDismiss = { showStartupApps = false })
     }
 
+    pendingHomeInstall?.let { manifest ->
+        AlertDialog(
+                onDismissRequest = { pendingHomeInstall = null },
+                title = { Text("Instalação do Launcher") },
+                text = { Text("O Impulse tentará obter um UID compatível com o firewall OEM. " +
+                    "Isso usa temporariamente o instalador do Android. Faça somente com o carro parado " +
+                    "e não instale outros aplicativos durante a operação.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingHomeInstall = null
+                        startHomeDownload(manifest)
+                    }) { Text("Instalar") }
+                },
+                dismissButton = { TextButton(onClick = { pendingHomeInstall = null }) { Text("Cancelar") } }
+        )
+    }
+
     if (showHomeSignatureDialog) {
         AlertDialog(
                 onDismissRequest = { showHomeSignatureDialog = false },
@@ -1159,6 +1215,7 @@ fun InstallAppsTab() {
         val messageText = when {
             isPatchUninstall == "aa" -> "Deseja remover as modificações do patch do Android Auto?"
             isPatchUninstall == "carplay" -> "Deseja remover as modificações do patch do Apple CarPlay?"
+            appToUninstall == IMPULSE_HOME_PACKAGE -> "Desinstalar o Launcher pode apagar viagens e configurações locais. Deseja continuar?"
             else -> "Deseja realmente desinstalar ${appNameToUninstall ?: "o aplicativo"}?"
         }
         AlertDialog(
