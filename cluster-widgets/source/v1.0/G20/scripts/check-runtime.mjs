@@ -301,6 +301,30 @@ test('map: full panel, asked for once per session, sides follow the projection',
     }
 });
 
+test('the page and the power chart come back after a restart', () => {
+    const preferences = {};
+    const open = () => start({ data: car, preferences, bridge: { savePreference: (key, value) => { preferences[key] = value; } } });
+    let theme = open();
+    theme.card(1);
+    assert.equal(theme.view(), 'power');
+    theme.key('ENTER', 'DOWN');
+    assert.equal(theme.menu('title'), 'Velocidade');
+    theme.card(3); theme.card(1);
+    assert.deepEqual([theme.view(), theme.menu('title')], ['graph', 'Velocidade'], 'another card does not close the chart');
+    theme.run(900);
+    assert.equal(preferences.g20PowerView, 'speed');
+    theme = open(); theme.card(1);
+    assert.deepEqual([theme.view(), theme.menu('title')], ['graph', 'Velocidade'], 'restart');
+    theme.key('BACK', 'DOWN'); theme.run(900);
+    assert.deepEqual([preferences.g20PowerView, preferences.g20Page], ['reading', theme.view()]);
+    const page = theme.view();
+    theme = open(); theme.card(1);
+    assert.equal(theme.view(), page);
+    preferences.g20Page = 'gone'; preferences.g20PowerView = 'gone';
+    theme = open(); theme.card(1);
+    assert.equal(theme.view(), 'power', 'an unknown value falls back to the first page');
+});
+
 test('colour: saved setting, live change, menu choice', () => {
     const theme = start({ data: car, preferences: { g20Color: 'Azul Oceano' } });
     assert.equal(theme.root.style['--g20-primary'], '#22b8ff');
@@ -313,7 +337,7 @@ test('colour: saved setting, live change, menu choice', () => {
     const rows = theme.menuNode.querySelectorAll('[data-page="look"] .g20-row').filter((row) => !row.hidden);
     assert.equal(rows.length, 5);
     assert.equal(new Set(rows.map((row) => row.style.clipPath)).size, 5, 'each visible row has the curve of its own place');
-    const saves = () => theme.calls.filter(([name]) => name === 'savePreference').map((call) => call[2]);
+    const saves = () => theme.calls.filter(([name, key]) => name === 'savePreference' && key === 'g20Color').map((call) => call[2]);
     const shown = () => theme.root.getAttribute('data-color');
     const ticked = () => theme.menuNode.querySelectorAll('[data-page="look"] .is-active').map((row) => row.textContent);
     assert.equal(shown(), 'Vermelho Sport', 'moving previews the colour');

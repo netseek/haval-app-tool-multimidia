@@ -72,20 +72,25 @@
         var disposed = false, frame = null;
         var card = 0, pageIndex = 0, open = false;
         var settingIndex = 0, colorIndex = 0, graph = "power", trip = "A", clearPower = false;
-        // VectorGT opens on the page the driver left (src/picker.js there).
-        var memory = window.VectorMemory;
+        var signedGraph = root.getAttribute("data-theme") === "VectorGT";
+        var secondaryGraph = signedGraph ? "consumption" : "speed";
+        // The menu opens on the page the driver left, with the power chart if it was open (g20-memory.js).
+        var memory = window.G20Memory, prefix = signedGraph ? "vectorGT" : "g20", powerView = "reading";
         if (memory) {
             var pageIds = pages.map(function (page) { return page.id; });
-            pageIndex = pageIds.indexOf(memory.read("vectorGTPage", pageIds));
-            trip = memory.read("vectorGTTrip", ["A", "B"]);
-            clearPower = memory.read("vectorGTPowerBackground", ["Oculto", "Visível"]) === "Oculto";
+            pageIndex = pageIds.indexOf(memory.read(prefix + "Page", pageIds));
+            trip = memory.read(prefix + "Trip", ["A", "B"]);
+            powerView = memory.read(prefix + "PowerView", ["reading", "power", secondaryGraph]);
+            if (signedGraph) clearPower = memory.read("vectorGTPowerBackground", ["Oculto", "Visível"]) === "Oculto";
+        }
+        function restorePowerView() {
+            open = powerView !== "reading" && pages[pageIndex].id === "power";
+            if (open) graph = powerView;
         }
         var pending = null, note = "", noteTimer = null, pagerTimer = null;
         var picker = speedView && window.VectorPicker(root);
         var lastKeyAt = -Infinity;
         var regenBeforeOnePedal = null;
-        var signedGraph = options.root.dataset.theme === "VectorGT";
-        var secondaryGraph = signedGraph ? "consumption" : "speed";
         var history = { power: [], speed: [], consumption: [] };
         // VectorGT: lowest and highest power of each history step, from every reading and not only the sampled one.
         var powerPeaks = [], stepPeak = null;
@@ -194,7 +199,9 @@
 
         var navigation = window.VectorContent;
         if (navigation) navigation.onStart = function () {
-            if (disposed || card !== 1 || open || options.warning() || root.classList.contains("choosing")) return;
+            // The power chart stays open from one drive to the next, so it gives way to a new route as the reading does.
+            if (disposed || card !== 1 || (open && pages[pageIndex].id !== "power") || options.warning() || root.classList.contains("choosing")) return;
+            open = false;
             pageIndex = pages.findIndex(function (p) { return p.id === "navigation"; });
             hidePager();
             schedule();
@@ -820,9 +827,11 @@
                 var before = pageIndex;
                 if (card === 3) acKey(key); else mainKey(key);
                 if (memory && card === 1) {
-                    if (pageIndex !== before) memory.write("vectorGTPage", pages[pageIndex].id);
-                    memory.write("vectorGTTrip", trip);
-                    memory.write("vectorGTPowerBackground", clearPower ? "Oculto" : "Visível");
+                    powerView = open && pages[pageIndex].id === "power" ? graph : "reading";
+                    if (pageIndex !== before) memory.write(prefix + "Page", pages[pageIndex].id);
+                    memory.write(prefix + "Trip", trip);
+                    memory.write(prefix + "PowerView", powerView);
+                    if (signedGraph) memory.write("vectorGTPowerBackground", clearPower ? "Oculto" : "Visível");
                 }
                 if (pageIndex !== before) showPager(key === "UP" ? -1 : key === "DOWN" ? 1 : 0); else hidePager();
                 schedule();
@@ -831,7 +840,7 @@
                 var next = Number(value);
                 if (disposed || value === null || value === "" || [0, 1, 3].indexOf(next) < 0) return;
                 if (picker && next !== card) picker.close();
-                if (next !== card) { finishChoices(false); open = false; if (previews) colors.cancel(); clearNote(); hidePager(); }
+                if (next !== card) { finishChoices(false); open = false; if (previews) colors.cancel(); clearNote(); hidePager(); if (next === 1) restorePowerView(); }
                 card = next;
                 if (navigation && card !== 1) navigation.focus(false, false);
                 if (surroundings && card !== 1) root.classList.remove("oem-view");

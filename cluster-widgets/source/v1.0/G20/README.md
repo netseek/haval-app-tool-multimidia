@@ -74,3 +74,5 @@ On card 0 the right dial frames the car's card: the white edge stays, the rest e
 two diagonals close it on the left, with the corner below the middle. Power stands to its left; with the engine on, power moves up and
 engine speed comes in below it. Both stand on the map, with no dark box. A warning gets the same readings without the
 frame: nothing dark is drawn there, because the car may use everything from x 1402 on.
+
+The page, trip A/B and an open power chart are kept across restarts (`src/g20-memory.js`, shared with R&R and VectorGT).

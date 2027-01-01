@@ -61,7 +61,7 @@ window.VectorServices = (function () {
                 photo.src = "data:image/jpeg;base64," + next;
             } else photo.removeAttribute("src");
         }
-        var memory = window.VectorMemory, names = ["ac", "media", "phone"];
+        var memory = window.G20Memory, names = ["ac", "media", "phone"];
         var current = names.indexOf(memory.read("vectorGTService", names)), enabled = false, editing = false, timer;
         var resume = null;
         var controlsFocused = true;

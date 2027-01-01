@@ -45,6 +45,9 @@
         });
         function restoreFocus() { lists[1].index = acPreference.restore() === "temp" ? 0 : 1; }
         restoreFocus();
+        // Card 1 opens on the line the driver left (../G20/src/g20-memory.js).
+        var memory = window.G20Memory, fields = SETTINGS.map(function (item) { return item.field; });
+        if (memory) lists[0].index = fields.indexOf(memory.read("rrLine", fields));
 
         function list() { return lists[card === 3 ? 1 : 0]; }
         function current() { return list().items[list().index]; }
@@ -224,6 +227,7 @@
                 if (now - lastKeyAt < 50) return;
                 lastKeyAt = now;
                 press(key);
+                if (memory && card === 1) memory.write("rrLine", current().field);
                 schedule();
             },
             onCardChanged: function (value) {
@@ -245,6 +249,7 @@
             sample: function () {},
             cleanup: function () {
                 if (disposed) return;
+                if (memory) memory.flush();
                 disposed = true;
                 if (frame !== null) window.cancelAnimationFrame(frame);
                 clearNote();

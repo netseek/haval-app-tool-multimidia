@@ -48,7 +48,7 @@ assert.ok(!demoCode, `demo code in the package: ${demoCode}`);
 // Not in the car's Android 9 WebView.
 const ownCss = read(root, 'src/g20.css');
 assert.doesNotMatch(ownCss, /\binset:|(?:^|[;{\s])gap:|aspect-ratio|backdrop-filter|mask-mode|@keyframes|animation:/);
-for (const file of ['g20-geometry', 'g20-gauges', 'g20-colors', 'g20-menu', 'g20-status', 'g20']) {
+for (const file of ['g20-geometry', 'g20-gauges', 'g20-colors', 'g20-memory', 'g20-menu', 'g20-status', 'g20']) {
     assert.doesNotMatch(read(root, `src/${file}.js`), /\?\.|\?\?/, `${file}.js uses syntax the WebView may not have`);
 }
 assert.ok(Buffer.byteLength(html) < 400000, `bundle is ${Buffer.byteLength(html)} bytes`);
