@@ -30,7 +30,7 @@ npm run check   # needs python + playwright + Chrome
 
 - **Card 1, settings**: one line under the right wing, a little inwards (middle at x 1500), the lines before and after small and faint. UP/DOWN moves, OK
   changes: Condução, Propulsão, Direção, Regeneração, ESP, Luz. Holding OK on Regeneração turns One-Pedal on, on
-  Propulsão (HEV) switches the battery reserve.
+  Propulsão (HEV) switches the battery reserve. The line is kept across restarts (`../G20/src/g20-memory.js`).
 - **Card 3, climate**: the same line: Temperatura, Ventilação, Automático, Recirculação. OK opens it, UP/DOWN changes the
   value (the next ones show above and below), BACK or OK returns.
 - The middle opens in a pool of light, where the car draws its

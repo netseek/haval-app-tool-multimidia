@@ -1,3 +1,12 @@
+# 01/01/2027: temas 1.0.1, a tela escolhida volta depois de desligar o carro
+
+- G20: o cartão 1 abre na última página, na viagem A ou B e com o gráfico da Potência como ficou (g20Page, g20Trip, g20PowerView).
+- R&R: o cartão 1 abre na última linha dos ajustes (rrLine).
+- VectorGT: o gráfico da Potência, se ficou aberto, volta aberto em potência ou consumo (vectorGTPowerView), também depois de passar por outro cartão. Uma rota nova continua abrindo a Navegação.
+- VectorMemory saiu de VectorGT/src/picker.js e virou G20Memory em G20/src/g20-memory.js, comum aos três temas. As chaves já salvas do VectorGT não mudam.
+- check-runtime.mjs do G20 estava parado em `dataset` ausente no DOM de teste; volta a rodar, com um caso de reinício.
+- Conferido no navegador com reinícios simulados. Falta conferir no carro.
+
 # 28/12/2026: VectorGT 1.0.0 (Potência transparente e mais alta com rota) e ar do carro sem deslocamento
 
 - VectorGT: a tela Potência abre com o fundo transparente por padrão; quem já escolheu "Visível" continua com ele. Com o cartão de rota, faixas ou radar, as leituras sobem para logo abaixo do cartão e ficam mais próximas, entre os ícones do carro. A tela Velocidade já tinha como padrão a velocidade no centro/topo com fundo transparente.

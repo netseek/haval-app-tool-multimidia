@@ -261,4 +261,4 @@ source. The theme never infers a call just from the card number.
 
 The lists of cards 1 and 3 climb from entry 01 at the foot: Up is the next entry, Down the previous one.
 
-Potência opens its 60-second chart with OK. Up or Down switches between signed power and estimated electric consumption. Consumption uses positive EV power divided by vehicle speed and is unavailable below 10 km/h.
+Potência opens its 60-second chart with OK. Up or Down switches between signed power and estimated electric consumption. An open chart comes back after a restart or another card (`vectorGTPowerView`). Consumption uses positive EV power divided by vehicle speed and is unavailable below 10 km/h.
